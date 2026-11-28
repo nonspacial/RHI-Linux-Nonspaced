@@ -780,10 +780,15 @@ internal sealed class ManagedComponentRowDecorator
                         component.ActionAllowed = false;
                         component.Note = "Remove ShortFuse before changing the OptiScaler/ReShade proxy chain.";
                     }
-                    else if (game.EffectiveGraphicsApi is not (GraphicsApi.DirectX11 or GraphicsApi.DirectX12))
+                    else if (game.EffectiveGraphicsApi == GraphicsApi.Vulkan && _reshade?.DllNames.GetOptiScaler(game) is null)
                     {
                         component.ActionAllowed = false;
-                        component.Note = "O OptiScaler suporta mais APIs, mas o deployment automático de proxy é habilitado apenas para jogos DX11/DX12 detectados. Vulkan exige primeiro uma escolha explícita de loader.";
+                        component.Note = OptiScalerDeploymentService.VulkanExplicitProxyChoiceMessage;
+                    }
+                    else if (game.EffectiveGraphicsApi is not (GraphicsApi.DirectX11 or GraphicsApi.DirectX12 or GraphicsApi.Vulkan))
+                    {
+                        component.ActionAllowed = false;
+                        component.Note = "Automatic OptiScaler deployment is available only for detected DirectX 11, DirectX 12 or explicitly configured Vulkan games.";
                     }
                     else if (string.IsNullOrWhiteSpace(game.ExecutablePath) || GameArchitecture.Of(game) != PeArchitecture.X64)
                     {

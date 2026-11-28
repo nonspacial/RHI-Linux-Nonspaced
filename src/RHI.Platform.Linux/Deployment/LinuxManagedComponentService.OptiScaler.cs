@@ -99,6 +99,7 @@ public sealed partial class LinuxManagedComponentService
         PreparedOptiScalerInstall? prepared = null)
     {
         var guard = InstallGuard(game) ?? LayerGuard(game, ManagedComponentKind.OptiScaler) // w3/parity (#96)
+                    ?? VulkanProxyChoiceGuard(game)
                     ?? VulkanLayerConflict(game, ManagedComponentKind.OptiScaler); // w5/reshade-core (#92)
         return guard is not null
             ? Task.FromResult(guard)
@@ -106,6 +107,11 @@ public sealed partial class LinuxManagedComponentService
                 () => MovingUniversalMfgIntoOptiScalerAsync(game,
                     InstallOptiScalerUnderChosenNameAsync(game, variant, nightlyBuild, cancellationToken, releaseTag, prepared), cancellationToken)); // #172; w14/extras-fg hook (#278)
     }
+
+    private ComponentOperationResult? VulkanProxyChoiceGuard(DetectedGame game)
+        => game.EffectiveGraphicsApi == GraphicsApi.Vulkan && ExplicitOptiScalerProxyName(game) is null
+            ? ComponentOperationResult.Fail(OptiScalerDeploymentService.VulkanExplicitProxyChoiceMessage)
+            : null;
 
     /// <summary>The separator between the channel and the tag of a saved release pin ("F5+v0.1.29"); never part of a channel name.</summary>
     private const char ReleasePinSeparator = '+';

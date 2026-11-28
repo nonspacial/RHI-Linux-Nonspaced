@@ -31,6 +31,44 @@ public sealed partial class OptiScalerDeploymentServiceTests
     }
 
     [Fact]
+    public async Task VulkanGame_RequiresAnExplicitProxy_AndCanKeepVulkanLayerReShade()
+    {
+        var (game, store) = CreateGame("choice-vulkan", GraphicsApi.Vulkan);
+        game.GraphicsApis = [GraphicsApi.Vulkan];
+        var (managed, names) = ManagedWithChoice(store, CreatePackage("choice-vulkan-package"), "choice-vulkan");
+        store.Upsert(new LinuxDeploymentRecord
+        {
+            GameKey = LinuxDeploymentRecordStore.GameKey(game),
+            GameName = game.Name,
+            Component = ManagedComponentKind.ReShade,
+            BinaryDirectory = game.BinaryDirectory!,
+            Metadata = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                [ReShadeVulkanLayer.MetaPath] = ReShadeVulkanLayer.PathValue
+            }
+        });
+
+        var automatic = await managed.InstallOptiScalerAsync(game, OptiScalerVariant.Stable, nightlyBuild: null);
+        Assert.False(automatic.Success);
+        Assert.Equal(OptiScalerDeploymentService.VulkanExplicitProxyChoiceMessage, automatic.Message);
+
+        var automaticRow = ComponentProbe.Probe(game, []).Single(component => component.Kind == ManagedComponentKind.OptiScaler);
+        managed.Decorate(game, [automaticRow]);
+        Assert.False(automaticRow.ActionAllowed);
+        Assert.Equal(OptiScalerDeploymentService.VulkanExplicitProxyChoiceMessage, automaticRow.Note);
+
+        names.SetOptiScaler(game, "version.dll");
+        var explicitRow = ComponentProbe.Probe(game, []).Single(component => component.Kind == ManagedComponentKind.OptiScaler);
+        managed.Decorate(game, [explicitRow]);
+        Assert.True(explicitRow.ActionAllowed);
+        var installed = await managed.InstallOptiScalerAsync(game, OptiScalerVariant.Stable, nightlyBuild: null);
+
+        Assert.True(installed.Success, installed.Message);
+        Assert.True(BinarySignatureInspector.LooksLikeOptiScaler(Path.Combine(game.BinaryDirectory!, "version.dll")));
+        Assert.True(ReShadeVulkanLayer.IsLayerRecord(store.Find(game, ManagedComponentKind.ReShade)));
+    }
+
+    [Fact]
     public void NameHeldByAnotherComponent_IsNotOffered_AndASavedChoiceOfItFallsBackToDxgi()
     {
         var (game, store) = CreateGame("choice-held", GraphicsApi.DirectX12);

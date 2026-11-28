@@ -530,7 +530,7 @@ public sealed partial class ReShadeChannelTests
     }
 
     [Fact]
-    public async Task VulkanRow_InstalledLayer_ShowsInstalledByRhi_AndShortFuseOrOptiScalerAreRefused()
+    public async Task VulkanRow_InstalledLayer_ShowsInstalledByRhi_AndShortFuseOrAutomaticOptiScalerAreRefused()
     {
         var (game, store) = CreateVulkanGame("vk-row-installed");
         var reshade = NewVulkanService(store, new LunarGHandler(), Path.Combine(_root, "vk-row-installed-cache"));
@@ -551,7 +551,7 @@ public sealed partial class ReShadeChannelTests
         Assert.StartsWith(ReShadeVulkanLayer.NeedsDllReShadePrefix, shortFuse.Message, StringComparison.Ordinal);
         var optiScaler = await components.InstallOptiScalerAsync(game, OptiScalerVariant.Stable, null);
         Assert.False(optiScaler.Success);
-        Assert.StartsWith(ReShadeVulkanLayer.NeedsDllReShadePrefix, optiScaler.Message, StringComparison.Ordinal);
+        Assert.Equal(OptiScalerDeploymentService.VulkanExplicitProxyChoiceMessage, optiScaler.Message);
     }
 
     [Fact]

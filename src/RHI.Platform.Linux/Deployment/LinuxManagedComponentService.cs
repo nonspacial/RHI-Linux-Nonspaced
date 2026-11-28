@@ -177,9 +177,9 @@ public sealed partial class LinuxManagedComponentService : ILinuxManagedUpdateBa
     private ComponentOperationResult? InstallGuard(DetectedGame game) // w3/scan hook
         => PatchTargetGuard(game) ?? (XboxWriteGate.InstallRefusal(game) is { } install ? ComponentOperationResult.Fail(install) : null);
 
-    /// <summary>#92: ShortFuse and OptiScaler move ReShade's DLL, which a Vulkan-layer ReShade does not have beside the game.</summary>
+    /// <summary>#92: ShortFuse moves ReShade's DLL, which a Vulkan-layer ReShade does not have beside the game.</summary>
     private ComponentOperationResult? VulkanLayerConflict(DetectedGame game, ManagedComponentKind component)
-        => component is ManagedComponentKind.ShortFuse or ManagedComponentKind.OptiScaler
+        => component is ManagedComponentKind.ShortFuse
            && ReShadeVulkanLayer.IsLayerRecord(_records.Find(game, ManagedComponentKind.ReShade))
             ? ComponentOperationResult.Fail(ReShadeVulkanLayer.NeedsDllReShadePrefix + DisplayDependencyName(component))
             : null;

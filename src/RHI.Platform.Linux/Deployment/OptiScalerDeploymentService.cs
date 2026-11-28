@@ -44,6 +44,8 @@ public sealed partial class OptiScalerDeploymentService
         "The game folder could not be read to check for another OptiScaler, so nothing was installed or changed: ";
 
     public const string ProxyNameNotOfferedPrefix = "OptiScaler cannot be installed under this DLL name; choose one of dxgi.dll, winmm.dll, d3d11.dll, d3d12.dll, dbghelp.dll, version.dll, wininet.dll or winhttp.dll: ";
+    public const string VulkanExplicitProxyChoiceMessage =
+        "O Vulkan exige uma escolha explícita da DLL proxy do OptiScaler. Abra ⚙ do OptiScaler, selecione um nome de DLL não Automático que o jogo carregue e instale.";
 
     public const string NightlyPinnedCurrentPrefix = "OptiScaler Nightly is pinned and current: ";
     public const string NightlyPinnedNotUpdatedPrefix = "OptiScaler Nightly is pinned, so it was not updated: ";
@@ -403,7 +405,17 @@ public sealed partial class OptiScalerDeploymentService
         string? proxyName,
         string? releaseTag,
         CancellationToken cancellationToken = default)
-        => InstallCoreAsync(game, variant, nightlyBuild, proxyName, releaseTag, prepared: null, cancellationToken);
+        => InstallAsync(game, variant, nightlyBuild, proxyName, releaseTag, explicitProxyChoice: proxyName is not null, cancellationToken);
+
+    internal Task<ComponentOperationResult> InstallAsync(
+        DetectedGame game,
+        OptiScalerVariant variant,
+        string? nightlyBuild,
+        string? proxyName,
+        string? releaseTag,
+        bool explicitProxyChoice,
+        CancellationToken cancellationToken = default)
+        => InstallCoreAsync(game, variant, nightlyBuild, proxyName, releaseTag, prepared: null, explicitProxyChoice, cancellationToken);
 
     /// <summary>
     /// w14 final review m1: installs the package <see cref="PrepareInstallAsync"/> or <see cref="PrepareExactInstallAsync"/>
@@ -413,8 +425,9 @@ public sealed partial class OptiScalerDeploymentService
         DetectedGame game,
         PreparedOptiScalerInstall prepared,
         string? proxyName,
+        bool explicitProxyChoice,
         CancellationToken cancellationToken = default)
-        => InstallCoreAsync(game, prepared.Variant, prepared.NightlyBuild, proxyName, prepared.ReleaseTag, prepared, cancellationToken);
+        => InstallCoreAsync(game, prepared.Variant, prepared.NightlyBuild, proxyName, prepared.ReleaseTag, prepared, explicitProxyChoice, cancellationToken);
 
     private async Task<ComponentOperationResult> InstallCoreAsync(
         DetectedGame game,
@@ -423,6 +436,7 @@ public sealed partial class OptiScalerDeploymentService
         string? proxyName,
         string? releaseTag,
         PreparedOptiScalerInstall? prepared,
+        bool explicitProxyChoice,
         CancellationToken cancellationToken)
     {
         if (releaseTag is not null)
@@ -441,8 +455,10 @@ public sealed partial class OptiScalerDeploymentService
         }
         if (string.Equals(game.Runner, "Native Linux", StringComparison.OrdinalIgnoreCase))
             return ComponentOperationResult.Fail("OptiScaler is a Windows DLL middleware and is only deployed to Wine/Proton games.");
-        if (game.EffectiveGraphicsApi is not (GraphicsApi.DirectX11 or GraphicsApi.DirectX12))
-            return ComponentOperationResult.Fail("O suporte de proxy do OptiScaler é habilitado automaticamente apenas para jogos DirectX 11/12 detectados. Vulkan exige uma escolha explícita de loader/proxy antes de poder ser habilitado com segurança.");
+        if (game.EffectiveGraphicsApi == GraphicsApi.Vulkan && !explicitProxyChoice)
+            return ComponentOperationResult.Fail(VulkanExplicitProxyChoiceMessage);
+        if (game.EffectiveGraphicsApi is not (GraphicsApi.DirectX11 or GraphicsApi.DirectX12 or GraphicsApi.Vulkan))
+            return ComponentOperationResult.Fail("Automatic OptiScaler deployment is available only for detected DirectX 11, DirectX 12 or explicitly configured Vulkan games.");
         if (string.IsNullOrWhiteSpace(game.BinaryDirectory) || !Directory.Exists(game.BinaryDirectory))
             return ComponentOperationResult.Fail("Game binary directory is not known yet.");
         if (string.IsNullOrWhiteSpace(game.ExecutablePath) || !File.Exists(game.ExecutablePath))
