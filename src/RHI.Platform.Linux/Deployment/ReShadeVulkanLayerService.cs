@@ -55,6 +55,7 @@ public static partial class ReShadeVulkanLayer
         "This 32-bit game runs in a 32-bit-only Wine prefix (an older Wine or Lutris prefix), where ReShade's Vulkan layer cannot load, so it is not offered. Proton prefixes and new Wine prefixes are 64-bit.";
     public const string GameShipsLoaderPrefix =
         "This game has its own vulkan-1.dll beside its executable; RHI does not replace it with the Vulkan loader ReShade needs, so nothing was installed. File: ";
+    public const string GameLoaderKeptNote = " The game's Vulkan loader was kept.";
     public const string DllReShadeInstalledMessage =
         "ReShade is installed on this game as a DLL. A game gets one ReShade: remove it first, then install the Vulkan layer.";
     public const string NotOnRequestMessage =
@@ -219,7 +220,7 @@ public static partial class ReShadeVulkanLayer
         return JsonSerializer.SerializeToUtf8Bytes(json, new JsonSerializerOptions { WriteIndented = true });
     }
 
-    /// <summary>The loader beside the executable when the game ships its own (not RHI's): the foreign-file refusal.</summary>
+    /// <summary>The loader beside the executable when the game ships its own (not RHI's).</summary>
     internal static string? ForeignLoader(string binaryDirectory, LinuxDeploymentRecord? layerRecord)
     {
         var path = ReShadeDeploymentService.FindFileCaseInsensitive(binaryDirectory, LoaderFileName);
