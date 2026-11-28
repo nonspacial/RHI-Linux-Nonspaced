@@ -83,6 +83,62 @@ public sealed partial class GitHubReShadeAddonDeploymentServiceTests : IDisposab
         Assert.Null(store.Find(game, ManagedComponentKind.ReLimiter));
     }
 
+    [Fact]
+    public async Task Install_AcceptsRhiManagedVulkanLayerReShade()
+    {
+        var game = CreateGame();
+        var payload = MakePePayload(150 * 1024);
+        var digest = Convert.ToHexString(SHA256.HashData(payload)).ToLowerInvariant();
+        var json = ReleaseJson("v3.3.5", "relimiter.addon64", "https://github.com/rhi-tests/relimiter", digest);
+        using var http = new HttpClient(new FakeHandler(req => req.RequestUri!.AbsoluteUri.Contains("api.github")
+            ? JsonResponse(json)
+            : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(payload) }));
+        var store = new LinuxDeploymentRecordStore(Path.Combine(_root, "vulkan-layer-records.json"));
+        store.Upsert(new LinuxDeploymentRecord
+        {
+            GameKey = LinuxDeploymentRecordStore.GameKey(game),
+            GameName = game.Name,
+            Component = ManagedComponentKind.ReShade,
+            BinaryDirectory = game.BinaryDirectory!,
+            Metadata = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                [ReShadeVulkanLayer.MetaPath] = ReShadeVulkanLayer.PathValue
+            }
+        });
+        var service = NewReLimiter(http, store);
+
+        var result = await service.InstallAsync(game);
+
+        Assert.True(result.Success, result.Message);
+        Assert.True(File.Exists(Path.Combine(game.BinaryDirectory!, "relimiter.addon64")));
+    }
+
+    [Fact]
+    public async Task Install_RejectsRhiManagedNoAddonsReShade()
+    {
+        var game = CreateGame();
+        WriteFakeReShade(Path.Combine(game.BinaryDirectory!, "dxgi.dll"));
+        var store = new LinuxDeploymentRecordStore(Path.Combine(_root, "no-addons-records.json"));
+        store.Upsert(new LinuxDeploymentRecord
+        {
+            GameKey = LinuxDeploymentRecordStore.GameKey(game),
+            GameName = game.Name,
+            Component = ManagedComponentKind.ReShade,
+            BinaryDirectory = game.BinaryDirectory!,
+            Metadata = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["ReShade.Channel"] = ReShadeChannel.NoAddons.ToString()
+            }
+        });
+        using var http = new HttpClient(new FakeHandler(_ => throw new InvalidOperationException("network should not be used")));
+        var service = NewReLimiter(http, store);
+
+        var result = await service.InstallAsync(game);
+
+        Assert.False(result.Success);
+        Assert.Contains("full add-on support", result.Message);
+    }
+
     // #255 (upstream 2.8.8 54ec8f2, MFG Unlock / ReLimiter / Display Commander): AddonPath set after the install moves
     // RHI's copy out of the game folder on the next update (record follows); the user's own copy there is left and named.
     [Fact]
