@@ -361,7 +361,9 @@ public sealed class GitHubReShadeAddonDeploymentService
             return ComponentOperationResult.Fail("Game binary directory is not known yet.");
         if (string.IsNullOrWhiteSpace(game.ExecutablePath) || !File.Exists(game.ExecutablePath))
             return ComponentOperationResult.Fail("Game executable was not detected.");
-        if (!HasReShade(game.BinaryDirectory))
+        var reShade = _records.Find(game, ManagedComponentKind.ReShade);
+        if ((!HasReShade(game.BinaryDirectory) && !ReShadeVulkanLayer.IsLayerRecord(reShade))
+            || ReShadeDeploymentService.LacksAddonSupport(reShade))
             return ComponentOperationResult.Fail($"Install ReShade with full add-on support before {_definition.DisplayName}.");
         return null;
     }
