@@ -37,11 +37,18 @@ public sealed partial class LinuxManagedComponentService
     public string OptiScalerProxyNameFor(DetectedGame game)
     {
         if (_records.Find(game, ManagedComponentKind.OptiScaler) is { } record) return OptiScalerDeploymentService.GetProxyName(record);
-        // No ReShade service (a test wiring OptiScaler alone) = no saved choice.
-        return _reshade?.DllNames.GetOptiScaler(game) is { } chosen && OptiScalerProxyNamesFor(game).Contains(chosen, StringComparer.OrdinalIgnoreCase)
-            ? chosen
-            : OptiScalerAutomaticProxyName(game);
+        return ExplicitOptiScalerProxyName(game) ?? OptiScalerAutomaticProxyName(game);
     }
+
+    /// <summary>
+    /// The user-selected OptiScaler proxy for a new install, or null for Automatic (and for an old selection another RHI
+    /// component now holds). Vulkan cannot safely assume which DLL a game loads, so it requires this explicit choice.
+    /// </summary>
+    public string? ExplicitOptiScalerProxyName(DetectedGame game)
+        => _reshade?.DllNames.GetOptiScaler(game) is { } chosen
+           && OptiScalerProxyNamesFor(game).Contains(chosen, StringComparer.OrdinalIgnoreCase)
+            ? chosen
+            : null;
 
     /// <summary>
     /// The saved OptiScaler name the next install skips because another RHI component holds it, with that component's
@@ -82,9 +89,11 @@ public sealed partial class LinuxManagedComponentService
         PreparedOptiScalerInstall? prepared = null)
     {
         var skipped = OptiScalerSkippedChoice(game);
+        var explicitProxy = ExplicitOptiScalerProxyName(game);
+        var proxyName = explicitProxy ?? OptiScalerProxyNameFor(game);
         var result = prepared is not null
-            ? await _optiscaler.InstallPreparedAsync(game, prepared, OptiScalerProxyNameFor(game), cancellationToken).ConfigureAwait(false)
-            : await _optiscaler.InstallAsync(game, variant, nightlyBuild, OptiScalerProxyNameFor(game), releaseTag, cancellationToken).ConfigureAwait(false);
+            ? await _optiscaler.InstallPreparedAsync(game, prepared, proxyName, explicitProxy is not null, cancellationToken).ConfigureAwait(false)
+            : await _optiscaler.InstallAsync(game, variant, nightlyBuild, proxyName, releaseTag, explicitProxy is not null, cancellationToken).ConfigureAwait(false);
         if (result.Success && await ReapplyOptiScalerIniChoicesAsync(game).ConfigureAwait(false) is { Length: > 0 } reapplied) // #272
             result = result with { Message = result.Message + reapplied };
         return result.Success && skipped is not null
