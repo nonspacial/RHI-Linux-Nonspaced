@@ -178,7 +178,7 @@ public static partial class ReShadeVulkanLayer
     [GeneratedRegex(@"(?:proton|wine)(?:[-_ ]?ge)?[-_ ]?(?<major>\d{1,3})(?:[.\-_]|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex NamedVersion();
 
-    [GeneratedRegex(@"^(?:experimental[-_])?(?<major>\d{1,3})\.\d+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?:(?:experimental|cachyos)[-_])?(?<major>\d{1,3})\.\d+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex LeadingVersion();
 
     /// <summary>The game's folder for the layer inside its prefix, and the same folder as Windows sees it (<c>C:\…</c>).</summary>

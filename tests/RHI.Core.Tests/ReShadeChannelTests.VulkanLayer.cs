@@ -634,6 +634,7 @@ public sealed partial class ReShadeChannelTests
         { "9.0-203", null, 9 },
         { "10.1000-200", null, 10 },
         { "experimental-10.0-20250930", null, 10 },
+        { "CachyOS-11.0-100", null, 11 },
         { "GE-Proton7-55", null, 7 },
         { null, "wine-ge-8-26-x86_64", 8 },
         { null, "lutris-GE-Proton8-26-x86_64", 8 },
