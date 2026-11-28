@@ -236,6 +236,33 @@ public sealed partial class ReShadeChannelTests
     }
 
     [Fact]
+    public async Task VulkanLayer_Install_ReusesAGameProvidedLunarGLoader_AndRemovalLeavesItUntouched()
+    {
+        var (game, store) = CreateVulkanGame("vk-game-loader");
+        var own = Path.Combine(game.BinaryDirectory!, "vulkan-1.dll");
+        var loader = LunarGHandler.Loader(x86: false, version: "1.1.70.0");
+        File.WriteAllBytes(own, loader);
+        var handler = new LunarGHandler();
+        var service = NewVulkanService(store, handler, Path.Combine(_root, "vk-game-loader-cache"));
+
+        var installed = await service.InstallAsync(game, LayerOptions());
+
+        Assert.True(installed.Success, installed.Message);
+        Assert.Contains(ReShadeVulkanLayer.GameLoaderKeptNote, installed.Message, StringComparison.Ordinal);
+        Assert.Equal(loader, File.ReadAllBytes(own));
+        Assert.Equal(0, handler.ZipRequests);
+        var record = store.Find(game, ManagedComponentKind.ReShade)!;
+        Assert.DoesNotContain(record.Files, file => Path.GetFullPath(file.Path).Equals(Path.GetFullPath(own), StringComparison.Ordinal));
+        Assert.DoesNotContain(ReShadeVulkanLayer.MetaLoaderVersion, record.Metadata.Keys);
+        Assert.DoesNotContain(VerifiedDownload.Sha256KeyFor(ReShadeVulkanLayer.DownloadPartLoader), record.Metadata.Keys);
+
+        var removed = await service.RemoveAsync(game);
+
+        Assert.True(removed.Success, removed.Message);
+        Assert.Equal(loader, File.ReadAllBytes(own));
+    }
+
+    [Fact]
     public async Task VulkanGame_PlainInstall_IsNeverTheLayer_ItAsksForTheExplicitChoice()
     {
         // A dependency install (RenoDX, Luma, ShortFuse) asks without the layer choice: never installed by default.

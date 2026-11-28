@@ -36,7 +36,9 @@ public sealed partial class ReShadeDeploymentService
         var prefix = game.PrefixPath!;
         var binaryDirectory = game.BinaryDirectory!;
         var is32 = architecture == PeArchitecture.X86;
-        if (ReShadeVulkanLayer.ForeignLoader(binaryDirectory, existing) is { } foreignLoader)
+        var foreignLoader = ReShadeVulkanLayer.ForeignLoader(binaryDirectory, existing);
+        var useGameLoader = foreignLoader is not null && VulkanRuntimeProvider.IsLoader(foreignLoader, architecture);
+        if (foreignLoader is not null && !useGameLoader)
             return ComponentOperationResult.Fail(ReShadeVulkanLayer.GameShipsLoaderPrefix + foreignLoader);
         if (existing is null && ProxyPayloadLocator.FindReShadeOnDisk(binaryDirectory) is { } other)
             return ComponentOperationResult.Fail(OtherReShadePresentPrefix + other);
@@ -45,12 +47,12 @@ public sealed partial class ReShadeDeploymentService
         var previousDll = existing is null ? null : ProxyPayloadLocator.ReShadePayload(existing);
         var previousLoader = existing?.Files.FirstOrDefault(file => Path.GetFileName(file.Path).Equals(ReShadeVulkanLayer.LoaderFileName, StringComparison.OrdinalIgnoreCase));
         var previousManifest = existing?.Files.FirstOrDefault(file => Path.GetFileName(file.Path).Equals(ReShadeVulkanLayer.ManifestName(is32), StringComparison.OrdinalIgnoreCase));
-        if (existing is not null && (previousDll is null || previousLoader is null || previousManifest is null || existing.RegistryValues.Count == 0))
+        if (existing is not null && (previousDll is null || (!useGameLoader && previousLoader is null) || previousManifest is null || existing.RegistryValues.Count == 0))
             return ComponentOperationResult.Fail(ReShadeVulkanLayer.IncompleteRecordMessage);
         var (folder, windowsFolder) = ReShadeVulkanLayer.LayerFolder(game);
         var layerDll = previousDll?.Path ?? Path.Combine(folder, ReShadeVulkanLayer.LayerDllName(is32));
         var manifest = previousManifest?.Path ?? Path.Combine(folder, ReShadeVulkanLayer.ManifestName(is32));
-        var loaderTarget = previousLoader?.Path ?? Path.Combine(binaryDirectory, ReShadeVulkanLayer.LoaderFileName);
+        var loaderTarget = previousLoader?.Path ?? foreignLoader ?? Path.Combine(binaryDirectory, ReShadeVulkanLayer.LoaderFileName);
         foreach (var file in new[] { previousDll, previousLoader, previousManifest })
         {
             if (file is null || !File.Exists(file.Path)) continue;
@@ -88,7 +90,14 @@ public sealed partial class ReShadeDeploymentService
         VerifiedDownload? loaderDownload = null;
         var loaderVersion = existing?.Metadata.GetValueOrDefault(ReShadeVulkanLayer.MetaLoaderVersion);
         var loaderNote = "";
-        try
+        if (useGameLoader)
+        {
+            // A verified game-local LunarG loader already gives Wine a native loader to load. Keep it outside RHI's
+            // deployment record: the game (or Steam verification) remains its owner and removal must not touch it.
+            loaderVersion = null;
+            loaderNote = ReShadeVulkanLayer.GameLoaderKeptNote;
+        }
+        else try
         {
             if (existing is null)
             {
@@ -190,7 +199,7 @@ public sealed partial class ReShadeDeploymentService
             var manifestSha = await scope.PlaceBytesAsync(manifest, ReShadeVulkanLayer.Manifest(is32), cancellationToken).ConfigureAwait(false);
             var loaderSha = loaderSource is not null
                 ? await scope.PlaceCopyAsync(loaderSource, loaderTarget, cancellationToken).ConfigureAwait(false)
-                : previousLoader!.Sha256;
+                : previousLoader?.Sha256;
 
             if (overrideRecord is null)
             {
@@ -217,9 +226,10 @@ public sealed partial class ReShadeDeploymentService
             {
                 new() { Path = layerDll, ExistedBeforeInstall = false, Sha256 = dllSha },
                 new() { Path = manifest, ExistedBeforeInstall = false, Sha256 = manifestSha },
-                new() { Path = loaderTarget, ExistedBeforeInstall = false, Sha256 = loaderSha },
                 new() { Path = iniResult.Path, ExistedBeforeInstall = iniResult.ExistedBefore, Sha256 = iniResult.Sha256, AllowUserChanges = true }
             };
+            if (loaderSha is not null)
+                files.Insert(2, new LinuxDeployedFile { Path = loaderTarget, ExistedBeforeInstall = false, Sha256 = loaderSha });
             var metadata = existing?.Metadata is { } oldMetadata
                 ? new Dictionary<string, string>(oldMetadata, StringComparer.OrdinalIgnoreCase)
                 : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -229,6 +239,7 @@ public sealed partial class ReShadeDeploymentService
             if (staged.Download is { } download) download.RecordIn(metadata);
             else VerifiedDownload.Forget(metadata);
             if (loaderDownload is not null) loaderDownload.RecordIn(metadata, ReShadeVulkanLayer.DownloadPartLoader);
+            else if (useGameLoader) VerifiedDownload.Forget(metadata, ReShadeVulkanLayer.DownloadPartLoader);
             SetOrRemove(metadata, ReShadeVulkanLayer.MetaLoaderVersion, loaderVersion);
             metadata[MetaShaderPacks] = JsonSerializer.Serialize(shaderResult.PackIds);
             SetOrRemove(metadata, MetaCustomSource, options.Channel == ReShadeChannel.Custom ? staged.SourceUrl : null);
