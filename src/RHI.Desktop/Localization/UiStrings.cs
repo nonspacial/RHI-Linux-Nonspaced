@@ -229,7 +229,7 @@ internal static class UiStrings
         ("Vm.LaunchConfigurationWasPreservedButModification", "{0}: inicialização preservada, mas o alvo de modificações ainda não foi definido. Use Editar jogo.", "{0}: launch configuration was preserved, but the modification target is not defined yet. Use Edit game."),
         ("Vm.ReadyFilesIndexedMs", "Pronto — {0}: {1} arquivos indexados em {2} ms", "Ready — {0}: {1} files indexed in {2} ms"),
         ("Vm.FailedAnalyze", "Falha ao analisar {0}: {1}", "Failed to analyze {0}: {1}"),
-        ("Vm.ScanningSteamHeroicLutrisWinePrefixes", "Verificando Steam, Heroic, Lutris e prefixos Wine…", "Scanning Steam, Heroic, Lutris and Wine prefixes…"),
+        ("Vm.ScanningSteamHeroicLutrisWinePrefixes", "Verificando Steam, Heroic, Lutris, Faugus e prefixos Wine…", "Scanning Steam, Heroic, Lutris, Faugus and Wine prefixes…"),
         ("Vm.UpdatingLibrary", "Atualizando a biblioteca…", "Updating library…"),
         ("Vm.ScanCompleteGamesDetected", "Verificação concluída — {0} jogos detectados", "Scan complete — {0} games detected"),
         ("Vm.ScanFailed", "Falha na verificação: {0}", "Scan failed: {0}"),
