@@ -11,10 +11,18 @@ public static class BinarySignatureInspector
     public static bool LooksLikeReShade(string path)
     {
         if (!ContainsAny(path, "ReShade", "reshade.me", "crosire")) return false;
-        // RTX Encore's proxies also mention ReShade (#158): their own resource rules ReShade out, as OptiScaler's does.
+        // A graphics proxy can mention ReShade as an integration target. Its own version resource is stronger identity
+        // evidence: SCSKiller's D3D12 proxy, for example, logs ReShade and Special K but is neither of them.
         var version = PeVersionReader.Read(path);
-        return !IsOptiScalerVersionResource(version) && !IsRtxEncoreVersionResource(version);
+        return !IsOptiScalerVersionResource(version)
+               && !IsRtxEncoreVersionResource(version)
+               && IsReShadeVersionResourceOrAbsent(version);
     }
+
+    private static bool IsReShadeVersionResourceOrAbsent(PeVersionInfo? version)
+        => version is null
+           || string.Equals(version.CompanyName?.Trim(), "crosire", StringComparison.OrdinalIgnoreCase)
+           || string.Equals(version.FileDescription?.Trim(), "ReShade", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// RTX Encore (SilyNoMeta/rtx-encore, #158) by its PE version resource: every build checked (v1.0.0-rc.3 main DLL, its

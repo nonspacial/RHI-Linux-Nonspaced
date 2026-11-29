@@ -80,6 +80,22 @@ public sealed class OptiScalerIdentityTests : IDisposable
         Assert.False(BinarySignatureInspector.LooksLikeOptiScaler(path));
     }
 
+    [Fact]
+    public void ProxyThatOnlyMentionsReShade_IsNotDetectedAsReShade()
+    {
+        // Star Wars Zero Company ships SCSKiller's d3d12.dll. It logs ReShade/Special K integration,
+        // but its version resource identifies it as SCSKiller rather than ReShade.
+        var path = Write("d3d12.dll", PeVersionReaderTests.BuildVersionedPe("1.3.0.0", "1.3.0", 300_000,
+            extraStrings: [("CompanyName", "The SCSKiller authors"), ("FileDescription", "SCSKiller D3D12 proxy")],
+            bodyText: "ReShade reshade.me Special K"));
+
+        Assert.False(BinarySignatureInspector.LooksLikeReShade(path));
+        Assert.False(ProxyDllNames.IsReShadeOnDisk(path));
+        var game = new DetectedGame { Name = "Game", InstallPath = _root, BinaryDirectory = _root, Runner = "Proton" };
+        Assert.Equal(ComponentAvailability.Available, ComponentProbe.Probe(game, [path])
+            .Single(component => component.Kind == ManagedComponentKind.ReShade).Availability);
+    }
+
     [Theory]
     [InlineData("winmm.dll")]
     [InlineData("dxgi.dll")]
