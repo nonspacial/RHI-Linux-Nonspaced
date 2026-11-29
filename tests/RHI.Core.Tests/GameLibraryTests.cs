@@ -2,6 +2,7 @@ using RHI.Core.Models;
 using RHI.Core.Services;
 using RHI.Platform.Linux.Detection;
 using RHI.Platform.Linux.Settings;
+using System.Text.Json;
 
 namespace RHI.Core.Tests;
 
@@ -120,6 +121,39 @@ public sealed class GameLibraryTests : IDisposable
         Assert.Null(gone.BinaryDirectory);
         var listed = Assert.Single(await new GameLibraryScanner([new ManualGameDetector(store)]).ScanAsync());
         Assert.True(listed.FolderMissing);
+    }
+
+    [Fact]
+    public void FaugusDetector_ListsAnUncreatedPrefix_ThenEnrichesItAfterFirstLaunch()
+    {
+        var gameDir = Directory.CreateDirectory(Path.Combine(_root, "faugus-game")).FullName;
+        var exe = Path.Combine(gameDir, "Game.exe");
+        File.WriteAllText(exe, "MZ");
+        var plannedPrefix = Path.Combine(_root, "configured-elsewhere", "prefix");
+        var registry = Path.Combine(_root, "faugus-data", "games.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(registry)!);
+        File.WriteAllText(registry, JsonSerializer.Serialize(new[] { new { title = "Faugus Demo", gameid = "faugus-demo", path = exe, prefix = plannedPrefix } }));
+
+        var beforeFirstLaunch = Assert.Single(FaugusGameDetector.DetectIn([registry], _root, "faugus-launcher", default));
+        Assert.Equal("Faugus", beforeFirstLaunch.Source);
+        Assert.Null(beforeFirstLaunch.PrefixPath);
+        Assert.Equal("Windows/Proton (prefix not created)", beforeFirstLaunch.Runner);
+        Assert.Equal("faugus-launcher --game 'faugus-demo'", beforeFirstLaunch.LaunchCommand);
+
+        Directory.CreateDirectory(Path.Combine(plannedPrefix, "drive_c"));
+        File.WriteAllText(Path.Combine(plannedPrefix, "system.reg"), "WINE REGISTRY Version 2");
+        var runtime = Directory.CreateDirectory(Path.Combine(_root, "runtimes", "Proton-Custom", "files", "bin")).FullName;
+        File.WriteAllText(Path.Combine(runtime, "wine"), "");
+        File.WriteAllText(Path.Combine(runtime, "wineserver"), "");
+        File.WriteAllText(Path.Combine(_root, "runtimes", "Proton-Custom", "proton"), "");
+        File.WriteAllText(Path.Combine(plannedPrefix, "config_info"), "Proton-Custom\n" + Path.Combine(_root, "runtimes", "Proton-Custom", "files", "share", "fonts") + "/\n");
+
+        var afterFirstLaunch = Assert.Single(FaugusGameDetector.DetectIn([registry], _root, "faugus-launcher", default));
+        Assert.Equal(plannedPrefix, afterFirstLaunch.PrefixPath);
+        Assert.Equal("Faugus Proton", afterFirstLaunch.Runner);
+        Assert.Equal("Proton-Custom", afterFirstLaunch.CompatibilityTool);
+        Assert.Equal("proton", afterFirstLaunch.CompatibilityLayerType);
+        Assert.Equal(Path.Combine(runtime, "wine"), afterFirstLaunch.WineBinaryPath);
     }
 
     // Final detect-deploy review, nit 3: a missing folder fails closed even when something else supplies a target (an
