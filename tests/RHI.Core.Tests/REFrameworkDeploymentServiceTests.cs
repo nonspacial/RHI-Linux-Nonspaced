@@ -25,6 +25,11 @@ public sealed partial class REFrameworkDeploymentServiceTests : IDisposable
         game.EngineHint = "Unreal Engine 5.4";
         Assert.False(REFrameworkDeploymentService.IsGameEligible(game));
 
+        // "Empire Engine" contains the character sequence "RE Engine". It is not Capcom's RE Engine and must
+        // never gate its ReShade deployment behind RE Framework.
+        game.EngineHint = "Empire Engine";
+        Assert.False(REFrameworkDeploymentService.IsGameEligible(game));
+
         game.EngineHint = "RE Engine";
         game.ForcedArchitecture = PeArchitecture.X86;
         Assert.False(REFrameworkDeploymentService.IsGameEligible(game));
