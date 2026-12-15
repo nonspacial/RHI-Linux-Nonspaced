@@ -258,6 +258,9 @@
         "resolved": "2.32.10",
         "contentHash": "XSm79DEYh48nrkof1QbBvC5XclBZnpcaTbjbSpMBUAT2qoZ8DwftI3+YEKkmLO3pYpSuPg9yhdPt2jbxyxQdHQ=="
       },
+      "rhi.cliprotocol": {
+        "type": "Project"
+      },
       "rhi.core": {
         "type": "Project"
       },

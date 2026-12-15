@@ -72,20 +72,35 @@ public partial class MainWindowViewModel
             if (await confirm(prompt) is not { } answer) return;
             uninstall = answer && prompt.OffersUninstall;
         }
+        await RemoveGameFromRhiCoreAsync(game, uninstall);
+    }
+
+    /// <summary>
+    /// Remove from RHI after its question was answered (#329: shared with rhi-cli's game remove): optionally each RHI
+    /// component through its own journaled removal, then the game off the list (Settings › Removed games brings it back).
+    /// <c>Removed</c> is false when it didn't run (busy, a library repair) or the library couldn't be saved; <c>Kept</c>
+    /// names the components that stayed.
+    /// </summary>
+    internal async Task<(bool Removed, IReadOnlyList<ManagedComponentKind> Kept, string Line)> RemoveGameFromRhiCoreAsync(DetectedGame game, bool uninstall)
+    {
         // #293 (upstream 2.9.0): "Also uninstall all RHI-managed components" — each through its own journaled removal.
         // Upstream removes the game whatever happens and only logs a failure; here a component that stays is named.
         string? kept = null;
+        IReadOnlyList<ManagedComponentKind> keptKinds = [];
         if (uninstall)
         {
             using var op = BeginOperation("component", cancellable: false);
-            if (op is null) return; // BeginOperation said another operation runs
+            if (op is null) return (false, keptKinds, StatusText); // BeginOperation said another operation runs
             StatusText = UiLocalizationService.Format("Removed.Uninstalling", game.Name);
             var result = await _managedComponents.RemoveAllComponentsAsync(game, op.Token);
             if (!result.Success)
+            {
+                keptKinds = result.Kept.Select(k => k.Component).ToArray();
                 kept = UiLocalizationService.Format("Removed.KeptComponents", string.Join("; ", result.Kept.Select(k =>
                     $"{LinuxManagedComponentService.DisplayDependencyName(k.Component)} ({UiLocalizationService.Present(k.Reason)})")));
+            }
         }
-        if (LibraryWritesPaused()) return;
+        if (LibraryWritesPaused()) return (false, keptKinds, StatusText);
         AdoptRestoredLibraryFile();
         var key = LinuxGameLibraryStore.GameKey(game);
         var state = WorkingLibraryCopy();
@@ -95,16 +110,17 @@ public partial class MainWindowViewModel
         if (TryPersist(() => _libraryStore.Save(state), "Ui.WhatGameLibrary", sessionOnly: false) is { } notSaved)
         {
             StatusText = kept is null ? notSaved : notSaved + " " + kept;
-            return;
+            return (false, keptKinds, StatusText);
         }
         _libraryState = state;
         _library.SetGames(_library.AllGames.Where(candidate => !ReferenceEquals(candidate, game)).ToArray());
         ApplyFilter();
-        SelectedGame = Games.FirstOrDefault()?.Game;
+        if (ReferenceEquals(SelectedGame, game) || SelectedGame is null) SelectedGame = Games.FirstOrDefault()?.Game;
         LoadRemovedGames();
         UiExceptionGuard.Forget(RefreshLibraryFactsAsync(), "RefreshLibraryFactsAsync");
         var done = UiLocalizationService.Format("Removed.Done", game.Name);
         StatusText = kept is null ? done : done + " " + kept;
+        return (true, keptKinds, StatusText);
     }
 
     /// <summary>Restore from Settings: the game comes back with the next scan, which runs now (or once the gate is free).</summary>

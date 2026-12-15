@@ -253,7 +253,8 @@ public sealed partial class ManualGamesViewModel : PanelViewModel
             // the move from there now.
             if (!Host.WorkingLibraryCopy().GameEdits.ContainsKey(LinuxGameLibraryStore.GameKey(SelectedGame)))
                 return await MoveLeftBehindAsync(SelectedGame, oldDir);
-            return await ResetMovingInstallsAsync(oldDir, saved);
+            var (reset, resetMessage, _) = await ResetMovingInstallsAsync(oldDir, saved, folderOnly: false);
+            return (reset, resetMessage);
         }
         var state = Host.WorkingLibraryCopy();
         var key = LinuxGameLibraryStore.GameKey(SelectedGame);
@@ -270,6 +271,65 @@ public sealed partial class ManualGamesViewModel : PanelViewModel
                 : TF("Vm.NoManualOverridesWereSaved", name);
         StatusText = message;
         return (true, message);
+    }
+
+    /// <summary>What a folder-only reset did (#329 review S16): whether it changed the folder, and moved RHI's installs.</summary>
+    internal sealed record FolderResetOutcome(bool Ok, bool Changed, bool ModsMoved, string Message);
+
+    /// <summary>
+    /// #329 review S16 (rhi-cli game reset-folder, upstream Reset install folder): only the folder and patch-target fields
+    /// of the selected game's edit go; its launch command, display and wiki names and bitness stay. A game with no folder
+    /// of its own is unchanged. RHI's installs move as Reset moves them (its question decides).
+    /// </summary>
+    internal async Task<FolderResetOutcome> ResetSelectedGameFolderAsync()
+    {
+        if (SelectedGame is not { } game) return new(false, false, false, T("Vm.SelectGameFirst"));
+        var key = LinuxGameLibraryStore.GameKey(game);
+        var state = Host.WorkingLibraryCopy();
+        var hasFolder = state.GameEdits.TryGetValue(key, out var edit) && HasFolder(edit);
+        if (Host.DeploymentRecords.FindAll(game).Count > 0)
+        {
+            var oldDir = InstallsFolder(game);
+            if (!hasFolder)
+            {
+                // m15: installs left in a folder chosen before: Reset offers the move from there; otherwise nothing to reset
+                if (Host.InstallFolderLeftBehind(game) is null || oldDir is null) return new(true, false, false, TF("Vm.NoManualOverridesWereSaved", game.Name));
+                var (moved, movedMessage) = await MoveLeftBehindAsync(game, oldDir);
+                return new(moved, Changed: false, ModsMoved: moved, movedMessage); // #329 review r3 (S16): the folder itself didn't change
+            }
+            if (oldDir is null || Host.InstallsIn(game, oldDir).Count == 0)
+                return new(false, false, false, T("Vm.RemoveRHIManagedComponentsBeforeRestoring"));
+            var (reset, message, modsMoved) = await ResetMovingInstallsAsync(oldDir, null, folderOnly: true);
+            return new(reset, reset, modsMoved, message);
+        }
+        if (!hasFolder) return new(true, false, false, TF("Vm.NoManualOverridesWereSaved", game.Name));
+        if (WithoutFolder(edit!) is { } kept) state.GameEdits[key] = kept;
+        else state.GameEdits.Remove(key);
+        if (Host.SaveLibraryCopy(state) is { } notSaved) return new(false, false, false, notSaved);
+        Host.AdoptLibraryCopy(state);
+        Host.Session.Invalidate(game);
+        var done = await Host.RefreshWhenIdleAsync(MainWindowViewModel.NoDetectors)
+            ? TF("Vm.ManualOverridesRemovedAutomaticDetectionWas", game.Name)
+            : TF("Vm.ChangesSavedButLibraryWasNot", game.Name);
+        StatusText = done;
+        return new(true, true, false, done);
+    }
+
+    private static bool HasFolder(LinuxGameEditOverride edit)
+        => !string.IsNullOrWhiteSpace(edit.PatchExecutablePath) || !string.IsNullOrWhiteSpace(edit.GameRootPath) || !string.IsNullOrWhiteSpace(edit.BinaryDirectory);
+
+    /// <summary>The edit with its folder and patch target taken out (S16), or null when nothing else is left in it.</summary>
+    private static LinuxGameEditOverride? WithoutFolder(LinuxGameEditOverride edit)
+    {
+        var kept = new LinuxGameEditOverride
+        {
+            LaunchProvider = edit.LaunchProvider,
+            LaunchCommand = edit.LaunchCommand,
+            DisplayName = edit.DisplayName,
+            WikiName = edit.WikiName,
+            Architecture = edit.Architecture,
+        }.Normalize();
+        return kept.IsEmpty() ? null : kept;
     }
 
     /// <summary>
@@ -299,29 +359,31 @@ public sealed partial class ManualGamesViewModel : PanelViewModel
     /// edit, so the reset is saved first; RHI then offers to move the installs there. Declined (or a move that cannot run),
     /// the edit is put back and the game keeps the folder the user chose, with its installs.
     /// </summary>
-    private async Task<(bool Reset, string Message)> ResetMovingInstallsAsync(string oldDir, Action? saved)
+    /// <param name="folderOnly">S16: take out only the edit's folder fields (rhi-cli reset-folder); false: the whole edit (the dialog's Reset).</param>
+    private async Task<(bool Reset, string Message, bool Moved)> ResetMovingInstallsAsync(string oldDir, Action? saved, bool folderOnly)
     {
         var game = SelectedGame!;
         var oldGame = game.ShallowClone();
         var key = LinuxGameLibraryStore.GameKey(game);
         var state = Host.WorkingLibraryCopy();
-        if (!state.GameEdits.TryGetValue(key, out var previous)) return (false, T("Vm.RemoveRHIManagedComponentsBeforeRestoring"));
-        state.GameEdits.Remove(key);
+        if (!state.GameEdits.TryGetValue(key, out var previous)) return (false, T("Vm.RemoveRHIManagedComponentsBeforeRestoring"), false);
+        if (folderOnly && WithoutFolder(previous) is { } kept) state.GameEdits[key] = kept;
+        else state.GameEdits.Remove(key);
         Host.FolderChangeRunning = true;
         try
         {
-            if (Host.SaveLibraryCopy(state) is { } notSaved) return (false, notSaved);
+            if (Host.SaveLibraryCopy(state) is { } notSaved) return (false, notSaved, false);
             Host.AdoptLibraryCopy(state);
             saved?.Invoke();
             Host.Session.Invalidate(game);
-            if (!await Host.RefreshWhenIdleAsync(MainWindowViewModel.NoDetectors)) return (true, StatusText = TF("Vm.ChangesSavedButLibraryWasNot", game.Name));
+            if (!await Host.RefreshWhenIdleAsync(MainWindowViewModel.NoDetectors)) return (true, StatusText = TF("Vm.ChangesSavedButLibraryWasNot", game.Name), false);
             var reset = Host.AllGames.FirstOrDefault(candidate => string.Equals(LinuxGameLibraryStore.GameKey(candidate), key, StringComparison.OrdinalIgnoreCase));
-            if (reset is null) return (true, StatusText = TF("Vm.ChangesSavedButLibraryWasNot", game.Name));
+            if (reset is null) return (true, StatusText = TF("Vm.ChangesSavedButLibraryWasNot", game.Name), false);
             Host.Select(reset);
             await Host.ReprobeGameAsync(reset);
             var newDir = reset.BinaryDirectory;
             if (newDir is null || PathEquals(newDir, oldDir))
-                return (true, StatusText = TF("Vm.ManualOverridesRemovedAutomaticDetectionWas", game.Name));
+                return (true, StatusText = TF("Vm.ManualOverridesRemovedAutomaticDetectionWas", game.Name), false);
             string reason;
             if (!await Host.AskFolderMoveAsync(oldGame, oldDir, newDir))
                 reason = TF("FolderMove.NotChanged", game.Name, oldDir);
@@ -333,20 +395,20 @@ public sealed partial class ManualGamesViewModel : PanelViewModel
                     await Host.ReprobeGameAsync(reset);
                     var done = TF("FolderMove.Done", game.Name, newDir) + " " + TF("Vm.ManualOverridesRemovedAutomaticDetectionWas", game.Name);
                     Host.RaiseNotice(done);
-                    return (true, done);
+                    return (true, done, true);
                 }
                 reason = UiLocalizationService.Present(result.Message);
             }
             // Put the user's folder back: the installs stay where they are and keep working.
             var back = Host.WorkingLibraryCopy();
             back.GameEdits[key] = previous;
-            if (Host.SaveLibraryCopy(back) is { } notRestored) return (false, StatusText = notRestored);
+            if (Host.SaveLibraryCopy(back) is { } notRestored) return (false, StatusText = notRestored, false);
             Host.AdoptLibraryCopy(back);
             Host.Session.Invalidate(reset); // its analysis is the reset folder's: the edit's folder is analysed again
             await Host.RefreshWhenIdleAsync(MainWindowViewModel.NoDetectors);
             var undone = TF("FolderMove.ResetUndone", game.Name, reason);
             Host.RaiseNotice(undone);
-            return (false, undone);
+            return (false, undone, false);
         }
         finally
         {
@@ -453,21 +515,28 @@ public sealed partial class ManualGamesViewModel : PanelViewModel
     private async Task RemoveManualGameAsync()
     {
         if (SelectedGame is not { IsManuallyAdded: true } selected) return;
+        await RemoveManualGameCoreAsync(selected);
+    }
+
+    /// <summary>Remove manual entry (#329: shared with rhi-cli's game remove); true when the entry was removed and saved.</summary>
+    internal async Task<bool> RemoveManualGameCoreAsync(DetectedGame selected)
+    {
         // Mutate a copy; the live state changes only once the save succeeded. Matched by every folder the
         // entry may have been saved with (an edit or the manifest may have moved InstallPath).
         var state = Host.WorkingLibraryCopy();
         if (state.RemoveManualEntriesFor(selected) == 0)
         {
             StatusText = TF("Vm.SavedManualEntryWasNotFound", selected.Name);
-            return;
+            return false;
         }
         // #293 (upstream 2.9.0): a game added from a custom game folder is not offered again by the next scan.
         state.IgnoreCustomFolderGame(selected.LibraryIdentityPath ?? selected.InstallPath);
-        if (Host.SaveLibraryCopy(state) is not null) return;
+        if (Host.SaveLibraryCopy(state) is not null) return false;
         Host.AdoptLibraryCopy(state);
         StatusText = await Host.RefreshWhenIdleAsync(MainWindowViewModel.ManualOnly)
             ? TF("Vm.RemovedFromManualLibraryGameFiles", selected.Name)
             : TF("Vm.RemovedFromManualLibraryButList", selected.Name);
+        return true;
     }
 
     private static bool PathEquals(string? left, string? right)

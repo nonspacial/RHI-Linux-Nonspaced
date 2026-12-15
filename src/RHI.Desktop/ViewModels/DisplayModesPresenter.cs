@@ -212,13 +212,13 @@ public sealed partial class DisplayModesPresenter : ObservableObject
     public async Task<string> SwitchAsync(DetectedGame game, string? modeId, CancellationToken cancellationToken = default)
         => (await SwitchWithResultAsync(game, modeId, cancellationToken)).Line;
 
-    private async Task<(string Line, DisplayModeService.SwitchResult? Result)> SwitchWithResultAsync(DetectedGame game, string? modeId, CancellationToken cancellationToken = default)
+    private async Task<(string Line, DisplayModeService.SwitchResult? Result, string? NotSaved)> SwitchWithResultAsync(DetectedGame game, string? modeId, CancellationToken cancellationToken = default)
     {
-        if (Refusal(game) is { } refused) return (refused, null);
-        if (_switching) return (T("Dm.Busy"), null);
+        if (Refusal(game) is { } refused) return (refused, null, null);
+        if (_switching) return (T("Dm.Busy"), null, null);
         IPanelHost panel = _shell;
         using var op = panel.BeginOperation("display-mode", cancellable: false);
-        if (op is null) return (T("Vm.AnotherRHIOperationAlreadyRunning"), null);
+        if (op is null) return (T("Vm.AnotherRHIOperationAlreadyRunning"), null, null);
         _switching = true;
         try
         {
@@ -229,7 +229,7 @@ public sealed partial class DisplayModesPresenter : ObservableObject
                 : await Service.SwitchAsync(ctx, modeId, cancellationToken);
             var notSaved = Finish(ctx);
             var line = DisplayModeText.Summary(result);
-            return (notSaved is null ? line : line + " " + notSaved, result);
+            return (notSaved is null ? line : line + " " + notSaved, result, notSaved);
         }
         finally { _switching = false; }
     }
@@ -328,19 +328,57 @@ public sealed partial class DisplayModesPresenter : ObservableObject
     }
 
     /// <summary>
-    /// Deletes the game's Custom mode; when the game is in it, its mode is turned off first (normal values written). A
-    /// game that could not be turned off keeps its values from before modes as a pending restore (w14 final review M3).
+    /// Deletes the game's Custom mode: display-modes.json first, then, when the game is in it, its mode is turned off
+    /// (normal values written). A game that could not be turned off keeps its values from before modes as a pending
+    /// restore (w14 final review M3).
     /// </summary>
-    public async Task<string?> DeleteCustomAsync(DetectedGame game)
+    public async Task<CustomDeleteOutcome> DeleteCustomAsync(DetectedGame game)
     {
+        // #329 review r4 (S21/S28): display-modes.json is saved first, as it will be once the mode is gone; a save that fails
+        // changes nothing, in memory or on disk. Only then is a game in Custom turned off (its normal values written) and the
+        // mode deleted here too.
+        var key = Key(game);
+        var active = DisplayModeStore.IsCustom(Store.ActiveModeId(key));
+        var after = new DisplayModeStore();
+        after.Load(Store.Snapshot());
+        after.DeleteCustom(key);
+        if (Save(after.Snapshot()) is { } notSaved) return new CustomDeleteOutcome(Deleted: false, WasActive: active, Restored: false, null, notSaved);
         string? line = null;
-        if (DisplayModeStore.IsCustom(Store.ActiveModeId(Key(game))))
-            line = Refusal(game) is null ? await SwitchAsync(game, null) : null;
-        Store.DeleteCustom(Key(game));
-        Save();
+        string? restoreProblem = null;
+        var restored = !active;
+        if (active && Refusal(game) is null)
+        {
+            var (switchLine, result, switchNotSaved) = await SwitchWithResultAsync(game, null);
+            line = switchLine;
+            restored = result is { TurnedOff: true } && switchNotSaved is null;
+            if (result is { TurnedOff: true } && switchNotSaved is not null)
+            {
+                // #329 S29: the game's settings were put back but not saved (game-library.json): the restore stays pending,
+                // with the values Off wrote as the game's values from before modes, until they can be saved
+                var pending = after.Snapshot();
+                if (!pending.Games.TryGetValue(key, out var state)) pending.Games[key] = state = new GameDisplayModeState();
+                state.Mode = null;
+                state.RestorePending = true;
+                state.Original ??= new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+                foreach (var written in result.Written) state.Original.TryAdd(written.Item.Key, written.Value);
+                Store.Load(pending);
+                restoreProblem = switchNotSaved;
+            }
+        }
+        if (restoreProblem is null) Store.DeleteCustom(key);
+        if (Save() is { } lateProblem) line = line is null ? lateProblem : line + " " + lateProblem;
         RaiseChanged();
-        return line;
+        return new CustomDeleteOutcome(Deleted: true, WasActive: active, Restored: restored, line, RestoreProblem: restoreProblem);
     }
+
+    /// <summary>
+    /// #329 review r2 (S15): what deleting a Custom mode did. <paramref name="Restored"/> is false only when the game was in
+    /// Custom and its normal values could not all be written back (they stay as a pending restore); <paramref name="Line"/>
+    /// is the turn-off summary when the game was in Custom. <paramref name="NotSaved"/> is why display-modes.json couldn't be
+    /// saved (nothing was deleted then); <paramref name="RestoreProblem"/> why the game's settings put back weren't saved
+    /// (its restore stays pending then).
+    /// </summary>
+    public sealed record CustomDeleteOutcome(bool Deleted, bool WasActive, bool Restored, string? Line, string? NotSaved = null, string? RestoreProblem = null);
 
     /// <summary>
     /// Ticks or unticks a setting in the game's Custom mode, or sets its value. While the game is in Custom the result
@@ -499,13 +537,13 @@ public sealed partial class DisplayModesPresenter : ObservableObject
 
     // ── Saving ────────────────────────────────────────────────────────────────
 
-    /// <summary>Saves display-modes.json; the localised refusal, or null when saved.</summary>
-    private string? Save()
+    /// <summary>Saves display-modes.json (the store, or <paramref name="data"/>); the localised refusal, or null when saved.</summary>
+    private string? Save(DisplayModeData? data = null)
     {
         if (_unreadable && File.Exists(_file.FilePath)) return TF("Dm.FileUnreadable", _file.FilePath);
         try
         {
-            _file.Save(Store.Snapshot());
+            _file.Save(data ?? Store.Snapshot());
             return null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonStoreUnavailableException)

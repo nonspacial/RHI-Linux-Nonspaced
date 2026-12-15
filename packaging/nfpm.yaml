@@ -2,6 +2,7 @@
 # RHI_VERSION and RHI_PKG_ROOT come from the script; RHI_PKG_ROOT is the staged tree:
 #   opt/rhi-linux/                self-contained linux-x64 publish (no .pdb)
 #   usr/bin/rhi-linux             packaging/rhi-linux-launcher.sh
+#   usr/bin/rhi-cli               packaging/rhi-cli-launcher.sh (#329: rhi-cli, in /opt/rhi-linux beside RHI)
 #   usr/share/applications/rhi-linux.desktop, usr/share/icons/hicolor/96x96/apps/rhi-linux.png
 #
 # Dependencies are what the bundled build loads from the system, checked against the publish
@@ -40,6 +41,11 @@ contents:
     expand: true
   - src: ${RHI_PKG_ROOT}/usr/bin/rhi-linux
     dst: /usr/bin/rhi-linux
+    expand: true
+    file_info:
+      mode: 0755
+  - src: ${RHI_PKG_ROOT}/usr/bin/rhi-cli
+    dst: /usr/bin/rhi-cli
     expand: true
     file_info:
       mode: 0755

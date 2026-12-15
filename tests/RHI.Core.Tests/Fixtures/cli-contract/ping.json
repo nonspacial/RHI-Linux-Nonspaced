@@ -1,0 +1,12 @@
+{
+  "source": "RHI-2.9.6.10:RenoDXCommander/Services/ControlCommands.cs PingResult",
+  "reply": {
+    "app": "string",
+    "version": "string",
+    "pid": "number",
+    "loading": "boolean",
+    "games": "number",
+    "busyWith?": "string"
+  },
+  "linuxExtras": []
+}

@@ -67,6 +67,8 @@ public sealed partial class MainWindow : Window
         InitializeInlineCogs(); // w14/layouts-a (#304): a ⚙ opens under its component in Tabs
         InitializeSpotlight(); // w14/layouts-b (#305): Spotlight's strip, banner, tiles and side panel
         InitializeController(); // w14/layouts-b (#308): a game controller in Spotlight
+        // #329 S34: rhi-cli's settings set --restart starts RHI again the way Restart now does
+        DataContextChanged += (_, _) => { if (DataContext is MainWindowViewModel model) model.ControlRestart = () => RestartRhi(""); };
         _detailLayoutStore = new DetailSectionLayoutStore();
         _detailLayout = _detailLayoutStore.Load();
         ApplyDetailSectionLayout();
@@ -226,9 +228,12 @@ public sealed partial class MainWindow : Window
 
     /// <summary>#328 (upstream RestartRhi): RHI starts again once this one has closed, on Settings › General; false when it
     /// can't be started again (Settings then says so).</summary>
-    private bool RestartIntoSettings()
+    private bool RestartIntoSettings() => RestartRhi(SettingsSections.General);
+
+    /// <summary>#329 S34: rhi-cli's settings set --restart (no section: the new RHI opens as it normally does).</summary>
+    internal bool RestartRhi(string section)
     {
-        if (!AppRestart.TryStart(SettingsSections.General)) return false;
+        if (!AppRestart.TryStart(section)) return false;
         _forceClose = true; // past "Hide to tray when closing"
         if (Avalonia.Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime desktop)
             desktop.Shutdown();

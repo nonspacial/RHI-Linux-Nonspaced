@@ -1,0 +1,10 @@
+{
+  "source": "RHI Linux deviation (UPSTREAM.md #329): upstream returns GameReportEncoder.BuildReport as JSON; RHI Linux returns its masked Markdown report",
+  "reply": {
+    "game": "string",
+    "store": "string|null",
+    "format": "string",
+    "report": "string"
+  },
+  "linuxExtras": []
+}

@@ -1,0 +1,14 @@
+{
+  "source": "RHI-2.9.6.10:RenoDXCommander/MainWindow.Control.Expanded.cs BuildDisplayModeListReply",
+  "reply": {
+    "enabled": "boolean",
+    "modes": [
+      {
+        "id": "string",
+        "name": "string",
+        "values": "object"
+      }
+    ]
+  },
+  "linuxExtras": []
+}

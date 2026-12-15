@@ -10,6 +10,10 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RHI.Desktop", "src/RHI.Desk
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RHI.Core.Tests", "tests/RHI.Core.Tests/RHI.Core.Tests.csproj", "{8B4EF4CF-F5D0-4CDF-A23E-2AE017C0F1D5}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RHI.CliProtocol", "src/RHI.CliProtocol/RHI.CliProtocol.csproj", "{8A0317B4-7769-4BDF-8D5D-0BCD5AC7AF9F}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RHI.Cli", "src/RHI.Cli/RHI.Cli.csproj", "{606B475A-7C43-4E4A-A64D-7C896802C3F4}"
+EndProject
 Global
   GlobalSection(SolutionConfigurationPlatforms) = preSolution
     Debug|Any CPU = Debug|Any CPU
@@ -32,5 +36,13 @@ Global
     {8B4EF4CF-F5D0-4CDF-A23E-2AE017C0F1D5}.Debug|Any CPU.Build.0 = Debug|Any CPU
     {8B4EF4CF-F5D0-4CDF-A23E-2AE017C0F1D5}.Release|Any CPU.ActiveCfg = Release|Any CPU
     {8B4EF4CF-F5D0-4CDF-A23E-2AE017C0F1D5}.Release|Any CPU.Build.0 = Release|Any CPU
+    {8A0317B4-7769-4BDF-8D5D-0BCD5AC7AF9F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+    {8A0317B4-7769-4BDF-8D5D-0BCD5AC7AF9F}.Debug|Any CPU.Build.0 = Debug|Any CPU
+    {8A0317B4-7769-4BDF-8D5D-0BCD5AC7AF9F}.Release|Any CPU.ActiveCfg = Release|Any CPU
+    {8A0317B4-7769-4BDF-8D5D-0BCD5AC7AF9F}.Release|Any CPU.Build.0 = Release|Any CPU
+    {606B475A-7C43-4E4A-A64D-7C896802C3F4}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+    {606B475A-7C43-4E4A-A64D-7C896802C3F4}.Debug|Any CPU.Build.0 = Debug|Any CPU
+    {606B475A-7C43-4E4A-A64D-7C896802C3F4}.Release|Any CPU.ActiveCfg = Release|Any CPU
+    {606B475A-7C43-4E4A-A64D-7C896802C3F4}.Release|Any CPU.Build.0 = Release|Any CPU
   EndGlobalSection
 EndGlobal

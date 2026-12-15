@@ -352,9 +352,19 @@
           "Avalonia.Fonts.Inter": "[12.1.2, )",
           "Avalonia.Themes.Fluent": "[12.1.2, )",
           "CommunityToolkit.Mvvm": "[8.4.0, )",
+          "RHI.CliProtocol": "[2.9.4, )",
           "RHI.Core": "[2.9.4, )",
           "RHI.Platform.Linux": "[2.9.4, )"
         }
+      },
+      "rhi-cli": {
+        "type": "Project",
+        "dependencies": {
+          "RHI.CliProtocol": "[2.9.4, )"
+        }
+      },
+      "rhi.cliprotocol": {
+        "type": "Project"
       },
       "rhi.core": {
         "type": "Project"

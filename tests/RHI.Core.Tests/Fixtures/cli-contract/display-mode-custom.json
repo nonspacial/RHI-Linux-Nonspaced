@@ -1,0 +1,18 @@
+{
+  "source": "RHI-2.9.6.10:RenoDXCommander/MainWindow.Control.Display.cs RunDisplayModeCustomForControlAsync",
+  "reply": {
+    "game": "string",
+    "store": "string|null",
+    "changed": "boolean",
+    "enabled": "boolean",
+    "activeMode": "string",
+    "hasCustom": "boolean",
+    "values": "object",
+    "problems?": [
+      "string"
+    ]
+  },
+  "linuxExtras": [
+    "restored"
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "source": "RHI-2.9.6.10:RenoDXCommander/MainWindow.Control.Expanded.cs BuildShadersListReply",
+  "reply": {
+    "packs": [
+      {
+        "id": "string",
+        "name": "string",
+        "category": "string",
+        "description": "string",
+        "repoUrl": "string|null",
+        "cached": "boolean",
+        "selected": "boolean"
+      }
+    ]
+  },
+  "linuxExtras": []
+}

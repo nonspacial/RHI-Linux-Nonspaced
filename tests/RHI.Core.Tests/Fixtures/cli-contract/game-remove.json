@@ -1,0 +1,16 @@
+{
+  "source": "RHI-2.9.6.10:RenoDXCommander/MainWindow.Control.Library.cs RunGameRemoveForControlAsync",
+  "reply": {
+    "game": "string",
+    "store": "string|null",
+    "removed": "boolean",
+    "uninstalled": [
+      "string"
+    ],
+    "leftInFolder": [
+      "string"
+    ],
+    "undo": "string"
+  },
+  "linuxExtras": []
+}

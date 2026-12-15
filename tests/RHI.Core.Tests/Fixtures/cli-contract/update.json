@@ -1,0 +1,17 @@
+{
+  "source": "RHI-2.9.6.10:RenoDXCommander/MainWindow.Control.Expanded.cs RunUpdateForControlAsync",
+  "reply": {
+    "scope": "string",
+    "gamesChecked": "number",
+    "remainingUpdates": "number",
+    "notUpdated": [
+      {
+        "game": "string",
+        "store": "string|null",
+        "component": "string",
+        "reason": "string"
+      }
+    ]
+  },
+  "linuxExtras": []
+}

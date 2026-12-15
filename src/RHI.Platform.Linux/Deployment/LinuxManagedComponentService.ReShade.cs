@@ -47,6 +47,9 @@ public sealed partial class LinuxManagedComponentService
     private DetectedGame ReShadeViewForDxvkHdr(DetectedGame game) => _reshade is null ? game : _reshade.ViewForDxvkHdr(game);
 
     public IReadOnlyList<ReShadeShaderPackInfo> AvailableReShadeShaderPacks => _reshade.AvailableShaderPacks;
+
+    /// <summary>#329: the shader-pack service ReShade installs use.</summary>
+    public ReShadeShaderPackService ReShadeShaderPackService => _reshade.ShaderPacks;
     /// <summary>#194 (upstream CacheAllShaders): stages every shader pack not in the cache yet; cache only.</summary>
     public Task<int> PrefetchShaderPacksAsync(CancellationToken cancellationToken = default) => _reshade.PrefetchShaderPacksAsync(cancellationToken);
 

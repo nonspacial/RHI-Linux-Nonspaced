@@ -1,3 +1,4 @@
+using RHI.Core.Services;
 using RHI.Desktop.Diagnostics;
 using RHI.Desktop.Localization;
 using RHI.Platform.Linux.Settings;
@@ -150,21 +151,34 @@ public sealed class SettingsViewModel : PanelViewModel
     /// while another operation runs; it cannot be cancelled part-way (a half-deleted cache would only be re-downloaded,
     /// but the count would be wrong).
     /// </summary>
-    public async Task<string> PurgeLinuxCacheAsync()
+    public async Task<string> PurgeLinuxCacheAsync() => (await PurgeLinuxCacheCoreAsync()).Line;
+
+    /// <summary>
+    /// Clear cache (Settings › Folders and logs; #329: rhi-cli's cache clear staging): the files removed and their size,
+    /// null when it didn't run (busy) or failed, with the line to show.
+    /// </summary>
+    internal async Task<(int? Files, long Bytes, string Line)> PurgeLinuxCacheCoreAsync()
     {
         using var op = BeginOperation("clear-cache", cancellable: false);
-        if (op is null) return T("Vm.AnotherRHIOperationAlreadyRunning");
+        if (op is null) return (null, 0, T("Vm.AnotherRHIOperationAlreadyRunning"));
         int removed;
+        long bytes;
         try
         {
-            removed = await Task.Run(_settingsStore.PurgeCache);
+            (removed, bytes) = await Task.Run(() =>
+            {
+                var size = Directory.Exists(_settingsStore.CacheRoot)
+                    ? SafeFileEnumeration.Files(_settingsStore.CacheRoot, ignoreInaccessible: true).Sum(f => { try { return new FileInfo(f).Length; } catch (IOException) { return 0L; } })
+                    : 0L;
+                return (_settingsStore.PurgeCache(), size);
+            });
         }
         catch (Exception ex)
         {
             UiExceptionGuard.Log.TryWrite("purge cache", ex);
-            return CacheNotClearedText(ex);
+            return (null, 0, CacheNotClearedText(ex));
         }
-        return removed == 0 ? UiLocalizationService.Text("Vm.RHILinuxCacheAlreadyEmpty") : UiLocalizationService.Format("Vm.FileSRemovedFromCache", removed);
+        return (removed, bytes, removed == 0 ? UiLocalizationService.Text("Vm.RHILinuxCacheAlreadyEmpty") : UiLocalizationService.Format("Vm.FileSRemovedFromCache", removed));
     }
 
     /// <summary>Clear-cache failure line; the exception's text in the UI language's presentation.</summary>

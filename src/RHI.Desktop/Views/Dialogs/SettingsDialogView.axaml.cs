@@ -237,7 +237,16 @@ public sealed partial class SettingsDialogView : UserControl
                 nameof(model.ShowMotdOnStartup), "ShowMotd"), tip: T("Win.ShowEachNewMOTDOnceAt")),
             // w14/layouts-b (#308, upstream 2.9.0 Settings › General › Windows): Controller support, saved at once.
             SettingsLayout.Row(T("Pad.Setting"), SettingsLayout.OnOff(() => vm.SpotlightSettings.ControllerSupport,
-                v => Saved(vm.SetControllerSupport(v)), vm, nameof(vm.SpotlightSettings), "ControllerSupport"), T("Pad.SettingHelp"), T("Pad.SettingTip"))));
+                v => Saved(vm.SetControllerSupport(v)), vm, nameof(vm.SpotlightSettings), "ControllerSupport"), T("Pad.SettingHelp"), T("Pad.SettingTip")),
+            // #329 (upstream 2.9.6.6, under Controller support): RHI.Cli (scripts and agents), saved and applied at once.
+            // S6: when it is on but RHI can't listen (no private runtime folder), the row says why, and so does the status line
+            // the moment it is turned on.
+            SettingsLayout.Row(T("Cli.Setting"), SettingsLayout.OnOff(() => vm.ControlSocketEnabled,
+                v => { Saved(vm.SetControlSocketEnabled(v)); if (v && vm.ControlSocketProblem is { } problem) Show(UiLocalizationService.Present(problem)); },
+                vm, nameof(vm.ControlSocketEnabled), "ControlSocket"),
+                // #329: why RHI isn't listening, in the UI language (its phrases are platform| entries; the path stays as it is)
+                vm.ControlSocketProblem is { } notListening ? T("Cli.SettingHelp") + " " + UiLocalizationService.Present(notListening) : T("Cli.SettingHelp"),
+                T("Cli.SettingTip"))));
         // #301 (upstream 2.9.3 Settings › General › Colour theme): the theme, Custom's colours, Share / Import theme.
         // #328 (upstream 2.9.6.4 SettingsHandler.Language): the Language row heads that card, which is then "Language and
         // appearance"; a new pick is saved at once and shows fully after a restart, offered here with Restart now.

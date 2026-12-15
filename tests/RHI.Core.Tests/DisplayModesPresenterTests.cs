@@ -223,7 +223,7 @@ public sealed class DisplayModesPresenterTests : IDisposable
         Assert.Null(await dm.SetCustomItemAsync(game, item, true, "90"));
         Assert.Equal(90u, fx.Library.Load().FpsLimits![LinuxGameLibraryStore.GameKey(game)]); // written now
 
-        var line = await dm.DeleteCustomAsync(game);
+        var line = (await dm.DeleteCustomAsync(game)).Line;
         Assert.StartsWith("Direct Quest: display mode off", line, StringComparison.Ordinal);
         Assert.Null(fx.Library.Load().FpsLimits);
         Assert.Equal(["Monitor", "TV"], dm.SelectedButtons.Select(b => b.Name));

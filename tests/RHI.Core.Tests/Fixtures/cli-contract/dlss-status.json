@@ -1,0 +1,26 @@
+{
+  "source": "RHI-2.9.6.10:RenoDXCommander/MainWindow.Control.Expanded.cs RunDlssStatusForControlAsync",
+  "reply": {
+    "game": "string",
+    "store": "string|null",
+    "nvapiSupported": "boolean",
+    "fgMode": "string",
+    "dmfgOn": "boolean",
+    "detected": {
+      "dlss": "string|null",
+      "dlssd": "string|null",
+      "dlssg": "string|null",
+      "dlssnr": "string|null",
+      "streamline": "string|null"
+    },
+    "presets": {
+      "sr": "string",
+      "rr": "string",
+      "fg": "string",
+      "nr": "string",
+      "srRenderScale": "number",
+      "rrRenderScale": "number"
+    }
+  },
+  "linuxExtras": []
+}

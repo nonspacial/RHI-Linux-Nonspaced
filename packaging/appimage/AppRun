@@ -4,4 +4,13 @@
 # inherited by every game, Wine and Steam process RHI starts.
 set -eu
 HERE="${APPDIR:-$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)}"
+# #329: rhi-cli from the AppImage: `RHI-Linux-….AppImage --cli <command>`, or a symlink to the AppImage named rhi-cli
+# (the runtime passes the name it was started as in ARGV0).
+case "${ARGV0:-}" in
+    rhi-cli|*/rhi-cli) exec "$HERE/usr/bin/rhi-cli" "$@" ;;
+esac
+if [ "${1:-}" = "--cli" ]; then
+    shift
+    exec "$HERE/usr/bin/rhi-cli" "$@"
+fi
 exec "$HERE/usr/bin/RHI" "$@"

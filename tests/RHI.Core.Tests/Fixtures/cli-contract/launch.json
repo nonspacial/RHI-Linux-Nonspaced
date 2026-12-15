@@ -1,0 +1,15 @@
+{
+  "source": "RHI-2.9.6.10:RenoDXCommander/MainWindow.Control.Expanded.cs RunLaunchForControlAsync",
+  "reply": {
+    "game": "string",
+    "store?": "string|null",
+    "launched": "boolean",
+    "alreadyRunning?": "boolean",
+    "safeMode?": "boolean",
+    "setAside?": "number",
+    "otherMods?": [
+      "string"
+    ]
+  },
+  "linuxExtras": []
+}

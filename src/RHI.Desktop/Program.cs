@@ -19,6 +19,7 @@ internal static class Program
         // w3/parity hook: a desktop shortcut (--launch <GameKey>, #162) or an nxm:// link (#99) goes to the RHI already
         // running (single-instance hand-off); this process then exits without a window. Otherwise it starts as before
         // and handles the request itself once its library has loaded.
+        StartMinimized = args.Contains("--minimized", StringComparer.Ordinal); // #329: rhi-cli --start
         PendingHandoff = HandoffRequest.FromArguments(args);
         if (PendingHandoff is { } request && InstanceHandoff.TrySend(request)) return;
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
@@ -26,6 +27,9 @@ internal static class Program
 
     /// <summary>The request this process was started with and could not pass on (handled by <see cref="App"/>).</summary>
     internal static HandoffRequest? PendingHandoff { get; private set; }
+
+    /// <summary>#329: started with <c>--minimized</c> (rhi-cli <c>--start</c>): the window opens minimised.</summary>
+    internal static bool StartMinimized { get; private set; }
 
     public static AppBuilder BuildAvaloniaApp()
         => AppBuilder.Configure<App>()

@@ -1,0 +1,21 @@
+{
+  "source": "RHI-2.9.6.10:RenoDXCommander/MainWindow.Control.cs RunBulkComponentStepAsync (uninstall), RunBulkExtraStepAsync: a changed entry is game, store and status only",
+  "reply": {
+    "component": "string",
+    "action": "string",
+    "total": "number",
+    "changed": "number",
+    "unchanged": "number",
+    "needsConfirmation": "number",
+    "skipped": "number",
+    "failed": "number",
+    "results": [
+      {
+        "game": "string",
+        "store": "string|null",
+        "status": "string"
+      }
+    ]
+  },
+  "linuxExtras": []
+}

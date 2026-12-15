@@ -48,4 +48,6 @@ if [[ "$appimage" == true ]]; then
 fi
 
 dotnet publish src/RHI.Desktop/RHI.Desktop.csproj -c Release -r linux-x64 --self-contained false -o artifacts/linux-x64
-printf '\nBuilt: %s\n' "$ROOT/artifacts/linux-x64/RHI"
+# #329: rhi-cli (scripts and AI agents) beside RHI
+dotnet publish src/RHI.Cli/RHI.Cli.csproj -c Release -r linux-x64 --self-contained false -o artifacts/linux-x64
+printf '\nBuilt: %s\n       %s\n' "$ROOT/artifacts/linux-x64/RHI" "$ROOT/artifacts/linux-x64/rhi-cli"

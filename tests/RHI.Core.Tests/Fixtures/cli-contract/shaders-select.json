@@ -1,0 +1,13 @@
+{
+  "source": "RHI-2.9.6.10:RenoDXCommander/MainWindow.Control.Expanded.cs RunShadersSelectForControl",
+  "reply": {
+    "added": [
+      "string"
+    ],
+    "removed": [
+      "string"
+    ],
+    "selectedCount": "number"
+  },
+  "linuxExtras": []
+}

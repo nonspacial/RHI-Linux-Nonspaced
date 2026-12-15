@@ -660,6 +660,7 @@
   "RHI shows the new language after a restart.": "重启 RHI 后，新语言即会生效。",
   "RHI's language, colours and sizes. Pick a theme, or Custom to choose your own colours. Colours and sizes change straight away.": "设置 RHI 的语言、配色与界面尺寸，可选择预设主题或「自定义」来挑选专属颜色，配色与尺寸会立即生效。",
   "RHI's own updates are never installed without asking.": "安装 RHI 自身的更新前始终会先弹窗确认。",
+  "RHI.Cli (scripts and agents)": "RHI.Cli（脚本与代理）",
   "RTX 20 and 30: Exact gives the same output as NVIDIA; Fast is quicker with small image differences. No effect on RTX 40 and 50. Restart the game to apply.": "RTX 20 和 30 系列：“精确”与 NVIDIA 的输出一致，“快速”更快，但画面有少量差异。对 RTX 40 和 50 系列无效。重启游戏后生效。",
   "RTX 20 and 30: faster Neural Rendering processing with exactly the same output. Restart the game to apply.": "RTX 20 和 30 系列：提高神经渲染处理速度，输出完全一致。重启游戏后生效。",
   "RTX 30 only, DirectX 12, DLSS 310.9.x: faster DLSS Super Resolution for presets L and M. No effect with Ray Reconstruction or DLAA. The image is very close to NVIDIA's but not identical. Restart the game to apply.": "仅适用于 RTX 30 系列、DirectX 12 和 DLSS 310.9.x。可加速预设 L 和 M 的 DLSS 超分辨率，对光线重建或 DLAA 无效。画面与 NVIDIA 原版接近，仍可能有细微差异。重启游戏后生效。",

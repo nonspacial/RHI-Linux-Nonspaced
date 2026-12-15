@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- #329: rhi-cli, upstream RHI.Cli (2.9.6.10) for RHI Linux. It drives a running RHI over the control socket
+       and prints JSON, or runs as a stdio MCP server. Its version is RHI's (<Version> in Directory.Build.props), so
+       `ping` can tell when the client and the running RHI come from different builds. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>rhi-cli</AssemblyName>
+    <RootNamespace>RHI.Cli</RootNamespace>
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="RHI.Core.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The request / reply format and the socket RHI itself uses -->
+    <ProjectReference Include="../RHI.CliProtocol/RHI.CliProtocol.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The agent skill, printed and installed by `rhi-cli skill` -->
+    <EmbeddedResource Include="../../skills/rhi-cli/SKILL.md" LogicalName="SKILL.md" />
+  </ItemGroup>
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Runtime.Versioning.SupportedOSPlatformAttribute">
+      <_Parameter1>linux</_Parameter1>
+    </AssemblyAttribute>
+  </ItemGroup>
+</Project>

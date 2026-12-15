@@ -24,6 +24,12 @@ Not on `main` yet: wave 15 (upstream RHI 2.9.5 to 2.9.6.10).
 - **Translate RHI Linux**: one text file per language, made in the browser on GitHub. Put yours in
   `~/.local/share/rhi-linux/Languages` to try it before sending it; `python3 tools/i18n.py check` catches a missing
   `{0}` or a translated product name. How: [`docs/translating.md`](docs/translating.md) (#328).
+- **rhi-cli and its MCP server** (#329, upstream 2.9.6.6–2.9.6.10 RHI.Cli): `rhi-cli` comes with RHI in every package
+  and drives the running RHI with upstream's commands, options and JSON (games, components and Extras one game or many,
+  launch, updates, DLSS swaps, shader packs, display modes, settings, report); `--start` starts RHI minimised,
+  `rhi-cli mcp --start` is the MCP server for AI clients and `rhi-cli skill --install` installs the agent skill. It
+  talks to RHI over a socket only your user can open; Settings › General › RHI.Cli (scripts and agents) turns it off.
+  Replies keep upstream's JSON field names and types. Commands RHI Linux can't run yet answer `not_available`.
 
 ### RHI updates and data
 

@@ -281,7 +281,7 @@ The validation scripts included in the repository are intended for development a
 ./build.sh && ./install-user.sh
 ```
 
-This installs to `~/.local/opt/rhi-linux` (the previous install is kept as `~/.local/opt/rhi-linux.prev`), links `~/.local/bin/rhi-linux`, adds a menu entry and icon, and refreshes the desktop and icon caches when `update-desktop-database` / `gtk-update-icon-cache` are installed. It warns when `~/.local/bin` is not on `PATH`; the menu entry uses the full path and works either way.
+This installs to `~/.local/opt/rhi-linux` (the previous install is kept as `~/.local/opt/rhi-linux.prev`), links `~/.local/bin/rhi-linux` and `~/.local/bin/rhi-cli`, adds a menu entry and icon, and refreshes the desktop and icon caches when `update-desktop-database` / `gtk-update-icon-cache` are installed. It warns when `~/.local/bin` is not on `PATH`; the menu entry uses the full path and works either way.
 
 ## Going back to an older build
 
@@ -469,6 +469,24 @@ Everything below is on the `main` branch. Dated entries are in [`CHANGELOG.md`](
 * **Edit game** can change the launch command, the name a game is shown under, the wiki mod name used to find its RenoDX mod, and its bitness.
 * **Support:** Settings → Support copies all logs as one zip with your home folder, user name, Steam IDs, tokens and saved keys masked, opens the logs folder and exports the library's game data.
 * **Ported from upstream RHI 2.7.6–2.9.4:** the Tabs and Spotlight layouts, ⚙ Game settings (Block Steam updates), Display modes, OptiScaler forks and custom builds, GITC Uplift, the DLSS5 Tool, HSF, update history, the Available mods list, manifest install warnings, the Donate dialog, mod authors and add-on file names on the game page, Unity per-game RenoDX settings, Control UE ray-reconstruction setup, Neural Rendering version swaps, ShortFuse ZZZ load order, PCGamingWiki single-file data, Luma mods published before they reach the wiki, manifest DLSS/Streamline folder overrides, deferred updates of games that were running, and the Epic Games Launcher inside prefixes.
+
+## Scripts and AI agents (rhi-cli)
+
+`rhi-cli` comes with RHI (in the AppImage, `.deb`, `.rpm` and `.tar.gz`) and drives the running RHI from a terminal, a script or an AI coding agent, with the same commands, options and JSON as upstream's `RHI.Cli`: list and inspect games, add one, install, update and remove components and Extras in one game or many, launch a game, swap DLSS files, deploy shader packs and switch display modes.
+
+```bash
+rhi-cli ping                              # is RHI running? (--start starts it minimised)
+rhi-cli list                              # every game and what is installed
+rhi-cli status "Cyberpunk 2077"           # one game: folder, API, every component
+rhi-cli install reshade "Cyberpunk 2077"  # as the ReShade button; --force answers RHI's questions with yes
+rhi-cli display-mode set "TV"             # every game to the TV display mode ("Off" turns them off)
+rhi-cli --help                            # every command
+```
+
+* **Where it is:** `/usr/bin/rhi-cli` from the `.deb` / `.rpm`, `~/.local/bin/rhi-cli` after `install-user.sh`, `./rhi-cli` in the `.tar.gz` folder, and `./RHI-Linux-v<version>-x86_64.AppImage --cli <command>` (or a symlink to the AppImage named `rhi-cli`).
+* **AI agents:** `rhi-cli mcp --start` is an MCP server over stdio (Claude Code, Claude Desktop, Cursor, VS Code: command `rhi-cli`, arguments `mcp --start`). `rhi-cli skill --install` adds the agent skill to `~/.agents/skills` and to Claude Code's, GitHub Copilot's and Cursor's skills folders.
+* **Safety:** it only reaches an RHI running as your user, over a socket in `$XDG_RUNTIME_DIR/rhi-linux` that only you can open, and it changes only what the buttons change. Settings › General › **RHI.Cli (scripts and agents)** turns it off.
+* Commands for features RHI Linux doesn't have yet, or that are Windows-only, answer `not_available`; `rhi-cli describe` lists them. Details: [`UPSTREAM.md`](UPSTREAM.md#329--rhicli-and-its-mcp-server-scripts-and-ai-agents-296629610).
 
 ## Interface & languages
 

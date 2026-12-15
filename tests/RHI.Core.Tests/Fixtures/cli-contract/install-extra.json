@@ -1,0 +1,11 @@
+{
+  "source": "RHI-2.9.6.10:RenoDXCommander/Services/ControlCommands.cs ExtraResult (MainWindow.Control.cs InstallExtraForControlAsync); RHI Linux leaves an Extra it already installed as it is (changed: false)",
+  "reply": {
+    "id": "string",
+    "changed": "boolean",
+    "reinstalled?": "boolean",
+    "installed": "boolean",
+    "blocked?": "string"
+  },
+  "linuxExtras": []
+}

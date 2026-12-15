@@ -4,9 +4,10 @@
 #   packaging/appimage/build-appimage.sh [--out DIR]
 #
 # Layout (the same as the published AppImage):
-#   AppRun                        runs usr/bin/RHI (no PATH/LD_LIBRARY_PATH changes)
+#   AppRun                        runs usr/bin/RHI (no PATH/LD_LIBRARY_PATH changes); with --cli first, or started
+#                                 through a symlink named rhi-cli, it runs usr/bin/rhi-cli instead (#329)
 #   rhi-linux.desktop, rhi-linux.png, .DirIcon
-#   usr/bin/                      self-contained linux-x64 publish (no .pdb); needs no host .NET
+#   usr/bin/                      self-contained linux-x64 publish of RHI and rhi-cli (no .pdb); needs no host .NET
 #   usr/share/applications/rhi-linux.desktop
 #   usr/share/icons/hicolor/96x96/apps/rhi-linux.png
 #
@@ -84,9 +85,13 @@ mkdir -p "$appdir/usr/bin" "$appdir/usr/share/applications" "$appdir/usr/share/i
 echo "=== PUBLISH linux-x64 self-contained ($version) ==="
 dotnet publish src/RHI.Desktop/RHI.Desktop.csproj -c Release -r linux-x64 --self-contained true \
     -p:RestoreLockedMode=true -o "$appdir/usr/bin"
+# #329: rhi-cli beside RHI (the same runtime files; its own apphost, .dll, .deps.json and .runtimeconfig.json)
+dotnet publish src/RHI.Cli/RHI.Cli.csproj -c Release -r linux-x64 --self-contained true \
+    -p:RestoreLockedMode=true -o "$appdir/usr/bin"
 find "$appdir/usr/bin" -name '*.pdb' -delete
 [[ -x "$appdir/usr/bin/RHI" && -f "$appdir/usr/bin/libcoreclr.so" ]] \
     || fail "publish did not produce a self-contained RHI (usr/bin/RHI, libcoreclr.so)"
+[[ -x "$appdir/usr/bin/rhi-cli" && -f "$appdir/usr/bin/rhi-cli.dll" ]] || fail "publish did not produce rhi-cli (usr/bin/rhi-cli)"
 
 # #323: an AppImage (RHI also sees $APPIMAGE); build-packages.sh replaces this marker in the copies it packages.
 printf 'appimage\n' > "$appdir/usr/bin/rhi-install-kind"

@@ -1,0 +1,10 @@
+{
+  "source": "RHI-2.9.6.10:RenoDXCommander/MainWindow.Control.Expanded.cs RunDisplayModeSetForControlAsync",
+  "reply": {
+    "mode": "string",
+    "game": "string|null",
+    "message": "string",
+    "someRunning": "boolean"
+  },
+  "linuxExtras": []
+}

@@ -1,0 +1,15 @@
+{
+  "source": "RHI-2.9.6.10:RenoDXCommander/MainWindow.Control.Display.cs RunDisplayModeEditForControlAsync (Done), DisplayModeJson",
+  "reply": {
+    "changed": "boolean",
+    "enabled": "boolean",
+    "mode": {
+      "id": "string",
+      "name": "string",
+      "values": "object",
+      "gamesInIt": "number"
+    },
+    "note?": "string"
+  },
+  "linuxExtras": []
+}

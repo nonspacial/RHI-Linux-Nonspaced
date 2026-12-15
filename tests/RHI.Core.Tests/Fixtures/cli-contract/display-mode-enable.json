@@ -1,0 +1,8 @@
+{
+  "source": "RHI-2.9.6.10:RenoDXCommander/MainWindow.Control.Display.cs RunDisplayModeEditForControlAsync (enable)",
+  "reply": {
+    "changed": "boolean",
+    "enabled": "boolean"
+  },
+  "linuxExtras": []
+}

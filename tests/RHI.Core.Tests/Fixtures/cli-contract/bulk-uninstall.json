@@ -1,0 +1,28 @@
+{
+  "source": "RHI-2.9.6.10:RenoDXCommander/MainWindow.Control.cs RunBulkControlRequestAsync, RunBulkComponentStepAsync",
+  "reply": {
+    "component": "string",
+    "action": "string",
+    "total": "number",
+    "changed": "number",
+    "unchanged": "number",
+    "needsConfirmation": "number",
+    "skipped": "number",
+    "failed": "number",
+    "results": [
+      {
+        "game": "string",
+        "store": "string|null",
+        "status": "string",
+        "code?": "string|null",
+        "message?": "string|null",
+        "reason?": "string|null",
+        "hint?": "string|null",
+        "version?": "string|null",
+        "file?": "string|null",
+        "note?": "string"
+      }
+    ]
+  },
+  "linuxExtras": []
+}

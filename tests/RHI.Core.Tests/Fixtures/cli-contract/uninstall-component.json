@@ -1,0 +1,14 @@
+{
+  "source": "RHI-2.9.6.10:RenoDXCommander/Services/ControlCommands.cs ComponentResult (MainWindow.Control.cs UninstallForControlAsync)",
+  "reply": {
+    "id": "string",
+    "changeable?": "boolean",
+    "changed": "boolean",
+    "installed": "boolean",
+    "updateAvailable": "boolean",
+    "version": "string|null",
+    "file": "string|null",
+    "note?": "string"
+  },
+  "linuxExtras": []
+}

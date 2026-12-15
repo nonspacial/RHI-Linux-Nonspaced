@@ -156,6 +156,11 @@ public sealed partial class LinuxAppSettings
     public bool AchievementsShowHidden { get; set; }
     /// <summary>#308 (upstream 2.9.0 ControllerSupport): a game controller drives Spotlight while RHI is focused (on by default).</summary>
     public bool ControllerSupport { get; set; } = true;
+    /// <summary>
+    /// #329 (upstream 2.9.6.6 ControlPipeEnabled): Settings › General › RHI.Cli (scripts and agents): RHI listens on its
+    /// owner-only control socket for rhi-cli and its MCP server (on by default, as upstream). Off stops the socket at once.
+    /// </summary>
+    public bool ControlSocketEnabled { get; set; } = true;
 
     /// <summary>
     /// Runs on every load and save. The ReShade channel keeps only the values the channel list offers (Settings uses the

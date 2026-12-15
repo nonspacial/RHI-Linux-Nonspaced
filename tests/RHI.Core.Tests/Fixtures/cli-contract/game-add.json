@@ -1,0 +1,16 @@
+{
+  "source": "RHI-2.9.6.10:RenoDXCommander/MainWindow.Control.Expanded.cs RunGameAddForControl",
+  "reply": {
+    "added": "boolean",
+    "alreadyExists?": "boolean",
+    "game": "string",
+    "store": "string|null",
+    "installPath": "string",
+    "engine?": "string|null",
+    "graphicsApi?": "string|null",
+    "is32Bit?": "boolean",
+    "hasRenoDxMod?": "boolean",
+    "hasLumaMod?": "boolean"
+  },
+  "linuxExtras": []
+}

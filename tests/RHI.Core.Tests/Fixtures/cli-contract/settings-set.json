@@ -1,0 +1,12 @@
+{
+  "source": "RHI-2.9.6.10:RenoDXCommander/MainWindow.Control.Expanded.cs RunSettingsSetForControlAsync",
+  "reply": {
+    "updated": "object",
+    "restartRequired": "boolean",
+    "restarting": "boolean"
+  },
+  "linuxExtras": [
+    "note",
+    "problems"
+  ]
+}

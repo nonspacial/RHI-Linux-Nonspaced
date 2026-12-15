@@ -1,0 +1,21 @@
+{
+  "source": "RHI-2.9.6.10:RenoDXCommander/MainWindow.Control.Display.cs BuildDisplayModeOptionsReply",
+  "reply": {
+    "maxModes": "number",
+    "maxNameLength": "number",
+    "items": [
+      {
+        "name": "string",
+        "label": "string",
+        "kind": "string",
+        "help": "string",
+        "values?": [
+          "string"
+        ],
+        "min?": "number",
+        "max?": "number"
+      }
+    ]
+  },
+  "linuxExtras": []
+}

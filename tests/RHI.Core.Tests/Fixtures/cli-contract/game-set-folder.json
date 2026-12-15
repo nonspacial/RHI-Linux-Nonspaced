@@ -1,0 +1,12 @@
+{
+  "source": "RHI-2.9.6.10:RenoDXCommander/MainWindow.Control.Library.cs ChangeFolderForControlAsync",
+  "reply": {
+    "game": "string",
+    "store": "string|null",
+    "installPath": "string",
+    "changed": "boolean",
+    "modsMoved": "boolean",
+    "note?": "string"
+  },
+  "linuxExtras": []
+}

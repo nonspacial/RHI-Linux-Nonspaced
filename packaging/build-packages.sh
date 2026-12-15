@@ -9,14 +9,15 @@
 #
 # Output in DIR (the version comes from <Version> in Directory.Build.props; a pre-release version such as
 # 2.8.8-beta.1 is refused before anything is built, because betas get no packages):
-#   RHI-Linux-v<version>-x86_64.tar.gz   folder RHI-Linux-v<version>/: RHI and its libraries, rhi-linux.desktop,
+#   RHI-Linux-v<version>-x86_64.tar.gz   folder RHI-Linux-v<version>/: RHI, rhi-cli and their libraries, rhi-linux.desktop,
 #                                        rhi-linux.png, INSTALL.txt
 #   rhi-linux_<version>_amd64.deb        Debian, Ubuntu and derivatives
 #   rhi-linux-<version>-1.x86_64.rpm     Fedora, openSUSE
 #   SHA256SUMS                           every package above, plus RHI-Linux-v<version>-x86_64.AppImage when it is in DIR
 #
 # The .deb and .rpm (packaging/nfpm.yaml) install the app in /opt/rhi-linux, the launcher /usr/bin/rhi-linux
-# (packaging/rhi-linux-launcher.sh: no environment changes), the desktop entry and the hicolor icon.
+# (packaging/rhi-linux-launcher.sh: no environment changes), /usr/bin/rhi-cli (packaging/rhi-cli-launcher.sh, #329),
+# the desktop entry and the hicolor icon.
 # nfpm is downloaded once over HTTPS from its GitHub release at a pinned version and used only if its SHA-256
 # matches; it is cached in artifacts/package-tools (override with RHI_PACKAGE_TOOLS_DIR). File times come from
 # SOURCE_DATE_EPOCH (default: the last commit's time), so the same commit gives the same package contents.
@@ -109,12 +110,16 @@ else
     echo "=== PUBLISH linux-x64 self-contained ($version) ==="
     dotnet publish src/RHI.Desktop/RHI.Desktop.csproj -c Release -r linux-x64 --self-contained true \
         -p:RestoreLockedMode=true -o "$publish"
+    # #329: rhi-cli beside RHI
+    dotnet publish src/RHI.Cli/RHI.Cli.csproj -c Release -r linux-x64 --self-contained true \
+        -p:RestoreLockedMode=true -o "$publish"
 fi
 find "$publish" -name '*.pdb' -delete
 [[ -x "$publish/RHI" && -f "$publish/libcoreclr.so" && -f "$publish/libhostfxr.so" ]] \
     || fail "not a self-contained linux-x64 publish of RHI (RHI, libcoreclr.so, libhostfxr.so)"
 grep -q '"includedFrameworks"' "$publish/RHI.runtimeconfig.json" 2>/dev/null \
     || fail "RHI.runtimeconfig.json does not describe a self-contained publish"
+[[ -x "$publish/rhi-cli" && -f "$publish/rhi-cli.dll" ]] || fail "the publish has no rhi-cli (#329: publish src/RHI.Cli beside RHI)"
 # Owner-writable only, whatever the build host's umask; executable bits stay as published.
 chmod -R u+rwX,go+rX,go-w "$publish"
 
@@ -134,6 +139,7 @@ cp -a -- "$publish" "$pkgroot/opt/rhi-linux"
 # #323: how this copy was installed (RHI never replaces a package install; the package manager updates it).
 printf 'package\n' > "$pkgroot/opt/rhi-linux/rhi-install-kind"
 install -m 0755 packaging/rhi-linux-launcher.sh "$pkgroot/usr/bin/rhi-linux"
+install -m 0755 packaging/rhi-cli-launcher.sh "$pkgroot/usr/bin/rhi-cli"
 install -m 0644 "$desktop" "$pkgroot/usr/share/applications/rhi-linux.desktop"
 install -m 0644 "$icon" "$pkgroot/usr/share/icons/hicolor/96x96/apps/rhi-linux.png"
 

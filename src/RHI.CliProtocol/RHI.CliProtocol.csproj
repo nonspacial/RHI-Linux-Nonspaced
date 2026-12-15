@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- #329: the control socket RHI and rhi-cli share (request / reply format and the owner-only Unix socket).
+       BCL types only, so rhi-cli stays a small console program; never reference app projects from here. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>RHI.CliProtocol</RootNamespace>
+    <AssemblyName>RHI.CliProtocol</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="RHI.Core.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Linux only: Unix sockets, SO_PEERCRED and the folder's owner (statx). -->
+    <AssemblyAttribute Include="System.Runtime.Versioning.SupportedOSPlatformAttribute">
+      <_Parameter1>linux</_Parameter1>
+    </AssemblyAttribute>
+  </ItemGroup>
+</Project>

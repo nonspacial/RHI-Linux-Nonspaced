@@ -438,6 +438,11 @@ public static class UiLocalizationService
     /// offers a restart when another language is picked (upstream: the new language shows after a restart).</summary>
     public static string? StartupLanguage { get; internal set; }
 
+    /// <summary>#328: <paramref name="setting"/> resolves to another language than the one RHI started in, so a restart
+    /// shows all of it (Settings' Restart now; rhi-cli's <c>restartRequired</c>, #329 S34).</summary>
+    public static bool NeedsRestartFor(string? setting)
+        => StartupLanguage is { } started && !string.Equals(LanguageCode(setting), started, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>The setting last applied and the language it resolved to.</summary>
     private static (string Setting, string Code)? _applied;
 

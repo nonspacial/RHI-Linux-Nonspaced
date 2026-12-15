@@ -106,6 +106,10 @@ public sealed class App : Application
                 if (Program.PendingHandoff is { } pending)
                     Dispatcher.UIThread.Post(() => UiExceptionGuard.Forget(parity.HandleHandoffAsync(vm, pending), "handoff"));
             }
+            // #329: rhi-cli and its MCP server reach this RHI over the owner-only control socket while Settings › General ›
+            // RHI.Cli (scripts and agents) is on.
+            var control = new Cli.ControlService(vm);
+            desktop.Exit += (_, _) => control.Dispose();
             desktop.MainWindow = new MainWindow
             {
                 DataContext = vm,
@@ -114,6 +118,8 @@ public sealed class App : Application
                 HdrModsCatalog = services.HdrModsCatalog, // w3/sync #126 hook; #197: built by AppComposition
                 UpstreamManifest = services.UpstreamManifest
             };
+            // #329: rhi-cli --start runs RHI --minimized (upstream RHI.exe --minimized)
+            if (Program.StartMinimized) desktop.MainWindow.WindowState = Avalonia.Controls.WindowState.Minimized;
             if (services.Parity is { } windowParity) ((MainWindow)desktop.MainWindow).AttachParity(windowParity); // w3/parity hook (#99)
             if (openSettings is not null)
             {

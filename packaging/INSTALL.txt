@@ -5,12 +5,16 @@ Run it from here:
 
     ./RHI
 
+rhi-cli, beside RHI, lets scripts and AI agents use the running RHI (./rhi-cli --help; Settings ->
+General -> RHI.Cli (scripts and agents) turns it off).
+
 To install it for your user (the same layout as the repository's install-user.sh):
 
     mkdir -p ~/.local/opt ~/.local/bin ~/.local/share/applications ~/.local/share/icons/hicolor/96x96/apps
     rm -rf ~/.local/opt/rhi-linux
     cp -a . ~/.local/opt/rhi-linux
     ln -sfn ~/.local/opt/rhi-linux/RHI ~/.local/bin/rhi-linux
+    ln -sfn ~/.local/opt/rhi-linux/rhi-cli ~/.local/bin/rhi-cli
     cp rhi-linux.desktop ~/.local/share/applications/
     cp rhi-linux.png ~/.local/share/icons/hicolor/96x96/apps/
 
@@ -18,7 +22,7 @@ The menu entry starts "rhi-linux", so ~/.local/bin must be on your PATH (most de
 
 To remove it again:
 
-    rm -rf ~/.local/opt/rhi-linux ~/.local/bin/rhi-linux
+    rm -rf ~/.local/opt/rhi-linux ~/.local/bin/rhi-linux ~/.local/bin/rhi-cli
     rm -f ~/.local/share/applications/rhi-linux.desktop ~/.local/share/icons/hicolor/96x96/apps/rhi-linux.png
 
 Your settings and library stay in ~/.config/rhi-linux, ~/.local/share/rhi-linux and ~/.cache/rhi-linux.

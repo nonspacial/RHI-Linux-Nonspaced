@@ -1,0 +1,21 @@
+{
+  "source": "RHI-2.9.6.10:RenoDXCommander/MainWindow.Control.Expanded.cs BuildDlssVersionsReply",
+  "reply": {
+    "sr": [
+      "string"
+    ],
+    "rr": [
+      "string"
+    ],
+    "fg": [
+      "string"
+    ],
+    "nr": [
+      "string"
+    ],
+    "streamline": [
+      "string"
+    ]
+  },
+  "linuxExtras": []
+}

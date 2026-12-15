@@ -1,0 +1,10 @@
+{
+  "source": "RHI-2.9.6.10:RenoDXCommander/MainWindow.Control.Tools.cs RunCacheClearForControlAsync",
+  "reply": {
+    "cache": "string",
+    "filesDeleted": "number",
+    "megabytesFreed": "number",
+    "skippedInUse": "number"
+  },
+  "linuxExtras": []
+}

@@ -7,6 +7,7 @@ using CommunityToolkit.Mvvm.Input;
 using RHI.Core;
 using RHI.Core.Models;
 using RHI.Core.Services;
+using RHI.Desktop.Cli;
 using RHI.Desktop.Diagnostics;
 using RHI.Desktop.Localization;
 using RHI.Platform.Linux.Deployment;
@@ -102,6 +103,8 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
         NotifyDlssDefaults();
         AdoptTheme(); // #301
         AdoptLayoutSettings(); // w14/layouts-a (#303/#306)
+        ControlSocketSettingChanged?.Invoke(); // #329: Reset settings or a dialog save can turn RHI.Cli on or off
+        OnPropertyChanged(nameof(ControlSocketEnabled));
     }
 
     /// <summary>The library cards shown (unit 3 of the split; filtered in place, Refs #75, #85).</summary>
@@ -1025,11 +1028,12 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
     /// Refresh that waits for the current busy operation (Update All, an install…) instead of
     /// being skipped, for changes the user just saved. True when the refresh ran and succeeded.
     /// </summary>
-    private async Task<bool> RefreshWhenIdleAsync(IReadOnlySet<string>? onlyDetectors)
+    private async Task<bool> RefreshWhenIdleAsync(IReadOnlySet<string>? onlyDetectors, CancellationToken cancellationToken = default)
     {
         if (IsBusy)
             StatusText = T("Vm.WaitingCurrentOperationFinishBeforeUpdating");
-        await _operations.WhenIdleAsync();
+        await _operations.WhenIdleAsync(cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
         return await RefreshAsync(onlyDetectors);
     }
 
@@ -1142,19 +1146,59 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
     }
 
     [RelayCommand(CanExecute = nameof(CanLaunch))]
-    private async Task LaunchAsync()
+    private Task LaunchAsync() => PlaySelectedAsync();
+
+    /// <summary>What a Play did (#329 review S4: the button and rhi-cli's launch share this path).</summary>
+    internal enum PlayOutcomeKind { Launched, Refused, Failed }
+
+    internal sealed record PlayOutcome(PlayOutcomeKind Kind, string Line);
+
+    /// <summary>Tests: runs once Play has prepared the display, immediately before the game's process starts.</summary>
+    internal Func<Task>? PlayPreparedForTesting { get; set; }
+
+    /// <summary>
+    /// Play on the selected game: its HDR plan, resolution switch, launch arguments and launcher. The outcome says whether
+    /// the game started, was refused (its HDR plan can't run, RHI's data is moving, or rhi-cli is changing its files) or
+    /// failed to start.
+    /// </summary>
+
+    internal async Task<PlayOutcome> PlaySelectedAsync(CancellationToken cancellationToken = default)
     {
-        if (SelectedGame is null) return;
+        if (SelectedGame is null) return new(PlayOutcomeKind.Refused, T("Vm.SelectGameFirst"));
         if (_dataLocation is { IsMoving: true }) // #321: not while RHI's data moves (Play and shortcut hand-offs alike)
         {
             StatusText = T("Data.NoLaunchWhileMoving");
-            return;
+            return new(PlayOutcomeKind.Refused, StatusText);
+        }
+        if (ControlWritingTo(SelectedGame))
+        {
+            // #329 review S4: a game rhi-cli is installing into doesn't start meanwhile (its files are being written)
+            StatusText = T("Vm.AnotherRHIOperationAlreadyRunning");
+            return new(PlayOutcomeKind.Refused, StatusText);
+        }
+        // #329 review r2 (S4), r3 (S2, S20): checked again right before the process starts, after the HDR / resolution
+        // preparation's awaits: an rhi-cli write to the game, or the request that asked for Play stopped. A display switch
+        // this launch made (and only that one) is put back.
+        async Task<PlayOutcome?> StoppedMeanwhile(DetectedGame target, bool switched)
+        {
+            if (PlayPreparedForTesting is { } prepared) await prepared();
+            if (_dataLocation is { IsMoving: true }) // #321: a data move that started while the display was prepared
+            {
+                if (switched) await Resolution.RestoreAsync();
+                StatusText = T("Data.NoLaunchWhileMoving");
+                return new(PlayOutcomeKind.Refused, StatusText);
+            }
+            var writing = ControlWritingTo(target);
+            if (!writing && !cancellationToken.IsCancellationRequested) return null;
+            if (switched) await Resolution.RestoreAsync();
+            if (writing) StatusText = T("Vm.AnotherRHIOperationAlreadyRunning");
+            return new(PlayOutcomeKind.Refused, StatusText);
         }
         var plan = Runtime.SelectedHdrPlan;
         if (HdrLaunchText.LaunchRefusal(plan, _launcher is IGameLaunchOptionsLauncher) is { } refusal)
         {
             StatusText = refusal;
-            return;
+            return new(PlayOutcomeKind.Refused, refusal);
         }
 
         var resolutionPlan = Runtime.SelectedResolutionPlan; // #191: switch the display around a direct launch
@@ -1167,15 +1211,18 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
             var hdrGame = SelectedGame;
             var profileLine = WithArguments(Runtime.ProfileLaunchLine(hdrGame, plan)); // w7/nvapi-launch hook (#211): HDR's line, or the NVIDIA settings' with HDR Off
             StatusText = profileLine;
-            var (hdrOptions, hdrNotice) = await Resolution.PrepareAsync(resolutionPlan,
+            var (hdrOptions, hdrNotice, hdrSwitched) = await Resolution.PrepareAsync(resolutionPlan,
                 new GameLaunchOptions(plan.Environment, plan.CommandPrefix, Arguments: arguments.Count > 0 ? arguments : null));
             var hdrLine = hdrNotice is null ? profileLine : profileLine + " " + hdrNotice;
             StatusText = hdrLine;
+            if (await StoppedMeanwhile(hdrGame, hdrSwitched) is { } refusedNow) return refusedNow;
             if (await TryLaunchAsync(hdrGame, () => profiledLauncher.LaunchAsync(hdrGame, hdrOptions)))
+            {
                 StatusText = hdrLine;
-            else
-                await Resolution.RestoreAsync();
-            return;
+                return new(PlayOutcomeKind.Launched, hdrLine);
+            }
+            if (hdrSwitched) await Resolution.RestoreAsync();
+            return new(PlayOutcomeKind.Failed, StatusText);
         }
 
         var game = SelectedGame;
@@ -1188,24 +1235,36 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
         if (resolutionPlan.SwitchesAroundLaunch && _launcher is IGameLaunchOptionsLauncher resolutionLauncher) // #191
         {
             StatusText = started;
-            var (options, notice) = await Resolution.PrepareAsync(resolutionPlan, new GameLaunchOptions(Arguments: arguments.Count > 0 ? arguments : null));
+            var (options, notice, switched) = await Resolution.PrepareAsync(resolutionPlan, new GameLaunchOptions(Arguments: arguments.Count > 0 ? arguments : null));
             if (notice is not null) started += " " + notice;
             StatusText = started;
+            if (await StoppedMeanwhile(game, switched) is { } refusedNow) return refusedNow;
             if (await TryLaunchAsync(game, () => resolutionLauncher.LaunchAsync(game, options)))
+            {
                 StatusText = started;
-            else
-                await Resolution.RestoreAsync();
-            return;
+                return new(PlayOutcomeKind.Launched, started);
+            }
+            if (switched) await Resolution.RestoreAsync();
+            return new(PlayOutcomeKind.Failed, StatusText);
         }
         StatusText = started;
         if (arguments.Count > 0 && _launcher is IGameLaunchOptionsLauncher argumentsLauncher) // w14/layouts-c
         {
+            if (await StoppedMeanwhile(game, switched: false) is { } refusedNow) return refusedNow;
             if (await TryLaunchAsync(game, () => argumentsLauncher.LaunchAsync(game, new GameLaunchOptions(Arguments: arguments))))
+            {
                 StatusText = started;
-            return;
+                return new(PlayOutcomeKind.Launched, started);
+            }
+            return new(PlayOutcomeKind.Failed, StatusText);
         }
+        if (await StoppedMeanwhile(game, switched: false) is { } refusedPlain) return refusedPlain;
         if (await TryLaunchAsync(game, () => _launcher.LaunchAsync(game)))
+        {
             StatusText = started;
+            return new(PlayOutcomeKind.Launched, started);
+        }
+        return new(PlayOutcomeKind.Failed, StatusText);
     }
 
     /// <summary>Runs a launch and reports a failure in the status line; true when the launch went ahead.</summary>
@@ -1515,19 +1574,44 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
         })).Shown;
 
     /// <summary>Set by the window: shows a confirmation (title, message, accept text) and returns true to proceed.</summary>
-    public Func<string, string, string, Task<bool>>? ConfirmAsync { get; set; }
+    /// <remarks>#329: inside an rhi-cli request (<see cref="ControlPromptScope"/>) the request's own answer instead.</remarks>
+    public Func<string, string, string, Task<bool>>? ConfirmAsync
+    {
+        get => ControlPromptScope.Current is { } control ? control.Confirm : _confirmAsync;
+        set => _confirmAsync = value;
+    }
+
+    private Func<string, string, string, Task<bool>>? _confirmAsync;
 
     /// <summary>w14/extras-fg (#285): set by the window; shows a notice with "Don't show this again" (see <see cref="InstallNoticePresenter"/>).</summary>
-    public Func<DismissibleNotice, Task<DismissibleNoticeAnswer>>? ConfirmDismissibleAsync { get; set; }
+    public Func<DismissibleNotice, Task<DismissibleNoticeAnswer>>? ConfirmDismissibleAsync
+    {
+        get => ControlPromptScope.Current is { } control ? control.ConfirmDismissible : _confirmDismissibleAsync;
+        set => _confirmDismissibleAsync = value;
+    }
+
+    private Func<DismissibleNotice, Task<DismissibleNoticeAnswer>>? _confirmDismissibleAsync;
 
     /// <summary>w3/dllnames (#136): the Control UE RenoDX confirmation with its FG/HDR choices; null = plain confirmation, FG No.</summary>
-    public Func<ControlUeInstallDialogModel, Task<bool>>? ConfirmControlUeAsync { get; set; }
+    public Func<ControlUeInstallDialogModel, Task<bool>>? ConfirmControlUeAsync
+    {
+        get => ControlPromptScope.Current is { } control ? control.ConfirmControlUe : _confirmControlUeAsync;
+        set => _confirmControlUeAsync = value;
+    }
+
+    private Func<ControlUeInstallDialogModel, Task<bool>>? _confirmControlUeAsync;
 
     /// <summary>
     /// Set by the window: shows the manifest install warnings (title, one section per component with its links, accept
     /// text) in one dialog; true to proceed.
     /// </summary>
-    public Func<string, IReadOnlyList<InstallWarningSection>, string, Task<bool>>? ConfirmInstallWarningAsync { get; set; }
+    public Func<string, IReadOnlyList<InstallWarningSection>, string, Task<bool>>? ConfirmInstallWarningAsync
+    {
+        get => ControlPromptScope.Current is { } control ? control.ConfirmInstallWarning : _confirmInstallWarningAsync;
+        set => _confirmInstallWarningAsync = value;
+    }
+
+    private Func<string, IReadOnlyList<InstallWarningSection>, string, Task<bool>>? _confirmInstallWarningAsync;
 
     /// <summary>Dialog sections for <paramref name="warnings"/>; a lone warning for the requested component has no heading, as upstream.</summary>
     public static IReadOnlyList<InstallWarningSection> InstallWarningSections(IReadOnlyList<ComponentInstallWarning> warnings, string targetName)
@@ -1593,41 +1677,23 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
                 return;
             }
 
-            if (!removing && !await AcceptManifestInstallWarningsAsync(game, kind, component.DisplayName, installsTarget: true, probe.Files)) return;
-            if (!removing && kind == ManagedComponentKind.DxvkHdr && !await DxvkHdr.ConfirmInstallAsync(game)) return; // w7/dxvk-hdr hook (#200)
-            if (!removing && kind == ManagedComponentKind.OptiScaler && !await F5Driver.ConfirmInstallAsync(game, Runtime.SelectedOptiScalerVariant.Value)) return; // w11/nr-gpu hook (#231)
-            if (!removing && !await InstallNotices.ConfirmBeforeInstallAsync(game, kind, component.DisplayName)) return; // w14/extras-fg hook (#285, #278)
-
-            // Upstream 2.7.9: Control Ultimate Edition's RenoDX mod is an RR fix with extra steps; confirm first. Since 2.8.1
-            // the confirmation also offers OptiScaler FG and "Using HDR?" (w3/dllnames #136; a plain confirmation = FG No).
+            // #329 review T4: the row's questions and steps are shared with rhi-cli (MainWindowViewModel.ComponentActions.cs)
             ControlUeInstallDialogModel? controlUe = null;
-            if (!removing && kind == ManagedComponentKind.RenoDX && ControlUePostInstallService.IsControlUltimateEdition(game))
+            if (!removing)
             {
-                controlUe = new ControlUeInstallDialogModel();
-                var accepted = ConfirmControlUeAsync is { } ask ? await ask(controlUe)
-                    : ConfirmAsync is not { } confirm || await confirm(controlUe.Title, controlUe.Message, controlUe.AcceptText);
-                if (!accepted)
-                {
-                    StatusText = T("Vm.RenoDXInstallationCancelled");
-                    return;
-                }
+                var (accepted, controlUeAnswer) = await ConfirmComponentInstallAsync(game, kind, component.DisplayName, probe.Files, Runtime.SelectedOptiScalerVariant.Value);
+                if (!accepted) return;
+                controlUe = controlUeAnswer;
             }
 
             StatusText = removing
                 ? TF("Vm.RemovingRHIManaged", component.DisplayName)
                 : TF("Vm.Installing", component.DisplayName);
             var result = removing
-                ? await _managedComponents.RemoveAsync(game, kind, op.Token)
-                : kind == ManagedComponentKind.Dlss5Feeder
-                    ? await _managedComponents.InstallDlss5FeederAsync(
-                        game,
-                        IsDeepFriedChickenFeederConsumer ? Dlss5FeederConsumer.DeepFriedChicken : Dlss5FeederConsumer.RenoDxDlss5,
-                        IsDeepFriedChickenFeederConsumer ? Dlss5FeederConsumerPackagePath : null,
-                        ReShadeProfile.ReShadeD3DCompiler47Path,
-                        op.Token)
-                    : kind == ManagedComponentKind.OptiScaler
-                        ? await _managedComponents.InstallOptiScalerAsync(game, Runtime.SelectedOptiScalerVariant.Value, op.Token)
-                        : await _managedComponents.InstallAsync(game, kind, probe.Files, op.Token);
+                ? await RemoveComponentAsync(game, kind, op.Token)
+                : await InstallComponentAsync(game, kind, probe.Files, Runtime.SelectedOptiScalerVariant.Value,
+                    IsDeepFriedChickenFeederConsumer ? Dlss5FeederConsumer.DeepFriedChicken : Dlss5FeederConsumer.RenoDxDlss5,
+                    IsDeepFriedChickenFeederConsumer ? Dlss5FeederConsumerPackagePath : null, op.Token);
             // #136: the FG step runs only after RenoDX installed; its own failure never turns the RenoDX result into one.
             var message = result.Message;
             if (result.Success && controlUe is { InstallOptiScalerFg: true })

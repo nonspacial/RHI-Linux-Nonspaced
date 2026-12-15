@@ -1,0 +1,32 @@
+{
+  "source": "RHI-2.9.6.10:RenoDXCommander/MainWindow.Control.Expanded.cs BuildSettingsGetReplyAsync",
+  "reply": {
+    "dataDir": "string",
+    "selfContainedData": "boolean",
+    "language": "string",
+    "getBetaUpdates": "boolean|null",
+    "controlPipeEnabled": "boolean",
+    "displayModesEnabled": "boolean",
+    "driverBranch": "string|null",
+    "defaultDlss": {
+      "srVersion": "string",
+      "rrVersion": "string",
+      "fgVersion": "string",
+      "srPreset": "string",
+      "rrPreset": "string",
+      "fgPreset": "string",
+      "srRenderScale": "number|null",
+      "rrRenderScale": "number|null"
+    },
+    "selectedShaderPackCount": "number",
+    "reshadeStartupBanner": "string|null",
+    "checkDxvkUpdates": "boolean|null",
+    "checkLumaUpdates": "boolean|null",
+    "globalBackgroundFpsLimit": "number|null"
+  },
+  "linuxExtras": [
+    "languages",
+    "reshadeChannel",
+    "configFolder"
+  ]
+}

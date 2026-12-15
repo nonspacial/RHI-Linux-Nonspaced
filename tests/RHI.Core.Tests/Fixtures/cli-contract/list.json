@@ -1,0 +1,29 @@
+{
+  "source": "RHI-2.9.6.10:RenoDXCommander/Services/ControlCommands.cs ListResult",
+  "reply": {
+    "games": [
+      {
+        "name": "string",
+        "store": "string|null",
+        "installPath": "string",
+        "graphicsApi": "string",
+        "engine": "string|null",
+        "hidden": "boolean",
+        "pinned": "boolean",
+        "updateAvailable": "boolean",
+        "installed": [
+          "string"
+        ],
+        "dlss?": {
+          "sr": "string|null",
+          "rr": "string|null",
+          "fg": "string|null",
+          "nr": "string|null"
+        }
+      }
+    ]
+  },
+  "linuxExtras": [
+    "games[].nativeLinux"
+  ]
+}

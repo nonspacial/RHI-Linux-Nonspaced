@@ -182,6 +182,22 @@ public sealed class ReShadeShaderPackService
     /// <summary>Test seam: the catalogue a test's packs come from (the built-in one otherwise).</summary>
     internal IReadOnlyList<ReShadeShaderPackDefinition> CatalogForTesting { set => _packs = value; }
 
+    /// <summary>#329 (rhi-cli shaders list): the pack's repository page (its GitHub repository for a GitHub source), or null.</summary>
+    public string? PackRepoUrl(string packId)
+    {
+        if (_packs.FirstOrDefault(p => p.Id.Equals(packId, StringComparison.OrdinalIgnoreCase))?.Url is not { Length: > 0 } url) return null;
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return null;
+        var parts = uri.AbsolutePath.Trim('/').Split('/');
+        if (uri.Host.Equals("api.github.com", StringComparison.OrdinalIgnoreCase) && parts.Length >= 3 && parts[0] == "repos")
+            return $"https://github.com/{parts[1]}/{parts[2]}";
+        if (uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase) && parts.Length >= 2)
+            return $"https://github.com/{parts[0]}/{parts[1]}";
+        return uri.GetLeftPart(UriPartial.Authority) + "/" + string.Join('/', parts.Take(2));
+    }
+
+    /// <summary>#329 (rhi-cli shaders list): the pack is in RHI's cache, so an install needs no download.</summary>
+    public bool IsPackCached(string packId) => Directory.Exists(Path.Combine(_cacheDir, SafePackDirectoryName(packId), "extracted"));
+
     public string[] GetRequiredPacks(string packId) =>
         _packs.FirstOrDefault(p => p.Id.Equals(packId, StringComparison.OrdinalIgnoreCase))?.Requires?.ToArray()
         ?? Array.Empty<string>();

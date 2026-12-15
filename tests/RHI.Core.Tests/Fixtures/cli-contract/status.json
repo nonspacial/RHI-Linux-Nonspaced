@@ -1,0 +1,66 @@
+{
+  "source": "RHI-2.9.6.10:RenoDXCommander/Services/ControlCommands.cs StatusResult, ComponentResult, ExtraResult, NrResult, SlidersResult",
+  "reply": {
+    "name": "string",
+    "store": "string|null",
+    "installPath": "string",
+    "folderFound": "boolean",
+    "bitness": "number",
+    "graphicsApi": "string",
+    "engine": "string|null",
+    "running": "boolean",
+    "safeMode": "boolean",
+    "hidden": "boolean",
+    "renodxMod": "string",
+    "components": [
+      {
+        "id": "string",
+        "changeable?": "boolean",
+        "changed?": "boolean",
+        "installed": "boolean",
+        "updateAvailable": "boolean",
+        "version": "string|null",
+        "file": "string|null",
+        "note?": "string"
+      }
+    ],
+    "extras": [
+      {
+        "id": "string",
+        "changed?": "boolean",
+        "reinstalled?": "boolean",
+        "installed": "boolean",
+        "blocked?": "string"
+      }
+    ],
+    "neuralRendering": {
+      "id": "string",
+      "changed?": "boolean",
+      "installed": "boolean",
+      "method": "string|null",
+      "methodLabel": "string|null",
+      "version": "string|null",
+      "nrDllVersion": "string|null",
+      "replaced?": "string",
+      "selectedMethod": "string",
+      "autoMethod": "string",
+      "methods": [
+        {
+          "name": "string",
+          "label": "string",
+          "available": "boolean",
+          "blocked": "string|null"
+        }
+      ],
+      "sliders": {
+        "id": "string",
+        "changed?": "boolean",
+        "installed": "boolean",
+        "blocked?": "string"
+      }
+    }
+  },
+  "linuxExtras": [
+    "nativeLinux"
+  ]
+}

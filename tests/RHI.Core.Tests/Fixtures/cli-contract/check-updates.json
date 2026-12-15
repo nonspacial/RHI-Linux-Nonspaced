@@ -1,0 +1,21 @@
+{
+  "source": "RHI-2.9.6.10:RenoDXCommander/MainWindow.Control.Expanded.cs RunCheckUpdatesForControlAsync",
+  "reply": {
+    "checked": "boolean",
+    "updatesAvailable": "number",
+    "games": [
+      {
+        "name": "string",
+        "store": "string|null",
+        "renodx": "boolean",
+        "reshade": "boolean",
+        "luma": "boolean",
+        "relimiter": "boolean",
+        "displayCommander": "boolean",
+        "optiscaler": "boolean",
+        "dxvk": "boolean"
+      }
+    ]
+  },
+  "linuxExtras": []
+}

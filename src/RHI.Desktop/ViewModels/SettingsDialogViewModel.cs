@@ -199,9 +199,7 @@ public sealed partial class SettingsDialogViewModel : ObservableObject
     private string LanguageSetting() => SelectedLanguage == _languageBaseline.Choice ? _languageBaseline.Setting : SelectedLanguage.Setting;
 
     /// <summary>#328 (upstream): the language picked is not the one RHI started in, so a restart shows all of it.</summary>
-    public bool LanguageNeedsRestart
-        => UiLocalizationService.StartupLanguage is { } started
-           && !string.Equals(UiLocalizationService.LanguageCode(LanguageSetting()), started, StringComparison.OrdinalIgnoreCase);
+    public bool LanguageNeedsRestart => UiLocalizationService.NeedsRestartFor(LanguageSetting());
 
     partial void OnSelectedLanguageChanged(LanguageChoice value) => OnPropertyChanged(nameof(LanguageNeedsRestart));
 
@@ -323,6 +321,7 @@ public sealed partial class SettingsDialogViewModel : ObservableObject
             SteamAchievements = _shell.SpotlightSettings.SteamAchievements,
             AchievementsShowHidden = _shell.SpotlightSettings.AchievementsShowHidden,
             ControllerSupport = _shell.SpotlightSettings.ControllerSupport,
+            ControlSocketEnabled = _shell.ControlSocketEnabled, // #329: the RHI.Cli row saves as it changes; kept as in use
             CacheAllShaders = CacheAllShaders,
             VerboseLogging = VerboseLogging,
             AutoUpdateComponents = AutoUpdateComponents,

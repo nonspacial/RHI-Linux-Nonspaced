@@ -235,6 +235,32 @@ public sealed class SelectedGameSession
     }
 
     /// <summary>
+    /// #329 (rhi-cli): <paramref name="game"/>'s analysis without selecting it: the cached one, else worked out the way a
+    /// selection works it out (on a copy, off the UI thread) and cached. Call on the UI thread: the runtime facts are
+    /// written to the shared game here, as for the selection. When it is the selected game, the panels show it too.
+    /// </summary>
+    public async Task<GameAnalysis> AnalyzeDetachedAsync(DetectedGame game, CancellationToken cancellationToken = default)
+    {
+        if (TryGetCached(game, out var cached)) return cached;
+        var working = game.ShallowClone();
+        GameAnalysis analysis;
+        if (!working.HasConfirmedPatchTarget)
+            analysis = await Task.Run(() => Derive(working, Array.Empty<string>(), skipDlss: true, cancellationToken), cancellationToken);
+        else
+        {
+            var files = await Task.Run(() => GameFileIndexer.Build(working.InstallPath, 8, cancellationToken), cancellationToken);
+            await _probe.ProbeAsync(working, files, cancellationToken);
+            await _managed.PrepareGameAsync(working, files, cancellationToken);
+            analysis = await Task.Run(() => Derive(working, files, skipDlss: working.DlssScanSkippedByManifest, cancellationToken), cancellationToken);
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        analysis.Runtime.ApplyTo(game);
+        _cache.Set(Key(game), analysis);
+        if (ReferenceEquals(Game, game) && Analysis is null && !IsProbeBusy) Publish(game, analysis);
+        return analysis;
+    }
+
+    /// <summary>
     /// The one path for operations that may have changed files in any game (Update All, the background pass, DLSS
     /// batch): every cached analysis is dropped and the selected game is always analysed again, so its component rows
     /// never wait on an analysis that is not running (Refs #72).

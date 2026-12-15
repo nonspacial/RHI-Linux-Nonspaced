@@ -1,0 +1,9 @@
+{
+  "source": "RHI-2.9.6.10:RenoDXCommander/MainWindow.Control.Expanded.cs RunGameFlagForControl",
+  "reply": {
+    "game": "string",
+    "hidden": "boolean",
+    "changed": "boolean"
+  },
+  "linuxExtras": []
+}

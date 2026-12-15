@@ -18,6 +18,9 @@
     <ProjectReference Include="../../src/RHI.Core/RHI.Core.csproj" />
     <ProjectReference Include="../../src/RHI.Platform.Linux/RHI.Platform.Linux.csproj" />
     <ProjectReference Include="../../src/RHI.Desktop/RHI.Desktop.csproj" />
+    <!-- #329: rhi-cli (its MCP server and command line) and the control socket -->
+    <ProjectReference Include="../../src/RHI.Cli/RHI.Cli.csproj" />
+    <ProjectReference Include="../../src/RHI.CliProtocol/RHI.CliProtocol.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- Linux-only assembly: clears the CA1416 class for Unix-only APIs (File.SetUnixFileMode, UnixCreateMode). -->

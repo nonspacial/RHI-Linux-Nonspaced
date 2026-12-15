@@ -38,6 +38,7 @@ internal static class SharedKeys
         ("Cat.InfoChangelog", "Release notes"),
         ("Cat.InfoWikiPage", "View wiki page"),
         ("Cat.UltrawideFixPage", "Ultrawide fix"),
+        ("Cli.Setting", "RHI.Cli (scripts and agents)"), // #329: upstream 2.9.6.6's Settings row
         ("Cog.ActionFailed", "{0} failed: {1}"),
         ("Cog.ChangeFailed", "Couldn't change {0}: {1}"),
         ("Cog.Compatibility", "Compatibility"),

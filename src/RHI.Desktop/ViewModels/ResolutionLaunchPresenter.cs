@@ -91,21 +91,22 @@ public sealed class ResolutionLaunchPresenter
 
     /// <summary>
     /// Switches the display for <paramref name="plan"/> when it asks for it, and returns the launch options with the
-    /// listeners that record the game and put the display back, plus the status addition (null when none).
+    /// listeners that record the game and put the display back, plus the status addition (null when none) and whether
+    /// this preparation switched the display (#329 review r3, S20: only then may its launch put the display back).
     /// </summary>
-    public async Task<(GameLaunchOptions Options, string? Notice)> PrepareAsync(ResolutionPlan plan, GameLaunchOptions options)
+    public async Task<(GameLaunchOptions Options, string? Notice, bool Switched)> PrepareAsync(ResolutionPlan plan, GameLaunchOptions options)
     {
-        if (!plan.SwitchesAroundLaunch || _switcher is not { } switcher) return (options, null);
+        if (!plan.SwitchesAroundLaunch || _switcher is not { } switcher) return (options, null, false);
         var result = await switcher.SwitchAsync(plan, CancellationToken.None);
         var notice = ResolutionText.Switch(result, plan);
-        if (result.Outcome != DisplaySwitchOutcome.Switched) return (options, notice);
+        if (result.Outcome != DisplaySwitchOutcome.Switched) return (options, notice, false);
         return (options with
         {
             Started = switcher.AttachGame,
             Exited = () => UiExceptionGuard.Forget(RestoreAsync(), "display-mode-restore"),
             // The launch shell puts the mode back itself when the game's command ends, RHI running or not.
             AfterExit = switcher.RestoreCommand(result.State!)
-        }, notice);
+        }, notice, true);
     }
 
     /// <summary>Puts the display back (the game ended, or its launch failed) and says so.</summary>

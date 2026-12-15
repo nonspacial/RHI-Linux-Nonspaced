@@ -17,7 +17,13 @@ public partial class MainWindowViewModel
     public sealed record FolderMovePrompt(string Title, string Message, string MoveText);
 
     /// <summary>Asks the folder-move question; true = move. Unset (a window without dialogs): never moves.</summary>
-    public Func<FolderMovePrompt, Task<bool>>? ConfirmFolderMoveAsync { get; set; }
+    public Func<FolderMovePrompt, Task<bool>>? ConfirmFolderMoveAsync
+    {
+        get => RHI.Desktop.Cli.ControlPromptScope.Current is { } control ? control.ConfirmFolderMove : _confirmFolderMoveAsync;
+        set => _confirmFolderMoveAsync = value;
+    }
+
+    private Func<FolderMovePrompt, Task<bool>>? _confirmFolderMoveAsync;
 
     /// <summary>True while Edit game or Restore automatic detection changes a game's folder: no automatic move meanwhile.</summary>
     internal bool FolderChangeRunning { get; set; }

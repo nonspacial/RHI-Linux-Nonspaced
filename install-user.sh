@@ -2,6 +2,7 @@
 # Installs the published build (./build.sh -> artifacts/linux-x64) for the current user:
 #   ~/.local/opt/rhi-linux                program files (the previous install is kept as rhi-linux.prev)
 #   ~/.local/bin/rhi-linux                command-line launcher (symlink)
+#   ~/.local/bin/rhi-cli                  rhi-cli, for scripts and AI agents (symlink, #329)
 #   $XDG_DATA_HOME/applications           desktop entry (absolute Exec path, so menus work without PATH)
 #   $XDG_DATA_HOME/icons/hicolor/96x96    icon
 # The new files are staged next to the install and swapped in; a failed swap puts the old one back.
@@ -46,6 +47,7 @@ else
 fi
 
 ln -sfn "$DEST/RHI" "$BIN_DIR/rhi-linux"
+if [[ -x "$DEST/rhi-cli" ]]; then ln -sfn "$DEST/rhi-cli" "$BIN_DIR/rhi-cli"; fi # #329
 
 # Desktop Exec quoting: inside double quotes \ " ` $ take a backslash, and that backslash is written doubled because
 # the Desktop Entry string unescape runs first (\\$ in the file -> \$ for the Exec rule -> $; a backslash is four).

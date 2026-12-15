@@ -1,0 +1,11 @@
+{
+  "source": "RHI-2.9.6.10:RenoDXCommander/MainWindow.Control.Library.cs RunGameSizeForControlAsync",
+  "reply": {
+    "game": "string",
+    "store": "string|null",
+    "folder": "string",
+    "bytes": "number",
+    "size": "string"
+  },
+  "linuxExtras": []
+}

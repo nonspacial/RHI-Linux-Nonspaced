@@ -111,6 +111,9 @@ public sealed partial class ReShadeDeploymentService
     }
 
     public IReadOnlyList<ReShadeShaderPackInfo> AvailableShaderPacks => _shaderPacks.AvailablePacks;
+
+    /// <summary>#329: the shader-pack service (rhi-cli's shaders list reads the packs' repositories and cache).</summary>
+    public ReShadeShaderPackService ShaderPacks => _shaderPacks;
     /// <summary>#194: stages every shader pack not in the cache yet (the CacheAllShaders setting; cache only).</summary>
     public Task<int> PrefetchShaderPacksAsync(CancellationToken cancellationToken = default) => _shaderPacks.PrefetchMissingAsync(cancellationToken);
 

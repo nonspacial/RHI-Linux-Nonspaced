@@ -1,0 +1,9 @@
+{
+  "source": "RHI-2.9.6.10:RenoDXCommander/MainWindow.Control.Expanded.cs RunGamePinForControl",
+  "reply": {
+    "game": "string",
+    "pinned": "boolean",
+    "changed": "boolean"
+  },
+  "linuxExtras": []
+}

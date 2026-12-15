@@ -834,7 +834,7 @@ public sealed partial class RuntimePanelViewModel : PanelViewModel
         try
         {
             // #270: a game with no choice of its own takes Settings › Components › OptiScaler › Default version.
-            var variant = _managedComponents.GetInstalledOptiScalerVariant(game) ?? _optiScalerVariantStore.Get(game, DefaultOptiScalerVariant(Host.Settings));
+            var variant = ResolveOptiScalerVariant(_managedComponents, _optiScalerVariantStore, Host.Settings, game);
             UseOptiScalerVersions(OptionLists.OptiScalerVariantsWith(variant)); // #271: the list as it stands now
             SelectedOptiScalerVariant = FormatOptiScalerVariant(variant);
         }
@@ -854,6 +854,14 @@ public sealed partial class RuntimePanelViewModel : PanelViewModel
         try { SelectedOptiScalerVariant = FormatOptiScalerVariant(OptiScalerVariant.Stable); }
         finally { _loadingOptiScalerVariant = false; }
     }
+
+    /// <summary>
+    /// The game's OptiScaler version: the installed one, else the game's own choice, else Settings › Components › OptiScaler
+    /// › Default version (#270). #329 review r2 (S18): the row and rhi-cli both resolve it here.
+    /// </summary>
+    internal static OptiScalerVariant ResolveOptiScalerVariant(LinuxManagedComponentService managed, OptiScalerVariantPreferenceStore store,
+        LinuxAppSettings settings, DetectedGame game)
+        => managed.GetInstalledOptiScalerVariant(game) ?? store.Get(game, DefaultOptiScalerVariant(settings));
 
     /// <summary>#270: the Default version setting as a channel (Stable when unset or unknown).</summary>
     internal static OptiScalerVariant DefaultOptiScalerVariant(LinuxAppSettings settings)

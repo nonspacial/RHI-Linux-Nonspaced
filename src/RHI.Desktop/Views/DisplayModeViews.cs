@@ -372,11 +372,12 @@ internal static class DisplayModeDialogs
             }
             var delete = cog.MakeButton(T("Dm.DeleteCustom"), CogButtonKind.Danger, async () =>
             {
-                var line = await presenter.DeleteCustomAsync(game);
+                var outcome = await presenter.DeleteCustomAsync(game);
                 RefreshModeCombo();
                 inGame = await presenter.ReadCurrentAsync(game);
                 BuildCustom();
-                cog.SetSuccess(line ?? T("Dm.CustomDeleted"));
+                if (outcome.NotSaved is { } notSaved) cog.SetError(notSaved); // #329 review r3 (S21): nothing was deleted
+                else cog.SetSuccess(outcome.Line ?? T("Dm.CustomDeleted"));
             }, T("Dm.DeleteCustomTip"), "DmDeleteCustom");
             delete.Margin = new Thickness(0, 8, 0, 0);
             customPanel.Children.Add(delete);

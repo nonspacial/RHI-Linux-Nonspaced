@@ -390,6 +390,36 @@ public sealed class ResolutionToggleTests : IDisposable
         Assert.Null(fx.Vm.Resolution.Switcher!.Pending);
     }
 
+    [Fact] // #329 review r3 (S20): a refused Play puts back only a switch it made, never another game's recorded one
+    public async Task APlayRefusedAfterPreparing_DoesntPutBackAnotherLaunchsSwitch()
+    {
+        var launcher = new RecordingLauncher();
+        using var fx = await StartAsync(launcher);
+        var calls = new List<string>();
+        var screen = new FakeKScreen();
+        fx.Vm.Resolution.Switcher = Switcher(calls, (args, _) => screen.Answer(args), isRunning: (_, _) => true);
+        await fx.Vm.Resolution.DisplaySizesListed;
+        // Another game's launch switched the display to 2560x1440 and is still running
+        Assert.Equal(DisplaySwitchOutcome.Switched, (await fx.Vm.Resolution.Switcher!.SwitchAsync(KdePlan("2560x1440"))).Outcome);
+        screen.CurrentId = "3";
+        var pending = fx.Vm.Resolution.Switcher.Pending;
+        Assert.NotNull(pending);
+        fx.Vm.Runtime.ResolutionToggle = true;
+        fx.Vm.Runtime.SelectedResolution = fx.Vm.Runtime.ResolutionOptions.For("2560x1440"); // already the size: this Play switches nothing
+        var game = fx.Vm.SelectedGame!;
+        IDisposable? writing = null;
+        fx.Vm.PlayPreparedForTesting = () => { writing = fx.Vm.ControlWriting(game); return Task.CompletedTask; }; // rhi-cli starts writing
+        calls.Clear();
+
+        var outcome = await fx.Vm.PlaySelectedAsync();
+
+        using var _ = writing;
+        Assert.Equal(MainWindowViewModel.PlayOutcomeKind.Refused, outcome.Kind);
+        Assert.Empty(launcher.Launches);
+        Assert.DoesNotContain(calls, c => c.Contains("3840x2160", StringComparison.Ordinal)); // the other game's switch stays
+        Assert.NotNull(fx.Vm.Resolution.Switcher.Pending);
+    }
+
     [Fact]
     public async Task ASwitchLeftBehind_IsPutBackWhenTheSwitcherArrives()
     {

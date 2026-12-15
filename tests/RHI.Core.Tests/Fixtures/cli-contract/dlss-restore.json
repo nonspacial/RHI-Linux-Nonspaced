@@ -1,0 +1,9 @@
+{
+  "source": "RHI-2.9.6.10:RenoDXCommander/MainWindow.Control.Expanded.cs RunDlssRestoreForControlAsync",
+  "reply": {
+    "game": "string",
+    "restoredFiles": "number",
+    "presetsReset": "boolean"
+  },
+  "linuxExtras": []
+}

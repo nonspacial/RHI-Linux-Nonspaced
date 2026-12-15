@@ -30,6 +30,8 @@
   <ItemGroup>
     <ProjectReference Include="../RHI.Core/RHI.Core.csproj" />
     <ProjectReference Include="../RHI.Platform.Linux/RHI.Platform.Linux.csproj" />
+    <!-- #329: the control socket rhi-cli talks to -->
+    <ProjectReference Include="../RHI.CliProtocol/RHI.CliProtocol.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- Linux-only app over the Linux-only RHI.Platform.Linux; without this every call into it is CA1416. -->
