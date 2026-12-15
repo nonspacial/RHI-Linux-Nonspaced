@@ -55,5 +55,5 @@ Notes:
 
 ### Pushing
 
-`git push forge <branch>`. The `forge` remote is the local Forgejo repo. **Never push to `origin`**, which is GitHub; Robbie pushes there himself.
+`git push origin <branch>` (or `forge`; both remotes are the local Forgejo repo, `http://localhost:3000/nope/RHI-Linux.git`). **Never push to `github`**, which is GitHub; Robbie pushes there himself.
 Give credentials through a short-lived `GIT_ASKPASS` script. Never embed a token in the remote URL or `.git-credentials`.
