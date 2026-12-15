@@ -60,7 +60,7 @@ public sealed class ComponentUpdateLogStore : IGameStateStore
 
     public ComponentUpdateLogStore(string? path = null)
     {
-        _path = path ?? Path.Combine(LinuxPaths.DataHome, "rhi-linux", "update-log.json");
+        _path = path ?? Path.Combine(LinuxPaths.RhiData, "update-log.json");
     }
 
     public string FilePath => _path;

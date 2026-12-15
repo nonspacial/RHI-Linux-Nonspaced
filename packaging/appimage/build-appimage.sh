@@ -88,6 +88,8 @@ find "$appdir/usr/bin" -name '*.pdb' -delete
 [[ -x "$appdir/usr/bin/RHI" && -f "$appdir/usr/bin/libcoreclr.so" ]] \
     || fail "publish did not produce a self-contained RHI (usr/bin/RHI, libcoreclr.so)"
 
+# #323: an AppImage (RHI also sees $APPIMAGE); build-packages.sh replaces this marker in the copies it packages.
+printf 'appimage\n' > "$appdir/usr/bin/rhi-install-kind"
 install -m 0755 packaging/appimage/AppRun "$appdir/AppRun"
 sed -e 's/^Exec=.*/Exec=RHI %u/' packaging/rhi-linux.desktop > "$appdir/rhi-linux.desktop"
 printf 'X-AppImage-Version=%s\n' "$version" >> "$appdir/rhi-linux.desktop"

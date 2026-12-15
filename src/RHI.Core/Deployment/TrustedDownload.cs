@@ -385,6 +385,12 @@ public static class TrustedDownload
     private static async Task<Stream> OpenBodyAsync(HttpResponseMessage response, TrustedDownloadPolicy policy, CancellationToken cancellationToken)
         => IdleTimeoutStream.Wrap(await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false), policy.Name);
 
+    // #324: a payload body also reports its progress to the flow's sink (an update check's status bar text), when one is set,
+    // under the name the caller asked for (a GitHub release file's name, not the asset CDN's opaque one it redirects to).
+    private static async Task<Stream> OpenPayloadBodyAsync(HttpResponseMessage response, Uri requested, TrustedDownloadPolicy policy, CancellationToken cancellationToken)
+        => DownloadProgress.Wrap(await OpenBodyAsync(response, policy, cancellationToken).ConfigureAwait(false),
+            requested, response.Content.Headers.ContentLength);
+
     /// <summary>
     /// Downloads <paramref name="url"/> into a verified temporary file beside <paramref name="targetPath"/>.
     /// The caller places it (<see cref="AtomicFile.MoveIntoPlace"/>) or disposes it to delete it.
@@ -412,7 +418,7 @@ public static class TrustedDownload
         if (response.Content.Headers.ContentLength is long announced && announced > policy.MaxBytes)
             throw new InvalidDataException($"{SizeLimitPrefix}{policy.MaxBytes}{AtomicFile.SizeLimitMiddle}{announced} bytes");
 
-        await using var body = await OpenBodyAsync(response, policy, cancellationToken).ConfigureAwait(false);
+        await using var body = await OpenPayloadBodyAsync(response, uri, policy, cancellationToken).ConfigureAwait(false);
         var staged = await AtomicFile.StageStreamAsync(body, targetPath, expectedSha256, null, policy.MaxBytes, cancellationToken).ConfigureAwait(false);
         return new TempDownload(staged);
     }
@@ -454,7 +460,7 @@ public static class TrustedDownload
             response.EnsureSuccessStatusCode();
             if (response.Content.Headers.ContentLength is long announced && announced > policy.MaxBytes)
                 throw new InvalidDataException($"{SizeLimitPrefix}{policy.MaxBytes}{AtomicFile.SizeLimitMiddle}{announced} bytes");
-            await using var body = await OpenBodyAsync(response, policy, cancellationToken).ConfigureAwait(false);
+            await using var body = await OpenPayloadBodyAsync(response, parsed!, policy, cancellationToken).ConfigureAwait(false);
             var staged = await AtomicFile.StageStreamAsync(body, targetPath, null, null, policy.MaxBytes, cancellationToken).ConfigureAwait(false);
             return new TempDownload(staged);
         }

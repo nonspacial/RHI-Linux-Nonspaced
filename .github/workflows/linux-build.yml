@@ -71,6 +71,11 @@ jobs:
       - name: Build .tar.gz, .deb and .rpm
         if: ${{ startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-') }}
         run: packaging/build-packages.sh --out artifacts/appimage --from-publish artifacts/appimage/AppDir/usr/bin
+      # #323: every release, betas included, carries one SHA256SUMS (betas: the AppImage only), which RHI's self-update
+      # checks against GitHub's own digest of the file.
+      - name: SHA256SUMS for betas
+        if: ${{ startsWith(github.ref, 'refs/tags/v') && contains(github.ref_name, '-') }}
+        run: (cd artifacts/appimage && sha256sum -- *.AppImage > SHA256SUMS && cat SHA256SUMS)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: RHI-Linux-AppImage

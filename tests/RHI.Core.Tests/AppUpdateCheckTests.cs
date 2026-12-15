@@ -72,7 +72,7 @@ public sealed class AppUpdateCheckServiceTests
     {
         var (service, http) = Build("0.9.23.4-beta.1", _ => Json($"[{Release("v0.9.23.4-beta.2", prerelease: true)},{Release("v0.9.23.3")}]"));
 
-        var check = await service.CheckAsync();
+        var check = await service.CheckAsync(betaOptIn: true); // #323: betas with Get beta updates on
 
         Assert.Equal(AppUpdateCheckResult.UpdateAvailable, check.Result);
         Assert.Equal("0.9.23.4-beta.2", check.Latest!.Version);
@@ -109,7 +109,8 @@ public sealed class AppUpdateCheckServiceTests
         var (beta, _) = Build("1.0.0-beta.3", _ => Json(list));
 
         Assert.Equal("1.0.1", (await stable.CheckAsync()).Latest!.Version);
-        Assert.Equal("1.1.0-beta.1", (await beta.CheckAsync()).Latest!.Version);
+        Assert.Equal("1.1.0-beta.1", (await beta.CheckAsync(betaOptIn: true)).Latest!.Version); // #323: with Get beta updates on
+        Assert.Equal("1.0.1", (await beta.CheckAsync()).Latest!.Version); // off: full releases only (never offered: older)
     }
 
     // The first release, 2.8.7 (level with upstream RHI 2.8.7): releases of this project alone follow as 2.8.7.1, the
@@ -276,7 +277,8 @@ public sealed class AppUpdatePresenterTests : IDisposable
     public async Task StartUp_UpToDate_StaysQuiet_InPortugueseTheSettingsLineSaysSo()
     {
         UiLocalizationService.Apply("pt-BR");
-        var (presenter, _, _) = Build("""[{"tag_name":"v0.9.23.4-beta.1","prerelease":true,"draft":false}]""");
+        // #323: pre-releases count only with Get beta updates on (off here), so the last full release is what is compared.
+        var (presenter, _, _) = Build("""[{"tag_name":"v0.9.23.4-beta.1","prerelease":true,"draft":false},{"tag_name":"v0.9.23.3","prerelease":false,"draft":false}]""");
         var notices = new List<string>();
 
         await presenter.NotifyAtStartupAsync(Task.CompletedTask, notices.Add);

@@ -74,12 +74,66 @@ public sealed class AppLog
     /// <summary>An unexpected exception with its full stack; false when the entry could not be kept.</summary>
     public bool TryWrite(string area, Exception exception) => TryWrite(area, exception.ToString());
 
+    private int _holds;
+    private readonly List<byte[]> _held = [];
+
+    /// <summary>
+    /// #323: entries are kept in memory, not written (nor their folder created), until the result is disposed: while RHI's own
+    /// folder is being swapped for an update's, a log write would create the log folder at the new path before the old data
+    /// folder is carried there.
+    /// </summary>
+    public IDisposable HoldWrites()
+    {
+        lock (_gate) _holds++;
+        return new Release(this);
+    }
+
+    private sealed class Release(AppLog log) : IDisposable
+    {
+        private AppLog? _log = log;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _log, null) is not { } log) return;
+            List<byte[]> held;
+            lock (log._gate)
+            {
+                if (--log._holds > 0) return;
+                held = [.. log._held];
+                log._held.Clear();
+            }
+            foreach (var entry in held) log.Append(entry);
+        }
+    }
+
     /// <summary>Appends one entry; false (never an exception) when it could not be written.</summary>
     public bool TryWrite(string area, string detail)
     {
         var bytes = Encoding.UTF8.GetBytes($"{DateTimeOffset.UtcNow:O} [{area}] {detail}{Environment.NewLine}");
         lock (_gate)
         {
+            if (_holds > 0)
+            {
+                _held.Add(bytes);
+                return true;
+            }
+        }
+        AfterHoldCheckForTesting?.Invoke();
+        return Append(bytes);
+    }
+
+    /// <summary>Tests: runs between the first hold check and the write (where a hold can begin on another thread).</summary>
+    internal Action? AfterHoldCheckForTesting { get; set; }
+
+    private bool Append(byte[] bytes)
+    {
+        lock (_gate)
+        {
+            if (_holds > 0) // S27: a hold began after the first check: keep it, as the hold asks
+            {
+                _held.Add(bytes);
+                return true;
+            }
             try
             {
                 var directory = Path.GetDirectoryName(FilePath);

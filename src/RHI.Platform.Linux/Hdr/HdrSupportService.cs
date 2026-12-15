@@ -102,7 +102,7 @@ public sealed partial class HdrSupportService
     {
         _pcgw = pcgw;
         _pcgwData = pcgwData;
-        CachePath = cachePath ?? Path.Combine(LinuxPaths.CacheHome, "rhi-linux", "pcgw_hdr_cache.json");
+        CachePath = cachePath ?? Path.Combine(LinuxPaths.RhiCache, "pcgw_hdr_cache.json");
         _cacheFile = new JsonFileStore<CacheFile>(CachePath, new JsonSerializerOptions { WriteIndented = false }, JsonStoreKind.Cache,
             parse: text => JsonSerializer.Deserialize<CacheFile>(text) is { } parsed
                 ? new CacheFile { Games = JsonStoreMaps.CaseInsensitive(parsed.Games) }

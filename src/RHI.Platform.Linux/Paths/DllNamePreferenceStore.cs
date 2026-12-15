@@ -67,7 +67,7 @@ public sealed class DllNamePreferenceStore : IGameStateStore
     public DllNamePreferenceStore(string? path = null)
     {
         _file = new JsonFileStore<Dictionary<string, DllNameChoices>>(
-            path ?? Path.Combine(LinuxPaths.ConfigHome, "rhi-linux", "dll-names.json"), JsonOptions);
+            path ?? Path.Combine(LinuxPaths.RhiConfig, "dll-names.json"), JsonOptions);
     }
 
     /// <summary>The ReShade name chosen for <paramref name="game"/>, or null for automatic. A stored name that is not offered

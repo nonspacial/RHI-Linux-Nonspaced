@@ -26,8 +26,15 @@ public enum AppUpdateCheckResult
     RateLimited
 }
 
-/// <summary>A published release: its version text, the repository and its release page on github.com.</summary>
-public sealed record AppRelease(string Version, string Repository, string PageUrl, bool IsPrerelease);
+/// <summary>A published release: its version text, the repository, its release page on github.com and (#323) its files.</summary>
+public sealed record AppRelease(string Version, string Repository, string PageUrl, bool IsPrerelease, IReadOnlyList<AppReleaseAsset>? Assets = null)
+{
+    /// <summary>The release's files (empty when GitHub listed none).</summary>
+    public IReadOnlyList<AppReleaseAsset> Files => Assets ?? [];
+}
+
+/// <summary>#323: one file of a release: its name, its github.com download link and the SHA-256 GitHub publishes for it (<c>digest</c>).</summary>
+public sealed record AppReleaseAsset(string Name, string Url, string? Sha256);
 
 /// <summary>The outcome of a check, with the running version and the newest release found (when any).</summary>
 public sealed record AppUpdateCheck(AppUpdateCheckResult Result, string CurrentVersion, AppRelease? Latest = null);
@@ -62,13 +69,23 @@ public sealed class AppUpdateCheckService
 
     public static string ReleasesUrl(string repository) => $"https://api.github.com/repos/{repository}/releases?per_page=20";
 
-    public async Task<AppUpdateCheck> CheckAsync(CancellationToken cancellationToken = default)
+    /// <summary>The check with betas off (full releases only).</summary>
+    public Task<AppUpdateCheck> CheckAsync(CancellationToken cancellationToken = default) => CheckAsync(betaOptIn: false, cancellationToken: cancellationToken);
+
+    /// <summary>
+    /// #323 (upstream 2.9.5 <c>VersionResolver</c>): the newest release, betas (this project's GitHub pre-releases) included only
+    /// when <paramref name="betaOptIn"/> is on, offered only when it is newer than this build. So a beta user moves to the
+    /// release of the same version, and turning betas off never downgrades: a beta stays until a newer release.
+    /// <paramref name="usable"/> (an installation that updates itself): the newest release it can install is preferred, so a
+    /// beta published without a .tar.gz never hides a newer full release that has one; with none usable, the newest is told.
+    /// </summary>
+    public async Task<AppUpdateCheck> CheckAsync(bool betaOptIn, Func<AppRelease, bool>? usable = null, CancellationToken cancellationToken = default)
     {
         var current = AppVersion.TryParse(_currentVersion);
         IReadOnlyList<AppRelease>? releases;
         try
         {
-            releases = await ListAsync(_repository, current, cancellationToken).ConfigureAwait(false);
+            releases = await ListAsync(_repository, betaOptIn, cancellationToken).ConfigureAwait(false);
         }
         catch (GitHubAnswerNotCurrentException ex)
         {
@@ -84,13 +101,35 @@ public sealed class AppUpdateCheckService
         }
         if (releases is null || releases.Count == 0) return new AppUpdateCheck(AppUpdateCheckResult.NoReleases, _currentVersion);
 
-        var newest = releases.MaxBy(release => AppVersion.TryParse(release.Version)!, AppVersion.Comparer)!;
+        AppRelease? Newest(IEnumerable<AppRelease> list) => list.MaxBy(release => AppVersion.TryParse(release.Version)!, AppVersion.Comparer);
+        var newerThanThis = releases.Where(release => current is null || AppVersion.Comparer.Compare(AppVersion.TryParse(release.Version), current) > 0).ToList();
+        var newest = (usable is null ? null : Newest(newerThanThis.Where(usable))) ?? Newest(newerThanThis) ?? Newest(releases)!;
         var newer = current is null || AppVersion.Comparer.Compare(AppVersion.TryParse(newest.Version), current) > 0;
         return new AppUpdateCheck(newer ? AppUpdateCheckResult.UpdateAvailable : AppUpdateCheckResult.UpToDate, _currentVersion, newest);
     }
 
+    /// <summary>
+    /// #323 (upstream 2.9.6.3 <c>FetchStableReleaseAsync</c>, Back to stable): the newest full release, whether or not it is
+    /// newer than this build. Null when there is none or GitHub could not be asked.
+    /// </summary>
+    public async Task<AppRelease?> LatestStableAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var releases = await ListAsync(_repository, includePrereleases: false, cancellationToken).ConfigureAwait(false);
+            return releases is { Count: > 0 } ? releases.MaxBy(release => AppVersion.TryParse(release.Version)!, AppVersion.Comparer) : null;
+        }
+        catch (Exception ex) when (ex is GitHubAnswerNotCurrentException or HttpRequestException or TaskCanceledException or UntrustedDownloadException
+                                       or InvalidDataException or JsonException or IOException)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            AppLog.Warn("app-update", $"Could not read the stable releases of {_repository}", ex);
+            return null;
+        }
+    }
+
     /// <summary>The comparable releases of <paramref name="repository"/>; null when the repository does not exist (404).</summary>
-    private async Task<IReadOnlyList<AppRelease>?> ListAsync(string repository, AppVersion? current, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<AppRelease>?> ListAsync(string repository, bool includePrereleases, CancellationToken cancellationToken)
     {
         string json;
         try
@@ -102,7 +141,7 @@ public sealed class AppUpdateCheckService
         {
             return null;
         }
-        return Parse(json, repository, includePrereleases: current is null || current.IsPrerelease);
+        return Parse(json, repository, includePrereleases);
     }
 
     /// <summary>
@@ -135,9 +174,28 @@ public sealed class AppUpdateCheckService
             var tag = String(release, "tag_name");
             var version = AppVersion.TryParse(tag) is not null ? tag! : String(release, "name");
             if (AppVersion.TryParse(version) is null) continue;
-            releases.Add(new AppRelease(AppVersion.Display(version!), repository, PageUrl(repository, String(release, "html_url"), tag ?? version!), prerelease));
+            releases.Add(new AppRelease(AppVersion.Display(version!), repository, PageUrl(repository, String(release, "html_url"), tag ?? version!), prerelease,
+                Assets(release, repository)));
         }
         return releases;
+    }
+
+    // #323: the files whose download link is a github.com release file of this repository (anything else is left out).
+    private static List<AppReleaseAsset> Assets(JsonElement release, string repository)
+    {
+        var assets = new List<AppReleaseAsset>();
+        if (!release.TryGetProperty("assets", out var list) || list.ValueKind != JsonValueKind.Array) return assets;
+        var prefix = $"https://github.com/{repository}/releases/download/";
+        foreach (var asset in list.EnumerateArray())
+        {
+            var name = String(asset, "name");
+            var url = String(asset, "browser_download_url");
+            if (string.IsNullOrWhiteSpace(name) || url is null || !url.StartsWith(prefix, StringComparison.Ordinal)) continue;
+            var digest = String(asset, "digest");
+            var sha = digest is not null && digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) ? TrustedDownload.NormalizeDigest(digest) : null;
+            assets.Add(new AppReleaseAsset(name, url, sha is { Length: 64 } && sha.All(Uri.IsHexDigit) ? sha.ToLowerInvariant() : null));
+        }
+        return assets;
     }
 
     /// <summary>The release page GitHub names, if it is on github.com under this repository; otherwise the tag's page.</summary>

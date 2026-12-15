@@ -184,7 +184,7 @@ public sealed class DisplayModeSwitcher
         Func<string, IReadOnlyList<string>, CancellationToken, Task<ExternalProcessResult>>? run = null,
         Func<int, long?, bool>? isRunning = null)
     {
-        StatePath = statePath ?? Path.Combine(LinuxPaths.StateHome, "rhi-linux", "display-mode.json");
+        StatePath = statePath ?? Path.Combine(LinuxPaths.RhiState, "display-mode.json");
         // A record in a shape RHI never writes counts as unreadable: it is set aside, never run.
         _state = new JsonFileStore<DisplayModeState>(StatePath, Options,
             parse: text => JsonSerializer.Deserialize<DisplayModeState>(text, Options) is { } state && IsValidState(state) ? state : null);

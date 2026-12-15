@@ -171,7 +171,7 @@ public sealed partial class DxvkHdrDeploymentService
         _overrides = overrides;
         _reshade = reshade;
         _journal = journal;
-        _cacheDir = cacheDir ?? Path.Combine(LinuxPaths.CacheHome, "rhi-linux", "dxvk-hdr");
+        _cacheDir = cacheDir ?? Path.Combine(LinuxPaths.RhiCache, "dxvk-hdr");
     }
 
     /// <summary>

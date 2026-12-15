@@ -51,7 +51,7 @@ public sealed class GitHubReShadeAddonDeploymentService
         _records = records;
         _definition = definition;
         _releaseResolver = new GitHubReleaseAssetResolver(http);
-        _cacheDir = cacheDir ?? Path.Combine(LinuxPaths.CacheHome, "rhi-linux", "addons", definition.Kind.ToString().ToLowerInvariant());
+        _cacheDir = cacheDir ?? Path.Combine(LinuxPaths.RhiCache, "addons", definition.Kind.ToString().ToLowerInvariant());
     }
 
     public ManagedComponentKind Kind => _definition.Kind;

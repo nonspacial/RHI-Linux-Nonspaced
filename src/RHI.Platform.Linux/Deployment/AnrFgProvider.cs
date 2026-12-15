@@ -45,7 +45,7 @@ public sealed class AnrFgProvider : IAnrFgProvider
     {
         _http = http;
         _extractor = extractor;
-        _cacheDir = cacheDir ?? Path.Combine(LinuxPaths.CacheHome, "rhi-linux", "anr-fg");
+        _cacheDir = cacheDir ?? Path.Combine(LinuxPaths.RhiCache, "anr-fg");
     }
 
     public async Task<AnrFgPackage> GetLatestAsync(CancellationToken cancellationToken = default)

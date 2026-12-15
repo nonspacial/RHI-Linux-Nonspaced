@@ -33,7 +33,7 @@ public sealed class Rtx40MfgPreferenceStore : IGameStateStore
 
     public Rtx40MfgPreferenceStore(string? path = null)
     {
-        _path = path ?? Path.Combine(LinuxPaths.ConfigHome, "rhi-linux", "rtx40-mfg-standalone-preferences.json");
+        _path = path ?? Path.Combine(LinuxPaths.RhiConfig, "rtx40-mfg-standalone-preferences.json");
         _file = new JsonFileStore<Dictionary<string, Rtx40MfgPreferences>>(_path, JsonOptions);
     }
 

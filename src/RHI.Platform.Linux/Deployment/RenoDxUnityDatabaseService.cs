@@ -123,7 +123,7 @@ public sealed class RenoDxUnityDatabaseService
         string? fallbackUrl = PinnedUrl,
         TimeSpan? freshness = null,
         TimeProvider? timeProvider = null)
-        => _file = new("Unity database", http, cachePath ?? Path.Combine(LinuxPaths.CacheHome, "rhi-linux", "renodx", "RenoDXdb-unity.json"),
+        => _file = new("Unity database", http, cachePath ?? Path.Combine(LinuxPaths.RhiCache, "renodx", "RenoDXdb-unity.json"),
             liveUrl ?? LiveUrl, fallbackUrl, raw => RenoDxUnityDatabase.Parse(raw), freshness, timeProvider);
 
     internal static bool IsAllowedSource(string url) => PinnedGitHubDatabaseFile<RenoDxUnityDatabase>.IsAllowedSource(url);

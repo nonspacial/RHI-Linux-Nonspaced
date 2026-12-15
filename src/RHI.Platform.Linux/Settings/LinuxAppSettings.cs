@@ -329,13 +329,13 @@ public sealed class LinuxSettingsStore
     public string SettingsPath { get; }
     public string CacheRoot { get; }
     public string DataRoot { get; }
-    public string ConfigRoot => Path.GetDirectoryName(SettingsPath) ?? Path.Combine(LinuxPaths.ConfigHome, "rhi-linux");
+    public string ConfigRoot => Path.GetDirectoryName(SettingsPath) ?? LinuxPaths.RhiConfig;
 
     public LinuxSettingsStore(string? settingsPath = null, string? cacheRoot = null, string? dataRoot = null)
     {
-        SettingsPath = settingsPath ?? Path.Combine(LinuxPaths.ConfigHome, "rhi-linux", "settings.json");
-        CacheRoot = cacheRoot ?? Path.Combine(LinuxPaths.CacheHome, "rhi-linux");
-        DataRoot = dataRoot ?? Path.Combine(LinuxPaths.DataHome, "rhi-linux");
+        SettingsPath = settingsPath ?? Path.Combine(LinuxPaths.RhiConfig, "settings.json");
+        CacheRoot = cacheRoot ?? LinuxPaths.RhiCache;
+        DataRoot = dataRoot ?? LinuxPaths.RhiData;
         _file = new JsonFileStore<LinuxAppSettings>(SettingsPath,
             parse: text => JsonSerializer.Deserialize<LinuxAppSettings>(text)?.Normalize());
     }

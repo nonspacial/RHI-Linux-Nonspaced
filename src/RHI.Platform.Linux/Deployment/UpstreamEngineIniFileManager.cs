@@ -49,7 +49,7 @@ internal sealed class UpstreamEngineIniFileManager
     public UpstreamEngineIniFileManager(HttpClient http, string? cacheRoot = null)
     {
         _http = http;
-        _cacheRoot = cacheRoot ?? Path.Combine(LinuxPaths.CacheHome, "rhi-linux", "engine-files");
+        _cacheRoot = cacheRoot ?? Path.Combine(LinuxPaths.RhiCache, "engine-files");
     }
 
     public async Task<UpstreamEngineIniApplyResult> ApplyAsync(

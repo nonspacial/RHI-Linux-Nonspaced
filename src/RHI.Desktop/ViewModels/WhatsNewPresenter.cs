@@ -34,11 +34,14 @@ public sealed partial class WhatsNewPresenter : ObservableObject
     public const int MaxResultLines = 400;
 
     private readonly Action<bool, double> _save;
+    private readonly string? _changedSince;
 
     /// <param name="save">Saves the list's hidden state and the text size (the app's settings).</param>
-    public WhatsNewPresenter(string markdown, bool navHidden, double fontSize, Action<bool, double> save)
+    /// <param name="changedSince">#326: "Changed since …" (<see cref="WhatsNewSince"/>), shown above the newest section's notes.</param>
+    public WhatsNewPresenter(string markdown, bool navHidden, double fontSize, Action<bool, double> save, string? changedSince = null)
     {
         _save = save ?? throw new ArgumentNullException(nameof(save));
+        _changedSince = changedSince;
         (Preamble, Sections) = Split(markdown ?? "");
         foreach (var (section, index) in Sections.Select((section, index) => (section, index)))
             NavItems.Add(new WhatsNewNavItem(index, section.NavLabel));
@@ -77,6 +80,7 @@ public sealed partial class WhatsNewPresenter : ObservableObject
         if (index < 0 || index >= Sections.Count) return;
         SelectedIndex = index;
         var body = Sections[index].Body;
+        if (index == 0 && _changedSince is { } block) body = WhatsNewSince.InsertBlock(body, block); // #326
         Text = index == 0 && Preamble.Length > 0 ? Preamble + "\n\n" + body : body;
     }
 

@@ -111,10 +111,10 @@ public sealed partial class ReShadeAddonManagerService : IGameStateStore
     {
         _http = http;
         _manifest = manifest;
-        _cacheDir = cacheDir ?? Path.Combine(LinuxPaths.CacheHome, "rhi-linux", "addons");
+        _cacheDir = cacheDir ?? Path.Combine(LinuxPaths.RhiCache, "addons");
         _addonsIniCache = Path.Combine(_cacheDir, "Addons.ini");
-        _customRoot = customRoot ?? Path.Combine(LinuxPaths.DataHome, "rhi-linux", "Custom", "Addons");
-        _statePath = statePath ?? Path.Combine(LinuxPaths.ConfigHome, "rhi-linux", "addon-manager.json");
+        _customRoot = customRoot ?? Path.Combine(LinuxPaths.RhiData, "Custom", "Addons");
+        _statePath = statePath ?? Path.Combine(LinuxPaths.RhiConfig, "addon-manager.json");
         _stateFile = new JsonFileStore<StateDocument>(_statePath);
         _records = records ?? (statePath is null
             ? new LinuxDeploymentRecordStore()

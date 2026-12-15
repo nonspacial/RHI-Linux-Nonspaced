@@ -32,7 +32,7 @@ public sealed class ShaderSelectionProfileStore
     private readonly JsonFileStore<List<ShaderSelectionProfile>> _file;
 
     public ShaderSelectionProfileStore(string? path = null)
-        => _file = new JsonFileStore<List<ShaderSelectionProfile>>(path ?? Path.Combine(LinuxPaths.ConfigHome, "rhi-linux", "shader-profiles.json"), Options,
+        => _file = new JsonFileStore<List<ShaderSelectionProfile>>(path ?? Path.Combine(LinuxPaths.RhiConfig, "shader-profiles.json"), Options,
             parse: text => Normalize(JsonSerializer.Deserialize<List<ShaderSelectionProfile>>(text, Options)));
 
     public string FilePath => _file.FilePath;
@@ -77,7 +77,7 @@ public static class ShaderProfileArchive
     public const string NotAProfileMessage = "This zip is not a shader profile (it has no shader_import.json).";
     public const string UnreadableProfileMessage = "The shader profile in this zip cannot be read.";
 
-    public static string DefaultFolder => Path.Combine(LinuxPaths.DataHome, "rhi-linux", "Shader profiles");
+    public static string DefaultFolder => Path.Combine(LinuxPaths.RhiData, "Shader profiles");
 
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 

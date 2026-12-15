@@ -186,7 +186,7 @@ public sealed class SteamUpdateBlockService
         _runner = runner ?? new PkexecRunner();
         _flags = flags ?? new IoctlFileFlagsReader();
         _originals = new JsonFileStore<Dictionary<string, Original>>(
-            originalsPath ?? Path.Combine(LinuxPaths.ConfigHome, "rhi-linux", "steam-update-blocks.json"),
+            originalsPath ?? Path.Combine(LinuxPaths.RhiConfig, "steam-update-blocks.json"),
             new JsonSerializerOptions { WriteIndented = true });
     }
 

@@ -25,6 +25,38 @@ Not on `main` yet: wave 15 (upstream RHI 2.9.5 to 2.9.6.10).
   `~/.local/share/rhi-linux/Languages` to try it before sending it; `python3 tools/i18n.py check` catches a missing
   `{0}` or a translated product name. How: [`docs/translating.md`](docs/translating.md) (#328).
 
+### RHI updates and data
+
+- **RHI updates itself** (upstream 2.9.6.3): Settings › General › Updates › Update Now downloads the new release, checks
+  it against the SHA-256 GitHub publishes for the file, and only then puts it in place. A small progress window shows,
+  then RHI reopens and says it was updated. The AppImage is replaced in place, so its path and shortcuts stay. The
+  .tar.gz folder is exchanged for the new one in one step, so a crash always leaves a working RHI, and it keeps its Data
+  folder. A download that does not match, or has no checksum on GitHub, is never installed, and RHI says why. .deb and
+  .rpm installs are never replaced: your package manager updates them, and RHI links the release (#323).
+- **Get beta updates** (upstream 2.9.5): test builds of the next version (this project's GitHub pre-releases) are
+  offered when this is on. RHI moves you to the full release when it is out, and turning it off never downgrades you.
+  **Back to stable** below it installs the latest full release over a beta. That is the one way RHI goes to an older
+  version, and only when you ask (#323).
+- **Data location** (upstream 2.9.6.6): Settings › Tools & Maintenance › Data location moves RHI's settings, logs,
+  caches and downloaded mods between your user folders (`~/.config`, `~/.local/share`, `~/.cache` and `~/.local/state`,
+  as before) and a `Data` folder beside the AppImage or inside the .tar.gz folder, either way. RHI copies everything
+  first and switches only once the copy is checked, so a crash never leaves it half moved; nothing is changed in place
+  until then. When the destination already has data, you choose to copy over it or to use it as it is. The move waits
+  until no game and no other RHI window runs, and RHI deletes the old folder only if you ask, after it has started in
+  the new place (#321).
+- **One update check at a time** (upstream 2.9.6.3): Refresh while a check runs says so instead of starting a second
+  one, and Update All and the hourly check wait their turn. The status bar says what a slow check is downloading
+  ("Checking for updates: downloading renodx-ue-extended.addon64 (12 of 65 MB)"). GitHub's answers now come compressed
+  (#324).
+- **A pulled release never downgrades a game** (upstream 2.9.6.4): when a component's author pulls a release, so their
+  latest is older than the one you have, Update All and automatic updates keep yours and the status bar says so.
+  Component Updates (Help › Update log) lists the pull with Roll back to … and Keep … (#324).
+- **Expired GitHub token pop-up** (upstream 2.9.6): when GitHub stops accepting your token, RHI tells you once per
+  token, with a link to make a new one and a button to Settings (#324).
+- **What's New starts with what changed since your version** (upstream 2.9.6): after a beta update, What's New lists
+  what is new since the version you had above the full notes. It opens by itself on the first start after an update
+  (#326).
+
 ## 2.9.4 — 2026-11-17: level with upstream RHI 2.9.4
 
 - The third upstream level: the same downloads as 2.8.8 (AppImage, `.deb`, `.rpm`, `.tar.gz` and one `SHA256SUMS`).

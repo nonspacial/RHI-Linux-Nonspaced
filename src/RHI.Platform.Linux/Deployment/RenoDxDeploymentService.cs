@@ -60,7 +60,7 @@ public sealed class RenoDxDeploymentService
         _catalog = catalog;
         _upstreamManifest = upstreamManifest;
         _unityDatabase = unityDatabase;
-        _cacheDir = cacheDir ?? Path.Combine(LinuxPaths.CacheHome, "rhi-linux", "renodx");
+        _cacheDir = cacheDir ?? Path.Combine(LinuxPaths.RhiCache, "renodx");
         _engineIniFiles = new UpstreamEngineIniFileManager(http, Path.Combine(_cacheDir, "engine-files"));
     }
 

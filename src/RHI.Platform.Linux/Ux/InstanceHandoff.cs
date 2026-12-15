@@ -77,7 +77,7 @@ public static class InstanceHandoff
             var runtime = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR");
             var root = !string.IsNullOrWhiteSpace(runtime) && Path.IsPathRooted(runtime) && Directory.Exists(runtime)
                 ? runtime
-                : Path.Combine(LinuxPaths.StateHome, "rhi-linux");
+                : LinuxPaths.RhiState;
             return Path.Combine(root, "rhi-linux", "handoff.sock");
         }
     }

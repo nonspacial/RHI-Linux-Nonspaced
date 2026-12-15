@@ -80,7 +80,7 @@ public sealed class ShortFuseDeploymentService
         _ual = ual;
         _dlss = dlss;
         _settings = settings ?? new ShortFuseSettingsStore();
-        _cacheRoot = cacheRoot ?? Path.Combine(RHI.Platform.Linux.Paths.LinuxPaths.CacheHome, "rhi-linux", "shortfuse");
+        _cacheRoot = cacheRoot ?? Path.Combine(RHI.Platform.Linux.Paths.LinuxPaths.RhiCache, "shortfuse");
     }
 
     public LinuxDeploymentRecord? GetRecord(DetectedGame game)

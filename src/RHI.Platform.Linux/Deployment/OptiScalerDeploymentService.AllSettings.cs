@@ -26,7 +26,7 @@ public sealed partial class OptiScalerDeploymentService
     /// Where the installed build's own OptiScaler.ini is kept per game (upstream's "reference" copy): its comments list that
     /// build's options. RHI's data folder, never the game's.
     /// </summary>
-    public string ReferenceIniDirectory { get; set; } = Path.Combine(LinuxPaths.DataHome, "rhi-linux", "optiscaler", "ini-reference");
+    public string ReferenceIniDirectory { get; set; } = Path.Combine(LinuxPaths.RhiData, "optiscaler", "ini-reference");
 
     public string ReferenceIniPath(DetectedGame game) => Path.Combine(ReferenceIniDirectory, GameFileTag(game) + ".ini");
 

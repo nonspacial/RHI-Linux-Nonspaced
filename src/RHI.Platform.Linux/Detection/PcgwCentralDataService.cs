@@ -212,7 +212,7 @@ public sealed class PcgwCentralDataService
         TimeSpan? loadTimeout = null)
     {
         _http = http;
-        _cachePath = cachePath ?? Path.Combine(LinuxPaths.CacheHome, "rhi-linux", "pcgw_data.json");
+        _cachePath = cachePath ?? Path.Combine(LinuxPaths.RhiCache, "pcgw_data.json");
         _etagPath = _cachePath + ".etag";
         _liveUrl = liveUrl ?? LiveDataUrl;
         _fallbackUrl = fallbackUrl;

@@ -28,7 +28,7 @@ public sealed class XboxFolderStore
 
     public XboxFolderStore(string? path = null)
     {
-        FilePath = path ?? Path.Combine(LinuxPaths.ConfigHome, "rhi-linux", "xbox-folders.json");
+        FilePath = path ?? Path.Combine(LinuxPaths.RhiConfig, "xbox-folders.json");
         _file = new JsonFileStore<XboxFolderSettings>(FilePath, JsonOptions,
             parse: text => JsonSerializer.Deserialize<XboxFolderSettings>(text, JsonOptions) is { } read
                 ? new XboxFolderSettings { Folders = Normalize(read.Folders ?? []) }

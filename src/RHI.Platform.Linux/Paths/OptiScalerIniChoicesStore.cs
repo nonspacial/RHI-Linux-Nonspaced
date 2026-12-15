@@ -29,7 +29,7 @@ public sealed class OptiScalerIniChoicesStore : IGameStateStore
 
     public OptiScalerIniChoicesStore(string? path = null)
         => _file = new JsonFileStore<Dictionary<string, OptiScalerIniChoices>>(
-            path ?? Path.Combine(LinuxPaths.ConfigHome, "rhi-linux", "optiscaler-ini-choices.json"), JsonOptions);
+            path ?? Path.Combine(LinuxPaths.RhiConfig, "optiscaler-ini-choices.json"), JsonOptions);
 
     public OptiScalerIniChoices Get(DetectedGame game)
     {
@@ -99,7 +99,7 @@ public sealed class OptiScalerIniLibrary
     private static readonly char[] Invalid = ['<', '>', ':', '"', '/', '\\', '|', '?', '*'];
 
     public OptiScalerIniLibrary(string? directory = null)
-        => Directory = directory ?? Path.Combine(LinuxPaths.DataHome, "rhi-linux", "optiscaler", "saved-inis");
+        => Directory = directory ?? Path.Combine(LinuxPaths.RhiData, "optiscaler", "saved-inis");
 
     public string Directory { get; }
 

@@ -120,7 +120,7 @@ public sealed partial class RtxEncoreDeploymentService
         _names = names;
         _dlss = dlss;
         _journal = journal;
-        _cacheRoot = cacheRoot ?? Path.Combine(LinuxPaths.CacheHome, "rhi-linux", "rtx-encore");
+        _cacheRoot = cacheRoot ?? Path.Combine(LinuxPaths.RhiCache, "rtx-encore");
     }
 
     /// <summary>The SHA-256 the Neural Rendering file must have (tests substitute their own runtime).</summary>

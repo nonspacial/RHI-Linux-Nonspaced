@@ -38,7 +38,7 @@ public sealed class DgVoodooDeploymentService
     {
         _http = http;
         _resolver = new GitHubReleaseAssetResolver(http);
-        _cacheDir = cacheDir ?? Path.Combine(LinuxPaths.CacheHome, "rhi-linux", "dgvoodoo2");
+        _cacheDir = cacheDir ?? Path.Combine(LinuxPaths.RhiCache, "dgvoodoo2");
     }
 
     internal static GitHubReleaseAssetQuery CreateLatestReleaseQuery()

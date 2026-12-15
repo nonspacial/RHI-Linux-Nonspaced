@@ -47,7 +47,7 @@ public sealed class DofFixDeploymentService
         _http = http;
         _records = records;
         _manifest = manifest;
-        _cacheDir = cacheDir ?? Path.Combine(LinuxPaths.CacheHome, "rhi-linux", "ue-dof-fix");
+        _cacheDir = cacheDir ?? Path.Combine(LinuxPaths.RhiCache, "ue-dof-fix");
     }
 
     public LinuxDeploymentRecord? GetRecord(DetectedGame game)

@@ -84,7 +84,7 @@ public sealed class LumaFrameworkDeploymentService
         _manifest = manifest;
         _dgVoodoo = dgVoodoo;
         _dx9ReShade = dx9ReShade;
-        _cacheDir = cacheDir ?? Path.Combine(LinuxPaths.CacheHome, "rhi-linux", "luma-framework");
+        _cacheDir = cacheDir ?? Path.Combine(LinuxPaths.RhiCache, "luma-framework");
     }
 
     public LinuxDeploymentRecord? GetRecord(DetectedGame game)

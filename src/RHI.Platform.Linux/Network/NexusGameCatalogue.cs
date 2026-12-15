@@ -93,7 +93,7 @@ public sealed partial class NexusGameCatalogue
     public NexusGameCatalogue(HttpClient http, string? cachePath = null, TimeSpan? freshness = null, TimeProvider? timeProvider = null)
     {
         _http = http;
-        _cachePath = cachePath ?? Path.Combine(LinuxPaths.CacheHome, "rhi-linux", "nexus_games.json");
+        _cachePath = cachePath ?? Path.Combine(LinuxPaths.RhiCache, "nexus_games.json");
         _freshness = freshness ?? DefaultFreshness;
         _time = timeProvider ?? TimeProvider.System;
     }

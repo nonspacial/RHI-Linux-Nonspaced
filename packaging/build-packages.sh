@@ -131,6 +131,8 @@ pkgroot="$work/pkgroot"
 mkdir -p "$pkgroot/opt" "$pkgroot/usr/bin" "$pkgroot/usr/share/applications" \
     "$pkgroot/usr/share/icons/hicolor/96x96/apps"
 cp -a -- "$publish" "$pkgroot/opt/rhi-linux"
+# #323: how this copy was installed (RHI never replaces a package install; the package manager updates it).
+printf 'package\n' > "$pkgroot/opt/rhi-linux/rhi-install-kind"
 install -m 0755 packaging/rhi-linux-launcher.sh "$pkgroot/usr/bin/rhi-linux"
 install -m 0644 "$desktop" "$pkgroot/usr/share/applications/rhi-linux.desktop"
 install -m 0644 "$icon" "$pkgroot/usr/share/icons/hicolor/96x96/apps/rhi-linux.png"
@@ -139,6 +141,9 @@ install -m 0644 "$icon" "$pkgroot/usr/share/icons/hicolor/96x96/apps/rhi-linux.p
 tardir="$work/tar/RHI-Linux-v$version"
 mkdir -p "$(dirname -- "$tardir")"
 cp -a -- "$publish" "$tardir"
+# #323: the .tar.gz folder updates itself (Settings › General › Updates swaps in the next release's folder).
+printf 'tarball\n' > "$tardir/rhi-install-kind"
+chmod 0644 "$tardir/rhi-install-kind" "$pkgroot/opt/rhi-linux/rhi-install-kind"
 install -m 0644 "$desktop" "$tardir/rhi-linux.desktop"
 install -m 0644 "$icon" "$tardir/rhi-linux.png"
 sed "s/@VERSION@/$version/g" packaging/INSTALL.txt > "$tardir/INSTALL.txt"

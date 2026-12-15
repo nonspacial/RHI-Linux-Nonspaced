@@ -20,7 +20,7 @@ public sealed class NeuralAddonVersionPreferenceStore : IGameStateStore
 
     public NeuralAddonVersionPreferenceStore(string? path = null)
     {
-        _path = path ?? Path.Combine(LinuxPaths.ConfigHome, "rhi-linux", "neural-addon-version-pins.json");
+        _path = path ?? Path.Combine(LinuxPaths.RhiConfig, "neural-addon-version-pins.json");
         _file = new JsonFileStore<Dictionary<string, string>>(_path, JsonOptions);
     }
 

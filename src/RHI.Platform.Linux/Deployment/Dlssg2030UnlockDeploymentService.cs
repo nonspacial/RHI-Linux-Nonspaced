@@ -97,7 +97,7 @@ public sealed partial class Dlssg2030UnlockDeploymentService
         _records = records;
         _overrides = overrides;
         _preferences = preferences ?? new Dlssg2030PreferenceStore();
-        _cacheRoot = cacheRoot ?? Path.Combine(LinuxPaths.CacheHome, "rhi-linux", "dlssg2030");
+        _cacheRoot = cacheRoot ?? Path.Combine(LinuxPaths.RhiCache, "dlssg2030");
     }
 
     public LinuxDeploymentRecord? GetRecord(DetectedGame game)

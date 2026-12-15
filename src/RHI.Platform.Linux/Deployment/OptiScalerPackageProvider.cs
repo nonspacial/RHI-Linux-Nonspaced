@@ -122,7 +122,7 @@ public sealed partial class OptiScalerPackageProvider : IOptiScalerPackageProvid
     {
         _http = http;
         _extractor = extractor;
-        _cacheDir = cacheDir ?? Path.Combine(LinuxPaths.CacheHome, "rhi-linux", "optiscaler");
+        _cacheDir = cacheDir ?? Path.Combine(LinuxPaths.RhiCache, "optiscaler");
     }
 
     public Task<OptiScalerPackage> GetLatestAsync(CancellationToken cancellationToken = default)

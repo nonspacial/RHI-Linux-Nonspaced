@@ -95,7 +95,8 @@ internal sealed class AppComposition
     /// </summary>
     internal static (HttpClient Http, GitHubConditionalCacheHandler GitHubCache) CreateHttpClient(HttpMessageHandler inner, GitHubApiCacheStore? store = null)
     {
-        var cache = new GitHubConditionalCacheHandler(inner, store: store ?? new GitHubApiCacheStore());
+        // #324: api.github.com answers come compressed (unpacked below the cache, so it keeps plain JSON).
+        var cache = new GitHubConditionalCacheHandler(new GitHubApiCompressionHandler(inner), store: store ?? new GitHubApiCacheStore());
         return (new HttpClient(cache) { Timeout = HttpTimeout }, cache);
     }
     // w12/luma rows
@@ -195,11 +196,11 @@ internal sealed class AppComposition
         var runtimeProbe = new LinuxGameRuntimeProbe(upstreamManifest, pcgwGraphics, pcgwData);
         var reshadeExtractor = new ReShadeArchiveExtractor();
         // w3/parity hook (#93): the one shader-pack service, shared with the shader-profile export (same cache dir as before).
-        var shaderPacks = new ReShadeShaderPackService(http, Path.Combine(LinuxPaths.CacheHome, "rhi-linux", "reshade", "shader-packs"), upstreamManifest);
+        var shaderPacks = new ReShadeShaderPackService(http, Path.Combine(LinuxPaths.RhiCache, "reshade", "shader-packs"), upstreamManifest);
         var reshade = new ReShadeDeploymentService(http, deployment, records, wineOverrides, reshadeExtractor, shaderPacks: shaderPacks, upstreamManifest: upstreamManifest, journal: journal);
         var addonManager = new ReShadeAddonManagerService(http, upstreamManifest, records: records, journal: journal); // #168: state in the ledger
         var renodxCatalog = new RenoDxCatalogService(http, upstreamManifest);
-        var dlss = new DlssManagerService(http, deployment, Path.Combine(LinuxPaths.CacheHome, "rhi-linux"));
+        var dlss = new DlssManagerService(http, deployment, LinuxPaths.RhiCache);
         var renodx = new RenoDxDeploymentService(http, records, renodxCatalog, upstreamManifest: upstreamManifest,
             unityDatabase: new RenoDxUnityDatabaseService(http),
             controlUe: new ControlUePostInstallService(deployment, dlss), journal: journal); // w8/renodx (#205): journaled
@@ -264,7 +265,7 @@ internal sealed class AppComposition
         var optiExtractor = new OptiScalerArchiveExtractor();
         var optiPackages = new OptiScalerPackageProvider(http, optiExtractor);
         var optiscaler = new OptiScalerDeploymentService(deployment, records, wineOverrides, optiPackages, dlss, dlssEnablerStandalone, journal,
-            optiPatcher: new OptiPatcherProvider(http, Path.Combine(LinuxPaths.CacheHome, "rhi-linux", "optipatcher"))); // w3/dllnames hook (#98)
+            optiPatcher: new OptiPatcherProvider(http, Path.Combine(LinuxPaths.RhiCache, "optipatcher"))); // w3/dllnames hook (#98)
         optiscaler.AnrFg = new AnrFgProvider(http, optiExtractor); // w14/optiscaler-2 hook (#272)
         var ultimateAsiLoader = new UltimateAsiLoaderDeploymentService(http, records, wineOverrides, journal: journal);
         var shortFuse = new ShortFuseDeploymentService(http, deployment, records, wineOverrides, ultimateAsiLoader, dlss, journal: journal);
@@ -408,7 +409,8 @@ internal sealed class AppComposition
             NrCostScaler = new NrCostScalerPresenter(managedComponents),
             Hsf = new HsfPresenter(managedComponents), // w14/extras-addons (#277)
             GameLinks = new GameLinksPresenter(nexusAccount, nexusApi, new NexusDownloadService(http, nexusApi), new NexusGameCatalogue(http)),
-            AppUpdate = new AppUpdatePresenter(new AppUpdateCheckService(http), accounts),
+            AppUpdate = new AppUpdatePresenter(new AppUpdateCheckService(http), accounts,
+                updater: new AppSelfUpdater(http, AppInstallation.Current, RHI.Core.RhiProductInfo.Version)), // #323
             Shortcuts = new GameShortcutPresenter(new DesktopShortcutService()),
             GitHubToken = new GitHubTokenPresenter(new GitHubTokenSettingsService(
                 new HttpClient { Timeout = TimeSpan.FromSeconds(30) }, new SecretFileStore(GitHubTokenSettingsService.DefaultTokenPath, "github-token"))),

@@ -48,7 +48,7 @@ public sealed partial class PcGamingWikiGraphicsApiService
         TimeSpan? missTtl = null)
     {
         _http = http;
-        _cachePath = cachePath ?? Path.Combine(LinuxPaths.CacheHome, "rhi-linux", "pcgw_graphics_api_cache.json");
+        _cachePath = cachePath ?? Path.Combine(LinuxPaths.RhiCache, "pcgw_graphics_api_cache.json");
         // A cache (JsonStoreKind.Cache): an unreadable file is copied aside and rebuilt by the next store.
         // Case-insensitive maps are built inside parse:, so content they choke on counts as unreadable.
         _cacheFile = new JsonFileStore<CacheFile>(

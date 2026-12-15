@@ -32,7 +32,7 @@ public sealed class LumaModePreferenceStore : IGameStateStore
 
     public LumaModePreferenceStore(string? path = null)
     {
-        _path = path ?? Path.Combine(LinuxPaths.ConfigHome, "rhi-linux", "luma-mode.json");
+        _path = path ?? Path.Combine(LinuxPaths.RhiConfig, "luma-mode.json");
         _file = new JsonFileStore<Dictionary<string, LumaModePreference>>(_path, JsonOptions);
     }
 

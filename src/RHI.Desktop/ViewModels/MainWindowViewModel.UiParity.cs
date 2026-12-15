@@ -70,7 +70,8 @@ public partial class MainWindowViewModel
 
     /// <summary>What's New over this project's CHANGELOG.md, with the remembered list state and text size.</summary>
     internal WhatsNewPresenter CreateWhatsNew(string markdown)
-        => new(markdown, _settings.WhatsNewNavHidden, _settings.WhatsNewFontSize, SaveWhatsNewView);
+        => new(markdown, _settings.WhatsNewNavHidden, _settings.WhatsNewFontSize, SaveWhatsNewView,
+            WhatsNew.ChangedSinceBlock(RHI.Core.RhiProductInfo.Version, markdown)); // #326
 
     private void SaveWhatsNewView(bool navHidden, double fontSize)
     {

@@ -260,7 +260,7 @@ public sealed partial class UpstreamRhiManifestService
         _manifestUrl = manifestUrl ?? LiveManifestUrl;
         _fallbackManifestUrl = manifestUrl is null ? fallbackManifestUrl ?? PinnedManifestUrl : fallbackManifestUrl;
         _cachePath = manifestUrl is null
-            ? cachePath ?? Path.Combine(LinuxPaths.CacheHome, "rhi-linux", "upstream-manifest.json")
+            ? cachePath ?? Path.Combine(LinuxPaths.RhiCache, "upstream-manifest.json")
             : cachePath;
     }
 

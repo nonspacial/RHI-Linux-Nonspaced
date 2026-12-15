@@ -62,7 +62,7 @@ public sealed class RenoDxSourceDatabaseService
         string? fallbackUrl = PinnedUrl,
         TimeSpan? freshness = null,
         TimeProvider? timeProvider = null)
-        => _file = new("Source database", http, cachePath ?? Path.Combine(LinuxPaths.CacheHome, "rhi-linux", "renodx", "RenoDXdb-source.json"),
+        => _file = new("Source database", http, cachePath ?? Path.Combine(LinuxPaths.RhiCache, "renodx", "RenoDXdb-source.json"),
             liveUrl ?? LiveUrl, fallbackUrl, raw => RenoDxSourceDatabase.Parse(raw), freshness, timeProvider);
 
     /// <summary>The database, or null when no source is reachable (retried after a pause).</summary>

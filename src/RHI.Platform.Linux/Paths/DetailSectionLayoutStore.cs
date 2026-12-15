@@ -46,7 +46,7 @@ public sealed class DetailSectionLayoutStore
 
     public DetailSectionLayoutStore(string? path = null)
     {
-        _path = path ?? System.IO.Path.Combine(LinuxPaths.ConfigHome, "rhi-linux", "ui-settings.json");
+        _path = path ?? System.IO.Path.Combine(LinuxPaths.RhiConfig, "ui-settings.json");
         _file = new JsonFileStore<DetailSectionLayoutSettings>(_path);
     }
 

@@ -21,7 +21,7 @@ public sealed class SeenModsStore
     private readonly JsonFileStore<SeenModsFile> _store;
 
     public SeenModsStore(string? path = null)
-        => _store = new JsonFileStore<SeenModsFile>(path ?? Path.Combine(LinuxPaths.DataHome, "rhi-linux", "seen-mods.json"),
+        => _store = new JsonFileStore<SeenModsFile>(path ?? Path.Combine(LinuxPaths.RhiData, "seen-mods.json"),
             new JsonSerializerOptions { WriteIndented = true },
             parse: text => JsonSerializer.Deserialize<SeenModsFile>(text) is { } file
                 ? new SeenModsFile { RenoDx = file.RenoDx ?? [], Luma = file.Luma ?? [], UltraPlus = file.UltraPlus ?? [] }

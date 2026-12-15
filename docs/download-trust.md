@@ -63,6 +63,7 @@ on the final link after redirects; it also caps the size. Cached payloads are re
 | Steam Web API metadata (#305 `IStoreBrowseService/GetItems` asset paths; #307 `GetGlobalAchievementPercentagesForApp` rarity), no key | `SteamWebApi` | api.steampowered.com, 4 MiB | none (JSON, parsed before use; rarity cached a day, older copy offline) | n/a |
 | SteamGridDB API (#305, Spotlight › Artwork; the user's own key, sent only here) | `SteamGridDbApi` | www.steamgriddb.com, 4 MiB | none (JSON, parsed; lists cached 24 h; images off SteamGridDB's servers are left out) | n/a |
 | SteamGridDB images (#305 thumbnails and picked covers / banners; never sent the key) | `SteamGridDbImages` | cdn2.steamgriddb.com, cdn.steamgriddb.com; 32 MiB | none published; the bytes must start like an image; copied in as the game's custom art | n/a |
+| RHI Linux's own update (#323: the release's AppImage or `.tar.gz` for this installation, this project's releases and pre-releases) | `GitHubReleases`, release list through `GitHubApi` | GitHub release hosts; the file link must be under `https://github.com/nonspacial/RHI-Linux-Nonspaced/releases/download/` | GitHub asset `digest`, which the release's `SHA256SUMS` must agree with when it lists the file; `SHA256SUMS` alone when there is no digest. The `.tar.gz` may hold only files and folders inside its own folder. Never a version older than the running one unless the user chose Back to stable; `.deb`/`.rpm` installs are never replaced | **fail-closed** (no checksum: nothing is downloaded; a mismatch or disagreement: deleted, nothing installed) |
 | ReShade Addon Manager | core `ReShadeAddons` | GitHub, `<author>.github.io`, raw.githubusercontent.com (Addons.ini) | none checked | fail-open |
 
 **Stalled downloads (#233).** Every body `TrustedDownload` reads (payloads and metadata) gives up when no byte arrives
@@ -90,7 +91,10 @@ only after GitHub confirms it (304) or while GitHub's advertised rate-limit wind
 start reads as could not check. Overlapping identical lookups share one request, an answer GitHub confirmed is reused for 60 s
 without asking, and every api.github.com request gives up after 30 s (`DownloadTimedOutException`, "… 30 seconds.
 Source: GitHub API": could not check, never a Cancel). Requests carrying their own Authorization header, other
-methods and payload hosts are never cached; payloads keep the app's 5-minute total and the idle limit.
+methods and payload hosts are never cached; payloads keep the app's 5-minute total and the idle limit. Since #324 a
+`GitHubApiCompressionHandler` below the cache asks api.github.com (only) for gzip or Brotli and unpacks the answer
+before the cache reads it, so the cache keeps plain JSON; payload hosts are never asked for compression, so release
+files arrive byte for byte as published and their digests still apply.
 
 **Archives (#37).** ZIP members are taken out only through `ReShadeArchiveExtractor.ExtractEntryAsync` (declared-size
 cap, fixed mode, length + CRC-32, atomic rename). 7z/encrypted archives go through `ExternalArchiveRunner` (one

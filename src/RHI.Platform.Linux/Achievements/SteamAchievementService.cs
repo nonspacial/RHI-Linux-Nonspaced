@@ -65,7 +65,7 @@ public sealed class SteamAchievementService
     {
         _steam = steam ?? new SteamLocalFiles();
         _http = http;
-        _cacheRoot = cacheRoot ?? Path.Combine(LinuxPaths.CacheHome, "rhi-linux", "achievements");
+        _cacheRoot = cacheRoot ?? Path.Combine(LinuxPaths.RhiCache, "achievements");
         _utcNow = utcNow ?? (() => DateTime.UtcNow);
     }
 

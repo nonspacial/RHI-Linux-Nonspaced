@@ -23,7 +23,7 @@ public sealed class OptiScalerVariantPreferenceStore : IGameStateStore
 
     public OptiScalerVariantPreferenceStore(string? path = null)
     {
-        _path = path ?? Path.Combine(LinuxPaths.ConfigHome, "rhi-linux", "optiscaler-variants.json");
+        _path = path ?? Path.Combine(LinuxPaths.RhiConfig, "optiscaler-variants.json");
         _file = new JsonFileStore<Dictionary<string, JsonElement>>(_path, JsonOptions);
     }
 

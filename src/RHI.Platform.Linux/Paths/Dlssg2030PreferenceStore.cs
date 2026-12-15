@@ -33,7 +33,7 @@ public sealed class Dlssg2030PreferenceStore : IGameStateStore
 
     public Dlssg2030PreferenceStore(string? path = null)
     {
-        _path = path ?? Path.Combine(LinuxPaths.ConfigHome, "rhi-linux", "dlssg2030-preferences.json");
+        _path = path ?? Path.Combine(LinuxPaths.RhiConfig, "dlssg2030-preferences.json");
         _file = new JsonFileStore<Dictionary<string, Dlssg2030Preferences>>(_path, JsonOptions);
     }
 

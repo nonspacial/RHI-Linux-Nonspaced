@@ -47,11 +47,11 @@ public static partial class Language
     public static bool IsTranslated => Current != English;
 
     /// <summary>Drop-in language files (win over the embedded and downloaded ones): the data folder's Languages folder.</summary>
-    public static string DropInFolder => _testFolders?.DropIn ?? Path.Combine(LinuxPaths.DataHome, "rhi-linux", "Languages");
+    public static string DropInFolder => _testFolders?.DropIn ?? Path.Combine(LinuxPaths.RhiData, "Languages");
 
     /// <summary>Language files downloaded from GitHub main (<see cref="LanguageUpdateService"/>): fetched data, so the cache
     /// folder, as RHI Linux's other downloaded lists.</summary>
-    public static string DownloadedFolder => _testFolders?.Downloaded ?? Path.Combine(LinuxPaths.CacheHome, "rhi-linux", "languages");
+    public static string DownloadedFolder => _testFolders?.Downloaded ?? Path.Combine(LinuxPaths.RhiCache, "languages");
 
     internal static bool PseudoUnlocked => LinuxPaths.Environment("RHI_PSEUDO_LANGUAGE") == "1";
 

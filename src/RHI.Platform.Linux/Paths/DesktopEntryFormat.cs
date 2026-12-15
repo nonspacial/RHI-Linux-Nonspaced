@@ -41,6 +41,19 @@ public static class DesktopEntryFormat
         return fieldCode is null ? line : line + " " + fieldCode;
     }
 
+    /// <summary>The value of a string key as written (<c>\s</c>, <c>\n</c>, <c>\t</c>, <c>\r</c>, <c>\\</c> decoded), the inverse of <see cref="EscapeString"/>.</summary>
+    public static string UnescapeString(string value)
+    {
+        var decoded = new StringBuilder(value.Length);
+        for (var i = 0; i < value.Length; i++)
+        {
+            if (value[i] != '\\' || i + 1 == value.Length) { decoded.Append(value[i]); continue; }
+            var next = value[++i];
+            decoded.Append(next switch { 's' => ' ', 'n' => '\n', 't' => '\t', 'r' => '\r', '\\' => '\\', _ => next });
+        }
+        return decoded.ToString();
+    }
+
     /// <summary>A string/localestring value: control characters other than tab/newline/CR dropped, the rest escaped.</summary>
     public static string EscapeString(string value)
     {

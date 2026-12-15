@@ -214,7 +214,8 @@ internal static class FeederLayoutPlanner
     }
 
     private static bool HoldsFiles(string directory)
-        => Directory.Exists(directory) && Directory.EnumerateFiles(directory, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = false, AttributesToSkip = 0 }).Any();
+        => Directory.Exists(directory) // #64: not walked through a folder link; a link itself counts as something there
+           && RHI.Core.Services.SafeFileEnumeration.Entries(directory).Any(entry => entry is FileInfo || entry.LinkTarget is not null);
 
     /// <summary>The other neural consumers (and ShortFuse under its ZZZ name) that keep this one from being installed.</summary>
     internal static IEnumerable<string> ConflictPaths(string binaryDir, string addonDir, Dlss5FeederConsumer consumer)

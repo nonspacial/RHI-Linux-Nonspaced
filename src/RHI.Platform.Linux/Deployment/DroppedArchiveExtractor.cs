@@ -150,7 +150,7 @@ public static class DroppedArchiveExtractor
     private const UnixFileMode PrivateFileMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
 
     /// <summary>Where dropped and watched archives get their private folders: RHI's cache.</summary>
-    public static string DefaultRoot => Path.Combine(RHI.Platform.Linux.Paths.LinuxPaths.CacheHome, "rhi-linux", "dropped-archives");
+    public static string DefaultRoot => Path.Combine(RHI.Platform.Linux.Paths.LinuxPaths.RhiCache, "dropped-archives");
 
     /// <summary>Test seam: runs once the add-on's own folder exists, right before the tool or the zip reader fills it.</summary>
     internal static readonly AsyncLocal<Action?> BeforeExtractForTesting = new();
@@ -538,8 +538,7 @@ public static class DroppedArchiveExtractor
             }
 
             var produced = new Dictionary<string, string>(StringComparer.Ordinal); // normalised path → file on disk
-            foreach (var entry in new DirectoryInfo(raw).EnumerateFileSystemInfos("*", new EnumerationOptions
-                     { AttributesToSkip = 0, RecurseSubdirectories = true, IgnoreInaccessible = false }))
+            foreach (var entry in RHI.Core.Services.SafeFileEnumeration.Entries(raw)) // #64: a folder link is listed (and refused), never walked
             {
                 if (entry is DirectoryInfo && entry.LinkTarget is null) continue;
                 var relative = Path.GetRelativePath(raw, entry.FullName);

@@ -43,7 +43,7 @@ public sealed class NexusDownloadService
     {
         _http = http;
         _api = api;
-        _root = cacheRoot ?? Path.Combine(LinuxPaths.CacheHome, "rhi-linux", "nexus");
+        _root = cacheRoot ?? Path.Combine(LinuxPaths.RhiCache, "nexus");
     }
 
     public async Task<NexusDownload> DownloadAsync(string apiKey, NxmLink link, NexusModFile? file, CancellationToken cancellationToken = default)

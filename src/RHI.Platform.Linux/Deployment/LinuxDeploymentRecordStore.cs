@@ -36,7 +36,7 @@ public sealed class LinuxDeploymentRecordStore
 
     public LinuxDeploymentRecordStore(string? path = null)
     {
-        _path = path ?? Path.Combine(LinuxPaths.DataHome, "rhi-linux", "deployments.json");
+        _path = path ?? Path.Combine(LinuxPaths.RhiData, "deployments.json");
     }
 
     /// <summary>Non-null when the ledger on disk is unreadable; points at the quarantined copy.</summary>

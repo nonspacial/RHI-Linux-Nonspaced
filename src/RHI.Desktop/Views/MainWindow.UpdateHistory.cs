@@ -14,6 +14,37 @@ public sealed partial class MainWindow
     /// <summary>Shared with the component service by App; falls back to the default path.</summary>
     public ComponentUpdateLogStore? UpdateLogStore { get; set; }
 
+    /// <summary>#324: releases their authors pulled (set by App); listed at the top of Component Updates with Roll back and Keep.</summary>
+    public PulledReleases? PulledReleases { get; set; }
+
+    // #324 (upstream 2.9.6.4 UpdateLogWindow): "Releases pulled by their authors", each with Roll back to … and Keep ….
+    private void AddPulledReleases(StackPanel list, Action rebuild)
+    {
+        if (PulledReleases is not { } pulled || pulled.Active is not { Count: > 0 } active) return;
+        list.Children.Add(new TextBlock
+        {
+            Text = T("Pulled.Heading"),
+            FontSize = 11,
+            FontWeight = FontWeight.SemiBold,
+            Opacity = 0.7,
+            Margin = new Thickness(0, 8, 0, 4)
+        });
+        list.Children.Add(new Border { Height = 1, Classes = { "divider" } });
+        foreach (var pull in active)
+        {
+            var rollBack = new Button { Content = TF("Pulled.RollBack", pull.Latest), Padding = new Thickness(12, 6), Name = "PulledRollBack" };
+            ToolTip.SetTip(rollBack, TF("Pulled.RollBackTip", pull.Component, pull.Latest));
+            var keep = new Button { Content = TF("Pulled.Keep", pull.Current), Padding = new Thickness(12, 6), Name = "PulledKeep" };
+            ToolTip.SetTip(keep, TF("Pulled.KeepTip", pull.Current, pull.Component));
+            rollBack.Click += (_, _) => { pulled.RollBack(pull); rebuild(); };
+            keep.Click += (_, _) => { pulled.Keep(pull); rebuild(); };
+            var row = new StackPanel { Spacing = 6, Margin = new Thickness(0, 8, 0, 8) };
+            row.Children.Add(new TextBlock { Text = TF("Pulled.Row", pull.Component, pull.Current, pull.Latest), TextWrapping = TextWrapping.Wrap });
+            row.Children.Add(new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { rollBack, keep } });
+            list.Children.Add(row);
+        }
+    }
+
     private void UpdateHistory_Click(object? sender, RoutedEventArgs e) => RunUiSafe(async () =>
     {
         var store = UpdateLogStore ??= new ComponentUpdateLogStore();
@@ -25,6 +56,7 @@ public sealed partial class MainWindow
         void Rebuild()
         {
             list.Children.Clear();
+            AddPulledReleases(list, Rebuild); // #324
             IReadOnlyList<ComponentUpdateLogEntry> entries;
             string? corrupt;
             string? notSaved;

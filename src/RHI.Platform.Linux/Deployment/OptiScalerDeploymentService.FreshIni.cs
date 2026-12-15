@@ -14,7 +14,7 @@ public sealed partial class OptiScalerDeploymentService
     public const string FreshIniFailedPrefix = "OptiScaler.ini was not replaced: ";
 
     /// <summary>Where the previous OptiScaler.ini goes before a fresh copy replaces it (RHI's data folder, never the game's).</summary>
-    public string FreshIniBackupDirectory { get; set; } = Path.Combine(LinuxPaths.DataHome, "rhi-linux", "optiscaler-ini-backups");
+    public string FreshIniBackupDirectory { get; set; } = Path.Combine(LinuxPaths.RhiData, "optiscaler-ini-backups");
 
     /// <summary>The game's folder of OptiScaler.ini copies under <see cref="FreshIniBackupDirectory"/>.</summary>
     public string IniBackupFolder(DetectedGame game)

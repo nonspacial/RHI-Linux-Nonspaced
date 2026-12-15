@@ -76,7 +76,7 @@ public sealed class GlobalShaderAddonStore : IGameStateStore
     public GlobalShaderAddonStore(LinuxDeploymentRecordStore records, string? path = null)
     {
         _records = records;
-        FilePath = path ?? Path.Combine(LinuxPaths.ConfigHome, "rhi-linux", "shader-addon-sets.json");
+        FilePath = path ?? Path.Combine(LinuxPaths.RhiConfig, "shader-addon-sets.json");
         _file = new JsonFileStore<Document>(FilePath, JsonOptions);
     }
 

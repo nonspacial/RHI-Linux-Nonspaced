@@ -59,7 +59,7 @@ public sealed class StandaloneDlssEnablerDeploymentService
         _records = records;
         _overrides = overrides;
         _preferences = preferences ?? new StandaloneDlssEnablerPreferenceStore();
-        _cacheRoot = cacheRoot ?? Path.Combine(LinuxPaths.CacheHome, "rhi-linux", "dlss-enabler-standalone");
+        _cacheRoot = cacheRoot ?? Path.Combine(LinuxPaths.RhiCache, "dlss-enabler-standalone");
     }
 
     public LinuxDeploymentRecord? GetRecord(DetectedGame game)

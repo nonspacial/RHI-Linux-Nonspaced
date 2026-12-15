@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.Input;
+using RHI.Core.Deployment;
 using RHI.Core.Models;
 using RHI.Core.Services;
 using RHI.Desktop.Diagnostics;
@@ -202,10 +203,38 @@ public sealed partial class UpdatesViewModel : PanelViewModel
     // One pass: the component updates (when that setting is on), then, with the gate released, Follow newest (#177).
     private async Task RunBackgroundUpdatePassAsync(CancellationToken cancellationToken)
     {
-        using var activity = Shell.BeginActivity("Sb.ActCheckingUpdates"); // #298
-        await RunBackgroundComponentPassAsync(cancellationToken);
+        // #324: the pass says what it downloads (it waits for a running check inside Update All's own gate).
+        using (var activity = Shell.Activity.BeginUpdatable(UpdateCheckProgress.IdleText)) // #298
+        using (ReportDownloadsTo(activity))
+            await RunBackgroundComponentPassAsync(cancellationToken);
         await FollowNewestAsync(cancellationToken);
         await KeepLaunchpadFirstAsync(cancellationToken); // w14/nr (#274)
+    }
+
+    // ---- #324 (upstream 2.9.6.3): one update check at a time, and what a slow one waits for ---------------------------
+
+    /// <summary>#324: an update check (the check-only pass, Update All or the background pass) is running or asked for now.</summary>
+    internal bool IsUpdateCheckRunning => _updateAll.IsChecking || _checkRequest is { IsCompleted: false };
+
+    /// <summary>The flow's payload downloads, shown in <paramref name="activity"/>'s status bar text.</summary>
+    private static IDisposable ReportDownloadsTo(BackgroundActivity.ActivityScope activity)
+    {
+        var progress = new UpdateCheckProgress();
+        return DownloadProgress.ReportTo(report => activity.SetText(progress.Report(report)));
+    }
+
+    /// <summary>
+    /// #324: the top bar's Refresh asks for an update check too (its tip: "Check for updates and rescan your games"). One that
+    /// is running already is not started again; the status line says so (upstream: "Already checking for updates").
+    /// </summary>
+    internal Task RequestCheckFromUser()
+    {
+        if (IsUpdateCheckRunning)
+        {
+            StatusText = T("Upd.AlreadyChecking");
+            return _checkRequest ?? Task.CompletedTask;
+        }
+        return RequestCheckPass();
     }
 
     // w14/nr (#274, upstream 71af41e): at start and with each background pass, iMMERSE Launchpad goes back to the top of each
@@ -474,7 +503,8 @@ public sealed partial class UpdatesViewModel : PanelViewModel
             var cached = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
             foreach (var game in games)
                 if (Host.Session.CachedFiles(game) is { } files) cached[Key(game)] = files;
-            using (Shell.BeginActivity("Sb.ActCheckingLibrary"))
+            using (var activity = Shell.Activity.BeginUpdatable(T("Sb.ActCheckingLibrary"))) // #324: and what it downloads
+            using (ReportDownloadsTo(activity))
                 result = await Task.Run(() => _updateAll.CheckOnlyAsync(games, (game, token) => IndexForCheckAsync(game, cached, token), GitHubRateLimited, cancellationToken), cancellationToken);
             if (result is null) return; // one is running already (it sees the newer generation and runs again)
             if (CheckPassFinishedForTesting is { } finished) await finished();

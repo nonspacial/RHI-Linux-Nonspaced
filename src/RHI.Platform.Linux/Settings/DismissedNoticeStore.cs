@@ -21,7 +21,7 @@ public sealed class DismissedNoticeStore
     private readonly JsonFileStore<DismissedNotices> _file;
 
     public DismissedNoticeStore(string? path = null)
-        => _file = new JsonFileStore<DismissedNotices>(path ?? Path.Combine(LinuxPaths.ConfigHome, "rhi-linux", "dismissed-notices.json"));
+        => _file = new JsonFileStore<DismissedNotices>(path ?? Path.Combine(LinuxPaths.RhiConfig, "dismissed-notices.json"));
 
     public string FilePath => _file.FilePath;
 

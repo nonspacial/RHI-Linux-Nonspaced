@@ -26,7 +26,7 @@ public sealed class UpdateCheckStampStore
     private readonly object _gate = new();
 
     public UpdateCheckStampStore(string? path = null)
-        => _file = new JsonFileStore<UpdateCheckStamp>(path ?? Path.Combine(LinuxPaths.DataHome, "rhi-linux", "update-check.json"),
+        => _file = new JsonFileStore<UpdateCheckStamp>(path ?? Path.Combine(LinuxPaths.RhiData, "update-check.json"),
             JsonOptions, JsonStoreKind.Cache);
 
     public string FilePath => _file.FilePath;

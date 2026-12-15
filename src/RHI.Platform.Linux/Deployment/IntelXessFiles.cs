@@ -97,7 +97,7 @@ public sealed class IntelXessFiles
     public IntelXessFiles(HttpClient http, string? cacheRoot = null)
     {
         _http = http;
-        _cacheRoot = cacheRoot ?? System.IO.Path.Combine(LinuxPaths.CacheHome, "rhi-linux", "intel-xess");
+        _cacheRoot = cacheRoot ?? System.IO.Path.Combine(LinuxPaths.RhiCache, "intel-xess");
     }
 
     /// <summary>The files XeMFG needs, as this instance places them (<see cref="FrameGeneration"/>; tests substitute small files).</summary>

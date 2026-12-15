@@ -81,7 +81,7 @@ public sealed partial class GameLinkCatalogue
         _pcgwData = pcgwData;
         _pcgwSearch = pcgwSearch;
         _policy = policy;
-        var directory = cacheDirectory ?? Path.Combine(LinuxPaths.CacheHome, "rhi-linux", "links");
+        var directory = cacheDirectory ?? Path.Combine(LinuxPaths.RhiCache, "links");
         var fresh = freshness ?? DefaultFreshness;
         // #292 (upstream 2.8.9): the Ultra+ and ultrawide fix lists are kept 4 hours, not a day, so new mods show sooner.
         var modLists = freshness ?? ModListFreshness;

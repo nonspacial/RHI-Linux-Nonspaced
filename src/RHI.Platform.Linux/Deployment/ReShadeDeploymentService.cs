@@ -103,7 +103,7 @@ public sealed partial class ReShadeDeploymentService
         _records = records;
         _overrides = overrides;
         _extractor = extractor;
-        _cacheDir = cacheDir ?? Path.Combine(LinuxPaths.CacheHome, "rhi-linux", "reshade");
+        _cacheDir = cacheDir ?? Path.Combine(LinuxPaths.RhiCache, "reshade");
         _shaderPacks = shaderPacks ?? new ReShadeShaderPackService(
             http,
             Path.Combine(_cacheDir, "shader-packs"),

@@ -215,8 +215,7 @@ public static class ExternalArchiveRunner
     {
         if (!Directory.Exists(directory)) return (0, 0);
         long total = 0, largest = 0;
-        foreach (var entry in new DirectoryInfo(directory).EnumerateFileSystemInfos("*", new EnumerationOptions
-                 { AttributesToSkip = 0, RecurseSubdirectories = true, IgnoreInaccessible = false, ReturnSpecialDirectories = false }))
+        foreach (var entry in RHI.Core.Services.SafeFileEnumeration.Entries(directory)) // #64: a folder link is never walked
         {
             if (entry is not FileInfo file || file.LinkTarget is not null) continue;
             long length;

@@ -76,7 +76,7 @@ public sealed class HsfDeploymentService
         _records = records;
         _journal = journal;
         _launchpad = launchpad;
-        _cacheDir = cacheDir ?? Path.Combine(Paths.LinuxPaths.CacheHome, "rhi-linux", "hsf");
+        _cacheDir = cacheDir ?? Path.Combine(Paths.LinuxPaths.RhiCache, "hsf");
     }
 
     public LinuxDeploymentRecord? GetRecord(DetectedGame game) => _records.Find(game, ManagedComponentKind.Hsf);

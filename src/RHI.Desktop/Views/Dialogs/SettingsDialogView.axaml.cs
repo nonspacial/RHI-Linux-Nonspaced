@@ -356,6 +356,8 @@ public sealed partial class SettingsDialogView : UserControl
             Unwrap(CustomGameFoldersSettingsTab.Create(vm, Show, model.PickFolder)))); // #293
         if (Unwrap(XboxFoldersSettingsTab.Create(vm.Settings.XboxFolders, Show, model.PickFolder)) is { } xbox) // w3/scan (#90)
             cards[SettingsSections.Tools].Add(SettingsLayout.Card(XboxFoldersPresenter.Label, null, xbox));
+        // #321 (upstream 2.9.6.6: after Backup and restore, else after the game library cards): Data location.
+        cards[SettingsSections.Tools].Add(DataLocationSettingsCard.Create(vm.DataLocation, model.OpenFolder, Show));
         var paths = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto"), ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 14, RowSpacing = 6 };
         void PathRow(int row, string label, string path)
         {

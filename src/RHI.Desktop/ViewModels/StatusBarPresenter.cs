@@ -81,7 +81,10 @@ public sealed class BackgroundActivity
     }
 
     /// <summary>Marks an activity as running until the returned scope is disposed (disposing twice does nothing).</summary>
-    public IDisposable Begin(string text)
+    public IDisposable Begin(string text) => BeginUpdatable(text);
+
+    /// <summary>#324: <see cref="Begin"/> whose text can change while it runs (an update check's "downloading x (12 of 65 MB)").</summary>
+    public ActivityScope BeginUpdatable(string text)
     {
         int id;
         lock (_gate)
@@ -90,7 +93,7 @@ public sealed class BackgroundActivity
             _running.Add((id, text));
         }
         Changed?.Invoke();
-        return new Scope(this, id);
+        return new ActivityScope(this, id);
     }
 
     private void End(int id)
@@ -99,11 +102,34 @@ public sealed class BackgroundActivity
         Changed?.Invoke();
     }
 
-    private sealed class Scope(BackgroundActivity owner, int id) : IDisposable
+    private void SetText(int id, string text)
     {
-        private BackgroundActivity? _owner = owner;
+        bool changed;
+        lock (_gate)
+        {
+            var at = _running.FindIndex(entry => entry.Id == id);
+            changed = at >= 0 && !string.Equals(_running[at].Text, text, StringComparison.Ordinal);
+            if (changed) _running[at] = (id, text);
+        }
+        if (changed) Changed?.Invoke();
+    }
 
-        public void Dispose() => Interlocked.Exchange(ref _owner, null)?.End(id);
+    /// <summary>One running activity: <see cref="SetText"/> changes what the bar says for it; disposing ends it.</summary>
+    public sealed class ActivityScope : IDisposable
+    {
+        private BackgroundActivity? _owner;
+        private readonly int _id;
+
+        internal ActivityScope(BackgroundActivity owner, int id)
+        {
+            _owner = owner;
+            _id = id;
+        }
+
+        /// <summary>New text for this activity (ignored once it has ended). Any thread.</summary>
+        public void SetText(string text) => Volatile.Read(ref _owner)?.SetText(_id, text);
+
+        public void Dispose() => Interlocked.Exchange(ref _owner, null)?.End(_id);
     }
 }
 

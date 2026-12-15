@@ -125,7 +125,7 @@ public sealed class Dlss5FeederFullDeploymentService
         _reShade = reShade;
         _dgVoodoo = dgVoodoo;
         _dx9ReShade = dx9ReShade;
-        _cacheDir = cacheDir ?? Path.Combine(LinuxPaths.CacheHome, "rhi-linux", "dlss5-feeder-full");
+        _cacheDir = cacheDir ?? Path.Combine(LinuxPaths.RhiCache, "dlss5-feeder-full");
     }
 
     public Task<ComponentOperationResult> InstallAsync(

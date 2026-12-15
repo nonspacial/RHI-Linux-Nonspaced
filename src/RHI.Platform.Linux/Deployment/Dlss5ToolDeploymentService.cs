@@ -103,7 +103,7 @@ public sealed partial class Dlss5ToolDeploymentService
         _records = records;
         _dlss = dlss;
         _journal = journal;
-        _cacheRoot = cacheRoot ?? Path.Combine(RHI.Platform.Linux.Paths.LinuxPaths.CacheHome, "rhi-linux", "dlss5-tool");
+        _cacheRoot = cacheRoot ?? Path.Combine(RHI.Platform.Linux.Paths.LinuxPaths.RhiCache, "dlss5-tool");
     }
 
     internal DeploymentJournal? Journal => _journal;

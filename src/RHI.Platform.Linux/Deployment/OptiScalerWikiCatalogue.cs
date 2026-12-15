@@ -42,7 +42,7 @@ public sealed partial class OptiScalerWikiCatalogue
 
     public OptiScalerWikiCatalogue(HttpClient http, string? cacheDirectory = null, TimeSpan? freshness = null, TimeProvider? timeProvider = null)
     {
-        var directory = cacheDirectory ?? Path.Combine(LinuxPaths.CacheHome, "rhi-linux", "links");
+        var directory = cacheDirectory ?? Path.Combine(LinuxPaths.RhiCache, "links");
         var time = timeProvider ?? TimeProvider.System;
         var fresh = freshness ?? TimeSpan.FromHours(24);
         _standard = new("OptiScaler compatibility list", CompatibilityListUrl, DownloadSources.OptiScalerWiki, Parse, e => e.GameName, Usable,

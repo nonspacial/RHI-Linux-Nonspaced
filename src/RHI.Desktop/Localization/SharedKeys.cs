@@ -9,6 +9,11 @@ internal static class SharedKeys
 {
     internal static readonly (string Key, string Upstream)[] Rows =
     [
+        // w15/platform (#321 #323 #324): RHI's own update and data-location keys that read existing keys.
+        ("AppUpd.Checking", "Checking..."),
+        ("AppUpd.Close", "Close"),
+        ("Token.Later", "AppUpd.Later|Later"),
+        ("Token.OpenSettings", "Open Settings"),
         ("Ach.DaysAgo", "{0} days ago"),
         ("Ach.HiddenTitle", "Hidden achievement"),
         ("Ach.Search", "Search achievements"),

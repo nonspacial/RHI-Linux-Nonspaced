@@ -415,7 +415,7 @@ public sealed class LinuxGameLibraryStore : IGameStateStore
 
     public LinuxGameLibraryStore(string? libraryPath = null)
     {
-        LibraryPath = libraryPath ?? Path.Combine(LinuxPaths.DataHome, "rhi-linux", "game-library.json");
+        LibraryPath = libraryPath ?? Path.Combine(LinuxPaths.RhiData, "game-library.json");
         // Normalising is part of reading: content it cannot handle (e.g. a null entry) is unreadable.
         _file = new JsonFileStore<LinuxGameLibraryState>(LibraryPath, JsonOptions,
             parse: text => JsonSerializer.Deserialize<LinuxGameLibraryState>(text, JsonOptions)?.Normalize());

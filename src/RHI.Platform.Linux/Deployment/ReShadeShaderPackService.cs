@@ -134,10 +134,10 @@ public sealed class ReShadeShaderPackService
     {
         _http = http;
         _manifest = manifest;
-        _cacheDir = cacheDir ?? Path.Combine(LinuxPaths.CacheHome, "rhi-linux", "reshade-shaders");
+        _cacheDir = cacheDir ?? Path.Combine(LinuxPaths.RhiCache, "reshade-shaders");
         _settingsPath = Path.Combine(_cacheDir, ".pack-settings.json");
         _settingsFile = new JsonFileStore<PackSettings>(_settingsPath);
-        _customRoot = customRoot ?? Path.Combine(LinuxPaths.DataHome, "rhi-linux", "Custom", "Shaders");
+        _customRoot = customRoot ?? Path.Combine(LinuxPaths.RhiData, "Custom", "Shaders");
         _packs = BuildDefaultCatalog(_customRoot);
         EnsureCustomDirectories();
     }
@@ -671,7 +671,7 @@ public sealed class ReShadeShaderPackService
     private static List<ReShadeShaderPackDefinition> BuildDefaultCatalog(string? customRoot = null)
     {
         var result = ReShadeShaderPackCatalog.DefaultPacks.ToList();
-        customRoot ??= Path.Combine(LinuxPaths.DataHome, "rhi-linux", "Custom", "Shaders");
+        customRoot ??= Path.Combine(LinuxPaths.RhiData, "Custom", "Shaders");
         result.Add(ReShadeShaderPackCatalog.CustomPack(customRoot));
         return result;
     }

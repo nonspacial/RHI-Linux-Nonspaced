@@ -31,7 +31,7 @@ public sealed partial class LinuxMotdService
         // Only the last-seen hash: losing it shows the message once more, so it is a cache
         // (an unreadable file is copied aside and replaced).
         _state = new JsonFileStore<StateDocument>(
-            statePath ?? Path.Combine(LinuxPaths.ConfigHome, "rhi-linux", "motd-state.json"),
+            statePath ?? Path.Combine(LinuxPaths.RhiConfig, "motd-state.json"),
             kind: JsonStoreKind.Cache);
         _url = url ?? RhiProductInfo.MotdUrl;
     }

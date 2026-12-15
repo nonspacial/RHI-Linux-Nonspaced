@@ -35,7 +35,7 @@ public sealed class ShortFuseSettingsStore : IGameStateStore
 
     public ShortFuseSettingsStore(string? path = null)
     {
-        _path = path ?? Path.Combine(LinuxPaths.ConfigHome, "rhi-linux", "shortfuse-settings.json");
+        _path = path ?? Path.Combine(LinuxPaths.RhiConfig, "shortfuse-settings.json");
         // An unreadable file is copied aside and never overwritten; until then every opt-in reads OFF.
         _file = new JsonFileStore<SettingsDocument>(_path, parse: Parse);
     }

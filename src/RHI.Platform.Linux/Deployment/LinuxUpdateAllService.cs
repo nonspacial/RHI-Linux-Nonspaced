@@ -27,7 +27,9 @@ public sealed record ManagedUpdateCheck(
     // undo, a file removed or changed outside RHI, a record without its file's hash or proxy name, a game whose bitness
     // changed): Update All names the game and the reason, as it names a failure. A source that could not be reached
     // stays a count.
-    bool LocalReason = false);
+    bool LocalReason = false,
+    // #324: kept back because the author pulled the newer release (the hold wins over Update All's ReShade refresh).
+    bool PulledHold = false);
 
 public sealed record LinuxUpdateItemResult(
     string GameName,
@@ -275,8 +277,11 @@ public sealed class LinuxUpdateAllService
 
         var results = new List<LinuxUpdateItemResult>();
         var running = new List<DetectedGame>(); // #242
+        var gated = false;
         try
         {
+            await EnterCheckGateAsync(cancellationToken).ConfigureAwait(false); // #324: one update check at a time
+            gated = true;
             foreach (var game in games)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -321,9 +326,22 @@ public sealed class LinuxUpdateAllService
                         // #243: a refreshed family is still checked first where its check can say "could not check" for a
                         // local reason; only that answer stops its refresh.
                         var refreshed = mode == LinuxUpdateRunMode.Manual && RefreshedInManualMode.Contains(component);
+                        // #324: a refreshed family is checked for a pulled release first: a hold is respected even where
+                        // Update All otherwise refreshes regardless of the check (Stable and No Addons ReShade).
+                        if (refreshed && !_backend.ChecksBeforeManualRefresh(game, component) && PulledReleases is not null
+                            && await PulledHoldAsync(game, component, files, unit.Token).ConfigureAwait(false) is { } hold)
+                        {
+                            results.Add(new LinuxUpdateItemResult(game.Name, component, true, false, false, hold.Message, Unchecked: hold.CouldNotCheck));
+                            continue;
+                        }
                         if (!refreshed || _backend.ChecksBeforeManualRefresh(game, component))
                         {
-                            var check = await _backend.CheckManagedUpdateAsync(game, component, files, unit.Token).ConfigureAwait(false);
+                            var check = await CheckAsync(game, component, files, unit.Token).ConfigureAwait(false);
+                            if (check.PulledHold)
+                            {
+                                results.Add(new LinuxUpdateItemResult(game.Name, component, true, false, false, check.Message));
+                                continue;
+                            }
                             if (check.Blocked)
                             {
                                 results.Add(new LinuxUpdateItemResult(game.Name, component, false, false, false, check.Message, Blocked: true));
@@ -372,6 +390,7 @@ public sealed class LinuxUpdateAllService
         }
         finally
         {
+            if (gated) _checkGate.Release();
             Interlocked.Exchange(ref _runningPass, 0);
         }
         return new LinuxUpdateAllResult(results) { RunningGames = running };
@@ -393,8 +412,12 @@ public sealed class LinuxUpdateAllService
         CancellationToken cancellationToken = default)
     {
         if (Interlocked.CompareExchange(ref _checkingPass, 1, 0) != 0) return null;
+        var gated = false;
         try
         {
+            await EnterCheckGateAsync(cancellationToken).ConfigureAwait(false); // #324: one update check at a time
+            gated = true;
+            if (InsideCheckGateForTesting is { } inside) await inside().ConfigureAwait(false);
             var found = new Dictionary<DetectedGame, bool>(ReferenceEqualityComparer.Instance);
             for (var i = 0; i < games.Count; i++)
             {
@@ -420,7 +443,7 @@ public sealed class LinuxUpdateAllService
                     cancellationToken.ThrowIfCancellationRequested();
                     try
                     {
-                        var check = await _backend.CheckManagedUpdateAsync(game, component, files, cancellationToken).ConfigureAwait(false);
+                        var check = await CheckAsync(game, component, files, cancellationToken).ConfigureAwait(false);
                         if (check.Managed && check.UpdateAvailable && check.HeldBy is null && !check.Blocked)
                         {
                             update = true;
@@ -444,11 +467,78 @@ public sealed class LinuxUpdateAllService
         }
         finally
         {
+            if (gated) _checkGate.Release();
             Interlocked.Exchange(ref _checkingPass, 0);
         }
     }
 
     public static bool IsSupported(ManagedComponentKind component) => Supported.Contains(component);
+
+    // #324 (upstream 2.9.6.3 MainViewModel._updateCheckGate): Update All (manual, background, a deferred game's retry) and
+    // the check-only pass share one gate, so two of them never check (and download the same add-ons) at the same time; a
+    // pass that finds the gate taken waits its turn.
+    private readonly SemaphoreSlim _checkGate = new(1, 1);
+
+    /// <summary>An update check or Update All pass is running (or waiting for its turn) now.</summary>
+    public bool IsChecking => Volatile.Read(ref _runningPass) != 0 || Volatile.Read(ref _checkingPass) != 0;
+
+    /// <summary>Tests: runs inside the check-only pass's turn, before its first game.</summary>
+    internal Func<Task>? InsideCheckGateForTesting { get; set; }
+
+    private async Task EnterCheckGateAsync(CancellationToken cancellationToken)
+    {
+        if (!_checkGate.Wait(0))
+        {
+            RHI.Core.Services.AppLog.Warn("update", "Another update check is running; this one waits its turn");
+            await _checkGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>#324: update checks never move a component to an older release on their own (null: not asked, as in tests).</summary>
+    public PulledReleases? PulledReleases { get; set; }
+
+    /// <summary>Fixed start of the message of an update kept back because the author pulled a release (PT-BR pair key).</summary>
+    public const string PulledReleaseKeptPrefix = "Kept the installed version: the author's latest release is older (";
+
+    // #324 (upstream 2.9.6.4 PulledReleases.Holds in every component's HasUpdate): the one place Update All, the background
+    // pass and the top bar's count learn of an update. An "update" to an older release than the installed one (its author
+    // pulled the newer one) is not made: the game keeps its version, and the pull is listed until the user picks Roll back
+    // or Keep. An order that cannot be told (hashes, dates) never holds.
+    /// <param name="refreshing">The family is put in again whatever its check says (manual ReShade): an older latest holds it
+    /// even when the check offers no update.</param>
+    private async Task<ManagedUpdateCheck> CheckAsync(DetectedGame game, ManagedComponentKind component, IReadOnlyList<string> files, CancellationToken cancellationToken,
+        bool refreshing = false)
+    {
+        var check = await _backend.CheckManagedUpdateAsync(game, component, files, cancellationToken).ConfigureAwait(false);
+        if (PulledReleases is not { } pulled || !check.Managed || check.InstalledVersion is not { } installed || check.LatestVersion is not { } latest)
+            return check;
+        var offered = check.UpdateAvailable || refreshing;
+        if (!offered && ReleaseVersions.IsOlder(latest, installed)) return check; // nothing offered: nothing to hold or list
+        if (!pulled.Holds(component.ToString(), installed, latest) || !offered) return check;
+        return check with { UpdateAvailable = false, PulledHold = true, Message = $"{PulledReleaseKeptPrefix}{latest} < {installed})." };
+    }
+
+    // The check of a family Update All refreshes anyway, asked for a hold. S20: a lookup that fails keeps the game as it is
+    // (could not check): the refresh would resolve the latest itself and could put an older release in. A check that worked
+    // but names no versions (an order that cannot be told) never holds, as before.
+    private async Task<ManagedUpdateCheck?> PulledHoldAsync(DetectedGame game, ManagedComponentKind component, IReadOnlyList<string> files, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var check = await CheckAsync(game, component, files, cancellationToken, refreshing: true).ConfigureAwait(false);
+            if (check.PulledHold) return check;
+            if (check.CouldNotCheck) return check with { Message = $"{PulledReleaseUnknownPrefix}{check.Message}" };
+            return null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            RHI.Core.Services.AppLog.Warn("update", $"{component} for {game.Name}: the pulled-release check failed; left as it is", ex);
+            return new ManagedUpdateCheck(true, false, $"{PulledReleaseUnknownPrefix}{ex.Message}", CouldNotCheck: true);
+        }
+    }
+
+    /// <summary>Fixed start of the message of a refresh left out because the latest release could not be looked up (PT-BR pair key).</summary>
+    public const string PulledReleaseUnknownPrefix = "Left as it is: the latest release could not be looked up, so RHI cannot rule out an older one. ";
 
     private string? PayloadOf(DetectedGame game, ManagedComponentKind component)
         => _records.Find(game, component) is { } record ? LinuxDeploymentRecord.PayloadFingerprint(record) : null;

@@ -58,7 +58,7 @@ public sealed class OptiScalerPresetStore
     private readonly JsonFileStore<OptiScalerPresetSlots> _file;
 
     public OptiScalerPresetStore(string? path = null)
-        => _file = new JsonFileStore<OptiScalerPresetSlots>(path ?? Path.Combine(LinuxPaths.ConfigHome, "rhi-linux", "optiscaler-presets.json"), Options,
+        => _file = new JsonFileStore<OptiScalerPresetSlots>(path ?? Path.Combine(LinuxPaths.RhiConfig, "optiscaler-presets.json"), Options,
             parse: text => JsonSerializer.Deserialize<OptiScalerPresetSlots>(text, Options)?.Normalize());
 
     public string FilePath => _file.FilePath;

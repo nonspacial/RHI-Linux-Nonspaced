@@ -694,3 +694,5 @@ RHI.Platform.Linux.Settings.GlobalShaderAddonStore.LedgerUnreadableMessage
 RHI.Platform.Linux.Settings.ShaderProfileArchive.NotAProfileMessage
 RHI.Platform.Linux.Settings.ShaderProfileArchive.TooLargeMessage
 RHI.Platform.Linux.Settings.ShaderProfileArchive.UnreadableProfileMessage
+RHI.Platform.Linux.Deployment.LinuxUpdateAllService.PulledReleaseKeptPrefix
+RHI.Platform.Linux.Deployment.LinuxUpdateAllService.PulledReleaseUnknownPrefix

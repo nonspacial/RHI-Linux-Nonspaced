@@ -16,7 +16,7 @@ public sealed class DisplayModeFileStore
     private readonly JsonFileStore<DisplayModeData> _file;
 
     public DisplayModeFileStore(string? path = null)
-        => _file = new JsonFileStore<DisplayModeData>(path ?? Path.Combine(LinuxPaths.ConfigHome, "rhi-linux", "display-modes.json"), JsonOptions);
+        => _file = new JsonFileStore<DisplayModeData>(path ?? Path.Combine(LinuxPaths.RhiConfig, "display-modes.json"), JsonOptions);
 
     public string FilePath => _file.FilePath;
 

@@ -32,7 +32,7 @@ public sealed class GitHubApiCacheStore
     public GitHubApiCacheStore(string? path = null)
         => _store = new JsonFileStore<GitHubApiCacheFile>(path ?? DefaultPath, Options, JsonStoreKind.Cache, parse: Parse);
 
-    public static string DefaultPath => System.IO.Path.Combine(LinuxPaths.CacheHome, "rhi-linux", FileName);
+    public static string DefaultPath => System.IO.Path.Combine(LinuxPaths.RhiCache, FileName);
 
     public string FilePath => _store.FilePath;
 

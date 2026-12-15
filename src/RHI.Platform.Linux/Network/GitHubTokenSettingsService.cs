@@ -52,7 +52,7 @@ public sealed class GitHubTokenSettingsService
     public const string RateLimitUrl = "https://api.github.com/rate_limit";
 
     /// <summary>The token file the app's <see cref="GitHubApiTokenHandler"/> reads.</summary>
-    public static string DefaultTokenPath => Path.Combine(LinuxPaths.ConfigHome, "rhi-linux", "github_api.txt");
+    public static string DefaultTokenPath => Path.Combine(LinuxPaths.RhiConfig, "github_api.txt");
 
     private readonly HttpClient _http;
     private readonly SecretFileStore _store;

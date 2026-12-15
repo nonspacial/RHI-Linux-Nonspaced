@@ -279,13 +279,13 @@ public static class LinuxDeploymentRecovery
 
     private const long LogRotateBytes = 1024 * 1024;
 
-    public static string JournalDirectory => Path.Combine(LinuxPaths.DataHome, "rhi-linux", "journal");
+    public static string JournalDirectory => Path.Combine(LinuxPaths.RhiData, "journal");
 
     /// <summary>
     /// Instance registrations live next to the journal and ledger they protect: two processes share
     /// deployments exactly when they share this directory.
     /// </summary>
-    public static string InstanceDirectory => Path.Combine(LinuxPaths.DataHome, "rhi-linux", "instances");
+    public static string InstanceDirectory => Path.Combine(LinuxPaths.RhiData, "instances");
 
     public static string LogPath => Path.Combine(LinuxPaths.LogDirectory, "recovery.log");
 

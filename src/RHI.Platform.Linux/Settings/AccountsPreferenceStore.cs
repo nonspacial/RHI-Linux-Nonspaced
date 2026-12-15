@@ -11,6 +11,9 @@ public sealed record AccountsPreferences
     /// <summary>Look for a newer RHI-Linux release at start-up (#100; upstream checks at every start).</summary>
     public bool CheckAppUpdatesAtStartup { get; init; } = true;
 
+    /// <summary>#323 (upstream 2.9.5 Get beta updates): offer this project's GitHub pre-releases too. Off by default.</summary>
+    public bool GetBetaUpdates { get; init; }
+
     /// <summary>Nexus Mods account name the saved key belongs to (#99), as Nexus reported it when the key was checked.</summary>
     public string? NexusUserName { get; init; }
 
@@ -29,7 +32,7 @@ public sealed class AccountsPreferenceStore
     private readonly JsonFileStore<AccountsPreferences> _file;
 
     public AccountsPreferenceStore(string? path = null)
-        => _file = new JsonFileStore<AccountsPreferences>(path ?? Path.Combine(LinuxPaths.ConfigHome, "rhi-linux", "accounts.json"), Options);
+        => _file = new JsonFileStore<AccountsPreferences>(path ?? Path.Combine(LinuxPaths.RhiConfig, "accounts.json"), Options);
 
     public string FilePath => _file.FilePath;
 

@@ -40,7 +40,7 @@ public sealed class SteamGridDbService
     private const int MinFullPage = 20; // a page with fewer items is the last one (upstream)
     private static readonly TimeSpan ListMaxAge = TimeSpan.FromHours(24);
 
-    public static string DefaultKeyPath => Path.Combine(LinuxPaths.ConfigHome, "rhi-linux", "steamgriddb_api.txt");
+    public static string DefaultKeyPath => Path.Combine(LinuxPaths.RhiConfig, "steamgriddb_api.txt");
 
     private readonly HttpClient _http;
     private readonly SecretFileStore _key;
@@ -54,7 +54,7 @@ public sealed class SteamGridDbService
     {
         _http = http;
         _key = key;
-        _root = root ?? Path.Combine(LinuxPaths.CacheHome, "rhi-linux", "artwork", "sgdb");
+        _root = root ?? Path.Combine(LinuxPaths.RhiCache, "artwork", "sgdb");
         _utcNow = utcNow ?? (() => DateTime.UtcNow);
     }
 

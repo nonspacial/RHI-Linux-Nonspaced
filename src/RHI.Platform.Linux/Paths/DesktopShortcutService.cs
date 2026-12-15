@@ -78,7 +78,7 @@ public sealed class DesktopShortcutService
 
     /// <param name="desktopFolder">Test seam (default: <see cref="FindDesktopFolderAsync"/>).</param>
     /// <param name="applicationsFolder">Test seam (default: <c>$XDG_DATA_HOME/applications</c>).</param>
-    /// <param name="iconFolder">Test seam (default: <c>$XDG_DATA_HOME/rhi-linux/shortcut-icons</c>).</param>
+    /// <param name="iconFolder">Test seam (default: <see cref="StableIconFolder"/>).</param>
     /// <param name="rhiCommand">Test seam (default: <see cref="DesktopEntryFormat.RhiCommand"/>).</param>
     /// <param name="steamRoots">Test seam (default: <see cref="LinuxPaths.SteamRoots"/>).</param>
     public DesktopShortcutService(
@@ -87,9 +87,62 @@ public sealed class DesktopShortcutService
     {
         _desktopFolder = desktopFolder ?? FindDesktopFolderAsync;
         _applicationsFolder = applicationsFolder ?? DesktopEntryFormat.ApplicationsFolder;
-        _iconFolder = iconFolder ?? Path.Combine(LinuxPaths.DataHome, "rhi-linux", "shortcut-icons");
+        _iconFolder = iconFolder ?? StableIconFolder;
         _rhiCommand = rhiCommand ?? (() => DesktopEntryFormat.RhiCommand());
         _steamRoots = steamRoots ?? (() => LinuxPaths.SteamRoots().ToList());
+    }
+
+    /// <summary>
+    /// #321 (D7): where shortcut icons live. Shortcuts name their icon by absolute path, so it is a desktop-integration folder
+    /// beside the shortcuts themselves (<c>$XDG_DATA_HOME/icons/rhi-linux-shortcuts</c>), never in RHI's data folder, which a
+    /// data move changes.
+    /// </summary>
+    public static string StableIconFolder => Path.Combine(LinuxPaths.DataHome, "icons", "rhi-linux-shortcuts");
+
+    /// <summary>Where builds before wave 15 kept them (in RHI's data folder in the user folders).</summary>
+    public static string LegacyIconFolder => Path.Combine(RhiDataLocation.FoldersOf(RhiDataMode.UserFolders, null)[1], "shortcut-icons");
+
+    /// <summary>
+    /// D7: RHI's own shortcuts (menu and desktop) whose icon is in <paramref name="legacyFolder"/> get the icon copied into
+    /// this service's icon folder and their Icon line pointed there, so they keep their icon whatever happens to RHI's data
+    /// folder. Returns how many were changed. Never throws.
+    /// </summary>
+    public async Task<int> MoveIconsOutOfAsync(string legacyFolder, CancellationToken cancellationToken = default)
+    {
+        var changed = 0;
+        var prefix = Path.TrimEndingDirectorySeparator(Path.GetFullPath(legacyFolder)) + "/";
+        var desktop = await _desktopFolder(cancellationToken).ConfigureAwait(false);
+        foreach (var folder in new[] { _applicationsFolder, desktop })
+        {
+            if (folder is null || !Directory.Exists(folder)) continue;
+            foreach (var entry in Directory.EnumerateFiles(folder, "rhi-linux-game-*.desktop"))
+            {
+                try
+                {
+                    var lines = File.ReadAllLines(entry);
+                    if (!lines.Any(line => line.StartsWith(GameKeyField + "=", StringComparison.Ordinal))) continue; // not RHI's
+                    var at = Array.FindIndex(lines, line => line.StartsWith("Icon=", StringComparison.Ordinal));
+                    if (at < 0) continue;
+                    var old = DesktopEntryFormat.UnescapeString(lines[at]["Icon=".Length..]); // S24: as written, escapes decoded
+                    if (!old.StartsWith(prefix, StringComparison.Ordinal)) continue;
+                    var moved = Path.Combine(_iconFolder, Path.GetFileName(old));
+                    if (File.Exists(old))
+                    {
+                        Directory.CreateDirectory(_iconFolder);
+                        File.Copy(old, moved, overwrite: true);
+                        File.SetUnixFileMode(moved, IconMode);
+                    }
+                    lines[at] = "Icon=" + (File.Exists(moved) ? DesktopEntryFormat.EscapeString(moved) : DefaultIcon);
+                    AtomicFile.WriteStoreFile(entry, Encoding.UTF8.GetBytes(string.Join('\n', lines) + "\n"), File.GetUnixFileMode(entry));
+                    changed++;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    AppLog.Warn("shortcut", $"Could not point {entry} at the stable icon folder", ex);
+                }
+            }
+        }
+        return changed;
     }
 
     public async Task<ShortcutResult> CreateAsync(DetectedGame game, string gameKey, ShortcutPlace place, CancellationToken cancellationToken = default)

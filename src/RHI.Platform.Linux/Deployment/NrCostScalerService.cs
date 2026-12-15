@@ -65,7 +65,7 @@ public sealed class NrCostScalerService
         _http = http;
         _records = records;
         _journal = journal;
-        _cacheDir = cacheDir ?? Path.Combine(LinuxPaths.CacheHome, "rhi-linux", "nr-cost-scaler");
+        _cacheDir = cacheDir ?? Path.Combine(LinuxPaths.RhiCache, "nr-cost-scaler");
     }
 
     public LinuxDeploymentRecord? GetRecord(DetectedGame game) => _records.Find(game, ManagedComponentKind.NrCostScaler);

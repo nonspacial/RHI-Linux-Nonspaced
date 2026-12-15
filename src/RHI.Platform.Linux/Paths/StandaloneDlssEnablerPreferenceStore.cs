@@ -31,7 +31,7 @@ public sealed class StandaloneDlssEnablerPreferenceStore : IGameStateStore
 
     public StandaloneDlssEnablerPreferenceStore(string? path = null)
     {
-        _path = path ?? Path.Combine(LinuxPaths.ConfigHome, "rhi-linux", "dlss-enabler-standalone-preferences.json");
+        _path = path ?? Path.Combine(LinuxPaths.RhiConfig, "dlss-enabler-standalone-preferences.json");
         _file = new JsonFileStore<Dictionary<string, StandaloneDlssEnablerPreferences>>(_path, JsonOptions);
     }
 

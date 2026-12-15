@@ -49,7 +49,24 @@ public static class LinuxPaths
     public static string AppLogPath => Path.Combine(LogDirectory, "rhi.log");
 
     /// <summary>RHI's log folder: the app log, the deployment recovery log and per-launch logs live here.</summary>
-    public static string LogDirectory => Path.Combine(StateHome, "rhi-linux", "logs");
+    public static string LogDirectory => Path.Combine(RhiState, "logs");
+
+    // #321 (upstream 2.9.6.6 RhiPaths): RHI's own folders. In the user folders (the default) they are rhi-linux under the
+    // XDG folders; in self-contained mode they are the config, data, cache and state folders of the Data folder beside the
+    // AppImage or the .tar.gz folder (RhiDataLocation). Every RHI file path starts from one of these four; the XDG homes
+    // themselves stay the user's (Steam, Heroic and Lutris live there).
+
+    /// <summary>RHI's settings and choices: <c>~/.config/rhi-linux</c>, or <c>Data/config</c> in self-contained mode.</summary>
+    public static string RhiConfig => RhiDataLocation.Current(0);
+
+    /// <summary>RHI's records and user files: <c>~/.local/share/rhi-linux</c>, or <c>Data/data</c>.</summary>
+    public static string RhiData => RhiDataLocation.Current(1);
+
+    /// <summary>RHI's downloads and caches: <c>~/.cache/rhi-linux</c>, or <c>Data/cache</c>.</summary>
+    public static string RhiCache => RhiDataLocation.Current(2);
+
+    /// <summary>RHI's logs and state: <c>~/.local/state/rhi-linux</c>, or <c>Data/state</c>.</summary>
+    public static string RhiState => RhiDataLocation.Current(3);
 
     public static IEnumerable<string> SteamRoots()
         => DistinctExisting(SteamRootCandidates(Home, DataHome));

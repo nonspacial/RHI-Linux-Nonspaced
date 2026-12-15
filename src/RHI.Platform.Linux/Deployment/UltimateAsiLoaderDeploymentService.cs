@@ -107,7 +107,7 @@ public sealed class UltimateAsiLoaderDeploymentService
         _http = http;
         _records = records;
         _overrides = overrides;
-        _cacheRoot = cacheRoot ?? Path.Combine(LinuxPaths.CacheHome, "rhi-linux", "ual");
+        _cacheRoot = cacheRoot ?? Path.Combine(LinuxPaths.RhiCache, "ual");
     }
 
     public LinuxDeploymentRecord? GetRecord(DetectedGame game)

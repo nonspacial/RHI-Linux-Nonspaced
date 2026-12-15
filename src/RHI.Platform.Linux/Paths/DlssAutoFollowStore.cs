@@ -83,7 +83,7 @@ public sealed class DlssAutoFollowStore : IGameStateStore
     public DlssAutoFollowStore(string? path = null)
     {
         _file = new JsonFileStore<Dictionary<string, DlssFollowTrack>>(
-            path ?? Path.Combine(LinuxPaths.DataHome, "rhi-linux", "dlss-follow.json"), JsonOptions);
+            path ?? Path.Combine(LinuxPaths.RhiData, "dlss-follow.json"), JsonOptions);
     }
 
     public string FilePath => _file.FilePath;

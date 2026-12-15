@@ -108,7 +108,7 @@ public sealed partial class Rtx40MfgStandaloneDeploymentService
         _records = records;
         _overrides = overrides;
         _preferences = preferences ?? new Rtx40MfgPreferenceStore();
-        _cacheRoot = cacheRoot ?? Path.Combine(LinuxPaths.CacheHome, "rhi-linux", "rtx40-mfg-standalone");
+        _cacheRoot = cacheRoot ?? Path.Combine(LinuxPaths.RhiCache, "rtx40-mfg-standalone");
     }
 
     public LinuxDeploymentRecord? GetRecord(DetectedGame game)

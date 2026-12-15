@@ -79,7 +79,7 @@ public sealed class RenoDxUnrealDatabaseService
     public RenoDxUnrealDatabaseService(HttpClient http, string? cachePath = null, TimeSpan? freshness = null, TimeProvider? timeProvider = null)
         => _list = new("RenoDX UE-Extended database", LiveUrl, DownloadSources.ComponentNotes, Parse, entry => entry.Name,
             entry => !string.IsNullOrWhiteSpace(entry.Name),
-            cachePath ?? Path.Combine(LinuxPaths.CacheHome, "rhi-linux", "renodx", "RenoDXdb-unreal.json"),
+            cachePath ?? Path.Combine(LinuxPaths.RhiCache, "renodx", "RenoDXdb-unreal.json"),
             freshness ?? DefaultFreshness, timeProvider ?? TimeProvider.System, http, Key);
 
     /// <summary>Full Refresh: the database downloaded again (the loaded copy stays in use until then).</summary>

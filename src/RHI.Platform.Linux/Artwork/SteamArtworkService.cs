@@ -65,8 +65,8 @@ public sealed class SteamArtworkService
     {
         _steamLibraryCache = steamLibraryCache ?? DefaultSteamLibraryCache;
         _http = http;
-        _cacheRoot = cacheRoot ?? Path.Combine(LinuxPaths.CacheHome, "rhi-linux", "artwork");
-        _customRoot = customRoot ?? Path.Combine(LinuxPaths.DataHome, "rhi-linux", "artwork", "custom");
+        _cacheRoot = cacheRoot ?? Path.Combine(LinuxPaths.RhiCache, "artwork");
+        _customRoot = customRoot ?? Path.Combine(LinuxPaths.RhiData, "artwork", "custom");
         _utcNow = utcNow ?? (() => DateTime.UtcNow);
     }
 

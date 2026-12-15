@@ -22,7 +22,7 @@ public sealed partial class NexusAccountPresenter : ObservableObject
     private static string T(string key) => UiLocalizationService.Text(key);
     private static string TF(string key, params object?[] args) => UiLocalizationService.Format(key, args);
 
-    public static string DefaultKeyPath => Path.Combine(LinuxPaths.ConfigHome, "rhi-linux", "nexus_api.txt");
+    public static string DefaultKeyPath => Path.Combine(LinuxPaths.RhiConfig, "nexus_api.txt");
 
     private readonly SecretFileStore _key;
     private readonly NexusApiClient _api;

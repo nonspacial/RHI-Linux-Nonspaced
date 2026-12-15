@@ -38,7 +38,7 @@ public sealed class REFrameworkDeploymentService
         _records = records;
         _overrides = overrides;
         _resolver = new GitHubReleaseAssetResolver(http);
-        _cacheDir = cacheDir ?? Path.Combine(LinuxPaths.CacheHome, "rhi-linux", "reframework");
+        _cacheDir = cacheDir ?? Path.Combine(LinuxPaths.RhiCache, "reframework");
     }
 
     public LinuxDeploymentRecord? GetRecord(DetectedGame game)

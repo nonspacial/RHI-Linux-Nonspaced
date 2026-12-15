@@ -133,7 +133,7 @@ public sealed partial class GitcUpliftDeploymentService
         _launchpad = launchpad;
         _journal = journal;
         _running = running ?? new LinuxGameRunningProbe();
-        _cacheRoot = cacheRoot ?? Path.Combine(RHI.Platform.Linux.Paths.LinuxPaths.CacheHome, "rhi-linux", "gitc-uplift");
+        _cacheRoot = cacheRoot ?? Path.Combine(RHI.Platform.Linux.Paths.LinuxPaths.RhiCache, "gitc-uplift");
     }
 
     public LinuxDeploymentRecord? GetRecord(DetectedGame game) => _records.Find(game, ManagedComponentKind.GitcUplift);

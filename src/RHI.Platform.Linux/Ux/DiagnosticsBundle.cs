@@ -47,7 +47,7 @@ public sealed class DiagnosticsBundle
 
     /// <summary>The current user's log folder and RHI's support folder; <paramref name="secretFiles"/> = every secret file RHI keeps.</summary>
     public static DiagnosticsBundle ForCurrentUser(IEnumerable<string> secretFiles)
-        => new(LinuxPaths.LogDirectory, Path.Combine(LinuxPaths.StateHome, "rhi-linux", "support"), LinuxPaths.Home, Environment.UserName,
+        => new(LinuxPaths.LogDirectory, Path.Combine(LinuxPaths.RhiState, "support"), LinuxPaths.Home, Environment.UserName,
             secretFiles: secretFiles);
 
     /// <summary>The placeholder for a saved secret or an API-key value.</summary>

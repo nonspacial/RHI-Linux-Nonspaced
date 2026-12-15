@@ -42,7 +42,7 @@ public sealed class UpdateInclusionStore : IGameStateStore
     public UpdateInclusionStore(string? path = null, Func<IReadOnlySet<ManagedComponentKind>>? globalSkips = null, Func<DlssFollowChoice>? followChoice = null)
     {
         _file = new JsonFileStore<Dictionary<string, List<string>>>(
-            path ?? Path.Combine(LinuxPaths.ConfigHome, "rhi-linux", "update-inclusion.json"), JsonOptions);
+            path ?? Path.Combine(LinuxPaths.RhiConfig, "update-inclusion.json"), JsonOptions);
         _globalSkips = globalSkips ?? (() => new HashSet<ManagedComponentKind>());
         _follow = followChoice ?? (() => new DlssFollowChoice(false, false));
     }

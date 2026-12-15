@@ -47,7 +47,7 @@ public sealed class OptiScalerRecommendedPresets
     public OptiScalerRecommendedPresets(HttpClient? http, string? cachePath = null)
     {
         _http = http;
-        _cachePath = cachePath ?? Path.Combine(LinuxPaths.CacheHome, "rhi-linux", "optiscaler_presets.json");
+        _cachePath = cachePath ?? Path.Combine(LinuxPaths.RhiCache, "optiscaler_presets.json");
     }
 
     /// <summary>The presets: the fetched or cached file, else the built-in copies.</summary>

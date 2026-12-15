@@ -36,7 +36,7 @@ public sealed class RenoDxUpgradeDeploymentService
         _http = http;
         _records = records;
         _manifest = manifest;
-        _cacheDir = cacheDir ?? Path.Combine(LinuxPaths.CacheHome, "rhi-linux", "renodx-upgrade");
+        _cacheDir = cacheDir ?? Path.Combine(LinuxPaths.RhiCache, "renodx-upgrade");
     }
 
     public LinuxDeploymentRecord? GetRecord(DetectedGame game)

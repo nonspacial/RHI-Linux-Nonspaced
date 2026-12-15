@@ -679,8 +679,11 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
     /// current status line (an operation's result stays visible); the token handler already
     /// continues anonymously. Must run on the UI thread.
     /// </summary>
-    public void ReportGitHubTokenRejected() => StatusText = _statusNotice.Raise(T("Vm.GitHubRejectedTokenSavedGithubApi"),
-        StatusText);
+    public void ReportGitHubTokenRejected(string? tokenTag = null)
+    {
+        StatusText = _statusNotice.Raise(T("Vm.GitHubRejectedTokenSavedGithubApi"), StatusText);
+        if (tokenTag is not null) UiExceptionGuard.Forget(ShowGitHubTokenNoticeAsync(tokenTag), "GitHubTokenNotice"); // #324
+    }
 
     /// <summary>
     /// Start-up deployment recovery (#23) undid, could not undo, or deferred interrupted installs, or
@@ -987,22 +990,33 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
     [RelayCommand]
     private Task RefreshAsync()
     {
-        if (!IsBusy) return RefreshAsync(null);
+        var checking = Updates.IsUpdateCheckRunning; // #324: decided at the click, not once the scan is done
+        if (!IsBusy) return RefreshAndCheckAsync(checking);
         // Clicked while another operation (Update All, the background pass, an install) holds the gate: the refresh is
         // queued, not dropped, and the status line says so; further clicks join the queued one (Refs #68).
         StatusText = T("Vm.RefreshQueued");
-        return _queuedRefresh ??= RunQueuedRefreshAsync();
+        return _queuedRefresh ??= RunQueuedRefreshAsync(checking);
     }
 
     private Task? _queuedRefresh;
 
-    private async Task RunQueuedRefreshAsync()
+    // #324: Refresh is upstream's Check for updates as well ("Check for updates and rescan your games"): after the scan it
+    // asks for an update check, which says so instead of starting a second one while one runs.
+    // A check that was running at the click is not followed by a second one once it ends: the status line says so.
+    private async Task RefreshAndCheckAsync(bool checkWasRunning)
+    {
+        if (!await RefreshAsync(null)) return;
+        if (checkWasRunning) StatusText = T("Upd.AlreadyChecking");
+        else _ = Updates.RequestCheckFromUser();
+    }
+
+    private async Task RunQueuedRefreshAsync(bool checkWasRunning)
     {
         try
         {
             // Checked again after every wake-up: another operation may take the gate before this continuation runs.
             while (IsBusy) await _operations.WhenIdleAsync();
-            await RefreshAsync(null);
+            await RefreshAndCheckAsync(checkWasRunning);
         }
         finally { _queuedRefresh = null; }
     }
@@ -1131,6 +1145,11 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
     private async Task LaunchAsync()
     {
         if (SelectedGame is null) return;
+        if (_dataLocation is { IsMoving: true }) // #321: not while RHI's data moves (Play and shortcut hand-offs alike)
+        {
+            StatusText = T("Data.NoLaunchWhileMoving");
+            return;
+        }
         var plan = Runtime.SelectedHdrPlan;
         if (HdrLaunchText.LaunchRefusal(plan, _launcher is IGameLaunchOptionsLauncher) is { } refusal)
         {

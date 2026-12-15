@@ -18,6 +18,7 @@ namespace RHI.Desktop.Views;
 internal static class ParitySettingsTab
 {
     private static string T(string key) => UiLocalizationService.Text(key);
+    private static string TF(string key, params object?[] args) => UiLocalizationService.Format(key, args);
 
     /// <summary>
     /// Runs <paramref name="sync"/> now and whenever <paramref name="source"/> changes while <paramref name="owner"/> is
@@ -72,12 +73,27 @@ internal static class ParitySettingsTab
         var atStartup = new CheckBox { Content = T("Parity.AppUpdateAtStartup") };
         var checkNow = Button(T("Parity.AppUpdateCheckNow"));
         var openPage = Button(T("Parity.AppUpdateOpenPage"), T("Parity.AppUpdateOpenPageTip"));
+        // #323 (upstream 2.9.6.3): Update Now when this installation can replace itself (AppImage, .tar.gz folder).
+        var updateNow = Button(T("AppUpd.UpdateNow"));
+        updateNow.Name = "AppUpdateNow";
         var status = Status();
+        // #323 (upstream 2.9.5 SettingsHandler.BetaUpdates, under the background checks): Get beta updates, its help line,
+        // and Back to stable below it while betas are on and this is a beta.
+        var beta = new CheckBox { Content = T("AppUpd.GetBeta"), Name = "AppUpdateGetBeta" };
+        ToolTip.SetTip(beta, T("AppUpd.GetBetaTip"));
+        var backToStable = Button(T("AppUpd.BackToStable"), TF("AppUpd.BackToStableTip", presenter.CurrentVersion));
+        backToStable.Name = "AppUpdateBackToStable";
+        var installNote = Note(presenter.InstallNote ?? "");
+        installNote.IsVisible = presenter.InstallNote is not null;
 
         void Sync()
         {
             status.Text = presenter.StatusText;
             atStartup.IsChecked = presenter.CheckAtStartup;
+            beta.IsChecked = presenter.BetaOptIn;
+            backToStable.IsVisible = presenter.CanBackToStable;
+            backToStable.IsEnabled = updateNow.IsEnabled = !presenter.IsBusy;
+            updateNow.IsVisible = presenter.CanUpdateNow;
             openPage.IsVisible = presenter.ReleasePageUrl is not null;
             checkNow.IsEnabled = !presenter.IsBusy;
         }
@@ -87,11 +103,21 @@ internal static class ParitySettingsTab
         {
             if (atStartup.IsChecked is bool value && value != presenter.CheckAtStartup) presenter.SetCheckAtStartup(value);
         };
+        beta.IsCheckedChanged += (_, _) =>
+        {
+            if (beta.IsChecked is bool value && value != presenter.BetaOptIn) UiExceptionGuard.Forget(presenter.SetBetaOptInAsync(value), "AppUpdateBeta");
+        };
         checkNow.Click += (_, _) => UiExceptionGuard.Forget(presenter.CheckAsync(), "AppUpdateCheckNow");
         openPage.Click += (_, _) => presenter.OpenReleasePage();
+        updateNow.Click += (_, _) => UiExceptionGuard.Forget(presenter.UpdateNowAsync(), "AppUpdateNow");
+        backToStable.Click += (_, _) => UiExceptionGuard.Forget(presenter.BackToStableAsync(), "AppUpdateBackToStable");
 
         section.Children.Add(atStartup);
-        section.Children.Add(Buttons(checkNow, openPage));
+        section.Children.Add(beta);
+        section.Children.Add(Note(T("AppUpd.GetBetaHelp")));
+        section.Children.Add(Buttons(backToStable));
+        section.Children.Add(Buttons(checkNow, updateNow, openPage));
+        section.Children.Add(installNote);
         section.Children.Add(status);
         return section;
     }

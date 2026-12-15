@@ -141,9 +141,20 @@ public sealed class GitHubApiTokenHandler : DelegatingHandler
             if (_rejected || !string.Equals(_cachedToken, sentToken, StringComparison.Ordinal))
                 return false;
             _rejected = true;
+            RejectedTokenTag = TagOf(sentToken);
             return true;
         }
     }
+
+    /// <summary>
+    /// #324: a short one-way tag of the last token GitHub rejected (the expired-token pop-up shows once per token without
+    /// keeping the token itself); null until one is rejected.
+    /// </summary>
+    public string? RejectedTokenTag { get; private set; }
+
+    /// <summary>The first 8 bytes of the token's SHA-256, as hex (upstream <c>DialogService.TokenHash</c>).</summary>
+    public static string TagOf(string token)
+        => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(token.Trim())), 0, 8);
 
     private string? LoadToken()
     {

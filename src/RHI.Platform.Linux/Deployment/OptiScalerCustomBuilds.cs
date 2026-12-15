@@ -76,7 +76,7 @@ public sealed class OptiScalerCustomBuildStore
     private List<OptiScalerCustomBuild>? _builds;
 
     public OptiScalerCustomBuildStore(string? root = null)
-        => _root = root ?? Path.Combine(LinuxPaths.DataHome, "rhi-linux", "optiscaler-custom");
+        => _root = root ?? Path.Combine(LinuxPaths.RhiData, "optiscaler-custom");
 
     public string Root => _root;
 
@@ -204,7 +204,7 @@ public sealed class OptiScalerCustomBuildStore
         var previous = replace is { } replaced ? Get(replaced) : null;
         if (replace is not null && previous is null) return new(null, UnknownBuildMessage);
         if (previous is null && string.IsNullOrWhiteSpace(name)) return new(null, NameRequiredMessage);
-        var work = Path.Combine(LinuxPaths.CacheHome, "rhi-linux", "optiscaler-custom-import", Guid.NewGuid().ToString("N"));
+        var work = Path.Combine(LinuxPaths.RhiCache, "optiscaler-custom-import", Guid.NewGuid().ToString("N"));
         try
         {
             System.IO.Directory.CreateDirectory(work);

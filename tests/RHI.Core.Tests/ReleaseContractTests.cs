@@ -73,6 +73,8 @@ public sealed class ReleaseContractTests
         // The framework's recursive search follows directory symlinks (a Wine prefix's z: -> /), so every
         // recursive walk in src/ must use SafeFileEnumeration (#64).
         Assert.Empty(SourceFilesContaining("SearchOption.AllDirectories"));
+        // The same walk spelt as options (w15: RhiDataMover, DroppedArchiveExtractor, ExternalArchiveRunner, FeederLayoutPlanner).
+        Assert.Empty(SourceFilesMatching(new System.Text.RegularExpressions.Regex(@"RecurseSubdirectories\s*=\s*true")));
     }
 
     [Fact]
@@ -82,6 +84,9 @@ public sealed class ReleaseContractTests
         foreach (var hook in new[] { "UnhandledException +=", "UnobservedTaskException +=" })
             Assert.Equal(["UiExceptionGuard.cs"], SourceFilesContaining(hook).Select(Path.GetFileName));
     }
+
+    private static string[] SourceFilesMatching(System.Text.RegularExpressions.Regex pattern)
+        => SourceFilesContaining("RecurseSubdirectories").Where(file => pattern.IsMatch(File.ReadAllText(file))).ToArray();
 
     private static string[] SourceFilesContaining(string text)
     {

@@ -27,5 +27,6 @@ Needed from the system: fontconfig, zlib, ICU, OpenSSL (3 or 1.1) and the X11 li
 (libX11, libXext, libXrandr, libXi, libXcursor, libXfixes, libICE, libSM). Every desktop
 distribution has them. Some components need a 7-Zip tool (7z, 7zz or 7za); RHI names it when needed.
 
-Updates are manual: RHI tells you when a newer release is published (Settings -> Accounts & updates).
-Download it from https://github.com/nonspacial/RHI-Linux-Nonspaced/releases and replace this folder.
+Updates: RHI tells you when a newer release is published and can install it into this folder itself
+(Settings -> General -> Updates -> Update Now; your Data folder, if you keep one here, comes along).
+Or download it from https://github.com/nonspacial/RHI-Linux-Nonspaced/releases and replace this folder.

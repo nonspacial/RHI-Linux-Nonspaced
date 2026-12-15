@@ -24,7 +24,7 @@ public sealed class GraphicsApiOverrideStore : IGameStateStore
 
     public GraphicsApiOverrideStore(string? path = null)
     {
-        _path = path ?? Path.Combine(LinuxPaths.ConfigHome, "rhi-linux", "game-api-overrides.json");
+        _path = path ?? Path.Combine(LinuxPaths.RhiConfig, "game-api-overrides.json");
         _file = new JsonFileStore<Dictionary<string, GraphicsApi>>(_path, JsonOptions);
     }
 

@@ -12,6 +12,9 @@ internal static class Program
     {
         // The one app log: failures the UI only summarises (detectors, upstream data, store writes) and, through
         // UiExceptionGuard (the only unhandled-exception hook, installed by App), every unexpected exception.
+        // #323/#321: an RHI update a crash cut short puts the Data folder and portable.mode back beside RHI first, since they
+        // decide where every RHI file below lives (RhiDataLocation reads portable.mode once).
+        RHI.Platform.Linux.Network.AppSelfUpdater.FinishInterruptedUpdate(RHI.Platform.Linux.Network.AppInstallation.Current);
         AppLog.Current = new AppLog(LinuxPaths.AppLogPath);
         // w3/parity hook: a desktop shortcut (--launch <GameKey>, #162) or an nxm:// link (#99) goes to the RHI already
         // running (single-instance hand-off); this process then exits without a window. Otherwise it starts as before
