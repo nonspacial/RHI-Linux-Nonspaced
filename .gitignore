@@ -5,3 +5,7 @@ obj/
 *.user
 *.suo
 artifacts/
+
+# Python bytecode (tools/i18n.py)
+__pycache__/
+*.pyc
