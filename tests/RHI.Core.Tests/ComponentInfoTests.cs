@@ -526,7 +526,7 @@ public sealed class ComponentInfoTests : IDisposable
             var pt = ComponentInfoPresenter.Compose(info, "Jogo", "OptiScaler");
             Assert.Equal("OptiScaler em Jogo", pt.Title);
             Assert.Equal("Compatibilidade com o OptiScaler: funciona com problemas", pt.Blocks[1].Text);
-            Assert.Equal("Ver página no wiki", pt.Links[0].Label);
+            Assert.Equal("Ver página da wiki", pt.Links[0].Label); // #328 review P1: upstream's pt-BR
         }
         finally { UiLocalizationService.Apply("en-US"); }
     }

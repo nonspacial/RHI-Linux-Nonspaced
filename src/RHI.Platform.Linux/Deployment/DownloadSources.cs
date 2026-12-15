@@ -169,6 +169,13 @@ public static class DownloadSources
     public static readonly TrustedDownloadPolicy CommunityGameList = new(
         "Community game list", "raw.githubusercontent.com", ["raw.githubusercontent.com"], maxBytes: 4L * 1024 * 1024);
 
+    /// <summary>
+    /// #328 (upstream 2.9.6.7): RHI Linux's language files and their list, src/RHI.Desktop/Languages on our repo's
+    /// GitHub main: raw.githubusercontent.com only, 8 MiB as upstream's cap.
+    /// </summary>
+    public static readonly TrustedDownloadPolicy LanguageFiles = new(
+        "Language file", "raw.githubusercontent.com", ["raw.githubusercontent.com"], maxBytes: 8L * 1024 * 1024);
+
     /// <summary>#183: Steam store search (a game's Steam AppID for its PCGamingWiki page): store.steampowered.com only.</summary>
     public static readonly TrustedDownloadPolicy SteamStoreSearch = new(
         "Steam store search", "store.steampowered.com", ["store.steampowered.com"], maxBytes: 1L * 1024 * 1024);
@@ -285,6 +292,7 @@ public static class DownloadSources
         // w5/update-policy rows
         // w5/catalogue-info rows
         UltraPlusGameList, UltrawideFixList, CommunityGameList, SteamStoreSearch, OptiScalerWiki, ComponentNotes,
+        LanguageFiles, // w15/i18n (#328)
         // w5/ini-presets rows
         // w5/shell-launch rows
         // w5/reshade-core rows

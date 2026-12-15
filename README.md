@@ -96,7 +96,7 @@ RHI Linux Nonspaced:
 * **updates ReShade Addon Manager add-ons** with Update All, and can download every shader pack at start-up.
 * **ports upstream's INI templates, ReShade presets, peak brightness, ReLimiter, Luma and OptiScaler settings**, the ⓘ notes on component rows and the web links on library cards.
 * **adds Nexus Mods and GitHub accounts, update notices, desktop shortcuts, a right-click menu on library cards, saved filters, masked log bundles and game reports.**
-* **fits any window size** from 640×480 up, landscape or portrait, in English or Brazilian Portuguese.
+* **fits any window size** from 640×480 up, landscape or portrait, in English, Brazilian Portuguese or the languages upstream RHI is translated into (German, French, Scots, Russian, Simplified Chinese; [translate it](docs/translating.md)).
 
 The full list is under [Changes](#-changes) and in [`CHANGELOG.md`](CHANGELOG.md).
 
@@ -473,7 +473,7 @@ Everything below is on the `main` branch. Dated entries are in [`CHANGELOG.md`](
 ## Interface & languages
 
 * The main window works at every size from **640×480**, landscape or portrait. Toolbar buttons that do not fit move into a **…** menu, the library becomes a slide-out panel (**☰ Library**) below 900 pixels, and long paths are shortened in the middle with the full path in a tooltip. RHI never resizes your window.
-* Every message is available in **English and Brazilian Portuguese**, including errors and launcher guidance.
+* Every message is available in **English and Brazilian Portuguese**, including errors and launcher guidance; German, French, Scots, Russian and Simplified Chinese show upstream's translations of the text RHI Linux shares with upstream, the rest in English. The language follows your system until you pick one in Settings › General › Language and appearance.
 * Errors in the interface are logged to `~/.local/state/rhi-linux/logs/rhi.log` instead of closing the app.
 * The Update All summary counts what was really updated, what is current, what could not be checked and what you left out, names the first failure, and names each item it could not check for a reason on your machine. The DLSS result line names each failed game with its reason.
 * **Saved filters:** save the current search as a named filter chip under the filter tabs.

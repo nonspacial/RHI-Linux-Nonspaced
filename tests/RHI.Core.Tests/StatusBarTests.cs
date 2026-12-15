@@ -78,7 +78,7 @@ public sealed class StatusBarTests
         {
             Assert.Equal("Última verificação: há 18 min  ·  Próxima verificação em 3h 41min",
                 StatusBarText.Idle(Noon.AddMinutes(-18), Noon.AddMinutes(221), Noon));
-            Assert.Equal("Depois da inicialização", StatusBarText.Countdown(null, Noon));
+            Assert.Equal("Após a inicialização", StatusBarText.Countdown(null, Noon)); // #328 review P1: upstream's pt-BR
         }
         finally { UiLocalizationService.Apply("en-US"); }
     }

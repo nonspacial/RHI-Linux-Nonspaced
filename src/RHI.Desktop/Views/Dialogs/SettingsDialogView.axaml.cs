@@ -61,6 +61,27 @@ public sealed partial class SettingsDialogView : UserControl
         };
     }
 
+    /// <summary>#328: Language (every language RHI has, by its own name) and, after a change, the restart note and button.</summary>
+    internal static Control LanguageRows(SettingsDialogViewModel model)
+    {
+        var tip = T("Lang.Note") + "\n\n" + T("Lang.Partial");
+        var row = SettingsLayout.Row(T("Ui.Language"), SettingsLayout.Choice(model.Languages, () => model.SelectedLanguage, v => model.SelectedLanguage = v,
+            model, nameof(model.SelectedLanguage), "UiLanguage"), tip: tip);
+        var restart = SettingsLayout.Primary(T("Lang.RestartNow"), name: "LanguageRestart");
+        restart.Command = model.RestartNowCommand;
+        var note = new TextBlock { Text = T("Lang.AfterRestart"), TextWrapping = Avalonia.Media.TextWrapping.Wrap, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
+        var panel = new WrapPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, ItemSpacing = 12, LineSpacing = 6, Name = "LanguageRestartPanel" };
+        panel.Children.Add(note);
+        panel.Children.Add(restart);
+        void Sync() => panel.IsVisible = model.LanguageNeedsRestart;
+        model.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(SettingsDialogViewModel.LanguageNeedsRestart)) Sync(); };
+        Sync();
+        var rows = new StackPanel { Spacing = 8 };
+        rows.Children.Add(row);
+        rows.Children.Add(SettingsLayout.Block(panel));
+        return rows;
+    }
+
     private static string T(string key) => UiLocalizationService.Text(key);
 
     private void Compose(SettingsDialogViewModel model)
@@ -211,8 +232,6 @@ public sealed partial class SettingsDialogView : UserControl
             SettingsLayout.Row(T("Set.TrayIcon"), SettingsLayout.OnOff(() => model.TrayIconEnabled, v => { model.TrayIconEnabled = v; model.TrayIconClicked(); },
                 model, nameof(model.TrayIconEnabled), "TrayIcon"), T("Win.TraySupportDependsDesktopEnvironmentKDE"), T("Win.EnableSystemTrayIconStatusNotifierItemAppIndicat")),
             SettingsLayout.Row(T("Set.CloseToTray"), closeToTray, tip: T("Set.CloseToTrayTip")),
-            SettingsLayout.Row(T("Ui.Language"), SettingsLayout.Choice(model.UiLanguages, () => model.UiLanguage, v => model.UiLanguage = v, model, nameof(model.UiLanguage), "UiLanguage"),
-                T("Ui.LanguageNote")),
             // w14/layouts-a (#303): the View mode row (Compact view) left: the top bar's layout switch replaced it, as upstream.
             SettingsLayout.Row(T("Set.MotdAtStart"), SettingsLayout.OnOff(() => model.ShowMotdOnStartup, v => model.ShowMotdOnStartup = v, model,
                 nameof(model.ShowMotdOnStartup), "ShowMotd"), tip: T("Win.ShowEachNewMOTDOnceAt")),
@@ -220,7 +239,10 @@ public sealed partial class SettingsDialogView : UserControl
             SettingsLayout.Row(T("Pad.Setting"), SettingsLayout.OnOff(() => vm.SpotlightSettings.ControllerSupport,
                 v => Saved(vm.SetControllerSupport(v)), vm, nameof(vm.SpotlightSettings), "ControllerSupport"), T("Pad.SettingHelp"), T("Pad.SettingTip"))));
         // #301 (upstream 2.9.3 Settings › General › Colour theme): the theme, Custom's colours, Share / Import theme.
-        cards[SettingsSections.General].Add(SettingsLayout.Card(T("Theme.Title"), T("Theme.Intro"), SettingsLayout.Block(themeRows.Control)));
+        // #328 (upstream 2.9.6.4 SettingsHandler.Language): the Language row heads that card, which is then "Language and
+        // appearance"; a new pick is saved at once and shows fully after a restart, offered here with Restart now.
+        cards[SettingsSections.General].Add(SettingsLayout.Card(T("Lang.Title"), T("Lang.CardDesc"),
+            LanguageRows(model), SettingsLayout.Block(themeRows.Control)));
 
         // ── Accounts & Data ── (upstream: Accounts and mod data — GitHub token, Nexus Mods)
         if (parity is not null)

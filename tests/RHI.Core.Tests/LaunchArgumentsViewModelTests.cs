@@ -157,10 +157,11 @@ public sealed class LaunchArgumentsViewModelTests : IDisposable
                      "LcArgs.RouteUserCommand", "LcArgs.RouteHeroic", "LcArgs.RouteLutris", "LcArgs.RouteOtherLauncher", "LcArgs.RouteNoCommand",
                      "LcMenu.Executable", "LcMenu.Arguments", "DmItem.LaunchArgs", "DmHelp.LaunchArgs", "DmWhy.LaunchArgsNotOffered" })
         {
-            // Read from the tables, not by switching the UI language (other tests read it).
-            var row = Assert.Single(RHI.Desktop.Localization.LayoutsCUiStrings.Entries.Concat(RHI.Desktop.Localization.UiStrings.Entries), e => e.Key == key);
-            Assert.False(string.IsNullOrWhiteSpace(row.EnUs));
-            Assert.NotEqual(row.EnUs, row.PtBr);
+            // Read from the language files, not by switching the UI language (other tests read it).
+            Assert.Contains(key, RHI.Desktop.Localization.UiLocalizationService.Keys);
+            var en = RHI.Desktop.Localization.UiLocalizationService.TextFor("en-US", key);
+            Assert.False(string.IsNullOrWhiteSpace(en));
+            Assert.NotEqual(en, RHI.Desktop.Localization.UiLocalizationService.TextFor("pt-BR", key));
         }
     }
 

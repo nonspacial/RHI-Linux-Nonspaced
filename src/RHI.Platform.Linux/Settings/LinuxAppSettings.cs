@@ -6,7 +6,7 @@ using RHI.Platform.Linux.Persistence;
 
 namespace RHI.Platform.Linux.Settings;
 
-public sealed class LinuxAppSettings
+public sealed partial class LinuxAppSettings
 {
     public string UiLanguage { get; set; } = DefaultUiLanguage();
     public string ReShadeChannel { get; set; } = "Stable";
@@ -278,17 +278,40 @@ public sealed class LinuxAppSettings
             : "";
     }
 
-    public static string DefaultUiLanguage()
-        => CultureInfo.CurrentUICulture.Name.StartsWith("pt", StringComparison.OrdinalIgnoreCase) ? "pt-BR" : "en-US";
+    /// <summary>#328 (upstream 2.9.6.4): "" = follow the system language, until a language is picked in Settings.</summary>
+    public static string DefaultUiLanguage() => "";
 
+    /// <summary>#328: the saved setting for English (a language file's code otherwise: "de", "pt-BR").</summary>
+    public const string EnglishUiLanguage = "en-US";
+
+    /// <summary>#328: "en" or any "en-…": English, which has no language file.</summary>
+    public static bool IsEnglishUiLanguage(string? code)
+        => code is not null && (code.Equals("en", StringComparison.OrdinalIgnoreCase) || code.StartsWith("en-", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>#328: the setting saved for a language file's code: <see cref="EnglishUiLanguage"/> for English.</summary>
+    public static string UiLanguageSetting(string code) => IsEnglishUiLanguage(code) ? EnglishUiLanguage : code;
+
+    /// <summary>
+    /// #328 (upstream Localization.IsLanguageCode): a language code ("de", "zh-CN", "sr-Latn"): a 2-3 letter language, then
+    /// optional "-" parts of 2-8 letters / digits. The one rule for saved settings, language file names and the download list.
+    /// </summary>
+    public static bool IsLanguageCode(string? name) => name is not null && LanguageCode().IsMatch(name);
+
+    /// <summary>
+    /// #328: the saved UI language as a language file's code ("de", "pt-BR", "zh-CN"; English is "en-US"), or "" to follow
+    /// the system language. Which files exist is the desktop's business (a language may be downloaded or dropped in
+    /// later), so any well-formed code is kept; "pt_BR" is "pt-BR", and anything else is "".
+    /// </summary>
     public static string NormalizeUiLanguage(string? value)
     {
         if (string.IsNullOrWhiteSpace(value)) return DefaultUiLanguage();
-        var normalized = value.Trim();
-        if (normalized.StartsWith("pt", StringComparison.OrdinalIgnoreCase)) return "pt-BR";
-        if (normalized.StartsWith("en", StringComparison.OrdinalIgnoreCase)) return "en-US";
-        return "en-US";
+        var normalized = value.Trim().Replace('_', '-');
+        if (IsEnglishUiLanguage(normalized)) return EnglishUiLanguage;
+        return IsLanguageCode(normalized) ? normalized : DefaultUiLanguage();
     }
+
+    [System.Text.RegularExpressions.GeneratedRegex("^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$")]
+    private static partial System.Text.RegularExpressions.Regex LanguageCode();
 
     internal static string NormalizeHotkey(string? value, string fallback)
     {

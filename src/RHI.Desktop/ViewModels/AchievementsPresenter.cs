@@ -107,8 +107,9 @@ public sealed class AchievementsPresenter
             <= 0 => T("Ach.Today"),
             1 => T("Ach.Yesterday"),
             < 7 => TF("Ach.DaysAgo", days),
-            _ => day.ToString("d MMM yyyy", UiLocalizationService.CurrentLanguage.StartsWith("pt", StringComparison.OrdinalIgnoreCase)
-                ? CultureInfo.GetCultureInfo("pt-BR") : CultureInfo.GetCultureInfo("en-GB")),
+            // #328: the UI language's month names (English as en-GB, day before month as before)
+            _ => day.ToString("d MMM yyyy", RHI.Platform.Linux.Settings.LinuxAppSettings.IsEnglishUiLanguage(UiLocalizationService.CurrentLanguage)
+                ? CultureInfo.GetCultureInfo("en-GB") : UiLocalizationService.CultureFor(UiLocalizationService.CurrentLanguage)),
         };
     }
 }

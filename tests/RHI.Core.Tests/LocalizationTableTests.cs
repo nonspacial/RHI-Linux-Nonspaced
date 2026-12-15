@@ -40,16 +40,18 @@ public sealed class LocalizationTableTests
     public void EveryKey_HasBothLanguages()
         => Assert.Empty(UiLocalizationService.KeysMissingAPair);
 
-    // w3 integration: lanes appended rows under their own anchors; a text both languages already have is one key, so a
-    // Portuguese text never stands for two keys (it held on fdf95e5, before the lanes' rows).
+    // w3 integration: lanes appended rows under their own anchors; a text both languages already have is one key.
+    // #328: one language-file key per English + Portuguese pair, so translators see each string once (code keys that
+    // show the same text share the key through SharedKeys).
     [Fact]
     public void EveryPortugueseText_BelongsToOneKey()
     {
-        var shared = UiStrings.Entries.GroupBy(row => row.PtBr, StringComparer.Ordinal)
+        var shared = UiLocalizationService.Keys.Select(UiLocalizationService.FileKey).Distinct(StringComparer.Ordinal)
+            .GroupBy(key => (En: UiLocalizationService.TextFor("en-US", key), Pt: UiLocalizationService.TextFor("pt-BR", key)))
             .Where(group => group.Count() > 1)
-            .Select(group => $"{group.Key}: {string.Join(", ", group.Select(row => row.Key))}")
+            .Select(group => $"{group.Key.Pt}: {string.Join(", ", group)}")
             .ToArray();
-        Assert.True(shared.Length == 0, "PT-BR text under several keys:\n" + string.Join("\n", shared));
+        Assert.True(shared.Length == 0, "The same English and PT-BR text under several keys:\n" + string.Join("\n", shared));
     }
 
     // #166: a PT-BR text never keeps an English action word ("será usada no próximo Install"), in any inflection
@@ -92,7 +94,10 @@ public sealed class LocalizationTableTests
             var pt = UiLocalizationService.TextFor("pt-BR", key);
             var en = UiLocalizationService.TextFor("en-US", key);
             if (string.IsNullOrWhiteSpace(pt) || string.IsNullOrWhiteSpace(en)) problems.Add($"{key}: empty");
-            if (pt == en && !SameInBothLanguages.Contains(key)) problems.Add($"{key}: PT-BR is the English text");
+            // #328 review P1: on upstream's keys upstream's pt-BR is used, and its translators keep some terms in English
+            // ("Frame Generation", "Upscaler"); RHI Linux's own keys must still be translated.
+            if (pt == en && !SameInBothLanguages.Contains(key) && UiLocalizationService.FileKey(key).Contains('|'))
+                problems.Add($"{key}: PT-BR is the English text");
             if (!Placeholders(pt).SequenceEqual(Placeholders(en))) problems.Add($"{key}: placeholders differ");
             if (LooksPortuguese(en)) problems.Add($"{key}: English text is Portuguese: {en}");
         }
@@ -125,7 +130,7 @@ public sealed class LocalizationTableTests
     public void PortugueseOnlyPlatformMessages_AreEnglishInTheEnglishUi_AndUnchangedInPtBr()
     {
         var problems = new List<string>();
-        foreach (var (ptTemplate, enTemplate) in PlatformMessageTranslations.PortugueseOnly)
+        foreach (var (ptTemplate, enTemplate) in UiLocalizationService.PortugueseOnlyMessages)
         {
             var holes = Placeholders(ptTemplate);
             if (!holes.SequenceEqual(Placeholders(enTemplate))) { problems.Add($"placeholders differ: {ptTemplate}"); continue; }

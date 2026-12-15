@@ -206,8 +206,9 @@ public sealed partial class MainWindow
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center
             };
-            ToolTip.SetTip(button, status + " · " + string.Format(T("Win.OpenModPage"), modName) + "\n" + url);
-            Avalonia.Automation.AutomationProperties.SetName(button, string.Format(T("Win.OpenModPage"), modName));
+            var openPage = RHI.Desktop.Localization.UiLocalizationService.Format("Win.OpenModPage", modName); // #328 review S1: never string.Format a translation
+            ToolTip.SetTip(button, status + " · " + openPage + "\n" + url);
+            Avalonia.Automation.AutomationProperties.SetName(button, openPage);
             button.Click += (_, _) => open(url);
             cell = button;
         }

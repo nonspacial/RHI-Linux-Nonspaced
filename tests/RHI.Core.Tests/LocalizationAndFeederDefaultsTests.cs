@@ -21,7 +21,7 @@ public sealed class LocalizationAndFeederDefaultsTests
     [InlineData("en-US", "Ui.OptionStable", "Stable")]
     [InlineData("pt-BR", "Ui.OptionLatest", "Mais recente")]
     [InlineData("en-US", "Ui.OptionLatest", "Latest")]
-    [InlineData("pt-BR", "Ui.OptionNightly", "Desenvolvimento")]
+    [InlineData("pt-BR", "Ui.OptionNightly", "Nightly")] // #328 review P1: upstream's pt-BR keeps the channel's name
     [InlineData("en-US", "Ui.OptionNightly", "Nightly")]
     [InlineData("pt-BR", "Ui.HdrOff", "Desativado")]
     [InlineData("en-US", "Ui.HdrNativeWayland", "Native Wayland")]

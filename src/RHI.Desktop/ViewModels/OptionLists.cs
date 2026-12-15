@@ -147,8 +147,9 @@ public sealed class OptionItems<T> : System.Collections.ObjectModel.ReadOnlyColl
 /// </summary>
 public static class OptionLists
 {
-    /// <summary>The UI languages a label is read back in.</summary>
-    internal static readonly string[] Languages = ["pt-BR", "en-US"];
+    /// <summary>The UI languages a label is read back in: the one in use (#328: any language file), and pt-BR and English,
+    /// which older saved labels were written in.</summary>
+    internal static IEnumerable<string> Languages => new[] { UiLocalizationService.CurrentLanguage, "pt-BR", RHI.Platform.Linux.Settings.LinuxAppSettings.EnglishUiLanguage }.Distinct(StringComparer.OrdinalIgnoreCase);
 
     public static readonly OptionList<string> ReShadeChannel = new("Stable", StringComparer.OrdinalIgnoreCase,
         new("Stable", "Ui.OptionStable"),
@@ -167,11 +168,6 @@ public static class OptionLists
     public static readonly OptionList<bool> OptiScalerDlssInputs = new(true, null,
         new(true, "Names.Yes"),
         new(false, "Names.No"));
-
-    /// <summary>UI languages are listed by their own (untranslated) names.</summary>
-    public static readonly OptionList<string> UiLanguage = new("pt-BR", StringComparer.OrdinalIgnoreCase,
-        new("pt-BR", null, "Português (Brasil)"),
-        new("en-US", null, "English (United States)"));
 
     public static readonly OptionList<string> ViewMode = new("Detail", StringComparer.OrdinalIgnoreCase,
         new("Detail", "Win.Detailed"),

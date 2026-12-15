@@ -101,8 +101,12 @@ public sealed class SettingsViewModel : PanelViewModel
         return new(copy, _settingsStore.SettingsPath, _settingsStore.ConfigRoot, _settingsStore.CacheRoot, _settingsStore.DataRoot);
     }
 
-    public string SaveLinuxSettings(LinuxAppSettings settings)
+    public string SaveLinuxSettings(LinuxAppSettings settings) => SaveLinuxSettings(settings, out _);
+
+    /// <summary>Saves <paramref name="settings"/>; <paramref name="saved"/> says whether they reached the disk (#328 review S6).</summary>
+    public string SaveLinuxSettings(LinuxAppSettings settings, out bool saved)
     {
+        saved = false;
         var previous = Host.Settings;
         // #295 (upstream 2.8.9): a typed add-on watch folder that does not exist is not saved; the rest is.
         string? watchRefused = null;
@@ -112,9 +116,10 @@ public sealed class SettingsViewModel : PanelViewModel
             settings.AddonWatchFolder = previous.AddonWatchFolder;
         }
         if (TryPersist(() => _settingsStore.Save(settings), "Ui.WhatSettings", sessionOnly: false) is { } notSaved) return notSaved;
-        var saved = _settingsStore.Load();
-        var loopChanged = UpdatesViewModel.LoopSettingsChanged(previous, saved); // w5/update-policy hook (#177)
-        _shell.AdoptSettings(saved, restartLoop: loopChanged, runImmediate: UpdatesViewModel.RunsImmediatelyAfterSave(previous, saved));
+        saved = true;
+        var stored = _settingsStore.Load();
+        var loopChanged = UpdatesViewModel.LoopSettingsChanged(previous, stored); // w5/update-policy hook (#177)
+        _shell.AdoptSettings(stored, restartLoop: loopChanged, runImmediate: UpdatesViewModel.RunsImmediatelyAfterSave(previous, stored));
         var line = UiLocalizationService.Format("Vm.SettingsSaved", _settingsStore.SettingsPath);
         return watchRefused is null ? line : line + " " + watchRefused;
     }
@@ -126,11 +131,16 @@ public sealed class SettingsViewModel : PanelViewModel
         return folder.Length > 0 && !string.Equals(folder, saved?.Trim(), StringComparison.Ordinal) && !Directory.Exists(folder);
     }
 
-    public string ResetLinuxSettings()
+    public string ResetLinuxSettings() => ResetLinuxSettings(out _);
+
+    /// <summary>Resets the settings; <paramref name="reset"/> says whether the defaults reached the disk.</summary>
+    public string ResetLinuxSettings(out bool done)
     {
+        done = false;
         LinuxAppSettings? reset = null;
         if (TryPersist(() => reset = _settingsStore.Reset(), "Ui.WhatSettings", sessionOnly: false) is { } notReset) return notReset;
         _shell.AdoptSettings(reset!, restartLoop: true, runImmediate: false);
+        done = true;
         return UiLocalizationService.Text("Vm.SettingsRestoredLinuxDefaults");
     }
 

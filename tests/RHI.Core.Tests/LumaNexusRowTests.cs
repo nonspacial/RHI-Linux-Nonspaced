@@ -49,7 +49,7 @@ public sealed class LumaNexusRowTests : IDisposable
 
     [Theory]
     [InlineData("en-US", "Open on Nexus", "Settings › Accounts & Data › Accounts and mod data › Connect Nexus account")]
-    [InlineData("pt-BR", "Abrir no Nexus", "Configurações › Contas e dados › Contas e dados dos mods › Conectar conta do Nexus")]
+    [InlineData("pt-BR", "Abrir no Nexus", "Configurações › Contas e dados › Contas e dados de mods › Conectar conta do Nexus")] // #328 review P1: upstream's card name
     public async Task WithoutANexusAccount_TheRowOnlyOpensThePage_AndItsTipNamesConnectNexusAccount(string language, string label, string control)
     {
         using var fx = await StartAsync(language, key: null, newer: true);
@@ -143,7 +143,7 @@ public sealed class LumaNexusRowTests : IDisposable
     // control that fixes it.
     [Theory]
     [InlineData("en-US", System.Net.HttpStatusCode.Unauthorized, "Settings › Accounts & Data › Accounts and mod data › Disconnect, then Connect Nexus account")]
-    [InlineData("pt-BR", System.Net.HttpStatusCode.Unauthorized, "Configurações › Contas e dados › Contas e dados dos mods › Desconectar e depois Conectar conta do Nexus")]
+    [InlineData("pt-BR", System.Net.HttpStatusCode.Unauthorized, "Configurações › Contas e dados › Contas e dados de mods › Desconectar e depois Conectar conta do Nexus")]
     public async Task RefusedKey_TheRowOpensThePage_AndItsTipNamesAccountsAndUpdates(string language, System.Net.HttpStatusCode status, string control)
     {
         using var fx = await StartAsync(language, key: "revoked", newer: true, failNexus: true, failStatus: status);

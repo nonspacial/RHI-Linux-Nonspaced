@@ -175,7 +175,7 @@ public sealed class CustomFiltersTests : IDisposable
         {
             using var fx = await ViewModelFixture.StartAsync(Games(), "pt-BR");
             Assert.True(fx.Vm.CustomFilters.Save("UE", "unreal").Saved);
-            Assert.Equal("Já existe um filtro com o nome \"ue\".", fx.Vm.CustomFilters.Save("ue", "x").Message);
+            Assert.Equal("Já existe um filtro chamado \"ue\".", fx.Vm.CustomFilters.Save("ue", "x").Message); // #328 review P1: upstream's pt-BR
             Assert.Equal("+ Salvar como filtro", UiLocalizationService.Text("Shell.SaveAsFilter"));
         }
         finally { UiLocalizationService.Apply("en-US"); }

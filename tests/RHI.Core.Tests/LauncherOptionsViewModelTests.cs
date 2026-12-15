@@ -247,13 +247,14 @@ public sealed class LauncherOptionsViewModelTests : IDisposable
     [Fact]
     public void Strings_ExistInBothLanguages()
     {
-        var keys = LayoutsCUiStrings.Entries.Where(e => e.Key.StartsWith("LoArgs.", StringComparison.Ordinal)).ToList();
+        var keys = UiLocalizationService.Keys.Where(k => k.StartsWith("LoArgs.", StringComparison.Ordinal)).ToList();
         Assert.True(keys.Count >= 24);
-        foreach (var row in keys)
+        foreach (var key in keys)
         {
-            Assert.False(string.IsNullOrWhiteSpace(row.EnUs), row.Key);
-            Assert.False(string.IsNullOrWhiteSpace(row.PtBr), row.Key);
-            Assert.NotEqual(row.EnUs, row.PtBr);
+            var (en, pt) = (UiLocalizationService.TextFor("en-US", key), UiLocalizationService.TextFor("pt-BR", key));
+            Assert.False(string.IsNullOrWhiteSpace(en), key);
+            Assert.False(string.IsNullOrWhiteSpace(pt), key);
+            Assert.NotEqual(en, pt);
         }
     }
 

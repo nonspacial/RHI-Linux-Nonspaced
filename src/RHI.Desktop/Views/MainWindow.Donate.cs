@@ -188,13 +188,9 @@ public sealed partial class MainWindow
     }
 }
 
-/// <summary>Donate dialog wording that depends on a count (PT-BR and EN).</summary>
+/// <summary>Donate dialog wording that depends on a count (#328: from the language files, one / many as upstream's Plural).</summary>
 public static class DonateText
 {
     public static string AuthorCount(string? language, int count)
-    {
-        var ptBr = RHI.Platform.Linux.Settings.LinuxAppSettings.NormalizeUiLanguage(language) == "pt-BR";
-        var noun = count == 1 ? (ptBr ? "autor" : "author") : (ptBr ? "autores" : "authors");
-        return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{count} {noun}");
-    }
+        => UiLocalizationService.FormatInvariantFor(language, count == 1 ? "Donate.AuthorOne" : "Donate.AuthorMany", count);
 }

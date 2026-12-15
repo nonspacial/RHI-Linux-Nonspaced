@@ -200,7 +200,7 @@ public sealed class LumaNexusOnlyTests : IDisposable
         Assert.False(check.UpdateAvailable);
         Assert.Contains("Settings › Accounts & Data › Accounts and mod data › Disconnect, then Connect Nexus account", check.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("revoked", check.Message, StringComparison.Ordinal);
-        Assert.Contains("Configurações › Contas e dados › Contas e dados dos mods › Desconectar e depois Conectar conta do Nexus",
+        Assert.Contains("Configurações › Contas e dados › Contas e dados de mods › Desconectar e depois Conectar conta do Nexus",
             UiLocalizationService.PresentFor("pt-BR", check.Message), StringComparison.Ordinal);
     }
 

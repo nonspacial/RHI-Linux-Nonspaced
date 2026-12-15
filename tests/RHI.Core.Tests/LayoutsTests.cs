@@ -234,7 +234,7 @@ public sealed class LayoutsTests : IDisposable
         last = now.AddMinutes(-18);
         Assert.Equal("Checked 18m ago", bar.CheckedText);
         UiLocalizationService.Apply("pt-BR");
-        Assert.Equal("Verificado há 18min", bar.CheckedText);
+        Assert.Equal("há 18min verificado", bar.CheckedText); // #328 review P1: upstream's pt-BR
     }
 
     [Fact]

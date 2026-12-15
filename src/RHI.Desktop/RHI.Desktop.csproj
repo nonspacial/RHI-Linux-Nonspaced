@@ -22,6 +22,10 @@
     <AvaloniaResource Include="Assets/**" />
     <!-- #192: What's new shows the fork's own changelog. -->
     <EmbeddedResource Include="../../CHANGELOG.md" LogicalName="RHI.Desktop.CHANGELOG.md" />
+    <!-- #328: the language files (upstream's layout). en.json is the template, never a language; languages.json is the
+         download list (LanguageUpdateService). -->
+    <EmbeddedResource Include="Languages/en.json" LogicalName="RHI.Languages.template.json" />
+    <EmbeddedResource Include="Languages/*.json" Exclude="Languages/en.json;Languages/languages.json" LogicalName="RHI.Languages.%(Filename).json" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../RHI.Core/RHI.Core.csproj" />

@@ -3156,3 +3156,44 @@ RHI, so the owner asked for a button that puts the arguments where those launche
   folder), so Remove from the new key finds it. A record already under the new key stays, and the older one is kept.
 - **Linux deviations / limits.** A Lutris entry is rewritten with RHI's single quoted line, not Lutris' own wrapping
   (Lutris rewrites it its way on its next save).
+
+## Parity notes (upstream 2.9.5–2.9.6.10, lane i18n)
+
+### #328 — Translations: upstream's language files, languages that download themselves, Language in Settings (2.9.6.4–2.9.6.10)
+
+What you get:
+
+- RHI Linux's text uses upstream's translation system: one JSON file per language in upstream's format and layout (`src/RHI.Desktop/Languages/`: `en.json`, `glossary.txt`, `STATUS.md`), with upstream's German, French, Scots, Russian, Simplified Chinese and Brazilian Portuguese.
+- **Settings › General › Language and appearance** lists English and every language file by its own name ("Deutsch (22%)" when partial). A pick is saved at once; RHI then offers **Restart now**, which starts it again on Settings › General.
+- If you never picked a language, RHI follows the system language. Anything a language doesn't translate shows in English, per string.
+- Languages download themselves from GitHub: a new one is listed at once, changes to the one in use show from the next start.
+- A file in the data folder's `Languages` folder is used instead of the built-in one, so translators can try their work. Help › Credits names each language's translators (upstream: a Translations card in About).
+- `tools/i18n.py` (check, sync, missing, status, import-upstream) and `docs/translating.md` are upstream's, adapted. `LanguageFilesTests` runs the same checks on every file: every key in `en.json`, placeholders as the English, product names from `glossary.txt` kept, `_language`, duplicates.
+
+Keys and translations:
+
+- Where RHI Linux's English is the same string as upstream's, it uses upstream's key (830 keys): upstream's translations apply as they are, pt-BR included, and `tools/i18n.py import-upstream` brings upstream's newer ones in each wave.
+- RHI Linux's own text has keys of the form `Code.Key|English` (upstream's `context|English` form, so they never clash with upstream's keys). They stay English in the languages upstream translated; pt-BR keeps RHI Linux's own translation of them, so it still covers every string.
+- pt-BR credits upstream's translator (Lagarto) and wizardkof: the Portuguese of RHI Linux's own keys comes from wizardkof's RHI Linux v0.9.23.4-beta.1, the first commit of this fork (`f00fef4d`).
+- The code keeps asking for its keys (`T("Ui.Refresh")`, `{DynamicResource …}`); `UiLocalizationService` reads them from the files, so no call site changed. Status messages from RHI.Platform.Linux (no UI dependency, returns English) are translated by `platform|` keys, matched on the Portuguese built into RHI.
+
+A file can't break RHI (download and drop-in alike):
+
+- An entry whose `{0}` placeholders differ from the English is left out (its English shows); blank values count as missing; every translated text is formatted through the formatter that falls back to English, never `string.Format`.
+- A download replaces the saved copy only when it has `_language` and at least one translation for a string RHI has; the list is refused whole when any entry isn't a language code, so it never prunes by mistake. A failed or unusable download keeps the last good copy (`docs/download-trust.md`).
+
+Linux deviations:
+
+- The default language comes from the locale as gettext reads it (`LANGUAGE`, then `LC_ALL`, `LC_MESSAGES`, `LANG`; `pt_BR.UTF-8` is `pt-BR`) instead of the Windows display language, with upstream's matching (exact, Chinese by script, the plain language, then any region).
+- A saved language is matched the same way when its exact file is missing (`pt-PT` uses `pt-BR`; upstream falls back to the Windows language): on Linux the locale is `de_DE` or `pt_PT`, so family matching is what makes the default work.
+- The drop-in folder is `~/.local/share/rhi-linux/Languages` (`$XDG_DATA_HOME`) instead of `%LocalAppData%\RHI\Languages`. Downloads are fetched data, so they live in `~/.cache/rhi-linux/languages` with their ETags, as RHI Linux's other fetched lists.
+- The list of languages to download is our repo's `src/RHI.Desktop/Languages/languages.json` on `raw.githubusercontent.com/nonspacial/RHI-Linux-Nonspaced/main`, through its own download policy. Upstream lists them in its manifest's `languages`, but our files differ from upstream's (our own strings).
+- A change in Settings already applies to the main window, as RHI Linux always did; text built before it follows after the restart, which Settings offers as upstream. Restart now waits for the language to be saved and for this RHI to close (the single-instance hand-off), and never repeats a `--launch`.
+- The pseudo-language for spotting untranslated text is `RHI_PSEUDO_LANGUAGE=1` instead of upstream's unlock file.
+- `glossary.txt` adds the Linux names (Wine, Proton, Heroic, Lutris…), and `Name ! Key` lets a key leave a name out where it is a word, not the product: the Settings card "Windows" is the app's windows ("Janelas"), and pt-BR's Xbox package message says "pacote do Xbox".
+
+Not ported here:
+
+- The language picker on upstream's first-run window: RHI Linux has no first-run window yet. #335 brings upstream's one-page welcome and uses `LanguageChoices` for it; until then a first start follows the system language.
+- Upstream's GitHub workflow that rewrites `en.json` from the code's `L("…")` calls (RHI Linux's `en.json` is the list itself, and the check runs as tests), and upstream's `LocalizationXaml` tree walk (RHI Linux's AXAML already asks for keys).
+- The card's description names sizes, as upstream's; the size rows move into it with #332.

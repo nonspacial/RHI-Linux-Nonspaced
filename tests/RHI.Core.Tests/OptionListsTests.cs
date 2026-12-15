@@ -25,7 +25,6 @@ public sealed class OptionListsTests
         try
         {
             AssertRoundTrips(OptionLists.ReShadeChannel);
-            AssertRoundTrips(OptionLists.UiLanguage);
             AssertRoundTrips(OptionLists.ViewMode);
             AssertRoundTrips(OptionLists.OptiScalerVariant);
             AssertRoundTrips(OptionLists.LumaMode);
@@ -91,7 +90,6 @@ public sealed class OptionListsTests
     public void ListsHoldTheValuesTheStoresUse()
     {
         Assert.Equal(["Stable", "Nightly", "Legacy", "Custom", "NoAddons"], OptionLists.ReShadeChannel.Values);
-        Assert.Equal(["pt-BR", "en-US"], OptionLists.UiLanguage.Values);
         Assert.Equal(["Detail", "Compact"], OptionLists.ViewMode.Values);
         Assert.Equal(OptiScalerVersions.All(), OptionLists.OptiScalerVariant.Values); // #271: built-ins, forks, custom builds
         Assert.Equal(Enum.GetValues<LumaModePreference>(), OptionLists.LumaMode.Values);
@@ -116,7 +114,6 @@ public sealed class OptionListsTests
         Assert.Equal(LinuxGameIdentityService.AutomaticLaunchProvider, OptionLists.LaunchProvider.Value("Automatic"));
         Assert.Equal("Compact", OptionLists.ViewMode.Value("compact"));
         Assert.Equal("Stable", OptionLists.ReShadeChannel.Value("something else"));
-        Assert.Equal("pt-BR", OptionLists.UiLanguage.Value(null));
         Assert.Equal(OptionLists.ReShadeChannel.Display("Stable"), OptionLists.ReShadeChannel.Display("unknown"));
     }
 

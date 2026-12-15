@@ -333,7 +333,7 @@ public sealed class OptiScalerPresetsTests : IDisposable
         UiLocalizationService.Apply("pt-BR");
         try
         {
-            Assert.Equal("Espaço 2", UiLocalizationService.Format("Shell.PresetSlot", 2));
+            Assert.Equal("Slot 2", UiLocalizationService.Format("Shell.PresetSlot", 2)); // #328 review P1: upstream's pt-BR
             Assert.Equal("Como no modelo de INI", OptionLists.OptiScalerMenuKey.Display(""));
             Assert.Equal("Page Up", UiLocalizationService.Present("Page Up"));
         }

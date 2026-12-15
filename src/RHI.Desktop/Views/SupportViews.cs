@@ -257,6 +257,10 @@ public sealed partial class MainWindow
         await ShowFittedDialogAsync(dialog);
     }
 
+    /// <summary>"Deutsch: Name, Name" for every language file with translators (Help › Translations).</summary>
+    internal static IReadOnlyList<string> TranslatorLines()
+        => Language.Credits().Select(c => $"{c.Language}: {string.Join(", ", c.Translators)}").ToArray();
+
     /// <summary>
     /// Help (Refs #192, upstream's FAQ / Quick Start page and About page): getting started, questions, credits and
     /// licences, and What's new. Donate stays upstream's authors only (it is not here).
@@ -299,6 +303,13 @@ public sealed partial class MainWindow
             link.Click += (_, _) => OpenProjectLink(credit.Url);
             line.Children.Add(link);
             panel.Children.Add(line);
+        }
+
+        // #328 (upstream LocalizationXaml.AddTranslatorCredits, About): the translators each language file names.
+        if (TranslatorLines() is { Count: > 0 } translators)
+        {
+            Heading("Lang.Translations");
+            foreach (var line in translators) Text(line, 0.72);
         }
 
         var whatsNew = new Button { Content = T("Shell.WhatsNew"), Padding = new Thickness(14, 7), Name = "HelpWhatsNew" };

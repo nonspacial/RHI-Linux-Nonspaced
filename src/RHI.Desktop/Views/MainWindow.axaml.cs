@@ -205,6 +205,7 @@ public sealed partial class MainWindow : Window
             SyncTrayIcon();
         };
         model.OpenDlssBatch = () => BatchDlss_Click(null, new RoutedEventArgs()); // #296: DLSS / Streamline › Batch deploy
+        model.Restart = RestartIntoSettings; // #328: Language › Restart now
         // #296: upstream's Settings is a full page; here a window the size of the main window (fitted to the screen).
         var dialog = new Window
         {
@@ -221,6 +222,18 @@ public sealed partial class MainWindow : Window
         try { await ShowFittedDialogAsync(dialog); }
         finally { SetSettingsLit(false); }
     });
+
+    /// <summary>#328 (upstream RestartRhi): RHI starts again once this one has closed, on Settings › General; false when it
+    /// can't be started again (Settings then says so).</summary>
+    private bool RestartIntoSettings()
+    {
+        if (!AppRestart.TryStart(SettingsSections.General)) return false;
+        _forceClose = true; // past "Hide to tray when closing"
+        if (Avalonia.Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime desktop)
+            desktop.Shutdown();
+        else Close();
+        return true;
+    }
 
     private async Task<string?> PickFolderAsync(string title)
     {

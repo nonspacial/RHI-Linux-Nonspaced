@@ -19,7 +19,7 @@ public static class ManagedUpdateFileGuard
 
     /// <summary>
     /// The row note of an RHI component whose file was removed outside RHI (platform text in Portuguese, its English row
-    /// in PlatformMessageTranslations): Update All leaves it alone, and the row offers Remove because RHI's record alone
+    /// in pt-BR.json / en.json "platform.pt|" keys): Update All leaves it alone, and the row offers Remove because RHI's record alone
     /// makes it Installed.
     /// </summary>
     public const string RemovedOutsideRhiRowNote =

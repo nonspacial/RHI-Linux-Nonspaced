@@ -370,7 +370,7 @@ public sealed class GameCollectionsTests : IDisposable
         try
         {
             using var fx = await ViewModelFixture.StartAsync(Games(), "pt-BR");
-            Assert.Equal("\"Favoritos\" é o nome de um filtro do RHI. Escolha outro nome.", fx.Vm.Collections.Create("Favoritos", null).Message);
+            Assert.Equal("\"Favoritos\" é o nome de um filtro integrado. Escolha outro nome.", fx.Vm.Collections.Create("Favoritos", null).Message);
             Assert.Equal("Adicionar à coleção", UiLocalizationService.Text("Coll.AddTo"));
         }
         finally { UiLocalizationService.Apply("en-US"); }

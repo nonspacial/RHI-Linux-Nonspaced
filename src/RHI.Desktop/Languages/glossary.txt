@@ -1,0 +1,54 @@
+# Names that stay exactly as they are in every language (tools/i18n.py check enforces it).
+# One per line. If the English text contains one of these, the translation must contain it too, spelled the same.
+# "Name ! Key, Key": the name may be left out in those keys. A key is a code key ("Set.CardWindows") or the start of a
+# key with its "|" ("platform|Could not …"). The Settings card "Windows" is the app's windows; pt-BR says "pacote do Xbox".
+RHI
+ReShade
+RenoDX
+Luma
+OptiScaler
+ReLimiter
+Display Commander
+RE Framework
+DXVK
+dgVoodoo2
+DLSS
+DLAA
+DLDSR
+Streamline
+FrameWarp
+GITC Uplift
+Special K
+HDR
+NVIDIA
+AMD
+Intel
+DirectX
+Vulkan
+OpenGL
+GitHub
+Discord
+Steam
+Epic
+GOG
+Ubisoft
+Battle.net
+Xbox
+Game Pass ! platform|Could not determine whether the game executable is 32-bit or 64-bit
+EA
+PCGamingWiki
+SteamGridDB
+Nexus Mods
+Windows ! Set.CardWindows
+# RHI Linux: the Linux side's names.
+Linux
+Wine
+Proton
+Winetricks
+Heroic
+Lutris
+Gamescope
+VKD3D
+KDE
+Flatpak
+AppImage

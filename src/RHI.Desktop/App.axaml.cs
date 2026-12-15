@@ -49,7 +49,11 @@ public sealed class App : Application
             var services = AppComposition.Create(http, records, wineOverrides, journal,
                 displayModes: new RHI.Platform.Linux.Hdr.DisplayModeSwitcher()); // w5/shell-launch (#191): only the app touches the display
             var startupSettings = services.SettingsStore.Load();
-            UiLocalizationService.Apply(startupSettings.UiLanguage);
+            // #328: the saved language, or the system's when none was picked; Settings offers a restart after a change.
+            UiLocalizationService.ApplyAtStartup(startupSettings.UiLanguage);
+            var openSettings = AppRestart.TakeOpenSettingsRequest(); // Language › Restart now reopens Settings › General
+            // #328 (upstream 2.9.6.7): languages download themselves (a new one is listed at once, changes are used next start).
+            UiExceptionGuard.Forget(Task.Run(() => LanguageUpdateService.SyncAsync(http)), "LanguageUpdate");
             Theming.ThemeResources.Apply(Resources, ThemePresets.Resolve(startupSettings.ColourTheme, startupSettings.CustomThemeColours)); // #301
             var vm = services.CreateViewModel();
             vm.Parity = services.Parity; // w3/parity hook
@@ -86,6 +90,16 @@ public sealed class App : Application
                 UpstreamManifest = services.UpstreamManifest
             };
             if (services.Parity is { } windowParity) ((MainWindow)desktop.MainWindow).AttachParity(windowParity); // w3/parity hook (#99)
+            if (openSettings is not null)
+            {
+                var window = (MainWindow)desktop.MainWindow;
+                void OpenOnce(object? sender, EventArgs e)
+                {
+                    window.Opened -= OpenOnce;
+                    window.OpenSettingsAt(SettingsSections.Restore(openSettings));
+                }
+                window.Opened += OpenOnce;
+            }
         }
         base.OnFrameworkInitializationCompleted();
     }

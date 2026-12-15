@@ -1,5 +1,19 @@
 # tools
 
+## i18n.py — language files (#328)
+
+`python3 tools/i18n.py <command>` works on `src/RHI.Desktop/Languages/` (upstream RHI's tool, adapted; standard library only):
+
+```sh
+python3 tools/i18n.py check            # every language file against en.json (what LanguageFilesTests checks too)
+python3 tools/i18n.py sync <code>      # add new strings (empty) and drop unused ones, keeping translations
+python3 tools/i18n.py missing <code>   # what is left to translate
+python3 tools/i18n.py status           # rewrite Languages/STATUS.md
+python3 tools/i18n.py import-upstream <folder>   # upstream's Languages/*.json: its translations of shared keys win
+```
+
+See `docs/translating.md` for translators and for adding strings.
+
 ## fj.py — local Forgejo tracker helper
 
 `fj.py` talks to the local Forgejo issue tracker for this fork (repo `nope/RHI-Linux`).

@@ -74,11 +74,18 @@ public sealed class SettingsPageTests
     }
 
     [Fact]
-    public void SettingsStore_UiLanguageNormalizesSupportedFamiliesAndFallsBackToEnglish()
+    public void SettingsStore_UiLanguageKeepsAnyLanguageCode_EmptyFollowsTheSystem()
     {
-        Assert.Equal("pt-BR", LinuxAppSettings.NormalizeUiLanguage("pt-PT"));
+        // #328: the store keeps a language code (the desktop resolves it against the language files at start-up);
+        // English stays "en-US", and "" or anything that is not a code follows the system language.
+        Assert.Equal("pt-PT", LinuxAppSettings.NormalizeUiLanguage("pt-PT"));
+        Assert.Equal("pt-BR", LinuxAppSettings.NormalizeUiLanguage("pt_BR"));
+        Assert.Equal("fr-FR", LinuxAppSettings.NormalizeUiLanguage("fr-FR"));
+        Assert.Equal("zh-CN", LinuxAppSettings.NormalizeUiLanguage(" zh-CN "));
         Assert.Equal("en-US", LinuxAppSettings.NormalizeUiLanguage("en-GB"));
-        Assert.Equal("en-US", LinuxAppSettings.NormalizeUiLanguage("fr-FR"));
+        Assert.Equal("", LinuxAppSettings.NormalizeUiLanguage(""));
+        Assert.Equal("", LinuxAppSettings.NormalizeUiLanguage("../de"));
+        Assert.Equal("", new LinuxAppSettings().UiLanguage);
     }
 
     [Fact]

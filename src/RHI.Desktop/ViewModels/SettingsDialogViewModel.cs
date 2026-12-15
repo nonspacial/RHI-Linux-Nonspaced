@@ -40,7 +40,11 @@ public sealed partial class SettingsDialogViewModel : ObservableObject
         Snapshot = shell.Settings.GetLinuxSettingsSnapshot();
         var settings = Snapshot.Settings;
         // Labels and values come from the one mapping the view model uses (OptionLists, Refs #87).
-        uiLanguage = OptionLists.UiLanguage.Display(settings.UiLanguage);
+        // #328: every language RHI has (built in, downloaded, dropped in), by its own name; "" (follow the system) shows the
+        // language in use and stays "" until another one is picked.
+        Languages = LanguageChoices.Load();
+        _languageBaseline = Baseline(settings.UiLanguage);
+        selectedLanguage = _languageBaseline.Choice;
         reShadeChannel = OptionLists.ReShadeChannel.Display(settings.ReShadeChannel);
         manageIni = settings.ReShadeManageIni;
         screenshotPath = settings.ScreenshotPath;
@@ -93,7 +97,7 @@ public sealed partial class SettingsDialogViewModel : ObservableObject
     // The form's own settings (not Status, labels or the page position): a change to one of these is saved.
     private static readonly HashSet<string> AutoSaved =
     [
-        nameof(UiLanguage), nameof(ReShadeChannel), nameof(ManageIni), nameof(ScreenshotPath), nameof(PerGameScreenshots),
+        nameof(SelectedLanguage), nameof(ReShadeChannel), nameof(ManageIni), nameof(ScreenshotPath), nameof(PerGameScreenshots),
         nameof(AddonWatchFolder), nameof(CacheAllShaders), nameof(VerboseLogging), nameof(AutoUpdateComponents),
         nameof(AddonWatcherEnabled), nameof(ViewMode), nameof(TrayIconEnabled), nameof(CloseToTray), nameof(ShowMotdOnStartup),
         nameof(ShowHdrLaunchButton), nameof(ShowResLaunchButton), nameof(Tabbed),
@@ -128,13 +132,14 @@ public sealed partial class SettingsDialogViewModel : ObservableObject
     /// Saves a pending change now (also when Settings closes, so nothing typed is lost). Nothing is written when the form
     /// still holds what was saved last (the view reports every edit gesture, also those that change no setting).
     /// </summary>
-    public void FlushSave()
+    /// <returns>False when a change could not be saved (Status says why; it is tried again on the next change or Flush).</returns>
+    public bool FlushSave()
     {
-        if (!_savePending) return;
+        if (!_savePending) return true;
         _savePending = false;
         var current = Read();
-        if (Fingerprint(current) == _savedFingerprint) return;
-        Save(current);
+        if (Fingerprint(current) == _savedFingerprint) return true;
+        return Save(current);
     }
 
     private string? _savedFingerprint;
@@ -177,11 +182,41 @@ public sealed partial class SettingsDialogViewModel : ObservableObject
     /// <summary>Copies text to the clipboard (Support tab); false when the session has none.</summary>
     internal Func<string, Task<bool>> CopyText { get; }
 
-    public IReadOnlyList<string> UiLanguages { get; } = OptionLists.UiLanguage.Items;
+    /// <summary>#328: the languages Settings › General › Language and appearance offers.</summary>
+    public IReadOnlyList<LanguageChoice> Languages { get; }
+
+    /// <summary>The language picked in the row (saved as its code).</summary>
+    [ObservableProperty] private LanguageChoice selectedLanguage;
+
+    /// <summary>What is saved and the choice it shows as: "" (follow the system) shows the language in use and stays "" until
+    /// another language is picked.</summary>
+    private sealed record LanguageBaseline(string Setting, LanguageChoice Choice);
+    private LanguageBaseline _languageBaseline;
+
+    private LanguageBaseline Baseline(string setting) => new(setting, LanguageChoices.ChoiceFor(Languages, setting));
+
+    /// <summary>The setting the Language row holds: the saved one until another language is picked.</summary>
+    private string LanguageSetting() => SelectedLanguage == _languageBaseline.Choice ? _languageBaseline.Setting : SelectedLanguage.Setting;
+
+    /// <summary>#328 (upstream): the language picked is not the one RHI started in, so a restart shows all of it.</summary>
+    public bool LanguageNeedsRestart
+        => UiLocalizationService.StartupLanguage is { } started
+           && !string.Equals(UiLocalizationService.LanguageCode(LanguageSetting()), started, StringComparison.OrdinalIgnoreCase);
+
+    partial void OnSelectedLanguageChanged(LanguageChoice value) => OnPropertyChanged(nameof(LanguageNeedsRestart));
+
+    /// <summary>Starts RHI again in the new language (set by the window; true when the new RHI is on its way).</summary>
+    public Func<bool>? Restart { get; set; }
+
+    [RelayCommand]
+    private void RestartNow()
+    {
+        if (!FlushSave()) return; // review S6: restarting before the language is saved would come back in the old one
+        if (Restart?.Invoke() != true) Status = T("Lang.RestartFailed");
+    }
     public IReadOnlyList<string> ReShadeChannels { get; } = OptionLists.ReShadeChannel.Items;
     public IReadOnlyList<string> ViewModes { get; } = OptionLists.ViewMode.Items;
 
-    [ObservableProperty] private string? uiLanguage;
     [ObservableProperty] private string? reShadeChannel;
     [ObservableProperty] private bool manageIni;
     [ObservableProperty] private string? screenshotPath;
@@ -254,7 +289,7 @@ public sealed partial class SettingsDialogViewModel : ObservableObject
     {
         var settings = new LinuxAppSettings
         {
-            UiLanguage = OptionLists.UiLanguage.Value(UiLanguage),
+            UiLanguage = LanguageSetting(),
             ReShadeChannel = OptionLists.ReShadeChannel.Value(ReShadeChannel),
             ReShadeManageIni = ManageIni,
             ScreenshotPath = ScreenshotPath ?? "",
@@ -308,14 +343,21 @@ public sealed partial class SettingsDialogViewModel : ObservableObject
     [RelayCommand]
     private void Save() => Save(Read());
 
-    private void Save(LinuxAppSettings settings)
+    private bool Save(LinuxAppSettings settings)
     {
         _savePending = false;
-        _savedFingerprint = Fingerprint(settings);
-        Status = _shell.Settings.SaveLinuxSettings(settings);
+        Status = _shell.Settings.SaveLinuxSettings(settings, out var saved);
+        if (saved)
+        {
+            // Review S6: only what reached the disk counts as saved; a refused save is tried again.
+            _savedFingerprint = Fingerprint(settings);
+            _languageBaseline = Baseline(settings.UiLanguage) with { Choice = SelectedLanguage };
+        }
+        else _savePending = true;
         SaveLabel = T("Ui.Save");
         ResetLabel = T("Ui.ResetSettings");
         Applied?.Invoke();
+        return saved;
     }
 
     [RelayCommand]
@@ -325,14 +367,30 @@ public sealed partial class SettingsDialogViewModel : ObservableObject
         try { ResetForm(); }
         finally { _suppressSaves--; }
         _savePending = false;
-        Status = _shell.Settings.ResetLinuxSettings();
+        Status = _shell.Settings.ResetLinuxSettings(out var done);
+        if (done)
+        {
+            // Review S7: the defaults are what is saved now ("" follows the system again), and the form holds them.
+            _languageBaseline = Baseline(_shell.Settings.GetLinuxSettingsSnapshot().Settings.UiLanguage);
+            _suppressSaves++;
+            try { SelectedLanguage = _languageBaseline.Choice; }
+            finally { _suppressSaves--; }
+            _savedFingerprint = Fingerprint(Read());
+        }
+        else
+        {
+            // Review S15: nothing was written, so the picker shows the saved language again (Restart now restarts into it).
+            _suppressSaves++;
+            try { SelectedLanguage = _languageBaseline.Choice; }
+            finally { _suppressSaves--; }
+        }
         Applied?.Invoke();
     }
 
     private void ResetForm()
     {
         var defaults = new LinuxAppSettings();
-        UiLanguage = OptionLists.UiLanguage.Display(defaults.UiLanguage);
+        SelectedLanguage = LanguageChoices.ChoiceFor(Languages, defaults.UiLanguage);
         ReShadeChannel = OptionLists.ReShadeChannel.Display(defaults.ReShadeChannel);
         ManageIni = defaults.ReShadeManageIni;
         ScreenshotPath = defaults.ScreenshotPath;

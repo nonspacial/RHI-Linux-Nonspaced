@@ -192,8 +192,8 @@ public sealed class FrameRateLimitTests : IDisposable
         UiLocalizationService.Apply("pt-BR");
         try
         {
-            Assert.Equal("Global: 60 FPS", FrameRateLimitPresenter.ChoicesFor(60, null)[0].Label);
-            Assert.Equal("Limite de FPS do jogo", UiLocalizationService.Text("Fps.Label"));
+            Assert.Equal("Global (60 FPS)", FrameRateLimitPresenter.ChoicesFor(60, null)[0].Label); // #328 review P1: upstream's pt-BR
+            Assert.Equal("Limite de FPS", UiLocalizationService.Text("Fps.Label")); // #328 review P1: upstream's pt-BR
         }
         finally { UiLocalizationService.Apply("en-US"); }
     }

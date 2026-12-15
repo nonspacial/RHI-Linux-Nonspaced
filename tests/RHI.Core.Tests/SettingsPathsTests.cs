@@ -60,7 +60,7 @@ public sealed class SettingsPathsTests
         var english = language == "en-US";
         foreach (var (en, pt) in UiLocalizationService.ExactPresentationPairs.Concat(UiLocalizationService.PresentationPairs))
             yield return ("platform message", english ? en : pt);
-        foreach (var (pt, en) in PlatformMessageTranslations.PortugueseOnly) yield return ("platform message", english ? en : pt);
+        foreach (var (pt, en) in UiLocalizationService.PortugueseOnlyMessages) yield return ("platform message", english ? en : pt);
     }
 
     private static readonly Regex Path = new(@"(?<!Steam [›→] ?)\b(?:Settings|Configurações) ?[›→] ?", RegexOptions.CultureInvariant);

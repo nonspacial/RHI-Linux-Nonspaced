@@ -13,7 +13,17 @@ upstream's release leaves beta; until then its builds carry a beta label (such a
 
 ## In progress
 
-Not on `main` yet: nothing at the moment.
+Not on `main` yet: wave 15 (upstream RHI 2.9.5 to 2.9.6.10).
+
+- **RHI Linux can be shown in other languages** (upstream 2.9.6.4–2.9.6.10): upstream's German, French, Scots,
+  Russian and Simplified Chinese join Brazilian Portuguese, with upstream's translation of every string RHI Linux shares
+  with upstream; RHI Linux's own text shows in English in those until it is translated. Pick one in
+  Settings › General › **Language and appearance** (saved at once; **Restart now** shows all of it). If you never picked
+  one, RHI follows your system language (`LANG` / `LC_MESSAGES`). Languages download themselves from GitHub: a new one
+  is listed at once, fixes to yours show from the next start. Help › Credits names each language's translators (#328).
+- **Translate RHI Linux**: one text file per language, made in the browser on GitHub. Put yours in
+  `~/.local/share/rhi-linux/Languages` to try it before sending it; `python3 tools/i18n.py check` catches a missing
+  `{0}` or a translated product name. How: [`docs/translating.md`](docs/translating.md) (#328).
 
 ## 2.9.4 — 2026-11-17: level with upstream RHI 2.9.4
 

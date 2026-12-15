@@ -300,7 +300,7 @@ public sealed class SupportBundleTests : IDisposable
         UiLocalizationService.Apply("pt-BR");
         try
         {
-            Assert.Equal("Copiar registros", UiLocalizationService.Text("Shell.CopyLogs"));
+            Assert.Equal("Copiar logs", UiLocalizationService.Text("Shell.CopyLogs")); // #328 review P1: upstream's pt-BR
             Assert.Equal("Registros compactados; o caminho do arquivo está na área de transferência: /x.zip",
                 UiLocalizationService.Format("Shell.LogsCopied", "/x.zip"));
         }

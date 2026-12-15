@@ -69,7 +69,8 @@ public sealed class QuickStartGuideTests
         // The DLSS / Streamline section's names.
         foreach (var name in new[] { "Ui.SuperResolution", "Ui.RayReconstruction", "Ui.FrameGeneration", "Ui.NeuralRendering" })
             Assert.Contains(pt(name), pt("Qs.DlssBody"), StringComparison.OrdinalIgnoreCase);
-        foreach (var english in new[] { "Stable", "Nightly", "Legacy", "Super Resolution", "Ray Reconstruction", "Frame Generation" })
+        // #328 review P1: upstream's pt-BR names the Nightly channel "Nightly", so that word is the Portuguese label too.
+        foreach (var english in new[] { "Stable", "Legacy", "Super Resolution", "Ray Reconstruction", "Frame Generation" })
             Assert.DoesNotContain(english, pt("Qs.ReShadeTip") + pt("Qs.DlssBody") + pt("Qs.OptiScalerBody"));
     }
 

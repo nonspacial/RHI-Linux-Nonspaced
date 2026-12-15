@@ -101,7 +101,7 @@ public sealed class ControlUeInstallDialogModelTests
     public static TheoryData<string, string, string, string, string> ChoiceTexts => new()
     {
         { "en-US", "Install OptiScaler FG", "Using HDR?", "No", "Yes" },
-        { "pt-BR", "Instalar FG do OptiScaler", "Usando HDR?", "Não", "Sim" },
+        { "pt-BR", "Instalar o OptiScaler FG", "Usando HDR?", "Não", "Sim" }, // #328 review P1: upstream's pt-BR
     };
 
     [Theory]

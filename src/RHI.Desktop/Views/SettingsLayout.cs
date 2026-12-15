@@ -136,16 +136,22 @@ internal static class SettingsLayout
     /// <summary>A dropdown of <paramref name="items"/> that writes the picked item back and follows the source's changes.</summary>
     public static ComboBox Choice(IReadOnlyList<string> items, Func<string?> get, Action<string> set,
         INotifyPropertyChanged? source = null, string? property = null, string? name = null, double minWidth = 160)
+        => Choice<string>(items, get, set, source, property, name, minWidth);
+
+    /// <summary>A dropdown of <typeparamref name="T"/> items shown by their ToString (#328: the Language row binds its
+    /// LanguageChoice, so two languages with the same name still save the one picked).</summary>
+    public static ComboBox Choice<T>(IReadOnlyList<T> items, Func<T?> get, Action<T> set,
+        INotifyPropertyChanged? source = null, string? property = null, string? name = null, double minWidth = 160) where T : class
     {
         var combo = new ComboBox { ItemsSource = items, SelectedItem = get(), MinWidth = minWidth, MaxDropDownHeight = 320 };
         if (name is not null) combo.Name = name;
         var syncing = false;
         combo.SelectionChanged += (_, _) =>
         {
-            if (syncing || combo.SelectedItem is not string picked || picked == get()) return;
+            if (syncing || combo.SelectedItem is not T picked || Equals(picked, get())) return;
             set(picked);
             // w14 final review m6: a refused save leaves the value as it was; the dropdown shows it again.
-            if (get() is var saved && saved != picked)
+            if (get() is var saved && !Equals(saved, picked))
             {
                 syncing = true;
                 try { combo.SelectedItem = saved; }
