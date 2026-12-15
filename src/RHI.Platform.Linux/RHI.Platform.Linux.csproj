@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>RHI.Platform.Linux</RootNamespace>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks><!-- w14/layouts-b (#308): SDL game controller handles -->
     <AssemblyName>RHI.Platform.Linux</AssemblyName>

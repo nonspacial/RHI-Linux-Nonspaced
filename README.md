@@ -7,7 +7,7 @@
 [![Release](https://img.shields.io/badge/RHI%20Linux%20Nonspaced-2.9.4-0ea5e9?style=for-the-badge)](https://github.com/nonspacial/RHI-Linux-Nonspaced/releases)
 [![Upstream](https://img.shields.io/badge/Upstream%20RHI-2.9.4-6366f1?style=for-the-badge)](https://github.com/RankFTW/RHI)
 [![Linux](https://img.shields.io/badge/Platform-Linux-f59e0b?style=for-the-badge\&logo=linux\&logoColor=white)](https://github.com/nonspacial/RHI-Linux-Nonspaced)
-[![.NET](https://img.shields.io/badge/.NET-8.0-512bd4?style=for-the-badge\&logo=dotnet)](https://dotnet.microsoft.com/)
+[![.NET](https://img.shields.io/badge/.NET-10.0-512bd4?style=for-the-badge\&logo=dotnet)](https://dotnet.microsoft.com/)
 [![License](https://img.shields.io/github/license/nonspacial/RHI-Linux-Nonspaced?style=for-the-badge)](LICENSE)
 
 **RHI Linux brings the RHI workflow to Linux with a native .NET 8 + Avalonia application for Windows games running through Wine and Proton.**
@@ -249,10 +249,10 @@ tool some components need.
 Install the required packages:
 
 ```fish
-sudo pacman -S --needed dotnet-sdk dotnet-runtime-8.0 7zip git
+sudo pacman -S --needed dotnet-sdk-10.0 7zip git
 ```
 
-Building from source needs a .NET 10 SDK (any 10.0 feature band, pinned by `global.json`) and the .NET 8 runtime the app targets. NuGet restores are locked by the committed `packages.lock.json` files; after changing a package reference, run `dotnet restore --force-evaluate` and commit the updated lock files.
+Building from source needs a .NET 10 SDK (any 10.0 feature band, pinned by `global.json`); the app and its tests target .NET 10. A newer SDK alone (for example CachyOS `dotnet-sdk-bin` 11) does not satisfy `global.json`, so install `dotnet-sdk-10.0` beside it. NuGet restores are locked by the committed `packages.lock.json` files; after changing a package reference, run `dotnet restore --force-evaluate` and commit the updated lock files.
 
 Clone the repository:
 

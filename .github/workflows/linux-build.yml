@@ -27,12 +27,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # SDK from global.json; the 8.0 entry provides the runtime the net8.0 tests run on.
+      # SDK (and the net10.0 runtime the tests run on) from global.json.
       # The NuGet cache is keyed on the committed packages.lock.json files.
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
         with:
           global-json-file: global.json
-          dotnet-version: '8.0.x'
           cache: true
           cache-dependency-path: '**/packages.lock.json'
       - name: Validate (locked restore, warnings as errors, tests)

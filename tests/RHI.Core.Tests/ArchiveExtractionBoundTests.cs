@@ -162,7 +162,7 @@ public sealed class ArchiveExtractionBoundTests(ITestOutputHelper output) : IDis
     [Fact]
     public async Task AZipEntryThatHoldsMoreThanItLists_IsNeverReadPastItsListedSize()
     {
-        // A stored entry: .NET reads the stored bytes as they are, so only RHI's bounded copy stops at the listed size.
+        // A stored entry whose listed size is smaller than what it holds.
         var zip = Path.Combine(Downloads, "renodx-foogame.zip");
         using (var file = File.Create(zip))
         using (var archive = new System.IO.Compression.ZipArchive(file, System.IO.Compression.ZipArchiveMode.Create))
@@ -179,7 +179,14 @@ public sealed class ArchiveExtractionBoundTests(ITestOutputHelper output) : IDis
         var (largest, error) = await WatchLargestAsync(inspected.Folder, () => inspected.ExtractAsync(addon, CancellationToken.None),
             skip: file => file == inspected.SnapshotPath);
 
-        Assert.Equal("renodx-foogame.addon64: holds more bytes than it declares (2048)", Assert.IsType<InvalidDataException>(error).Message);
+        // .NET 8 handed back the extra stored bytes, so RHI's cap refused the over-read; since .NET 10 the runtime stops a
+        // stored entry at its listed size too, and RHI's own CRC-32 check refuses the cut-off copy. Either way the entry is
+        // refused, never read past 2048 bytes, and nothing is left behind.
+        Assert.Contains(Assert.IsType<InvalidDataException>(error).Message, new[]
+        {
+            "renodx-foogame.addon64: holds more bytes than it declares (2048)",
+            "renodx-foogame.addon64: CRC-32 does not match the archive (corrupt download)",
+        });
         Assert.InRange(largest, 0, 2048);
         Assert.Equal(["archive"], Directory.EnumerateFileSystemEntries(inspected.Folder).Select(Path.GetFileName));
     }

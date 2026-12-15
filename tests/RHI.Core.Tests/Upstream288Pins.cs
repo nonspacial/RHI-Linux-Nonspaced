@@ -247,7 +247,7 @@ public sealed class Upstream288PinsTests : IDisposable
         foreach (var host in hosts) names.AddDnsName(host);
         request.CertificateExtensions.Add(names.Build());
         using var created = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
-        return new X509Certificate2(created.Export(X509ContentType.Pfx));
+        return X509CertificateLoader.LoadPkcs12(created.Export(X509ContentType.Pfx), password: null);
     }
 
     private string TokenFile(string token)
