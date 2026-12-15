@@ -469,7 +469,8 @@ public sealed class RenoDxDeploymentService
             // #182: the global peak brightness into the chosen presets (kept where the user changed it since RHI's write).
             peakStates = RenoDxPeakNits.Read(existingRecord);
             if (peak is not null)
-                peakStates = RenoDxPeakNits.Apply(game.BinaryDirectory, game.InstallPath, peak.Nits, RenoDxPeakNits.GlobalSections(peak.Presets), peakStates, force: false);
+                peakStates = RenoDxPeakNits.Apply(game.BinaryDirectory, game.InstallPath, peak.Nits, RenoDxPeakNits.GlobalSections(peak.Presets), peakStates, force: false,
+                    RenoDxPeakNits.KeySpellings([target])); // #354: the spelling the add-on just placed reads
             if (engineIniTemplate is not null)
             {
                 engineIniApply = UpstreamEngineIniFileManager.Apply(game, engineIniTemplate, previousEngineIniState);
@@ -633,6 +634,10 @@ public sealed class RenoDxDeploymentService
             if (section is null || !section.ContainsKey(key) || owned.Contains(key)) request[key] = value;
         if (entry is { UpgradeIniKey: { Length: > 0 } upgradeKey, UpgradeIniValue: { Length: > 0 } upgradeValue })
             request[upgradeKey] = upgradeValue;
+        // #358 (upstream 2.9.6.10 ef394419): the database's per-game [renodx] keys (Proxy_Revert_State, Upgrade_UseSCRGB…), for
+        // any Method, written whatever is there, as upstream's forced write; removal puts back what was there.
+        foreach (var (key, value) in entry?.ParsedUpgrades() ?? [])
+            request[key] = value;
         return request;
     }
 

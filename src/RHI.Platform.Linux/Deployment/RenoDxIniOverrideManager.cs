@@ -102,9 +102,12 @@ internal static class RenoDxIniOverrideManager
             return new(previousState, 0, 0);
 
         var lines = File.ReadAllLines(iniPath).ToList();
+        // #354: keys of a [renodx-preset*] section that differ only in case are two keys (IniLines.KeyComparison).
+        var comparison = IniLines.KeyComparison(sectionName);
+        var keyComparer = StringComparer.FromComparison(comparison);
         var previousByKey = (previousState?.Entries ?? Array.Empty<RenoDxIniOverrideEntry>())
-            .ToDictionary(x => x.Key, StringComparer.OrdinalIgnoreCase);
-        var nextEntries = new Dictionary<string, RenoDxIniOverrideEntry>(StringComparer.OrdinalIgnoreCase);
+            .ToDictionary(x => x.Key, keyComparer);
+        var nextEntries = new Dictionary<string, RenoDxIniOverrideEntry>(keyComparer);
         foreach (var entry in previousState?.Entries ?? Array.Empty<RenoDxIniOverrideEntry>())
             nextEntries[entry.Key] = entry;
 
@@ -122,7 +125,7 @@ internal static class RenoDxIniOverrideManager
 
             // Re-evaluate the section boundary because prior insertions may have shifted it.
             var (sectionStart, sectionEnd) = FindSection(lines, sectionName);
-            var keyIndex = sectionStart >= 0 ? FindKey(lines, sectionStart + 1, sectionEnd, key) : -1;
+            var keyIndex = sectionStart >= 0 ? FindKey(lines, sectionStart + 1, sectionEnd, key, comparison) : -1;
             var currentValue = keyIndex >= 0 ? GetValue(lines[keyIndex]) : null;
 
             if (previousByKey.TryGetValue(key, out var previous))
@@ -200,12 +203,13 @@ internal static class RenoDxIniOverrideManager
         if (!IsSafeSectionName(sectionName)) return; // a hand-edited record never steers the edit into another section
         var lines = File.ReadAllLines(state.IniPath).ToList();
         var changed = false;
+        var comparison = IniLines.KeyComparison(sectionName);
 
         foreach (var entry in state.Entries)
         {
             var (start, end) = FindSection(lines, sectionName);
             if (start < 0) break;
-            var keyIndex = FindKey(lines, start + 1, end, entry.Key);
+            var keyIndex = FindKey(lines, start + 1, end, entry.Key, comparison);
             if (keyIndex < 0) continue;
 
             var currentValue = GetValue(lines[keyIndex]);
@@ -345,7 +349,8 @@ internal static class RenoDxIniOverrideManager
         return (-1, -1);
     }
 
-    private static int FindKey(IReadOnlyList<string> lines, int start, int end, string key)
+    private static int FindKey(IReadOnlyList<string> lines, int start, int end, string key,
+        StringComparison comparison = StringComparison.OrdinalIgnoreCase)
     {
         for (var i = start; i < end; i++)
         {
@@ -353,9 +358,42 @@ internal static class RenoDxIniOverrideManager
             if (trimmed.StartsWith(";", StringComparison.Ordinal) || trimmed.StartsWith("#", StringComparison.Ordinal)) continue;
             var eq = trimmed.IndexOf('=');
             if (eq <= 0) continue;
-            if (trimmed[..eq].Trim().Equals(key, StringComparison.OrdinalIgnoreCase)) return i;
+            if (trimmed[..eq].Trim().Equals(key, comparison)) return i;
         }
         return -1;
+    }
+
+    /// <summary>
+    /// #354: the key RHI owns as <paramref name="from"/> in <paramref name="state"/>'s section, when the installed mod spells
+    /// it <paramref name="to"/> (peak brightness, <see cref="RenoDxPeakNits"/>). While the line still holds RHI's value: a line
+    /// RHI added goes; a line RHI took over was the mod's own key that older builds, matching keys ignoring case, re-spelled,
+    /// so it gets the mod's spelling back and its restore point moves with it. A line the user changed since, or one beside
+    /// which the mod's spelling already sits, is left as it is. Returns the state for the rest of the write.
+    /// </summary>
+    internal static RenoDxIniOverrideState? Respell(RenoDxIniOverrideState? state, string from, string to, string binaryDirectory, string? gameRoot)
+    {
+        if (state is null || !File.Exists(state.IniPath)) return state;
+        var entry = state.Entries.FirstOrDefault(item => string.Equals(item.Key, from, StringComparison.Ordinal));
+        if (entry is null) return state;
+        var sectionName = state.Section ?? SectionName;
+        if (!IsSafeSectionName(sectionName)) return state;
+        var lines = File.ReadAllLines(state.IniPath).ToList();
+        var (start, end) = FindSection(lines, sectionName);
+        var index = start < 0 ? -1 : FindKey(lines, start + 1, end, from, StringComparison.Ordinal);
+        if (index < 0 || !string.Equals(GetValue(lines[index]), entry.AppliedValue, StringComparison.Ordinal)) return state;
+        var others = state.Entries.Where(item => !ReferenceEquals(item, entry)).ToList();
+        if (!entry.HadPreviousValue)
+        {
+            lines.RemoveAt(index);
+        }
+        else
+        {
+            if (FindKey(lines, start + 1, end, to, StringComparison.Ordinal) >= 0) return state;
+            lines[index] = $"{to}={entry.AppliedValue}";
+            others.Add(entry with { Key = to });
+        }
+        WriteLines(state.IniPath, lines, wrapOutput: null, LinkPolicy(binaryDirectory, gameRoot));
+        return state with { Entries = others.OrderBy(item => item.Key, StringComparer.Ordinal).ToArray() };
     }
 
     private static string GetValue(string line)

@@ -229,7 +229,7 @@ internal static class LumaEngineIniOverrideManager
                 {
                     var mapped = MapManifestOverride(localAppData, rawCandidate);
                     if (mapped is null) continue;
-                    var resolved = ResolveEngineIniFromCandidate(mapped, allowCreate: true);
+                    var resolved = ResolveEngineIniFromCandidate(mapped, allowCreate: true, game);
                     if (resolved is not null) return resolved;
                 }
             }
@@ -239,7 +239,7 @@ internal static class LumaEngineIniOverrideManager
         foreach (var projectRoot in ProjectRootCandidates(game))
         {
             var savedConfig = Path.Combine(projectRoot, "Saved", "Config");
-            var existing = ResolvePlatformConfig(savedConfig, allowCreate: false);
+            var existing = ResolvePlatformConfig(savedConfig, allowCreate: false, game);
             if (existing is not null) return Path.Combine(existing, "Engine.ini");
         }
 
@@ -249,7 +249,7 @@ internal static class LumaEngineIniOverrideManager
             foreach (var localAppData in localAppDataRoots)
             {
                 var projectRoot = Path.Combine(localAppData, projectName, "Saved", "Config");
-                var existing = ResolvePlatformConfig(projectRoot, allowCreate: false);
+                var existing = ResolvePlatformConfig(projectRoot, allowCreate: false, game);
                 if (existing is not null) return Path.Combine(existing, "Engine.ini");
             }
         }
@@ -318,7 +318,7 @@ internal static class LumaEngineIniOverrideManager
         return candidate.StartsWith(fullRoot, StringComparison.Ordinal) ? candidate : null;
     }
 
-    private static string? ResolveEngineIniFromCandidate(string candidate, bool allowCreate)
+    private static string? ResolveEngineIniFromCandidate(string candidate, bool allowCreate, DetectedGame game)
     {
         if (Path.GetFileName(candidate).Equals("Engine.ini", StringComparison.OrdinalIgnoreCase))
             return File.Exists(candidate) || allowCreate ? candidate : null;
@@ -331,20 +331,30 @@ internal static class LumaEngineIniOverrideManager
             if (Directory.Exists(candidate) || allowCreate) return Path.Combine(candidate, "Engine.ini");
         }
 
-        var platform = ResolvePlatformConfig(candidate, allowCreate);
+        var platform = ResolvePlatformConfig(candidate, allowCreate, game);
         return platform is null ? null : Path.Combine(platform, "Engine.ini");
     }
 
-    private static string? ResolvePlatformConfig(string configRoot, bool allowCreate)
+    private static string? ResolvePlatformConfig(string configRoot, bool allowCreate, DetectedGame game)
     {
-        foreach (var platform in new[] { "WinGDK", "Windows", "WindowsNoEditor" })
+        var platforms = PlatformFolders(game);
+        foreach (var platform in platforms)
         {
             var candidate = Path.Combine(configRoot, platform);
             if (Directory.Exists(candidate)) return candidate;
         }
         if (!allowCreate) return null;
-        return Path.Combine(configRoot, "Windows");
+        return Path.Combine(configRoot, platforms[0]);
     }
+
+    /// <summary>
+    /// #358 (upstream 2.9.5 <c>36edb205</c>, issue #138): the Unreal config platform folders of this copy's store, in order. A
+    /// game played from Steam and Game Pass in one prefix has both a Windows and a WinGDK folder, and WinGDK first sent the
+    /// Steam copy's Engine.ini edits to the Game Pass folder. Game Pass (an Xbox install) uses WinGDK only; every other store
+    /// Windows, WindowsNoEditor, then WinGDK as a last resort.
+    /// </summary>
+    internal static IReadOnlyList<string> PlatformFolders(DetectedGame game)
+        => game.XboxPackage is not null ? ["WinGDK"] : ["Windows", "WindowsNoEditor", "WinGDK"];
 
     private static IEnumerable<string> ProjectRootCandidates(DetectedGame game)
     {

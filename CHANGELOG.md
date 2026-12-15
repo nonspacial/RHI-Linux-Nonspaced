@@ -85,6 +85,30 @@ Not on `main` yet: wave 15 (upstream RHI 2.9.5 to 2.9.6.10).
   default, "not in Update All"); a forced Graphics API shows as the header's API tag "(override)", and a Launch args tag
   appears while launch arguments are set. Management keeps Remove from RHI and Copy Report (#331).
 
+### ReShade, RenoDX, Luma and Extras fixes
+
+- **ReShade loads in DOOM Eternal (Vulkan)** (upstream 2.9.5): the game switched ReShade's Vulkan layer off through its
+  off-switch, so the layer now names another one. A layer installed before gets it at its next ReShade update (#354).
+- **Peak brightness reaches Unity RenoDX mods** (upstream 2.9.6, 2.9.6.5): RenoDX mods spell the setting
+  `toneMapPeakNits` (the Unity mods) or `ToneMapPeakNits` (UE-Extended and the others). RHI reads which one the
+  installed add-on uses from the add-on itself and writes that one, instead of renaming the mod's own line so it no
+  longer read it. A reshade.ini template that holds both spellings keeps both. A line an older RHI Linux re-spelled gets
+  the mod's spelling back the next time peak brightness is written; removing RenoDX puts back your value (#354).
+- **Luma mods that bring their own dgVoodoo2** (upstream 2.9.6.10), such as *Tales from the Borderlands*, install their
+  dgVoodoo2 when you drop them on RHI or install them from the Luma row, on a DirectX 9 game: RHI's ReShade moves to
+  dxgi.dll as for the other DirectX 9 Luma mods, and removing Luma puts it back. Before, RHI left out the mod's
+  `D3D9.dll` and `dgVoodoo.conf`, so it didn't work. A game RHI doesn't take for DirectX 9 is refused with the reason.
+  Another mod's `D3D9.dll` (any case) beside the game refuses the install too, for RHI's own dgVoodoo2 as well, so it
+  is never overwritten (#358).
+- **UE-Extended gets the database's per-game settings** (upstream 2.9.6.10): `Proxy_Revert_State` and the other
+  `[renodx]` keys `RenoDXdb-unreal.json` lists for a game go into reshade.ini when RHI installs UE-Extended, and
+  removing RenoDX puts back what was there (#358).
+- **Control from the Epic Games Store** (upstream 2.9.6.4) gets what the Steam copy gets: the Control Ultimate Edition
+  install question with the OptiScaler frame generation offer, and the DLSS and renderer.ini steps (#358).
+- **Engine.ini edits go to the right store's folder** (upstream 2.9.5): with a game's Steam and Game Pass copies in one
+  Wine prefix, UE-Extended's, RenoDX's and Luma's Engine.ini settings went to the Game Pass copy's `WinGDK` folder. Game
+  Pass copies now use `WinGDK`, the others `Windows` (#358).
+
 ## 2.9.4 — 2026-11-17: level with upstream RHI 2.9.4
 
 - The third upstream level: the same downloads as 2.8.8 (AppImage, `.deb`, `.rpm`, `.tar.gz` and one `SHA256SUMS`).

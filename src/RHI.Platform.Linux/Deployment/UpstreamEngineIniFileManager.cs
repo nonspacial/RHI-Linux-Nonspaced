@@ -375,7 +375,7 @@ internal sealed class UpstreamEngineIniFileManager
 
     /// <summary>
     /// <c>Documents/My Games/&lt;game name&gt;/Saved/Config/&lt;platform&gt;/Engine.ini</c> in the game's prefix (the name as is, then
-    /// without ™/®/©, as upstream), only where that platform folder exists (WinGDK, Windows, WindowsNoEditor).
+    /// without ™/®/©, as upstream), only where a platform folder of the copy's store exists (#358: Game Pass WinGDK; others Windows, WindowsNoEditor, WinGDK).
     /// </summary>
     private static string? ResolveMyGamesEngineIni(DetectedGame game)
     {
@@ -395,7 +395,7 @@ internal sealed class UpstreamEngineIniFileManager
         foreach (var user in userDirs.OrderByDescending(path => Path.GetFileName(path).Equals("steamuser", StringComparison.OrdinalIgnoreCase))
                      .ThenBy(path => path, StringComparer.OrdinalIgnoreCase))
             foreach (var name in names)
-                foreach (var platform in new[] { "WinGDK", "Windows", "WindowsNoEditor" })
+                foreach (var platform in LumaEngineIniOverrideManager.PlatformFolders(game)) // #358: the copy's own store
                 {
                     var folder = Path.Combine(user, "Documents", "My Games", name, "Saved", "Config", platform);
                     if (Directory.Exists(folder)) return Path.Combine(folder, "Engine.ini");

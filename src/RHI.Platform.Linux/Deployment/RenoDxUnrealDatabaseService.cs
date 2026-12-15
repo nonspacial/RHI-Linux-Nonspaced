@@ -44,6 +44,42 @@ public sealed class RenoDxUnrealDbEntry
             ? size.ToLowerInvariant() switch { "output size" => "1", "output ratio" => "2", "any size" => "3", _ => null }
             : null;
 
+    /// <summary>
+    /// #358 (upstream 2.9.6.10 <c>ef394419</c>, <c>RenoDXDbUnrealEntry.ParsedUpgrades</c>): every (key, value) pair in
+    /// <see cref="Upgrades"/>, whatever the <see cref="Method"/>, so per-game keys such as <c>Proxy_Revert_State</c> apply on
+    /// "native" and "ini" games too. A token is a key when the next one is a value ("Output size" 1, "Output ratio" 2,
+    /// "Any size" 3, or digits); otherwise it is skipped. <c>Upgrade_…</c> and upstream's direct <c>[renodx]</c> keys are
+    /// kept as named, a bare format gets <c>Upgrade_</c>, spaces become underscores. Linux addition: a pair that is not a
+    /// plain INI key and value (<see cref="RenoDxIniGrammar"/>) is dropped.
+    /// </summary>
+    public IReadOnlyList<KeyValuePair<string, string>> ParsedUpgrades()
+    {
+        var tokens = QuotedTokens(Upgrades);
+        var result = new List<KeyValuePair<string, string>>();
+        for (var i = 0; i + 1 < tokens.Count; i++)
+        {
+            if (UpgradeValue(tokens[i + 1]) is not { } value) continue;
+            var raw = tokens[i++];
+            var key = (IsDirectIniKey(raw) ? raw : "Upgrade_" + raw).Replace(' ', '_');
+            if (RenoDxIniGrammar.IsSafePair(key, value)) result.Add(new(key, value));
+        }
+        return result;
+    }
+
+    private static readonly string[] DirectIniKeys = ["Proxy_Revert_State", "ForceBorderless", "PreventFullscreen", "SettingsMode", "Set_Path", "FxUpgradeRender"];
+
+    private static bool IsDirectIniKey(string token)
+        => token.StartsWith("Upgrade_", StringComparison.OrdinalIgnoreCase) || DirectIniKeys.Contains(token, StringComparer.OrdinalIgnoreCase);
+
+    private static string? UpgradeValue(string token) => token.Trim().ToLowerInvariant() switch
+    {
+        "output size" => "1",
+        "output ratio" => "2",
+        "any size" => "3",
+        var digits when digits.Length > 0 && digits.All(char.IsAsciiDigit) => digits,
+        _ => null
+    };
+
     private static List<string> QuotedTokens(string? input)
     {
         var tokens = new List<string>();

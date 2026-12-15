@@ -105,10 +105,15 @@ public sealed class ControlUePostInstallService
         _newestDll = newestDll;
     }
 
-    /// <summary>Upstream gates the confirmation dialog on the game name.</summary>
+    /// <summary>
+    /// Upstream gates the confirmation dialog on the game name. #358 (upstream 2.9.6.4 <c>d511cc9b</c>): also the mod's name,
+    /// the wiki name the game is matched under — Control from the Epic Games Store is "Control", which upstream's manifest
+    /// maps to "Control Ultimate Edition", so it gets the same mod, question and steps as the Steam copy.
+    /// </summary>
     public static bool IsControlUltimateEdition(DetectedGame game)
         => string.Equals(game.Name?.Trim(), GameName, StringComparison.OrdinalIgnoreCase)
-           || string.Equals(game.CanonicalManifestName?.Trim(), GameName, StringComparison.OrdinalIgnoreCase);
+           || string.Equals(game.CanonicalManifestName?.Trim(), GameName, StringComparison.OrdinalIgnoreCase)
+           || string.Equals(game.WikiNameOverride?.Trim(), GameName, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Upstream runs the post-install on the add-on name; Linux also requires the title.</summary>
     public static bool Applies(DetectedGame game, string addonFileName)

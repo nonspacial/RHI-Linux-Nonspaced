@@ -195,6 +195,14 @@ public static partial class ReShadeVulkanLayer
     public static string ManifestName(bool is32) => ReShadeVulkanLayerFolder.ManifestName(is32);
     internal static string RegistryKey(bool is32) => is32 ? ImplicitLayersKey32 : ImplicitLayersKey;
 
+    /// <summary>
+    /// #354 (upstream 2.9.5 <c>f49c08a7</c>): the variable that turns the layer off. The Vulkan loader needs every implicit
+    /// layer to name one; ReShade's installer names <c>DISABLE_VK_LAYER_reshade_1</c>, which DOOM Eternal sets to keep ReShade
+    /// out (the Windows loader RHI installs reads the game's environment as on Windows). Upstream and crosire use <c>_2</c>;
+    /// only one name, since keeping <c>_1</c> would bring the block back. An installed layer gets it at its next update.
+    /// </summary>
+    public const string OffSwitch = "DISABLE_VK_LAYER_reshade_2";
+
     /// <summary>The layer manifest (upstream's <c>ReShade64.json</c>; the 32-bit one names <c>ReShade32.dll</c>).</summary>
     public static byte[] Manifest(bool is32)
     {
@@ -213,7 +221,7 @@ public static partial class ReShadeVulkanLayer
                 {
                     new { name = "VK_EXT_tooling_info", spec_version = "1", entrypoints = new[] { "vkGetPhysicalDeviceToolPropertiesEXT" } }
                 },
-                disable_environment = new Dictionary<string, string> { ["DISABLE_VK_LAYER_reshade_1"] = "1" }
+                disable_environment = new Dictionary<string, string> { [OffSwitch] = "1" }
             }
         };
         return JsonSerializer.SerializeToUtf8Bytes(json, new JsonSerializerOptions { WriteIndented = true });

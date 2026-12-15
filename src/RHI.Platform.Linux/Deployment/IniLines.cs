@@ -100,12 +100,22 @@ public static class IniLines
         return (-1, -1);
     }
 
-    public static int FindKey(IReadOnlyList<string> lines, int start, int end, string key)
+    public static int FindKey(IReadOnlyList<string> lines, int start, int end, string key,
+        StringComparison comparison = StringComparison.OrdinalIgnoreCase)
     {
         for (var i = start; i < end; i++)
-            if (KeyOf(lines[i]) is { } name && name.Equals(key, StringComparison.OrdinalIgnoreCase)) return i;
+            if (KeyOf(lines[i]) is { } name && name.Equals(key, comparison)) return i;
         return -1;
     }
+
+    /// <summary>
+    /// #354 (upstream 2.9.6.5 <c>de8af598</c>): how keys of <paramref name="section"/> are matched. RenoDX's
+    /// <c>[renodx-preset*]</c> sections keep keys that differ only in case apart: ReShade's ini is case-sensitive and RenoDX
+    /// mods spell some keys differently (Unity <c>toneMapPeakNits</c>, UE-Extended <c>ToneMapPeakNits</c>), so a file can
+    /// hold both on purpose. Every other section matches keys ignoring case, as before.
+    /// </summary>
+    public static StringComparison KeyComparison(string section)
+        => section.StartsWith("renodx-preset", StringComparison.OrdinalIgnoreCase) ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
 
     /// <summary>The key of a <c>key=value</c> line, or null for comments, blanks and headers.</summary>
     public static string? KeyOf(string line)
@@ -126,7 +136,7 @@ public static class IniLines
     {
         var (start, end) = FindSection(lines, section);
         if (start < 0) return null;
-        var index = FindKey(lines, start + 1, end, key);
+        var index = FindKey(lines, start + 1, end, key, KeyComparison(section));
         return index < 0 ? null : ValueOf(lines[index]);
     }
 
@@ -142,7 +152,7 @@ public static class IniLines
             lines.Add(line);
             return true;
         }
-        var index = FindKey(lines, start + 1, end, key);
+        var index = FindKey(lines, start + 1, end, key, KeyComparison(section));
         if (index >= 0)
         {
             var existingKey = KeyOf(lines[index]) ?? key;
@@ -167,7 +177,7 @@ public static class IniLines
         {
             var (start, end) = FindSection(lines, section);
             if (start < 0) return removed;
-            var index = FindKey(lines, start + 1, end, key);
+            var index = FindKey(lines, start + 1, end, key, KeyComparison(section));
             if (index < 0) return removed;
             lines.RemoveAt(index);
             removed = true;

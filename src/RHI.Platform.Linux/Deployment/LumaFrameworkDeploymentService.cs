@@ -101,6 +101,23 @@ public sealed class LumaFrameworkDeploymentService
     public const string NexusNewerPrefix = "A newer Luma file is on Nexus Mods: ";
     public const string NexusCurrentMessage = "No newer Luma file is on Nexus Mods.";
     public const string NexusOnlyUpdatePrefix = "This Luma mod is published on Nexus Mods only, so RHI does not download it; get the newer file from its page: ";
+    /// <summary>
+    /// #358: a Luma package that brings its own dgVoodoo2 (<c>dgVoodoo.conf</c>) for a game RHI does not take for DirectX 9,
+    /// or without dgVoodoo2's DirectX 9 wrapper (<c>D3D9.dll</c>; the DirectX 8 one is not set up on Linux). Refused before
+    /// any change: installed without it, the mod would not work.
+    /// </summary>
+    public const string BundledDgVoodooNotDx9Message = "This Luma mod brings its own dgVoodoo2, which RHI sets up only for DirectX 9 games with its D3D9.dll. If the game runs in DirectX 9, set its graphics API to DirectX 9 in the game's settings and install again.";
+
+    /// <summary>
+    /// #358 review S1: a file RHI did not place sits under a name the DirectX 9 translation writes (dgVoodoo2's D3D9.dll and
+    /// dgVoodoo.conf, ReShade's new dxgi.dll), in any case: on Linux D3D9.dll and RHI's d3d9.dll can sit side by side, and
+    /// Wine would load either. Refused before any change; the path follows.
+    /// </summary>
+    public const string Dx9TargetTakenPrefix = "The DirectX 9 translation for Luma needs this name, and a file RHI did not place is there, so nothing was changed. Move it away, then install again: ";
+
+    /// <summary>#358: the dgVoodoo2 version recorded for a Luma package's own dgVoodoo2.</summary>
+    internal const string BundledDgVoodooVersion = "bundled";
+
     public const string NexusOnlyInstallMessage = "This game's Luma mod is published on Nexus Mods only, so RHI cannot download it. Download it from its Nexus Mods page and drop the file on RHI to install it.";
 
     /// <summary>#245: the game's Luma mod as the wiki lists it when it is Nexus-only (resolved now if needed), else null.</summary>
@@ -298,6 +315,71 @@ public sealed class LumaFrameworkDeploymentService
             : $"Named Luma match: {entry.Name} by {entry.Author}. The upstream game-specific package takes priority over generic Unreal eligibility.";
     }
 
+    /// <summary>#358: where a Luma package keeps its own dgVoodoo2: <c>dgVoodoo.conf</c> and, beside it, the DX9 wrapper.</summary>
+    internal sealed record BundledDgVoodoo(string ConfigEntry, string? D3D9Entry);
+
+    /// <summary>
+    /// #358 (upstream 2.9.6.10 <c>354dc4a8</c>): the dgVoodoo2 a Luma zip brings (upstream's sign: a <c>dgVoodoo.conf</c>
+    /// entry), with the <c>D3D9.dll</c> in the same folder of the zip, or null (no config, not a zip, or unreadable).
+    /// </summary>
+    internal static BundledDgVoodoo? FindBundledDgVoodoo(string archivePath)
+    {
+        if (!archivePath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && !StartsLikeZip(archivePath)) return null;
+        try
+        {
+            using var archive = ZipFile.OpenRead(archivePath);
+            var config = archive.Entries.FirstOrDefault(entry => entry.Name.Equals("dgVoodoo.conf", StringComparison.OrdinalIgnoreCase));
+            if (config is null) return null;
+            var folder = NormalizeArchivePath(config.FullName)[..^config.Name.Length];
+            var wrapper = archive.Entries.FirstOrDefault(entry => entry.Name.Equals("D3D9.dll", StringComparison.OrdinalIgnoreCase)
+                                                                 && NormalizeArchivePath(entry.FullName).Equals(folder + entry.Name, StringComparison.OrdinalIgnoreCase));
+            return new BundledDgVoodoo(config.FullName, wrapper?.FullName);
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            AppLog.Warn("luma", $"Could not read {archivePath} for a bundled dgVoodoo2", ex);
+            return null;
+        }
+    }
+
+    private static bool StartsLikeZip(string path)
+    {
+        try
+        {
+            using var stream = File.OpenRead(path);
+            return stream.ReadByte() == 'P' && stream.ReadByte() == 'K';
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>#358: why a package's own dgVoodoo2 cannot be set up for <paramref name="game"/>, or null.</summary>
+    private static string? BundledRefusal(DetectedGame game, BundledDgVoodoo bundled)
+        => game.EffectiveGraphicsApi != GraphicsApi.DirectX9 || bundled.D3D9Entry is null ? BundledDgVoodooNotDx9Message : null;
+
+    /// <summary>
+    /// #358: the package's <c>D3D9.dll</c> and <c>dgVoodoo.conf</c> staged (checked extraction) as the DX9 path's dgVoodoo2
+    /// payload, in place of RHI's own download. The wrapper must be a PE of the game's bitness.
+    /// </summary>
+    private static async Task<DgVoodooPreparedPayload> StageBundledDgVoodooAsync(
+        string archivePath, BundledDgVoodoo bundled, PeArchitecture architecture, string stagingRoot, CancellationToken cancellationToken)
+    {
+        var folder = Path.Combine(stagingRoot, "bundled-dgvoodoo");
+        Directory.CreateDirectory(folder);
+        var d3d9 = Path.Combine(folder, "D3D9.dll");
+        var config = Path.Combine(folder, "dgVoodoo.conf");
+        using (var archive = ZipFile.OpenRead(archivePath))
+        {
+            await ReShadeArchiveExtractor.ExtractEntryOrThrowAsync(archive.GetEntry(bundled.D3D9Entry!)!, d3d9, DownloadSources.PayloadArchiveMaxBytes, cancellationToken).ConfigureAwait(false);
+            await ReShadeArchiveExtractor.ExtractEntryOrThrowAsync(archive.GetEntry(bundled.ConfigEntry)!, config, DownloadSources.PayloadArchiveMaxBytes, cancellationToken).ConfigureAwait(false);
+        }
+        if (PeArchitectureDetector.Detect(d3d9) != architecture)
+            throw new InvalidDataException($"its D3D9.dll is not a {(architecture == PeArchitecture.X86 ? "32" : "64")}-bit DLL for this game.");
+        return new DgVoodooPreparedPayload(BundledDgVoodooVersion, "", d3d9, config);
+    }
+
     internal static bool RequiresDgVoodoo(DetectedGame game, IReadOnlySet<string> manifestGames)
     {
         ArgumentNullException.ThrowIfNull(game);
@@ -445,7 +527,13 @@ public sealed class LumaFrameworkDeploymentService
         var existingRecord = _records.Find(game, ManagedComponentKind.LumaFramework);
         var requiresDgVoodoo = false;
         IReadOnlyDictionary<string, string> dgVoodooVersions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        if ((namedMatch is not null || localPackage) && game.EffectiveGraphicsApi == GraphicsApi.DirectX9)
+        // #358 (upstream 2.9.6.10 354dc4a8): a dropped package that brings its own dgVoodoo2 takes the DX9 dgVoodoo2 path with
+        // the package's wrapper and config (RHI's own is neither downloaded nor placed).
+        var bundled = localPackage ? FindBundledDgVoodoo(localPackagePath!) : null;
+        if (bundled is not null && BundledRefusal(game, bundled) is { } bundledRefusal)
+            return ComponentOperationResult.Fail(bundledRefusal);
+        if (bundled is not null) requiresDgVoodoo = true;
+        else if ((namedMatch is not null || localPackage) && game.EffectiveGraphicsApi == GraphicsApi.DirectX9)
         {
             IReadOnlySet<string> dgGames = AcceptedDx9DgVoodooFallback;
             if (_manifest is not null)
@@ -464,15 +552,13 @@ public sealed class LumaFrameworkDeploymentService
             requiresDgVoodoo = RequiresDgVoodoo(game, dgGames);
         }
 
-        if (RequiresDx9RemovalBeforeUpdate(existingRecord, requiresDgVoodoo))
-            return ComponentOperationResult.Fail("The existing Luma install owns a DX9/dgVoodoo2 translation, but the current catalog no longer requires that path. Remove Luma first so RHI can restore ReShade safely, then install the current package again.");
-
         ReShadeDx9MigrationState? dx9Migration = null;
         LinuxDeploymentRecord? sharedDx9Record = null;
-        if (requiresDgVoodoo)
+        // The DX9 translation's prerequisites: refused before anything is written (and, here, before the package is fetched).
+        async Task<string?> Dx9PrerequisiteRefusalAsync()
         {
             // w7 follow-up B29: DX9 HDR holds the game's d3d9.dll; refused here, before the package is fetched or anything written.
-            if (Dx9TranslationReShadeCoordinator.DxvkHdrRefusal(_records, game) is { } dxvkHdr) return ComponentOperationResult.Fail(dxvkHdr);
+            if (Dx9TranslationReShadeCoordinator.DxvkHdrRefusal(_records, game) is { } dxvkHdr) return dxvkHdr;
             dx9Migration = ReadDx9Migration(existingRecord, MetaDx9Migration);
             sharedDx9Record = dx9Migration is not null ? existingRecord : null;
             if (dx9Migration is null)
@@ -485,13 +571,16 @@ public sealed class LumaFrameworkDeploymentService
             {
                 var sharedError = await ValidateSharedDx9TranslationAsync(sharedDx9Record, cancellationToken).ConfigureAwait(false);
                 if (sharedError is not null)
-                    return ComponentOperationResult.Fail($"Existing DX9 translation ownership is inconsistent: {sharedError}");
+                    return $"Existing DX9 translation ownership is inconsistent: {sharedError}";
             }
             else if (_dgVoodoo is null || _dx9ReShade is null)
             {
-                return ComponentOperationResult.Fail("This Luma DX9 package requires dgVoodoo2, but the DX9 translation services are unavailable.");
+                return "This Luma DX9 package requires dgVoodoo2, but the DX9 translation services are unavailable.";
             }
+            return null;
         }
+        if (requiresDgVoodoo && await Dx9PrerequisiteRefusalAsync().ConfigureAwait(false) is { } dx9Refusal)
+            return ComponentOperationResult.Fail(dx9Refusal);
 
         if (existingRecord is not null)
         {
@@ -530,6 +619,26 @@ public sealed class LumaFrameworkDeploymentService
             return ComponentOperationResult.Fail($"Could not resolve/download Luma Framework: {ex.Message}");
         }
 
+        // #358: a downloaded package that brings its own dgVoodoo2 is set up as a dropped one is. Review S2 (upstream
+        // 354dc4a8): also on a game the manifest lists as needing dgVoodoo2, where the package's wins over RHI's download.
+        if (bundled is null && FindBundledDgVoodoo(archivePath) is { } downloadedBundle)
+        {
+            if (BundledRefusal(game, downloadedBundle) is { } downloadedRefusal) return ComponentOperationResult.Fail(downloadedRefusal);
+            bundled = downloadedBundle;
+            if (!requiresDgVoodoo)
+            {
+                requiresDgVoodoo = true;
+                if (await Dx9PrerequisiteRefusalAsync().ConfigureAwait(false) is { } downloadedDx9Refusal)
+                    return ComponentOperationResult.Fail(downloadedDx9Refusal);
+            }
+        }
+
+        // Review S3: decided once the package is known, so an update of a Luma whose own dgVoodoo2 set up the translation on a
+        // game the manifest does not list keeps it.
+        if (RequiresDx9RemovalBeforeUpdate(existingRecord, requiresDgVoodoo))
+            return ComponentOperationResult.Fail("The existing Luma install owns a DX9/dgVoodoo2 translation, but the current catalog no longer requires that path. Remove Luma first so RHI can restore ReShade safely, then install the current package again.");
+
+
         var stagingRoot = Path.Combine(Path.GetTempPath(), $"rhi-luma-{Guid.NewGuid():N}");
         Directory.CreateDirectory(stagingRoot);
         DgVoodooPreparedPayload? preparedDgVoodoo = null;
@@ -538,7 +647,19 @@ public sealed class LumaFrameworkDeploymentService
         (LinuxDeploymentRecord Record, LumaEngineIniOverrideState? EngineIni, string[] Changed)? lumaInstalled = null;
         try
         {
-            if (requiresDgVoodoo && sharedDx9Record is null)
+            if (requiresDgVoodoo && sharedDx9Record is null && bundled is not null)
+            {
+                try
+                {
+                    preparedDgVoodoo = await StageBundledDgVoodooAsync(archivePath, bundled, GameArchitecture.Of(game), stagingRoot, cancellationToken).ConfigureAwait(false);
+                    dgVoodooVersion = preparedDgVoodoo.Version;
+                }
+                catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+                {
+                    return ComponentOperationResult.Fail($"Could not use the Luma package's own dgVoodoo2: {ex.Message}");
+                }
+            }
+            else if (requiresDgVoodoo && sharedDx9Record is null)
             {
                 var architecture = GameArchitecture.Of(game);
                 try
@@ -586,6 +707,10 @@ public sealed class LumaFrameworkDeploymentService
                 if (!oldFiles.ContainsKey(full))
                     return ComponentOperationResult.Fail($"Foreign Luma protection: package target already exists and is not RHI-owned: {existingPath}");
             }
+            // Review S1: the names the DX9 translation writes, checked ignoring case before anything changes.
+            if (requiresDgVoodoo && sharedDx9Record is null
+                && await Dx9TargetRefusalAsync(game, cancellationToken).ConfigureAwait(false) is { } dx9Taken)
+                return ComponentOperationResult.Fail(dx9Taken);
 
             var installedTargets = new List<string>();
             var createdDirectories = new HashSet<string>(
@@ -645,9 +770,10 @@ public sealed class LumaFrameworkDeploymentService
                     var configTarget = Path.Combine(game.BinaryDirectory, "dgVoodoo.conf");
                     if (File.Exists(configTarget))
                         throw new IOException($"External dgVoodoo.conf already exists: {configTarget}. RHI Linux will not overwrite it automatically.");
-                    await CopyIntoGameAsync(scope, preparedDgVoodoo!.D3D9Path, d3d9Target).ConfigureAwait(false);
+                    // Review S1: never over a file that appeared since the check (the copy throws and the scope rolls back).
+                    await CopyIntoGameAsync(scope, preparedDgVoodoo!.D3D9Path, d3d9Target, overwrite: false).ConfigureAwait(false);
                     installedTargets.Add(Path.GetFullPath(d3d9Target));
-                    await CopyIntoGameAsync(scope, preparedDgVoodoo.ConfigPath, configTarget).ConfigureAwait(false);
+                    await CopyIntoGameAsync(scope, preparedDgVoodoo.ConfigPath, configTarget, overwrite: false).ConfigureAwait(false);
                     installedTargets.Add(Path.GetFullPath(configTarget));
                 }
 
@@ -1210,10 +1336,41 @@ public sealed class LumaFrameworkDeploymentService
     /// Verified durable copy into the game folder through <paramref name="scope"/> (what is there is tracked first, the
     /// new content declared); replaces the target.
     /// </summary>
-    private static async Task CopyIntoGameAsync(DeploymentScope scope, string source, string target)
+    private static async Task CopyIntoGameAsync(DeploymentScope scope, string source, string target, bool overwrite = true)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(target) ?? throw new InvalidOperationException("Luma target directory is invalid."));
-        await scope.PlaceCopyAsync(source, target, CancellationToken.None).ConfigureAwait(false);
+        await scope.PlaceCopyAsync(source, target, CancellationToken.None, overwrite: overwrite).ConfigureAwait(false);
+    }
+
+    /// <summary>The names the DX9 translation writes beside the game: dgVoodoo2's wrapper and config, ReShade's new name.</summary>
+    private static readonly string[] Dx9TranslationNames = ["D3D9.dll", "dgVoodoo.conf", "dxgi.dll"];
+
+    /// <summary>
+    /// Review S1: why the DX9 translation cannot write its files (<see cref="Dx9TargetTakenPrefix"/> + the path), or null.
+    /// Any entry in the game folder whose name is one of <see cref="Dx9TranslationNames"/> ignoring case refuses, except
+    /// RHI's own ReShade at d3d9.dll while it holds the bytes on its record (it is the file the translation moves).
+    /// </summary>
+    private async Task<string?> Dx9TargetRefusalAsync(DetectedGame game, CancellationToken cancellationToken)
+    {
+        var bin = Path.GetFullPath(game.BinaryDirectory!);
+        var source = _records.Find(game, ManagedComponentKind.ReShade)?.Files.FirstOrDefault(file =>
+            Path.GetFullPath(file.Path).Equals(Path.Combine(bin, "d3d9.dll"), StringComparison.Ordinal));
+        IReadOnlyList<string> entries;
+        try { entries = Directory.EnumerateFileSystemEntries(bin).ToArray(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return Dx9TargetTakenPrefix + bin;
+        }
+        foreach (var entry in entries.Order(StringComparer.Ordinal))
+        {
+            if (!Dx9TranslationNames.Contains(Path.GetFileName(entry), StringComparer.OrdinalIgnoreCase)) continue;
+            if (source is not null && Path.GetFullPath(entry).Equals(Path.GetFullPath(source.Path), StringComparison.Ordinal)
+                && File.Exists(entry) && !string.IsNullOrWhiteSpace(source.Sha256)
+                && FileHash.HexEquals(await FileHash.Sha256HexAsync(entry, cancellationToken).ConfigureAwait(false), source.Sha256))
+                continue;
+            return Dx9TargetTakenPrefix + entry;
+        }
+        return null;
     }
 
     private static string SanitizeFileName(string value)

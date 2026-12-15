@@ -51,25 +51,109 @@ public sealed class RenoDxPeakNits(LinuxDeploymentRecordStore records, Deploymen
 
     internal static string Serialize(IReadOnlyDictionary<string, RenoDxIniOverrideState> states) => JsonSerializer.Serialize(states);
 
+    /// <summary>The spelling Unity / generic RenoDX mods read (#354, upstream 2.9.6 <c>RenoDxPresetIni</c>).</summary>
+    public const string UnityKey = "toneMapPeakNits";
+
+    /// <summary>Both spellings, the Unity one first (upstream's order).</summary>
+    public static IReadOnlyList<string> BothSpellings { get; } = [UnityKey, Key];
+
     /// <summary>
-    /// Writes <paramref name="nits"/> as <c>ToneMapPeakNits</c> into each section (created when missing, as upstream).
+    /// #354 (upstream 2.9.6 <c>RenoDxPresetIni.SpellingsForMod</c>): the spelling the installed RenoDX add-on uses, read from
+    /// its bytes (renodx-unityengine holds only <c>toneMapPeakNits</c>, renodx-ue-extended only <c>ToneMapPeakNits</c>). Both
+    /// when no add-on holds either, the add-ons disagree, or one cannot be read. Linux reads the add-on files RHI's record
+    /// owns (upstream: every <c>renodx-*.addon*</c> beside reshade.ini and in its AddonPath).
+    /// </summary>
+    public static IReadOnlyList<string> KeySpellings(IEnumerable<string> addonFiles)
+    {
+        bool lower = false, upper = false;
+        foreach (var file in addonFiles.Where(IsAddonFile))
+        {
+            try
+            {
+                if (!File.Exists(file)) continue;
+                var (l, u) = ContainsEachCaseSensitive(file, UnityKey, Key);
+                lower |= l;
+                upper |= u;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                AppLog.Warn("renodx-peak-nits", $"Could not read {file} for its peak brightness key; both spellings are written", ex);
+                return BothSpellings;
+            }
+        }
+        return lower == upper ? BothSpellings : [lower ? UnityKey : Key];
+    }
+
+    /// <summary>
+    /// Whether the file holds each ASCII string, byte for byte (case matters: <see cref="BinaryStringSearch"/> ignores it).
+    /// One pooled 1 MiB window with the previous window's tail kept, so a string split across reads is still found.
+    /// </summary>
+    private static (bool First, bool Second) ContainsEachCaseSensitive(string path, string first, string second)
+    {
+        var a = System.Text.Encoding.ASCII.GetBytes(first);
+        var b = System.Text.Encoding.ASCII.GetBytes(second);
+        var overlap = Math.Max(a.Length, b.Length) - 1;
+        var buffer = System.Buffers.ArrayPool<byte>.Shared.Rent(1024 * 1024 + overlap);
+        try
+        {
+            bool foundA = false, foundB = false;
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.SequentialScan);
+            int carried = 0, read;
+            while (!(foundA && foundB) && (read = stream.Read(buffer, carried, buffer.Length - carried)) > 0)
+            {
+                var span = new ReadOnlySpan<byte>(buffer, 0, carried + read);
+                foundA |= span.IndexOf(a) >= 0;
+                foundB |= span.IndexOf(b) >= 0;
+                carried = Math.Min(overlap, span.Length);
+                span[^carried..].CopyTo(buffer);
+            }
+            return (foundA, foundB);
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+
+    /// <summary>The add-on files on <paramref name="record"/> (what <see cref="KeySpellings"/> reads).</summary>
+    public static IEnumerable<string> AddonFiles(LinuxDeploymentRecord? record)
+        => record?.Files.Select(file => file.Path).Where(IsAddonFile) ?? [];
+
+    private static bool IsAddonFile(string path)
+        => path.EndsWith(".addon64", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".addon32", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Writes <paramref name="nits"/> into each section (created when missing, as upstream). #354: under the mod's spelling
+    /// (<paramref name="spellings"/>, <see cref="KeySpellings"/>); when it is not known, under every spelling the section
+    /// already has, or both in a section that has neither (upstream). A line of the other spelling RHI wrote goes, or gets the
+    /// mod's spelling back when it was the mod's own key (<see cref="RenoDxIniOverrideManager.Respell"/>); one the user wrote
+    /// stays (upstream deletes it).
     /// <paramref name="force"/>: an explicit user action — write it even where the value changed since RHI's last write;
     /// the entry keeps the value from before RHI's first write as its restore point.
     /// </summary>
     internal static Dictionary<string, RenoDxIniOverrideState> Apply(string binaryDirectory, string? gameRoot, int nits,
-        IEnumerable<string> sections, IReadOnlyDictionary<string, RenoDxIniOverrideState> previous, bool force)
+        IEnumerable<string> sections, IReadOnlyDictionary<string, RenoDxIniOverrideState> previous, bool force,
+        IReadOnlyList<string>? spellings = null)
     {
         var next = new Dictionary<string, RenoDxIniOverrideState>(previous, StringComparer.OrdinalIgnoreCase);
-        var request = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { [Key] = nits.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+        var value = nits.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var only = spellings is { Count: 1 } ? spellings[0] : null;
+        var ini = RenoDxIniOverrideManager.ResolveIniPath(binaryDirectory);
         foreach (var section in sections.Distinct(StringComparer.OrdinalIgnoreCase))
         {
             previous.TryGetValue(section, out var old);
+            if (only is not null)
+                foreach (var other in BothSpellings.Where(key => !key.Equals(only, StringComparison.Ordinal)))
+                    old = RenoDxIniOverrideManager.Respell(old, other, only, binaryDirectory, gameRoot);
+            IReadOnlyList<string> keys = only is not null ? [only] : PresentSpellings(ini, section) is { Count: > 0 } present ? present : BothSpellings;
+            var request = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var key in keys) request[key] = value;
             var result = RenoDxIniOverrideManager.Apply(binaryDirectory, request, force ? null : old, gameRoot: gameRoot, section: section);
             if (result.State is not { } state) continue;
             if (force && old is not null)
             {
                 // The first restore point (before RHI ever wrote the key) stays.
-                var first = old.Entries.ToDictionary(entry => entry.Key, StringComparer.OrdinalIgnoreCase);
+                var first = old.Entries.ToDictionary(entry => entry.Key, StringComparer.Ordinal); // #354: both spellings can be owned
                 state = state with
                 {
                     SectionCreatedByRhi = state.SectionCreatedByRhi || old.SectionCreatedByRhi,
@@ -81,6 +165,14 @@ public sealed class RenoDxPeakNits(LinuxDeploymentRecordStore records, Deploymen
             next[section] = state;
         }
         return next;
+    }
+
+    /// <summary>The spellings of the key <paramref name="section"/> already has (none when the file or section is missing).</summary>
+    private static IReadOnlyList<string> PresentSpellings(string? ini, string section)
+    {
+        if (ini is null || !File.Exists(ini)) return [];
+        var lines = IniLines.Read(ini);
+        return BothSpellings.Where(key => IniLines.Get(lines, section, key) is not null).ToArray();
     }
 
     /// <summary>Puts back every section's value from before RHI (a value the user changed since stays).</summary>
@@ -106,14 +198,18 @@ public sealed class RenoDxPeakNits(LinuxDeploymentRecordStore records, Deploymen
     public static bool HasReShadeIni(string binaryDirectory)
         => RenoDxIniOverrideManager.ResolveIniPath(binaryDirectory) is { } ini && File.Exists(ini);
 
-    /// <summary>The value RenoDX will start with: the first preset's <c>ToneMapPeakNits</c>, or null.</summary>
+    /// <summary>
+    /// The value RenoDX will start with: the first preset's peak brightness, or null. #354: either spelling, the Unity one
+    /// first (a section holding both got the other from an older RHI, as upstream's <c>RenoDxPresetIni.Read</c> says).
+    /// </summary>
     public static int? CurrentNits(string binaryDirectory)
     {
         if (RenoDxIniOverrideManager.ResolveIniPath(binaryDirectory) is not { } ini || !File.Exists(ini)) return null;
         var lines = IniLines.Read(ini);
         foreach (var section in GameSections(ini))
-            if (IniLines.Get(lines, section, Key) is { } value && double.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var nits))
-                return (int)nits;
+            foreach (var key in BothSpellings)
+                if (IniLines.Get(lines, section, key) is { } value && double.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var nits))
+                    return (int)nits;
         return null;
     }
 
@@ -152,7 +248,7 @@ public sealed class RenoDxPeakNits(LinuxDeploymentRecordStore records, Deploymen
             // #205/#213 audit: the file a write through ReShade.ini replaces (a shared file's link target, never the link).
             var written = ReShadeIniManager.ResolveWriteTarget(ini, game.BinaryDirectory, game.InstallPath);
             await scope.TrackAsync(written, cancellationToken).ConfigureAwait(false);
-            var states = Apply(game.BinaryDirectory, game.InstallPath, nits, sections(ini), Read(record), force: true);
+            var states = Apply(game.BinaryDirectory, game.InstallPath, nits, sections(ini), Read(record), force: true, KeySpellings(AddonFiles(record)));
             await scope.DeclareWrittenContentAsync(written, cancellationToken).ConfigureAwait(false);
             record.Metadata[MetadataKey] = Serialize(states);
             records.Upsert(scope.Stamp(record));

@@ -138,12 +138,12 @@ public sealed class PeakBrightnessTests : IDisposable
         var text = File.ReadAllText(ini);
         Assert.Contains("[renodx-preset1]\nToneMapPeakNits=1000", text);
         Assert.Contains("[renodx-preset2]\nToneMapPeakNits=500", text); // unchosen preset kept
-        Assert.Contains("[renodx-preset3]\nToneMapPeakNits=1000", text);
+        Assert.Contains("[renodx-preset3]\ntoneMapPeakNits=1000\nToneMapPeakNits=1000", text); // #354: no spelling known, a new section: both
 
         File.WriteAllText(ini, File.ReadAllText(ini).Replace("[renodx-preset1]\nToneMapPeakNits=1000", "[renodx-preset1]\nToneMapPeakNits=650")); // overlay edit
         states = RenoDxPeakNits.Apply(bin, null, 1200, RenoDxPeakNits.GlobalSections([1, 3]), states, force: false);
         Assert.Contains("ToneMapPeakNits=650", File.ReadAllText(ini));
-        Assert.Contains("[renodx-preset3]\nToneMapPeakNits=1200", File.ReadAllText(ini));
+        Assert.Contains("[renodx-preset3]\ntoneMapPeakNits=1200\nToneMapPeakNits=1200", File.ReadAllText(ini));
 
         states = RenoDxPeakNits.Apply(bin, null, 1500, RenoDxPeakNits.GlobalSections([1]), states, force: true);
         Assert.Contains("[renodx-preset1]\nToneMapPeakNits=1500", File.ReadAllText(ini));
@@ -226,7 +226,7 @@ public sealed class PeakBrightnessTests : IDisposable
 
         Assert.Equal(new IniBatchResult(1, 0, 0), result);
         var text = File.ReadAllText(Path.Combine(game.BinaryDirectory!, "ReShade.ini"));
-        Assert.Contains("[renodx-preset2]\nToneMapPeakNits=1100", text);
+        Assert.Contains("[renodx-preset2]\ntoneMapPeakNits=1100\nToneMapPeakNits=1100", text); // #354: a mod of unknown spelling, a new section: both
         Assert.Contains("[renodx-preset1]\nToneMapPeakNits=400", text);
     }
 
@@ -293,7 +293,7 @@ public sealed partial class RenoDxInstallTests
 
         Assert.True((await service.InstallAsync(game, [game.ExecutablePath!])).Success);
         Assert.Contains("[renodx-preset1]\nToneMapPeakNits=1000", File.ReadAllText(ini));
-        Assert.Contains("[renodx-preset2]\nToneMapPeakNits=1000", File.ReadAllText(ini));
+        Assert.Contains("[renodx-preset2]\ntoneMapPeakNits=1000\nToneMapPeakNits=1000", File.ReadAllText(ini)); // #354: the test add-on names neither spelling
 
         service.PeakNits = () => new PeakNitsSettings(1000, false, [1, 2]);
         Assert.True((await service.InstallAsync(game, [game.ExecutablePath!])).Success); // an update with the setting off keeps ownership
@@ -317,7 +317,7 @@ public sealed partial class RenoDxInstallTests
 
         var text = File.ReadAllText(ini);
         Assert.Contains("[renodx-preset1]\nToneMapPeakNits=750", text);
-        Assert.Contains("[renodx-preset2]\nToneMapPeakNits=1100", text);
+        Assert.Contains("[renodx-preset2]\ntoneMapPeakNits=1100\nToneMapPeakNits=1100", text); // #354: the test add-on names neither spelling
     }
 
     [Fact]
