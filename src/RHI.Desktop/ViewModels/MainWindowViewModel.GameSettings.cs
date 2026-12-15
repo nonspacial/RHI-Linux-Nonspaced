@@ -1,19 +1,18 @@
 namespace RHI.Desktop.ViewModels;
 
-// Upstream 2.9.4 Game settings cog (DetailLayoutHost.GameSettings / .Header): a ⚙ beside the game's title holding settings
-// that apply to this game only. Linux holds Block Steam updates (#290, upstream 2.9.4's row). Remove from RHI (#293) is in
-// the Management section (w14/layouts-a, #304), as upstream.
+// Upstream Game settings cog (DetailLayoutHost.GameSettings / .Header): a ⚙ beside the game's title holding settings that
+// apply to this game only (#331: what Game Overrides held, plus Block Steam updates, #290). Remove from RHI (#293) is in the
+// Management section (w14/layouts-a, #304), as upstream.
 public partial class MainWindowViewModel
 {
-    /// <summary>The ⚙ shows when a row applies: Block Steam updates (a Steam game RHI found the manifest of) or Display
-    /// modes (while they are on).</summary>
-    public bool ShowGameSettings => SelectedGame is not null && (CanBlockSteamUpdates || GameSettingsHasDisplayModesRow);
+    /// <summary>#331 (upstream 2.9.6): every game has the ⚙, which holds what Game Overrides held.</summary>
+    public bool ShowGameSettings => SelectedGame is not null;
 
     /// <summary>
     /// w14/display-modes (#311, upstream 2.9.3 <c>AddDisplayModeRow</c>): the Display modes row ("Choose…" opens the game's
-    /// display mode settings), for every game while display modes are on, and in a ⚙ that shows anyway (Block Steam updates).
+    /// display mode settings), in every game's ⚙ (upstream: Overlay and display).
     /// </summary>
-    public bool GameSettingsHasDisplayModesRow => SelectedGame is not null && (DisplayModes.Enabled || CanBlockSteamUpdates);
+    public bool GameSettingsHasDisplayModesRow => SelectedGame is not null;
 
     /// <summary>The Block Steam updates row is offered for the selected game.</summary>
     public bool GameSettingsHasSteamRow => CanBlockSteamUpdates;

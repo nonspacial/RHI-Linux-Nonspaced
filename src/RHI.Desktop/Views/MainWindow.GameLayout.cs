@@ -61,6 +61,7 @@ public sealed partial class MainWindow
         var tabs = layout.IsTabs;
         var chrome = layout.UsesTabsChrome; // w14/layouts-b (#305): Spotlight's banner holds the Tabs header; its sections are cards
         SetVisible("ClassicHeader", !chrome);
+        SetVisible("ClassicLaunchRow", !chrome); // #331: HDR on launch, resolution and display modes (were in Game Overrides)
         SetVisible("TabsHeader", chrome);
         SetVisible("GameTabStripHost", tabs);
         if (this.FindControl<ScrollViewer>("DetailScroller") is { } scroller) scroller.Classes.Set("tabsPage", chrome);
@@ -297,7 +298,7 @@ public sealed partial class MainWindow
         var menu = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft, FlyoutPresenterClasses = { "navy" } };
         var edit = new MenuItem { Header = vm.LaunchMenuExecutableText, IsEnabled = vm.CanEditSelectedGame, Name = "LaunchMenuExecutable" };
         ToolTip.SetTip(edit, T("LcMenu.ExecutableTip"));
-        edit.Click += (_, args) => EditGame_Click(anchor, args);
+        edit.Click += (_, _) => OpenGameSettings(anchor, "GameSettingsChangeExe"); // upstream 2.9.6.3: the game's settings
         menu.Items.Add(edit);
         var arguments = new MenuItem { Header = T("LcMenu.Arguments"), IsEnabled = vm.HasSelectedGame, Name = "LaunchMenuArguments" };
         arguments.Click += (_, _) => ShowLaunchArguments(vm);
@@ -317,26 +318,12 @@ public sealed partial class MainWindow
         menu.ShowAt(anchor);
     }
 
-    /// <summary>Launch ▾ › Launch arguments...: Game Overrides' tab (upstream), with the box focused.</summary>
+    /// <summary>Launch ▾ › Launch arguments...: the game's ⚙ with its Launch arguments box focused (upstream 2.9.6.3: the
+    /// Launch menu's Executable and Launch arguments open the game's settings).</summary>
     private void ShowLaunchArguments(MainWindowViewModel vm)
     {
-        if (vm.Layout.ShowSection(GamePageSections.GameOverrides) is { } refused)
-        {
-            vm.StatusText = refused;
-            return;
-        }
-        Dispatcher.UIThread.Post(() =>
-        {
-            if (this.FindControl<TextBox>("LaunchArgumentsBox") is not { } box) return;
-            box.BringIntoView();
-            box.Focus();
-        }, DispatcherPriority.Loaded);
-    }
-
-    /// <summary>The Launch arguments box lost focus: its text is saved (upstream saves on focus lost).</summary>
-    private void LaunchArgumentsBox_LostFocus(object? sender, RoutedEventArgs e)
-    {
-        if (DataContext is MainWindowViewModel vm) vm.LaunchArguments.Commit();
+        if (OpenGameSettings(this.FindControl<Control>("TabsLaunchMenu"), "GameSettingsLaunchArguments") is null)
+            vm.StatusText = T("Gs.NoGame");
     }
 
     private static MenuItem CardMenuView(CardMenuItem item)

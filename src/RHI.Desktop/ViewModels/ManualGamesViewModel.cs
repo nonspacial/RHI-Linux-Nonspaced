@@ -149,6 +149,32 @@ public sealed partial class ManualGamesViewModel : PanelViewModel
         }, launchProvider, userCommand, names, saved, move);
     }
 
+    /// <summary>
+    /// #331 (upstream 2.9.6 RenoDX ⚙ › Mod matching): saves the selected detected game's wiki mod name as Edit game does
+    /// (#190); its target, launcher, launch command, display name and bitness stay as saved. Null or blank = automatic.
+    /// </summary>
+    internal Task<(bool Saved, string Message)> SaveWikiNameAsync(string? wikiName)
+    {
+        if (SelectedGame is not { IsManuallyAdded: false } game) return Task.FromResult((false, T("Rdx.WikiNameManual")));
+        Host.WorkingLibraryCopy().GameEdits.TryGetValue(LinuxGameLibraryStore.GameKey(game), out var current);
+        var names = (GameNameEdit.Current(game) with { WikiName = wikiName }).Normalized(game);
+        return SaveSelectedGameEditAsync(null, current?.LaunchProvider, current?.LaunchCommand, names, null);
+    }
+
+    /// <summary>
+    /// #331 (upstream 2.9.6 game ⚙ › Game › Bitness): saves the selected game's bitness as Edit game does (Refs #190), with
+    /// its rule — a change that moves the game's effective bitness is refused while RHI components are installed. Null =
+    /// Automatic. Its target, launcher, launch command and names stay as saved.
+    /// </summary>
+    internal Task<(bool Saved, string Message)> SaveBitnessAsync(PeArchitecture? bitness)
+    {
+        if (SelectedGame is not { } game) return Task.FromResult((false, T("Vm.SelectGameFirst")));
+        var names = GameNameEdit.Current(game) with { Architecture = bitness };
+        if (names.Normalized(game) == GameNameEdit.Current(game).Normalized(game)) return Task.FromResult((true, ""));
+        Host.WorkingLibraryCopy().GameEdits.TryGetValue(LinuxGameLibraryStore.GameKey(game), out var current);
+        return SaveSelectedGameEditAsync("", "", "", current?.LaunchProvider, game.UserLaunchCommand, null, names);
+    }
+
     /// <param name="target">The patch target to save; null keeps the one already saved for the game (if any).</param>
     /// <summary>#293: the installs that move with an Edit game target change (old and new game, folders).</summary>
     private sealed record FolderMove(DetectedGame OldGame, DetectedGame NewGame, string OldDir, string NewDir);

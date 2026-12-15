@@ -1,0 +1,157 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:RHI.Desktop.ViewModels"
+             xmlns:views="using:RHI.Desktop.Views"
+             xmlns:l="using:RHI.Desktop.Localization"
+             x:Class="RHI.Desktop.Views.GameSettingsGroups"
+             x:DataType="vm:MainWindowViewModel">
+  <!-- #331 (upstream 2.9.6 / 2.9.6.3 DetailLayoutHost.GameSettings BuildGameSettingsGroups): the game's ⚙ in upstream's groups —
+       Game, Launching, Overlay and display, Reset — holding what Game Overrides held. Each row: its name, one line saying what it
+       does, then the control. GameSettingsView adds the code-built rows (Block Steam updates, Display modes). -->
+  <StackPanel x:Name="Groups" Spacing="12">
+    <Border Classes="cogCard">
+      <StackPanel x:Name="GsGame" Spacing="12">
+        <TextBlock Text="{l:T Gs.GroupGame}" Classes="cogHeading"/>
+        <StackPanel Spacing="4">
+          <TextBlock TextWrapping="Wrap" Text="{l:T Gs.GameName}" Classes="cogLabel"/>
+          <TextBlock TextWrapping="Wrap" Text="{l:T Gs.NameDesc}" Classes="cogHelp"/>
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBlock x:Name="GameSettingsName" Text="{Binding SelectedTitle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                       ToolTip.Tip="{Binding SelectedTitle}"/>
+            <Button x:Name="GameSettingsEditName" Grid.Column="1" Classes="rhi" Content="{l:T Gs.Change}" IsEnabled="{Binding CanEditSelectedGame}"
+                    ToolTip.Tip="{l:T Gs.EditGameTip}" ToolTip.ShowOnDisabled="True"/>
+          </Grid>
+        </StackPanel>
+        <!-- #331 (upstream 2.9.6 AddIdentityRows): Bitness, Automatic / 32-bit / 64-bit (GameSettingsView adds the choice and the
+             detected bitness under it), saved as Edit game's bitness. -->
+        <StackPanel x:Name="GameSettingsBitnessRow" Spacing="4">
+          <TextBlock TextWrapping="Wrap" Text="{l:T Gs.Bitness}" Classes="cogLabel" ToolTip.Tip="{l:T Tip.EngineArchitecture}"/>
+          <TextBlock TextWrapping="Wrap" Text="{l:T Gs.BitnessDesc}" Classes="cogHelp"/>
+        </StackPanel>
+        <StackPanel Spacing="4" DataContext="{Binding Runtime}" x:DataType="vm:RuntimePanelViewModel">
+          <TextBlock TextWrapping="Wrap" Text="{l:T Gs.GraphicsApi}" Classes="cogLabel" ToolTip.Tip="{l:T Tip.GraphicsApi}"/>
+          <WrapPanel Orientation="Horizontal" ItemSpacing="6" ToolTip.Tip="{Binding SelectedApiEvidence}" ToolTip.ShowDelay="1000">
+            <TextBlock TextWrapping="Wrap" Text="{l:T Gs.ApiDetected}" Classes="cogHelp"/>
+            <TextBlock x:Name="GameSettingsDetectedApi" Text="{Binding SelectedApi}" Classes="cogHelp" TextWrapping="Wrap"/>
+          </WrapPanel>
+          <ComboBox x:Name="GameSettingsGraphicsApi" Width="200" HorizontalAlignment="Left" ItemsSource="{Binding GraphicsApiOverrideOptions}"
+                    SelectedItem="{Binding SelectedGraphicsApiOverride, Mode=TwoWay}" IsEnabled="{Binding CanSelectGraphicsApiOverride}">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:OptionItem"><TextBlock Text="{Binding Display}"/></DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <TextBlock Text="{Binding GraphicsApiOverrideHint}" Classes="muted" FontSize="11" TextWrapping="Wrap"/>
+        </StackPanel>
+        <!-- Linux: Luma's mode for this game (upstream sets it on the Luma row), next to the Graphics API it follows. -->
+        <StackPanel Spacing="4" DataContext="{Binding Runtime}" x:DataType="vm:RuntimePanelViewModel">
+          <TextBlock TextWrapping="Wrap" Text="{DynamicResource Ui.LumaMode}" Classes="cogLabel"/>
+          <ComboBox x:Name="GameSettingsLumaMode" Width="200" HorizontalAlignment="Left" ItemsSource="{Binding LumaModeOptions}"
+                    SelectedItem="{Binding SelectedLumaModePreference, Mode=TwoWay}" IsEnabled="{Binding CanSelectLumaMode}">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:OptionItem"><TextBlock Text="{Binding Display}"/></DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <TextBlock Text="{Binding LumaPolicyText}" Classes="muted" FontSize="11" TextWrapping="Wrap"/>
+          <TextBlock Text="{Binding LumaCoexistenceText}" Classes="muted" FontSize="11" TextWrapping="Wrap"/>
+        </StackPanel>
+      </StackPanel>
+    </Border>
+
+    <Border Classes="cogCard">
+      <StackPanel x:Name="GsLaunching" Spacing="12">
+        <TextBlock Text="{l:T Gs.GroupLaunching}" Classes="cogHeading"/>
+        <!-- Upstream 2.9.6.4: Install folder, next to Launch executable (was Management's Change / Reset install folder). -->
+        <StackPanel Spacing="4">
+          <TextBlock TextWrapping="Wrap" Text="{l:T Gs.InstallFolder}" Classes="cogLabel"/>
+          <TextBlock TextWrapping="Wrap" Text="{l:T Gs.InstallFolderDesc}" Classes="cogHelp"/>
+          <views:MiddleEllipsisText x:Name="GameSettingsInstallFolder" FullText="{Binding SelectedInstallPath}"/>
+          <TextBlock Text="{Binding PatchTargetStatusText}" Classes="muted" FontSize="11" TextWrapping="Wrap"/>
+          <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="6">
+            <Button x:Name="GameSettingsChangeFolder" Classes="rhi" Content="{l:T Gs.Change}" IsEnabled="{Binding CanEditSelectedGame}"
+                    ToolTip.Tip="{DynamicResource Mgmt.ChangeFolderTip}" ToolTip.ShowOnDisabled="True"/>
+            <Button x:Name="GameSettingsResetFolder" Classes="rhi" Content="{l:T Gs.Reset}" IsEnabled="{Binding CanResetInstallFolder}"
+                    IsVisible="{Binding ShowResetInstallFolder}" ToolTip.Tip="{Binding ResetInstallFolderTip}" ToolTip.ShowOnDisabled="True"/>
+          </WrapPanel>
+        </StackPanel>
+        <StackPanel Spacing="4">
+          <TextBlock TextWrapping="Wrap" Text="{l:T Gs.LaunchExe}" Classes="cogLabel"/>
+          <TextBlock TextWrapping="Wrap" Text="{l:T Gs.LaunchExeDesc}" Classes="cogHelp"/>
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <views:MiddleEllipsisText x:Name="GameSettingsLaunchExe" FullText="{Binding SelectedLaunchExecutable}" VerticalAlignment="Center"/>
+            <Button x:Name="GameSettingsChangeExe" Grid.Column="1" Classes="rhi" Content="{l:T Gs.Change}" IsEnabled="{Binding CanEditSelectedGame}"
+                    ToolTip.Tip="{l:T Gs.EditGameTip}" ToolTip.ShowOnDisabled="True"/>
+          </Grid>
+        </StackPanel>
+        <!-- w14/layouts-c (upstream Launch arguments and Reset launch options): saved on focus lost or Enter. -->
+        <StackPanel Spacing="4" DataContext="{Binding LaunchArguments}" x:DataType="vm:LaunchArgumentsPresenter">
+          <TextBlock TextWrapping="Wrap" Text="{l:T LcArgs.Label}" Classes="cogLabel"/>
+          <TextBox x:Name="GameSettingsLaunchArguments" Text="{Binding Text, Mode=TwoWay}" PlaceholderText="{l:T LcArgs.Placeholder}"
+                   IsEnabled="{Binding HasGame}" ToolTip.Tip="{Binding Tip}" ToolTip.ShowDelay="1000">
+            <TextBox.KeyBindings>
+              <KeyBinding Gesture="Enter" Command="{Binding CommitCommand}"/>
+            </TextBox.KeyBindings>
+          </TextBox>
+          <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="6">
+            <Button x:Name="ResetLaunchOptionsButton" Classes="rhi" Content="{l:T LcArgs.Reset}" Command="{Binding ResetCommand}" IsEnabled="{Binding HasGame}"
+                    ToolTip.Tip="{l:T LcArgs.ResetTip}"/>
+            <!-- w14/launcher-options (#318): Add to Steam launch options / Lutris arguments / Heroic game arguments (or Remove). -->
+            <Button x:Name="LauncherOptionsButton" Classes="rhi" Content="{Binding LauncherButtonText}" Command="{Binding ToggleLauncherOptionsCommand}"
+                    IsVisible="{Binding ShowLauncherButton}" ToolTip.Tip="{Binding LauncherButtonTip}" ToolTip.ShowDelay="1000"/>
+          </WrapPanel>
+          <TextBlock x:Name="LaunchArgumentsNote" Text="{Binding Note}" Classes="muted" FontSize="11" TextWrapping="Wrap"/>
+          <TextBlock x:Name="LauncherOptionsNote" Text="{Binding LauncherCopyNote}" Foreground="{DynamicResource RhiAccentBrush}" FontSize="11" TextWrapping="Wrap"
+                     IsVisible="{Binding LauncherCopyNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+        </StackPanel>
+        <!-- Linux: the Wine prefix and the folder RHI puts DLLs in (read only; Open prefix is in the header). -->
+        <StackPanel Spacing="4">
+          <TextBlock TextWrapping="Wrap" Text="{DynamicResource Ui.Prefix}" Classes="cogLabel"/>
+          <views:MiddleEllipsisText FullText="{Binding SelectedPrefix}" Foreground="{DynamicResource RhiSecondaryTextBrush}"/>
+          <TextBlock TextWrapping="Wrap" Text="{DynamicResource Ui.TargetExe}" Classes="cogLabel" Margin="0,6,0,0"/>
+          <views:MiddleEllipsisText FullText="{Binding SelectedExecutable}" Foreground="{DynamicResource RhiSecondaryTextBrush}"/>
+          <TextBlock TextWrapping="Wrap" Text="{DynamicResource Ui.PatchDirectory}" Classes="cogLabel" Margin="0,6,0,0"/>
+          <views:MiddleEllipsisText FullText="{Binding SelectedBinaryDirectory}" Foreground="{DynamicResource RhiSecondaryTextBrush}"/>
+        </StackPanel>
+        <!-- Linux (#251): how Play starts the game with HDR (Gamescope, native Wayland…), and the resolution switch (#191). -->
+        <StackPanel Spacing="5" DataContext="{Binding Runtime}" x:DataType="vm:RuntimePanelViewModel" IsVisible="{Binding ShowHdrSection}">
+          <TextBlock TextWrapping="Wrap" Text="{DynamicResource Ui.HdrExecution}" Classes="cogLabel" ToolTip.Tip="{Binding HdrSectionTip}" ToolTip.ShowDelay="2000"/>
+          <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="6">
+            <ComboBox x:Name="GameSettingsHdrMode" Width="200" ItemsSource="{Binding HdrModeOptions}" SelectedItem="{Binding SelectedHdrMode, Mode=TwoWay}"
+                      IsEnabled="{Binding CanEditHdrProfile}" ToolTip.Tip="{Binding HdrModeTip}" ToolTip.ShowDelay="2000">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:OptionItem"><TextBlock Text="{Binding Display}"/></DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+            <CheckBox Content="{DynamicResource Ui.LegacyWsi}" IsChecked="{Binding HdrLegacyWsi, Mode=TwoWay}" IsEnabled="{Binding CanEditHdrProfile}"
+                      IsVisible="{Binding ShowHdrLegacyWsi}" ToolTip.Tip="{DynamicResource Ui.LegacyWsiTip}" ToolTip.ShowDelay="2000"/>
+            <Button x:Name="GameSettingsCopyLaunchProfile" Classes="rhi" Content="{DynamicResource Ui.CopyLaunchProfile}" IsEnabled="{Binding CanCopyHdrLaunchOptions}"
+                    IsVisible="{Binding ShowHdrLaunchProfile}"/>
+          </WrapPanel>
+          <TextBlock Text="{Binding HdrProfileHint}" Classes="muted" FontSize="11" TextWrapping="Wrap"/>
+          <TextBlock Text="{Binding HdrLaunchOptions}" Foreground="{DynamicResource RhiAccentBrush}" FontSize="10" TextWrapping="Wrap" IsVisible="{Binding ShowHdrLaunchProfile}"/>
+        </StackPanel>
+        <StackPanel Spacing="4" DataContext="{Binding Runtime}" x:DataType="vm:RuntimePanelViewModel" IsVisible="{Binding ShowResolutionToggle}">
+          <TextBlock TextWrapping="Wrap" Text="{Binding ResolutionRowLabel}" Classes="cogLabel"/>
+          <views:ResolutionToggleRow x:Name="GameSettingsResolution" IsVisible="True"/>
+        </StackPanel>
+      </StackPanel>
+    </Border>
+
+    <Border Classes="cogCard" x:Name="GsOverlayCard">
+      <StackPanel x:Name="GsOverlay" Spacing="12">
+        <TextBlock Text="{l:T Gs.GroupOverlay}" Classes="cogHeading"/>
+      </StackPanel>
+    </Border>
+
+    <Border Classes="cogCard">
+      <StackPanel x:Name="GsReset" Spacing="12">
+        <TextBlock Text="{l:T Gs.GroupReset}" Classes="cogHeading"/>
+        <StackPanel Spacing="4">
+          <TextBlock TextWrapping="Wrap" Text="{l:T Gs.ResetGame}" Classes="cogLabel"/>
+          <TextBlock TextWrapping="Wrap" Text="{DynamicResource Mgmt.ResetOverridesTip}" Classes="cogHelp"/>
+          <Button x:Name="GameSettingsReset" Classes="rhi remove" Content="{l:T Gs.Reset}" Command="{Binding ResetOverridesCommand}"
+                  IsEnabled="{Binding CanResetOverrides}" HorizontalAlignment="Left"/>
+        </StackPanel>
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>

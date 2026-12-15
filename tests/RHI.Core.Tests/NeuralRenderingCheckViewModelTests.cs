@@ -381,8 +381,8 @@ public sealed class NeuralRenderingCheckViewModelTests : IDisposable
         // A Wine game with its own prefix: the D3DCompiler 47 line shows Winetricks (not Protontricks) — the hint names that one.
         Assert.True(fx.Vm.ReShadeProfile.CanInstallD3DCompilerWithWinetricks);
         Assert.False(fx.Vm.ReShadeProfile.CanInstallD3DCompilerWithProtontricks);
-        Assert.Equal(pt ? "Como resolver: na linha D3DCompiler 47 do cartão ReShade em Substituições do jogo, use o botão do Winetricks. Procurar só escolhe a DLL da Microsoft para a próxima vez que o RHI configurar o ReShade ou o DLSS5 Feeder."
-                        : "Fix: on the D3DCompiler 47 line of the ReShade card in Game Overrides, use the Winetricks button. Browse only chooses Microsoft's DLL for the next time RHI sets up ReShade or the DLSS5 Feeder.", logs[2].Text);
+        Assert.Equal(pt ? "Como resolver: na linha D3DCompiler 47 do ⚙ do ReShade › Configuração, use o botão do Winetricks. Procurar só escolhe a DLL da Microsoft para a próxima vez que o RHI configurar o ReShade ou o DLSS5 Feeder."
+                        : "Fix: on the D3DCompiler 47 line of the ReShade ⚙ › Setup, use the Winetricks button. Browse only chooses Microsoft's DLL for the next time RHI sets up ReShade or the DLSS5 Feeder.", logs[2].Text);
         Assert.Equal(pt ? "dlss5-feed.log, linha 88: recurso não suportado (0xBAD00001)" : "dlss5-feed.log, line 88: feature not supported (0xBAD00001)", logs[3].Text);
         Assert.StartsWith(pt ? "Como resolver: escolha 310.8.2" : "Fix: choose 310.8.2", logs[4].Text);
         Assert.Equal(pt ? "Somente leitura: o RHI não alterou nenhum arquivo." : "Read only: RHI changed no files.", page.Footer);
@@ -592,7 +592,9 @@ public sealed class NeuralRenderingCheckViewModelTests : IDisposable
 /// </summary>
 public sealed class FixHintControlTests
 {
-    private static readonly string MainWindow = File.ReadAllText(Path.Combine(LocalizationKeyUsageTests.RepoRoot(), "src", "RHI.Desktop", "Views", "MainWindow.axaml"));
+    // #331: the D3DCompiler 47 line moved with Game Overrides' ReShade card into the ReShade ⚙ › Setup (ReShadeSetupView).
+    private static readonly string MainWindow = string.Concat(new[] { "MainWindow.axaml", "ReShadeSetupView.axaml" }
+        .Select(file => File.ReadAllText(Path.Combine(LocalizationKeyUsageTests.RepoRoot(), "src", "RHI.Desktop", "Views", file))));
 
     private static NrCheckDiagnosis Diagnosis(ManagedComponentKind? owner, NrDllFit fit, NrCheckControls controls, params ManagedComponentKind[] inUse)
     {

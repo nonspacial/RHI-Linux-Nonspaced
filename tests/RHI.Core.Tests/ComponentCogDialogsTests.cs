@@ -86,7 +86,8 @@ public sealed class ComponentCogDialogsTests
         cog.Prepare();
         var empty = Assert.Single(CogDialogLayoutTests.All<TextBlock>(cog.Body), t => t.Classes.Contains("cogEmpty"));
         Assert.Equal("Luma's settings are for Unreal Engine games. This game has nothing to set here.", empty.Text);
-        Assert.Empty(CogDialogLayoutTests.All<ComboBox>(cog.Body));
+        // #331 (upstream 2.9.6): the only setting is the Update All row every component ⚙ has.
+        Assert.All(CogDialogLayoutTests.All<ComboBox>(cog.Body), c => Assert.Equal("UpdateAllLumaFramework", c.Name));
         Assert.Empty(CogDialogLayoutTests.All<Button>(cog.Body));
     }
 
@@ -100,7 +101,7 @@ public sealed class ComponentCogDialogsTests
         var cog = ComponentIniDialog.Build(fx.Vm, ManagedComponentKind.LumaFramework, "Luma", _ => null);
         cog.Prepare();
         Assert.DoesNotContain(CogDialogLayoutTests.All<TextBlock>(cog.Body), t => t.Classes.Contains("cogEmpty"));
-        var card = Assert.Single(cog.Body.Children.OfType<CogCard>());
+        var card = Assert.Single(cog.Body.Children.OfType<CogCard>(), c => c.Header != "Updates"); // #331: + Update All
         Assert.Equal("Unreal Engine", card.Header);
         var row = Assert.Single(card.Children.OfType<CogRow>(), r => r.Label == "HDR on first boot");
         Assert.False(string.IsNullOrWhiteSpace(row.Help)); // the explanation is under the setting

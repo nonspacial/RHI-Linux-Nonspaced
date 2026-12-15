@@ -30,18 +30,11 @@ internal static class TooltipSweep
     {
         // w14/layouts-a (#304): upstream's seven sections.
         ["ManagedComponents"] = "Tip.SectionComponents",
-        ["Runtime"] = "Tip.SectionRuntime",
         ["NeuralRendering"] = "Tip.SectionNeural",
         ["DlssStreamline"] = "Tip.SectionDlss",
         ["DriverSettings"] = "Tip.SectionDriver",
         ["Management"] = "Sec.ManagementNote",
         ["Extras"] = "Tip.SectionExtras",
-    };
-
-    private static readonly Dictionary<string, string> LabelTips = new(StringComparer.Ordinal)
-    {
-        ["Ui.GraphicsApi"] = "Tip.GraphicsApi",
-        ["Ui.EngineArchitecture"] = "Tip.EngineArchitecture",
     };
 
     /// <summary>The tooltip key for a library filter's parameter; null when it has none.</summary>
@@ -70,13 +63,6 @@ internal static class TooltipSweep
                     Set(dlss, "Tip.DlssSummary");
                     break;
             }
-        }
-        // Labels identified by their text resource (the label rows of the game panel).
-        foreach (var (resource, tip) in LabelTips)
-        {
-            var text = UiLocalizationService.Text(resource);
-            foreach (var label in root.GetLogicalDescendants().OfType<TextBlock>().Where(t => t.Text == text))
-                Set(label, tip);
         }
     }
 

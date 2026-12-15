@@ -824,6 +824,20 @@
       <Setter Property="Background" Value="{DynamicResource RhiControlPressedBrush}"/>
       <Setter Property="BorderBrush" Value="{DynamicResource RhiAccentBrush}"/>
     </Style>
+    <!-- #330 (upstream 2.9.6.4 SettingsHandler.CardParts): the More / Less link, the two columns' divider and a "⋯" menu's
+         red Delete. -->
+    <Style Selector="Button.settingsMore">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Foreground" Value="{DynamicResource RhiAccentBrush}"/>
+    </Style>
+    <Style Selector="Border.settingsDivider">
+      <Setter Property="Background" Value="{DynamicResource RhiBorderBrush}"/>
+    </Style>
+    <Style Selector="MenuItem.danger">
+      <Setter Property="Foreground" Value="{DynamicResource RhiRemoveForegroundBrush}"/>
+    </Style>
 
     <!-- w14/ui-settings (#297): the shared component ⚙ layout (Views/Cog: CogDialog, CogWindow, CogCard, CogRow, CogCell). -->
     <Style Selector="TextBlock.cogTitle">

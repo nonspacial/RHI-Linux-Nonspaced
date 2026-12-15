@@ -13,10 +13,11 @@ namespace RHI.Desktop.Views;
 /// </summary>
 public static class DxvkHdrSettingsDialog
 {
-    public static Window Create(DxvkHdrPresenter presenter, string gameName) => Build(presenter, gameName).Build(height: 400);
+    public static Window Create(DxvkHdrPresenter presenter, string gameName, MainWindowViewModel? vm = null)
+        => Build(presenter, gameName, vm).Build(height: 460);
 
-    /// <summary>The ⚙'s content (tests read it without a window).</summary>
-    internal static CogDialog Build(DxvkHdrPresenter presenter, string gameName)
+    /// <summary>The ⚙'s content (tests read it without a window). #331: with <paramref name="vm"/>, upstream 2.9.6's Update All row last.</summary>
+    internal static CogDialog Build(DxvkHdrPresenter presenter, string gameName, MainWindowViewModel? vm = null)
     {
         static string T(string key) => UiLocalizationService.Text(key);
         var cog = new CogDialog(DxvkHdrDeploymentService.DisplayName, gameName);
@@ -31,6 +32,7 @@ public static class DxvkHdrSettingsDialog
             cog.SetStatus(await presenter.ApplyPresetAsync(items[i]));
             return presenter.CurrentPreset == items[i];
         }, name: "DxvkHdrPreset");
+        if (vm is not null) UpdateAllCogRow.AddSection(cog, vm, RHI.Core.Models.ManagedComponentKind.DxvkHdr);
         return cog;
     }
 }

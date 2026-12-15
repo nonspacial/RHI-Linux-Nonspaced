@@ -703,7 +703,7 @@ public sealed partial class MainWindow
         Control? content = key switch
         {
             SpotlightPresenter.ScreenshotsKey => BuildScreenshotsPanel(vm),
-            SpotlightPresenter.GameSettingsKey when vm.SelectedGame is not null => GameSettingsView.Build(vm, () => vm.Layout.ClosePanel()).Root,
+            SpotlightPresenter.GameSettingsKey when vm.SelectedGame is not null => GameSettingsView.Build(vm, () => vm.Layout.ClosePanel(), GameSettingsActions(vm)).Root,
             SpotlightPresenter.ArtworkPickerKey => BuildArtworkPickerPanel(vm),
             SpotlightPresenter.AchievementsKey => BuildAchievementsPanel(vm),
             GamePageSections.Overview => FindSectionContainer(GamePageSections.Components),

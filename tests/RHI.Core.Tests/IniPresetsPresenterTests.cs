@@ -27,7 +27,7 @@ public sealed class IniPresetsPresenterTests
     [Theory]
     [InlineData(ManagedComponentKind.ReShade, ComponentAvailability.Installed, true, true)]
     [InlineData(ManagedComponentKind.ReShade, ComponentAvailability.UpdateAvailable, true, true)]
-    [InlineData(ManagedComponentKind.ReShade, ComponentAvailability.Available, true, false)]
+    [InlineData(ManagedComponentKind.ReShade, ComponentAvailability.Available, true, true)] // #331: ReShade's ⚙ holds its channel before the install
     [InlineData(ManagedComponentKind.ReLimiter, ComponentAvailability.Installed, true, true)]
     [InlineData(ManagedComponentKind.DisplayCommander, ComponentAvailability.Installed, true, true)]
     [InlineData(ManagedComponentKind.DisplayCommander, ComponentAvailability.Unsupported, true, false)]

@@ -445,8 +445,8 @@ internal sealed class DisplayModesSettingsCard
         _presenter = presenter;
         _owner = owner;
         _resolutions = resolutions ?? (() => null);
-        var note = new TextBlock { Text = T("Dm.CardNote"), FontSize = 11, TextWrapping = TextWrapping.Wrap, Classes = { "cogWarning" } }; // upstream's amber note
-        Control = SettingsLayout.Card(T("Dm.CardTitle"), T("Dm.CardDesc"), note, _body, _status);
+        // #330 (upstream 2.9.6.4): one short line, and the long explanation with its amber note behind More.
+        Control = SettingsLayout.Card(T("Dm.CardTitle"), T("Dm.CardShort"), T("Dm.CardDesc"), [_body, _status], moreWarning: T("Dm.CardNote"));
         Control.Name = "DisplayModesCard";
         Action rebuild = () => Avalonia.Threading.Dispatcher.UIThread.Post(Rebuild);
         Control.AttachedToVisualTree += (_, _) => { presenter.Changed -= rebuild; presenter.Changed += rebuild; };
@@ -481,25 +481,28 @@ internal sealed class DisplayModesSettingsCard
                 var window = DisplayModeDialogs.ModeValues(_presenter, id, _resolutions()).Build();
                 await window.ShowDialog(owner);
             });
-            var rename = Action(SettingsLayout.Button(T("Dm.Rename"), TF("Dm.RenameTip", name), "DmRename-" + id), async () =>
+            // #330 (upstream 2.9.6.4 SettingsHandler.DisplayModes): Edit... and a "⋯" menu for the rest, instead of five buttons.
+            var actions = new List<RowAction>
             {
-                if (_owner() is not { } owner) return;
-                var newName = await DisplayModeDialogs.PromptNameAsync(owner, _presenter, T("Dm.RenameTitle"), TF("Dm.RenamePrompt", name), T("Dm.Rename"), name, id);
-                if (newName is not null && _presenter.RenameMode(id, newName)) Status(TF("Dm.Renamed", name, newName), false);
-            });
-            var up = Action(SettingsLayout.Button(T("Dm.MoveUp"), T("Dm.MoveUpTip"), "DmUp-" + id), () => { _presenter.MoveMode(id, -1); return Task.CompletedTask; });
-            up.IsEnabled = i > 0;
-            var down = Action(SettingsLayout.Button(T("Dm.MoveDown"), T("Dm.MoveDownTip"), "DmDown-" + id), () => { _presenter.MoveMode(id, 1); return Task.CompletedTask; });
-            down.IsEnabled = i < modes.Count - 1;
-            var buttons = new List<Control> { edit, rename, up, down };
+                new(T("Dm.Rename"), TF("Dm.RenameTip", name), () => Run(async () =>
+                {
+                    if (_owner() is not { } owner) return;
+                    var newName = await DisplayModeDialogs.PromptNameAsync(owner, _presenter, T("Dm.RenameTitle"), TF("Dm.RenamePrompt", name), T("Dm.Rename"), name, id);
+                    if (newName is not null && _presenter.RenameMode(id, newName)) Status(TF("Dm.Renamed", name, newName), false);
+                }), Name: "DmRename-" + id),
+                new(T("Dm.MoveUp"), T("Dm.MoveUpTip"), () => Run(() => { _presenter.MoveMode(id, -1); return Task.CompletedTask; }), Enabled: i > 0, Name: "DmUp-" + id),
+                new(T("Dm.MoveDown"), T("Dm.MoveDownTip"), () => Run(() => { _presenter.MoveMode(id, 1); return Task.CompletedTask; }), Enabled: i < modes.Count - 1,
+                    Name: "DmDown-" + id),
+            };
             if (modes.Count > 1)
-                buttons.Add(Action(SettingsLayout.Danger(T("Dm.Delete"), TF("Dm.DeleteTip", name), "DmDelete-" + id), async () =>
+                actions.Add(new(T("Dm.Delete"), TF("Dm.DeleteTip", name), () => Run(async () =>
                 {
                     if (!await SettingsLayout.ConfirmAsync(_owner(), T("Dm.DeleteTitle"), TF("Dm.DeleteConfirm", name), T("Dm.Delete"))) return;
                     var (deleted, off, pending) = await _presenter.DeleteModeAsync(id);
                     if (deleted) Status((off > 0 ? TF("Dm.DeletedOff", name, off) : TF("Dm.Deleted", name))
                                         + (pending > 0 ? " " + TF("Dm.DeletedPending", pending) : ""), false);
-                }));
+                }), Danger: true, Name: "DmDelete-" + id));
+            var buttons = new List<Control> { edit, SettingsLayout.RowMenu(name, actions, "DmMenu-" + id) };
             _body.Children.Add(SettingsLayout.Row(label, SettingsLayout.Buttons([.. buttons])));
         }
         var add = Action(SettingsLayout.Primary(T("Dm.AddMode"), TF("Dm.AddModeTip", DisplayModeStore.MaxModes), "DmAdd"), async () =>
@@ -542,19 +545,25 @@ internal sealed class DisplayModesSettingsCard
 
     private Button Action(Button button, Func<Task> click)
     {
-        button.Click += async (_, _) =>
-        {
-            if (_busy) return;
-            _busy = true;
-            try { await click(); }
-            catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
-            {
-                RHI.Core.Services.AppLog.Warn("display-modes", "A display mode action failed", ex);
-                Status(UiLocalizationService.Present(ex.Message), true);
-            }
-            finally { _busy = false; }
-        };
+        button.Click += (_, _) => Run(click);
         return button;
+    }
+
+    /// <summary>Runs a row's action through the card's one busy guard and status line (its buttons and its ⋯ menu alike).</summary>
+    private void Run(Func<Task> click) => RHI.Desktop.Diagnostics.UiExceptionGuard.Forget(RunAsync(click), "display-modes");
+
+    /// <summary>The ⋯ menu's actions, as the menu runs them (tests).</summary>
+    internal async Task RunAsync(Func<Task> click)
+    {
+        if (_busy) return;
+        _busy = true;
+        try { await click(); }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            RHI.Core.Services.AppLog.Warn("display-modes", "A display mode action failed", ex);
+            Status(UiLocalizationService.Present(ex.Message), true);
+        }
+        finally { _busy = false; }
     }
 
     private void Status(string text, bool error)

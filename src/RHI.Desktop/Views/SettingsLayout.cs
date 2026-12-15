@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -40,6 +41,112 @@ internal static class SettingsLayout
         return new Border { Classes = { "settingsCard" }, Child = body };
     }
 
+    /// <summary>
+    /// #330 (upstream 2.9.6.4 SettingsHandler.CardParts <c>MakeCardHead</c> + <c>MakeTwoColumns</c>): a card with a title, one
+    /// short line and a More link that unfolds the long explanation in place, then its rows in two columns (left, a 1 px
+    /// divider, right) that stack on a narrow window. The long text is also the link's tooltip, so Find a setting finds it
+    /// while it is folded away.
+    /// </summary>
+    public static Border Card(string title, string? shortText, string? moreText, IEnumerable<Control?> left, IEnumerable<Control?>? right = null,
+        string? moreWarning = null)
+    {
+        var body = new StackPanel { Spacing = 10 };
+        body.Children.Add(CardHead(title, shortText, moreText, moreWarning));
+        var leftItems = left.Where(c => c is not null).Cast<Control>().ToList();
+        var rightItems = right?.Where(c => c is not null).Cast<Control>().ToList() ?? [];
+        if (rightItems.Count == 0) foreach (var child in leftItems) body.Children.Add(child);
+        else body.Children.Add(TwoColumns(leftItems, rightItems));
+        return new Border { Classes = { "settingsCard" }, Child = body };
+    }
+
+    /// <summary>The card's title, short line and (with <paramref name="moreText"/> or <paramref name="moreWarning"/>) More.</summary>
+    public static StackPanel CardHead(string title, string? shortText, string? moreText = null, string? moreWarning = null, bool asSubHeading = false)
+    {
+        var head = new StackPanel { Spacing = 3 };
+        head.Children.Add(asSubHeading
+            ? SubHeading(title)
+            : new TextBlock { Text = title, FontSize = 15, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap, Classes = { "settingsCardTitle" } });
+        if (string.IsNullOrWhiteSpace(moreText) && string.IsNullOrWhiteSpace(moreWarning))
+        {
+            if (!string.IsNullOrWhiteSpace(shortText)) head.Children.Add(Help(shortText));
+            return head;
+        }
+        var more = new StackPanel { Spacing = 6, Margin = new Thickness(0, 4, 0, 2), IsVisible = false, Name = "SettingsMoreText" };
+        if (!string.IsNullOrWhiteSpace(moreText)) more.Children.Add(Help(moreText));
+        if (!string.IsNullOrWhiteSpace(moreWarning))
+            more.Children.Add(new TextBlock { Text = moreWarning, FontSize = 11, TextWrapping = TextWrapping.Wrap, Classes = { "settingsHelp", "cogWarning" } });
+        var tip = string.Join("\n\n", new[] { moreText, moreWarning }.Where(t => !string.IsNullOrWhiteSpace(t)));
+        var link = new Button
+        {
+            Content = T("More"), Padding = new Thickness(6, 0, 6, 1), MinHeight = 0, VerticalAlignment = VerticalAlignment.Top,
+            Classes = { "settingsMore" }, Name = "SettingsMore"
+        };
+        Avalonia.Automation.AutomationProperties.SetName(link, UiLocalizationService.Format("More about {0}", title));
+        Tip(link, tip);
+        link.Click += (_, _) =>
+        {
+            more.IsVisible = !more.IsVisible;
+            link.Content = more.IsVisible ? T("Less") : T("More");
+            ToolTip.SetTip(link, more.IsVisible ? null : tip); // the tooltip only repeats the text while it is folded
+        };
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 6 };
+        var line = Help(shortText ?? "");
+        row.Children.Add(line);
+        Grid.SetColumn(link, 1);
+        row.Children.Add(link);
+        head.Children.Add(row);
+        head.Children.Add(more);
+        return head;
+    }
+
+    /// <summary>Upstream's two card columns with a divider; one column under the other below <see cref="TwoColumnMinWidth"/>.</summary>
+    public static Control TwoColumns(IEnumerable<Control> left, IEnumerable<Control> right)
+    {
+        var l = new StackPanel { Spacing = 9, Name = "SettingsColumnLeft" };
+        foreach (var child in left) l.Children.Add(child);
+        var r = new StackPanel { Spacing = 9, Name = "SettingsColumnRight" };
+        foreach (var child in right) r.Children.Add(child);
+        return new SettingsColumns(l, r);
+    }
+
+    /// <summary>Below this card width the two columns stack (two 300 px columns with their 41 px gap still fit above it).</summary>
+    public const double TwoColumnMinWidth = 640;
+
+    /// <summary>
+    /// #330 (upstream 2.9.6.4 <c>MakeRowMenuButton</c>): a list row's less-used actions (rename, move, delete…) behind a "⋯"
+    /// button, so a row shows Edit… and the menu. Danger items come last, red, after a separator.
+    /// </summary>
+    public static Button RowMenu(string rowName, IEnumerable<RowAction> actions, string? name = null)
+    {
+        var button = new Button { Content = "⋯", Padding = new Thickness(10, 6), Classes = { "settingsRowMenu" } };
+        if (name is not null) button.Name = name;
+        var label = UiLocalizationService.Format("More actions for {0}", rowName);
+        Tip(button, label);
+        Avalonia.Automation.AutomationProperties.SetName(button, label);
+        var items = new List<Control>();
+        var separated = false;
+        foreach (var action in actions)
+        {
+            if (action.Danger && !separated && items.Count > 0) { items.Add(new Separator()); separated = true; }
+            var item = new MenuItem { Header = action.Text, IsEnabled = action.Enabled, Name = action.Name };
+            if (action.Danger) Danger(item);
+            Tip(item, action.Tip);
+            var run = action.Run;
+            item.Click += (_, _) => run();
+            items.Add(item);
+        }
+        button.Flyout = new MenuFlyout { ItemsSource = items, Placement = PlacementMode.BottomEdgeAlignedRight };
+        return button;
+    }
+
+    /// <summary>A "⋯" menu's red item (upstream's AccentRed): set on the item itself, which the menu theme's colour would override.</summary>
+    public static MenuItem Danger(MenuItem item)
+    {
+        item.Classes.Add("danger");
+        Theming.ThemeResources.Bind(item, TemplatedControl.ForegroundProperty, "RhiRemoveForegroundBrush");
+        return item;
+    }
+
     /// <summary>A heading inside a card ("Keys and screenshots").</summary>
     public static TextBlock SubHeading(string text, string? tip = null)
     {
@@ -58,7 +165,7 @@ internal static class SettingsLayout
     /// </summary>
     public static Border Row(string label, Control control, string? help = null, string? tip = null)
     {
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 16, RowSpacing = 3 };
+        var grid = new SettingsRowGrid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 16, RowSpacing = 3 };
         var name = new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Classes = { "settingsLabel" } };
         grid.Children.Add(name);
         if (control is ComboBox { MinWidth: < 160 } combo) combo.MinWidth = 160; // every Off / On lines up
@@ -232,5 +339,108 @@ internal static class SettingsLayout
         yes.Click += (_, _) => dialog.Close(true);
         dialog.Opened += (_, _) => cancel.Focus();
         return dialog.ShowDialog<bool>(owner);
+    }
+}
+
+/// <summary>
+/// #330: a setting row's grid (name | control, help under both). In a half-width card column a wide control (a hotkey
+/// editor) would squeeze the name to a letter per line, so when the name would get less than <see cref="MinLabelWidth"/>
+/// the control goes under the name instead, left-aligned, and the help line under it.
+/// </summary>
+internal sealed class SettingsRowGrid : Grid
+{
+    public const double MinLabelWidth = 120;
+
+    /// <summary>The control is under the name (the last layout pass).</summary>
+    public bool Stacked { get; private set; }
+
+    protected override Size MeasureOverride(Size constraint)
+    {
+        if (Children.Count >= 2 && !double.IsInfinity(constraint.Width))
+        {
+            var control = Children[1];
+            control.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            var stack = constraint.Width - control.DesiredSize.Width - ColumnSpacing < MinLabelWidth;
+            if (stack != Stacked) PlaceControl(stack);
+        }
+        return base.MeasureOverride(constraint);
+    }
+
+    private void PlaceControl(bool stacked)
+    {
+        Stacked = stacked;
+        var control = Children[1];
+        var help = Children.Count > 2 ? Children[2] : null;
+        RowDefinitions = new RowDefinitions(stacked ? (help is null ? "Auto,Auto" : "Auto,Auto,Auto") : (help is null ? "Auto" : "Auto,Auto"));
+        SetRow(control, stacked ? 1 : 0);
+        SetColumn(control, stacked ? 0 : 1);
+        SetColumnSpan(control, stacked ? 2 : 1);
+        control.HorizontalAlignment = stacked ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+        if (help is not null) SetRow(help, stacked ? 2 : 1);
+    }
+}
+
+/// <summary>One entry of a list row's "⋯" menu (<see cref="SettingsLayout.RowMenu"/>).</summary>
+internal sealed record RowAction(string Text, string? Tip, Action Run, bool Enabled = true, bool Danger = false, string? Name = null);
+
+/// <summary>
+/// #330: a Settings card's two columns (upstream's <c>[* | 1 px divider | *]</c> grid). Side by side with a divider while the
+/// card is at least <see cref="SettingsLayout.TwoColumnMinWidth"/> wide, one above the other below it.
+/// </summary>
+internal sealed class SettingsColumns : Panel
+{
+    private const double Gap = 20;
+    private readonly Border _divider = new() { Width = 1, Classes = { "settingsDivider" } };
+
+    public SettingsColumns(Control left, Control right)
+    {
+        Left = left;
+        Right = right;
+        Children.Add(left);
+        Children.Add(_divider);
+        Children.Add(right);
+        Name = "SettingsColumns";
+    }
+
+    public Control Left { get; }
+    public Control Right { get; }
+
+    /// <summary>The columns are side by side (the last layout pass).</summary>
+    public bool SideBySide { get; private set; } = true;
+
+    private static bool Wide(double width) => double.IsInfinity(width) || width >= SettingsLayout.TwoColumnMinWidth;
+
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        SideBySide = Wide(availableSize.Width);
+        _divider.IsVisible = SideBySide;
+        if (!SideBySide)
+        {
+            Left.Measure(availableSize);
+            Right.Measure(new Size(availableSize.Width, double.PositiveInfinity));
+            return new Size(Math.Max(Left.DesiredSize.Width, Right.DesiredSize.Width), Left.DesiredSize.Height + 9 + Right.DesiredSize.Height);
+        }
+        var column = double.IsInfinity(availableSize.Width) ? double.PositiveInfinity : Math.Max(0, (availableSize.Width - 2 * Gap - 1) / 2);
+        var child = new Size(column, availableSize.Height);
+        Left.Measure(child);
+        Right.Measure(child);
+        _divider.Measure(new Size(1, availableSize.Height));
+        var width = double.IsInfinity(column) ? Left.DesiredSize.Width + Right.DesiredSize.Width + 2 * Gap + 1 : availableSize.Width;
+        return new Size(width, Math.Max(Left.DesiredSize.Height, Right.DesiredSize.Height));
+    }
+
+    protected override Size ArrangeOverride(Size finalSize)
+    {
+        if (!SideBySide)
+        {
+            Left.Arrange(new Rect(0, 0, finalSize.Width, Left.DesiredSize.Height));
+            Right.Arrange(new Rect(0, Left.DesiredSize.Height + 9, finalSize.Width, Right.DesiredSize.Height));
+            return finalSize;
+        }
+        var column = Math.Max(0, (finalSize.Width - 2 * Gap - 1) / 2);
+        Left.Arrange(new Rect(0, 0, column, finalSize.Height));
+        _divider.Arrange(new Rect(column + Gap, 0, 1, finalSize.Height));
+        Right.Arrange(new Rect(column + 2 * Gap + 1, 0, column, finalSize.Height));
+        return finalSize;
     }
 }

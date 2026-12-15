@@ -17,6 +17,7 @@ public sealed class ComponentRowViewModel(ManagedComponent component, ICommand c
     public ManagedComponentKind Kind => component.Kind;
     public ComponentAvailability Availability => component.Availability;
     public string? InstalledVersion => component.InstalledVersion;
+    public bool ManagedByRhi => component.ManagedByRhi;
     public string Name => component.Kind == ManagedComponentKind.Streamline
         ? UiLocalizationService.Text("Ui.StreamlineUpdate")
         : component.DisplayName;
@@ -47,13 +48,20 @@ public sealed class ComponentRowViewModel(ManagedComponent component, ICommand c
                 // Show the version actually installed on disk. If no installed version is
                 // available yet, fall back to the newest resolved version as informational data.
                 var version = component.InstalledVersion ?? component.LatestVersion;
-                if (!string.IsNullOrWhiteSpace(version))
-                    return $"{baseStatus} · {version}";
+                if (!string.IsNullOrWhiteSpace(version)) baseStatus = $"{baseStatus} · {version}";
             }
 
-            return baseStatus;
+            // w15 review S2: the version first, then the overrides, through one return.
+            return Overrides.Count == 0 ? baseStatus : $"{baseStatus} ({string.Join(", ", Overrides)})";
         }
     }
+
+    /// <summary>
+    /// #331 (upstream 2.9.6 / 2.9.6.4): the game's own settings for this component, shown in brackets after its version
+    /// (the DLL name it is installed as, a ReShade channel other than Settings' default, not in Update All); what Game
+    /// Overrides' summary used to list. Set by the shell (<see cref="ComponentOverrides"/>).
+    /// </summary>
+    public IReadOnlyList<string> Overrides { get; init; } = [];
 
     /// <summary>Secondary line under the row: installed add-on file name(s) and the mod author, e.g.
     /// "renodx-hogwartslegacy.addon64 · RenoDX: Marat" (upstream 2.8.9: the badge says which mod the author made). Empty when
@@ -132,7 +140,7 @@ public sealed class ComponentRowViewModel(ManagedComponent component, ICommand c
     public bool HasInfo => ComponentInfoPresenter.HasInfo(component.Kind, component.Availability) || HasGitHubInfo; // #184: ⓘ dialog; #285: or the mod's GitHub page
     public string InfoTip => ComponentInfoPresenter.TipFor(Name); // #184
     // w5/ini-presets rows
-    public bool HasIniSettings => IniPresetsPresenter.HasIniSettings(component); // #181: ReShade / ReLimiter / Display Commander INI ⚙
+    public bool HasIniSettings => IniPresetsPresenter.HasCog(component); // #181: ReShade / ReLimiter / Display Commander INI ⚙; #331: ReShade's before its install
     public string IniSettingsTip => UiLocalizationService.Format("Ini.SettingsTip", component.DisplayName); // #181
     // w5/shell-launch rows
     // w5/reshade-core rows

@@ -118,7 +118,10 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
     public ObservableCollection<ComponentRowViewModel> Components { get; } = [];
     // Labels and values of every option list come from OptionLists (one mapping, shared with the dialogs; Refs #87).
     public ObservableCollection<string> Dlss5FeederConsumerOptions { get; } = ["RenoDX DLSS5", "Deep Fried Chicken"];
-    public string ProductVersionText => $"RHI-Linux v{RhiProductInfo.Version} · {UiLocalizationService.Text("Ui.ProductRuntime")}";
+    public string ProductVersionText => $"RHI-Linux v{RhiProductInfo.Version} · {RuntimeText}";
+
+    /// <summary>The runtime RHI runs on, from the running .NET (w15 review B2: it said ".NET 8" after the move to .NET 10).</summary>
+    internal static string RuntimeText => UiLocalizationService.FormatInvariantFor(UiLocalizationService.CurrentLanguage, "Ui.ProductRuntime", Environment.Version.Major);
 
     [ObservableProperty] private DetectedGame? selectedGame;
     /// <summary>The library list's selected card; kept in step with <see cref="SelectedGame"/>.</summary>
@@ -551,7 +554,7 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
         if (SelectedGame is not null && CurrentAnalysis is { } cached)
         {
             Components.Clear();
-            foreach (var item in cached.Components.Where(ComponentRowViewModel.IsShown)) Components.Add(new ComponentRowViewModel(item, ManageComponentCommand));
+            foreach (var item in cached.Components.Where(ComponentRowViewModel.IsShown)) Components.Add(Row(item));
         }
 
         NotifySelected();
@@ -913,7 +916,7 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
         {
             Components.Clear();
             if (analysis is not null)
-                foreach (var item in analysis.Components.Where(ComponentRowViewModel.IsShown)) Components.Add(new ComponentRowViewModel(item, ManageComponentCommand));
+                foreach (var item in analysis.Components.Where(ComponentRowViewModel.IsShown)) Components.Add(Row(item));
         }
         Dlss.Detection = analysis?.Dlss ?? new();
         if (analysis is not null && published)

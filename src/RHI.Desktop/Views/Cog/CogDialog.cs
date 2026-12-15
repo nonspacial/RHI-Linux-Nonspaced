@@ -27,6 +27,9 @@ public sealed class CogDialog
     private CogCard? _section;
     private CogCard? _loose;
     private bool _hasContent;
+
+    /// <summary>Something was added (a section, text or a row).</summary>
+    public bool HasContent => _hasContent;
     private bool _prepared;
 
     /// <param name="componentName">Display name, e.g. "ReShade"; the title becomes "ReShade Settings".</param>

@@ -39,7 +39,7 @@ public sealed class DisplayModesPresenterTests : IDisposable
         Assert.False(dm.Enabled);
         Assert.False(dm.ShowSwitch);
         Assert.DoesNotContain(fx.Vm.CardMenuFor(fx.Vm.Games.Single()), i => i.Id == "display-mode");
-        Assert.Equal("Turn display modes on in Settings › Display & HDR › Display modes first.", await dm.SwitchAsync(game, "tv"));
+        Assert.Equal("Turn display modes on in Settings › Launch & presets › Display modes first.", await dm.SwitchAsync(game, "tv"));
 
         dm.Enabled = true;
         Assert.True(dm.ShowSwitch);

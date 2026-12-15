@@ -32,7 +32,7 @@ public sealed class SettingsPathsTests
         var model = new SettingsDialogViewModel(fx.Vm, _ => null, _ => Task.FromResult<string?>(null));
         var view = new RHI.Desktop.Views.Dialogs.SettingsDialogView { DataContext = model };
         var places = new List<Place>();
-        foreach (var key in SettingsSections.Order)
+        foreach (var key in view.ShownSections) // #330: a section with no Linux card (Displays) is not on the page
         {
             var panel = view.GetLogicalDescendants().OfType<StackPanel>().Single(p => p.Tag as string == "Section:" + key);
             var all = panel.GetLogicalDescendants().ToList();

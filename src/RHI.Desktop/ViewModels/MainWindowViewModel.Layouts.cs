@@ -131,8 +131,8 @@ public partial class MainWindowViewModel
         _ => T("Mgmt.ResetFolderTip"),
     };
 
-    /// <summary>Upstream: greyed for a game added by hand in the Classic+ row (its tip says why); left out of the Tabs tiles.</summary>
-    public bool ShowResetInstallFolder => SelectedGame is { } game && ManagementActions.ShowsResetFolder(game.IsManuallyAdded, Layout.UsesTabsChrome);
+    /// <summary>#331: the game ⚙'s Install folder › Reset, greyed for a game added by hand (its tip says why).</summary>
+    public bool ShowResetInstallFolder => SelectedGame is not null;
 
     private bool HasGameEdit(DetectedGame game) => _libraryState.GameEdits.ContainsKey(LinuxGameLibraryStore.GameKey(game));
 
@@ -317,9 +317,14 @@ public partial class MainWindowViewModel
             if (SelectedGame is not { } game) return [];
             var tags = new List<string> { game.Source };
             if (!string.IsNullOrWhiteSpace(game.Runner)) tags.Add(game.Runner!);
-            if (game.GraphicsApi != GraphicsApi.Unknown) tags.Add(ShortApi(game.GraphicsApi));
+            // #331 (upstream 2.9.6): a Graphics API override is the API tag, marked (override) — Game Overrides' summary before.
+            if (game is { HasExplicitGraphicsApiOverride: true, UserGraphicsApiOverride: { } forced })
+                tags.Add(UiLocalizationService.Format("{0} (override)", ShortApi(forced)));
+            else if (game.GraphicsApi != GraphicsApi.Unknown) tags.Add(ShortApi(game.GraphicsApi));
             if (!string.IsNullOrWhiteSpace(game.EngineHint)) tags.Add(game.EngineHint!);
             if (!string.IsNullOrWhiteSpace(game.AuthorOverride)) tags.Add(game.AuthorOverride!);
+            // #331 (upstream 2.9.6): a Launch args tag while launch arguments are set (its tooltip is the ⚙'s box).
+            if (LaunchArguments.Saved(game) is not null) tags.Add(T("Launch args"));
             return tags.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         }
     }
@@ -353,7 +358,6 @@ public partial class MainWindowViewModel
         string Or(string text) => string.IsNullOrWhiteSpace(text) ? T("Glance.Empty") : text;
         return section switch
         {
-            GamePageSections.GameOverrides => Or(DetailSectionSummaryPresenter.Text(DetailSectionSummaryPresenter.Runtime(SelectedGame))),
             GamePageSections.Extras => Or(DetailSectionSummaryPresenter.Text(DetailSectionSummaryPresenter.Extras(Extras.UalInstalled, Extras.ShortFuseInstalled, Extras.ShortFuseInstalledVersion))),
             GamePageSections.Dlss => Or(Dlss.DlssStatusSummary),
             GamePageSections.Driver => FrameRateLimit.IsShown && FrameRateLimit.Selected is { } fps ? fps.Label : T("Glance.Empty"),
@@ -364,7 +368,7 @@ public partial class MainWindowViewModel
         };
     }
 
-    private void NotifyHeader()
+    internal void NotifyHeader()
     {
         OnPropertyChanged(nameof(HeaderTags));
         OnPropertyChanged(nameof(HeaderLinks));

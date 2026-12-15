@@ -15,14 +15,15 @@ public sealed class DetailSectionLayoutSettings
 public sealed class DetailSectionLayoutStore
 {
     /// <summary>
-    /// w14/layouts-a (#303/#304): upstream 2.9.0 Classic+'s seven sections in its default order: Components, Game Overrides,
-    /// Neural Rendering, DLSS / Streamline, Driver Settings, Management, Extras (keys kept from before where a section was
-    /// only renamed: ManagedComponents = Components, Runtime = Game Overrides).
+    /// w14/layouts-a (#303/#304): upstream Classic+'s sections in its default order: Components, Neural Rendering, DLSS /
+    /// Streamline, Driver Settings, Management, Extras (keys kept from before where a section was only renamed:
+    /// ManagedComponents = Components). #331 (upstream 2.9.6.3): Game Overrides ("Runtime") is gone, so a saved order or
+    /// collapsed list that names it drops it (upstream DetailSectionOrderTests); its settings are in the game's ⚙ and the
+    /// component ⚙s.
     /// </summary>
     public static readonly IReadOnlyList<string> DefaultSectionOrder =
     [
         "ManagedComponents",
-        "Runtime",
         "NeuralRendering",
         "DlssStreamline",
         "DriverSettings",

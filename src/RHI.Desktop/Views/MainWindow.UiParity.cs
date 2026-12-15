@@ -19,9 +19,36 @@ public sealed partial class MainWindow
 
     private void GameSettings_Click(object? sender, RoutedEventArgs e)
     {
-        if (DataContext is not MainWindowViewModel vm || sender is not Control anchor) return;
-        var flyout = new Flyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
-        flyout.Content = GameSettingsView.Build(vm, flyout.Hide).Root;
-        flyout.ShowAt(anchor);
+        if (sender is Control anchor) OpenGameSettings(anchor);
     }
+
+    /// <summary>
+    /// Opens the game's ⚙ (a flyout under <paramref name="anchor"/>, or the header's ⚙ when null) and, with
+    /// <paramref name="focus"/>, focuses that control in it (the Launch menu's Launch arguments…, upstream 2.9.6.3).
+    /// </summary>
+    internal GameSettingsView.Parts? OpenGameSettings(Control? anchor = null, string? focus = null)
+    {
+        if (DataContext is not MainWindowViewModel { SelectedGame: not null } vm) return null;
+        anchor ??= new[] { "TabsGameSettings", "GameSettingsButton" }.Select(name => this.FindControl<Control>(name))
+            .FirstOrDefault(c => c is { IsEffectivelyVisible: true });
+        if (anchor is null) return null;
+        var flyout = new Flyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
+        var parts = GameSettingsView.Build(vm, flyout.Hide, GameSettingsActions(vm));
+        flyout.Content = parts.Root;
+        if (focus is not null)
+            flyout.Opened += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                if (parts.Groups.FindControl<Control>(focus) is not { } target) return;
+                target.BringIntoView();
+                target.Focus();
+            }, Avalonia.Threading.DispatcherPriority.Loaded);
+        flyout.ShowAt(anchor);
+        return parts;
+    }
+
+    /// <summary>#331: the ⚙'s Change (Edit game: name, bitness, folders, executable), Reset (install folder) and Copy launch profile.</summary>
+    internal GameSettingsView.Actions GameSettingsActions(MainWindowViewModel vm) => new(
+        EditGame: () => { EditGame_Click(this, new RoutedEventArgs()); return Task.CompletedTask; },
+        ResetFolder: () => { ResetInstallFolder_Click(this, new RoutedEventArgs()); return Task.CompletedTask; },
+        CopyLaunchProfile: () => { CopyHdrLaunchOptions_Click(this, new RoutedEventArgs()); return Task.CompletedTask; });
 }

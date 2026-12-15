@@ -82,7 +82,7 @@ public sealed class GameSettingsCogTests : IDisposable
     }
 
     [Fact]
-    public async Task ADetectedGameWithoutASteamManifest_HasNoCog_RemoveFromRhiIsInManagement()
+    public async Task ADetectedGameWithoutASteamManifest_HasTheCogWithoutTheSteamRow_RemoveFromRhiIsInManagement()
     {
         UiLocalizationService.Apply("en-US");
         var (steam, other, _) = Games();
@@ -91,43 +91,37 @@ public sealed class GameSettingsCogTests : IDisposable
         MainWindowViewModel.RemoveFromRhiPrompt? asked = null;
         fx.Vm.ConfirmRemoveFromRhiAsync = prompt => { asked = prompt; return Task.FromResult<bool?>(null); };
 
-        Assert.False(fx.Vm.ShowGameSettings);
+        Assert.True(fx.Vm.ShowGameSettings); // #331: every game has the ⚙ (Game Overrides' settings)
+        Assert.Null(GameSettingsView.Build(fx.Vm, () => { }).SteamSwitch);
         Assert.True(fx.Vm.CanRemoveFromRhiAny);
         fx.Vm.RemoveFromRhiAnyCommand.Execute(null);
         Assert.NotNull(asked); // the existing confirmation (with its uninstall offer) runs
     }
 
     [Fact]
-    public async Task WhileDisplayModesAreOn_EveryGameHasTheCog_WithItsDisplayModesRow()
+    public async Task EveryGameHasTheCog_WithItsDisplayModesRow_InOverlayAndDisplay()
     {
-        // w14 merge of layouts-a and display-modes (#304, #311): Remove from RHI left the ⚙, so a game without a Steam
-        // manifest gets the ⚙ for its Display modes row only while display modes are on.
+        // #331 (upstream 2.9.6): every game's ⚙ has Display modes in its Overlay and display group, on or off.
         UiLocalizationService.Apply("en-US");
         var (steam, other, _) = Games();
         using var fx = await ViewModelFixture.StartAsync([steam, other]);
         fx.Vm.DisplayModes.OpenGameSettings = _ => Task.CompletedTask;
         fx.Vm.SelectedGame = fx.Vm.AllLibraryGames.Single(game => game.Name == "Heroic One");
-        Assert.False(fx.Vm.ShowGameSettings);
-
-        var raised = new List<string?>();
-        fx.Vm.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
-        fx.Vm.DisplayModes.Enabled = true;
-
-        Assert.Contains(nameof(MainWindowViewModel.ShowGameSettings), raised);
         Assert.True(fx.Vm.ShowGameSettings);
         var parts = GameSettingsView.Build(fx.Vm, () => { });
         Assert.Null(parts.SteamSwitch);
-        Assert.Contains(parts.Root.GetLogicalDescendants().OfType<Control>(), c => c.Name == "GameSettingsDisplayModes");
+        Assert.Contains(parts.Groups.Group("GsOverlay").GetLogicalDescendants().OfType<Control>(), c => c.Name == "GameSettingsDisplayModes");
 
+        fx.Vm.DisplayModes.Enabled = true;
         fx.Vm.SelectedGame = fx.Vm.AllLibraryGames.Single(game => game.Name == "Elden Ring");
-        fx.Vm.DisplayModes.Enabled = false;
-        parts = GameSettingsView.Build(fx.Vm, () => { }); // a ⚙ that shows anyway keeps the row ("Display modes are off")
+        parts = GameSettingsView.Build(fx.Vm, () => { });
         Assert.NotNull(parts.SteamSwitch);
+        Assert.Contains(parts.Groups.Group("GsLaunching").GetLogicalDescendants().OfType<Control>(), c => c.Name == "BlockSteamUpdatesSwitch");
         Assert.Contains(parts.Root.GetLogicalDescendants().OfType<Control>(), c => c.Name == "GameSettingsDisplayModes");
     }
 
     [Fact]
-    public async Task AGameAddedByHand_HasNoCog_ManagementRemovesIt()
+    public async Task AGameAddedByHand_HasTheCog_ManagementRemovesIt()
     {
         UiLocalizationService.Apply("en-US");
         using var fx = await ViewModelFixture.StartAsync([]);
@@ -137,7 +131,8 @@ public sealed class GameSettingsCogTests : IDisposable
         Assert.True(added, message);
 
         Assert.True(fx.Vm.SelectedGame?.IsManuallyAdded);
-        Assert.False(fx.Vm.ShowGameSettings);
+        Assert.True(fx.Vm.ShowGameSettings); // #331
+        Assert.True(fx.Vm.CanRemoveFromRhiAny);
     }
 
     // Owner test (Xbox Elite 2 round): the ⚙ panel was cut off on the left. The theme caps a flyout at 456 px and scrolls

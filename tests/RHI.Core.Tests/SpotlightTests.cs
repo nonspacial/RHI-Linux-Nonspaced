@@ -98,7 +98,6 @@ public sealed class SpotlightTests : IDisposable
     public void PanelTitles_AreUpstreamsNames()
     {
         Assert.Equal("Components", SpotlightPresenter.PanelTitle(GamePageSections.Overview));
-        Assert.Equal("Game Overrides", SpotlightPresenter.PanelTitle(GamePageSections.GameOverrides));
         Assert.Equal("Screenshots", SpotlightPresenter.PanelTitle(SpotlightPresenter.ScreenshotsKey));
         Assert.Equal("Achievements", SpotlightPresenter.PanelTitle(SpotlightPresenter.AchievementsKey));
         Assert.Equal("Game settings", SpotlightPresenter.PanelTitle(SpotlightPresenter.GameSettingsKey));

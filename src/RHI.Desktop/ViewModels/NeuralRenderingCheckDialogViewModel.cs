@@ -281,7 +281,7 @@ public sealed partial class NeuralRenderingCheckDialogViewModel : ObservableObje
     private static readonly string[] ComponentRowMarkers = ["x:Name=\"ManagedComponentsSection\"", "ItemsSource=\"{Binding Components}\""];
 
     /// <summary>
-    /// Each control a fix hint can name, with the markers of <c>MainWindow.axaml</c> that prove it is there (bindings and
+    /// Each control a fix hint can name, with the markers of <c>MainWindow.axaml</c> (or the ReShade ⚙ › Setup, <c>ReShadeSetupView.axaml</c>) that prove it is there (bindings and
     /// handlers, not texts). <c>FixHintControlTests</c> checks every one; whether it is enabled for a game is pinned per
     /// state against the live controls (<c>NeuralRenderingCheckFollowUpTests</c>).
     /// </summary>
@@ -291,7 +291,7 @@ public sealed partial class NeuralRenderingCheckDialogViewModel : ObservableObje
         ["nr-dll-list"] = NrDllListMarkers,
         // The DLSS / Streamline section's Neural rendering line: its version list and Apply.
         ["dlss-nr-line"] = ["x:Name=\"DlssStreamlineSection\"", "ItemsSource=\"{Binding DlssNrVersions}\"", "Command=\"{Binding SwapDlssComponentCommand}\" CommandParameter=\"NR\""],
-        // The D3DCompiler 47 line of Game Overrides' ReShade card (w14/layouts-a): Protontricks, Winetricks (each only where shown) and Browse.
+        // The D3DCompiler 47 line of the ReShade ⚙ › Setup (#331; Game Overrides' ReShade card before): Protontricks, Winetricks (each only where shown) and Browse.
         ["d3dcompiler"] = ["Text=\"D3DCompiler 47\"", "InstallD3DCompilerWithProtontricksCommand", "InstallD3DCompilerWithWinetricksCommand", "Click=\"BrowseD3DCompiler47_Click\""],
         // A Managed components row's action button (Remove while installed).
         ["component-remove"] = ComponentRowMarkers,

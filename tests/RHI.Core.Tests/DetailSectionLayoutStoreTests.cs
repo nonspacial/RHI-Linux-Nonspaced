@@ -28,7 +28,6 @@ public sealed class DetailSectionLayoutStoreTests
             "Extras",
             "Management",
             "ManagedComponents",
-            "Runtime",
             "DlssStreamline",
             "DriverSettings",
             "NeuralRendering"
@@ -54,10 +53,10 @@ public sealed class DetailSectionLayoutStoreTests
             SectionOrder = ["extras", "Unknown", "runtime", "EXTRAS"]
         });
 
-        Assert.Equal(new[] { "Extras", "Runtime" }, normalized.CollapsedSections);
+        Assert.Equal(new[] { "Extras" }, normalized.CollapsedSections); // #331: Game Overrides ("Runtime") is gone
         // w14/layouts-a (#304): a missing section goes after the nearest section upstream's order puts before it.
         Assert.Equal(
-            new[] { "ManagedComponents", "Extras", "Runtime", "NeuralRendering", "DlssStreamline", "DriverSettings", "Management" },
+            new[] { "ManagedComponents", "NeuralRendering", "DlssStreamline", "DriverSettings", "Management", "Extras" },
             normalized.SectionOrder);
     }
 

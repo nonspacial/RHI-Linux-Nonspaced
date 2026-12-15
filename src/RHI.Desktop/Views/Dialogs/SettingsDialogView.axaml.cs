@@ -176,7 +176,9 @@ public sealed partial class SettingsDialogView : UserControl
         model.Host(new(current => current.UpliftEnableKey = gitcUplift.Key, gitcUplift.Reset));
         // w14 lane rows: Settings rows (build the row, add it to its card below, Host its values)
 
-        // ── General ── (upstream: Updates; Windows and Admin Mode)
+        // #330: every card in upstream 2.9.6.10's place (SettingsHandler.Navigation OnSettingsPageOpened, MainWindow.xaml); the
+        // Linux-only cards where a Windows user looks for the nearest upstream one (UPSTREAM.md, lane settings-ui).
+        // ── General ── (upstream: Updates; Windows and Admin Mode; Language and appearance)
         var parity = vm.Parity;
         // #298 (upstream SettingsHandler.UpdateCountdown): "Next check in" and "Last checked", ticking once a second while
         // Settings is open.
@@ -193,16 +195,22 @@ public sealed partial class SettingsDialogView : UserControl
         countdown.Tick += (_, _) => Tick();
         nextCheck.AttachedToVisualTree += (_, _) => countdown.Start();
         nextCheck.DetachedFromVisualTree += (_, _) => countdown.Stop();
-        cards[SettingsSections.General].Add(SettingsLayout.Card(T("Set.CardUpdates"), null,
-            SettingsLayout.Row(T("Set.NextCheckIn"), nextCheck, tip: T("Set.CheckCadenceTip")),
-            SettingsLayout.Row(T("Set.LastChecked"), lastCheck, tip: T("Set.CheckCadenceTip")),
-            parity is null ? null : SettingsLayout.Block(ParitySettingsTab.AppUpdateSection(parity.AppUpdate)),
-            updatePolicyRows.InclusionControl,
-            SettingsLayout.SubHeading(T("Set.AutomaticUpdates")),
-            SettingsLayout.Row(T("Set.AutoComponents"), SettingsLayout.OnOff(() => model.AutoUpdateComponents, v => model.AutoUpdateComponents = v, model,
-                nameof(model.AutoUpdateComponents), "AutoUpdateComponents"), T("Set.AutoComponentsHelp"), T("Win.DisabledByDefaultWhenEnabledRHI")),
-            updatePolicyRows.FollowControl,
-            SettingsLayout.Help(T("Set.OwnUpdatesNote"))));
+        // Upstream 2.9.6.4: DLSS / Streamline automatic updates left this card for DLSS / Streamline › Updates and options.
+        cards[SettingsSections.General].Add(SettingsLayout.Card(T("Set.CardUpdates"), null, null,
+            [
+                SettingsLayout.Row(T("Set.NextCheckIn"), nextCheck, tip: T("Set.CheckCadenceTip")),
+                SettingsLayout.Row(T("Set.LastChecked"), lastCheck, tip: T("Set.CheckCadenceTip")),
+                parity is null ? null : SettingsLayout.Block(ParitySettingsTab.AppUpdateSection(parity.AppUpdate)),
+            ],
+            [
+                updatePolicyRows.InclusionControl,
+                SettingsLayout.SubHeading(T("Set.AutomaticUpdates")),
+                SettingsLayout.Row(T("Set.AutoComponents"), SettingsLayout.OnOff(() => model.AutoUpdateComponents, v => model.AutoUpdateComponents = v, model,
+                    nameof(model.AutoUpdateComponents), "AutoUpdateComponents"), T("Set.AutoComponentsHelp"), T("Win.DisabledByDefaultWhenEnabledRHI")),
+                // Upstream MainWindow.xaml (Updates card, under Components): where the DLSS / Streamline updates went, then RHI's own.
+                SettingsLayout.Help(T("Set.DlssUpdatesWhere")),
+                SettingsLayout.Help(T("Set.OwnUpdatesNote")),
+            ]));
         var closeToTray = SettingsLayout.OnOff(() => model.CloseToTray, v => model.CloseToTray = v, model, nameof(model.CloseToTray), "CloseToTray");
         void SyncTray()
         {
@@ -212,10 +220,10 @@ public sealed partial class SettingsDialogView : UserControl
         ToolTip.SetShowOnDisabled(closeToTray, true);
         model.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(model.CloseToTrayEnabled)) SyncTray(); };
         SyncTray();
-        // w14/layouts-a (#306, upstream 2.9.0–2.9.3 Windows and Admin Mode): Interface size, Top bar size and Game list size,
-        // 50–200% in 5% steps, applied and saved as they change (the window's Ctrl + mouse wheel and edge drags set them too).
-        // w14 final review m6: each row follows its value (Ctrl + mouse wheel, edge drags, Reset settings), a refused save puts
-        // the dropdown back, and the refusal shows here.
+        // w14/layouts-a (#306, upstream 2.9.0–2.9.3): Interface size, Top bar size and Game list size, 50–200% in 5% steps, applied
+        // and saved as they change (the window's Ctrl + mouse wheel and edge drags set them too). w14 final review m6: each row
+        // follows its value (Ctrl + mouse wheel, edge drags, Reset settings), a refused save puts the dropdown back, and the
+        // refusal shows here.
         ComboBox SizeChoice(string name, string property, Func<int> get, Func<int, string?> set)
         {
             var labels = InterfaceSize.Options.Select(InterfaceSize.Label).ToList();
@@ -225,46 +233,52 @@ public sealed partial class SettingsDialogView : UserControl
             }, vm, property, name);
         }
         void Saved(string? refused) { if (refused is not null) Show(refused); }
-        cards[SettingsSections.General].Add(SettingsLayout.Card(T("Set.CardWindows"), null,
-            SettingsLayout.Row(T("Size.Interface"), SizeChoice("UiScale", nameof(vm.UiScale), () => vm.UiScale, vm.SetUiScale), tip: T("Size.InterfaceTip")),
-            SettingsLayout.Row(T("Size.TopBar"), SizeChoice("TopBarScale", nameof(vm.TopBarScale), () => vm.TopBarScale, vm.SetTopBarScale), tip: T("Size.TopBarTip")),
-            SettingsLayout.Row(T("Size.GameList"), SizeChoice("GameListScale", nameof(vm.GameListScale), () => vm.GameListScale, vm.SetGameListScale), tip: T("Size.GameListTip")),
-            SettingsLayout.Row(T("Set.TrayIcon"), SettingsLayout.OnOff(() => model.TrayIconEnabled, v => { model.TrayIconEnabled = v; model.TrayIconClicked(); },
-                model, nameof(model.TrayIconEnabled), "TrayIcon"), T("Win.TraySupportDependsDesktopEnvironmentKDE"), T("Win.EnableSystemTrayIconStatusNotifierItemAppIndicat")),
-            SettingsLayout.Row(T("Set.CloseToTray"), closeToTray, tip: T("Set.CloseToTrayTip")),
-            // w14/layouts-a (#303): the View mode row (Compact view) left: the top bar's layout switch replaced it, as upstream.
-            SettingsLayout.Row(T("Set.MotdAtStart"), SettingsLayout.OnOff(() => model.ShowMotdOnStartup, v => model.ShowMotdOnStartup = v, model,
-                nameof(model.ShowMotdOnStartup), "ShowMotd"), tip: T("Win.ShowEachNewMOTDOnceAt")),
-            // w14/layouts-b (#308, upstream 2.9.0 Settings › General › Windows): Controller support, saved at once.
-            SettingsLayout.Row(T("Pad.Setting"), SettingsLayout.OnOff(() => vm.SpotlightSettings.ControllerSupport,
-                v => Saved(vm.SetControllerSupport(v)), vm, nameof(vm.SpotlightSettings), "ControllerSupport"), T("Pad.SettingHelp"), T("Pad.SettingTip")),
-            // #329 (upstream 2.9.6.6, under Controller support): RHI.Cli (scripts and agents), saved and applied at once.
-            // S6: when it is on but RHI can't listen (no private runtime folder), the row says why, and so does the status line
-            // the moment it is turned on.
-            SettingsLayout.Row(T("Cli.Setting"), SettingsLayout.OnOff(() => vm.ControlSocketEnabled,
-                v => { Saved(vm.SetControlSocketEnabled(v)); if (v && vm.ControlSocketProblem is { } problem) Show(UiLocalizationService.Present(problem)); },
-                vm, nameof(vm.ControlSocketEnabled), "ControlSocket"),
-                // #329: why RHI isn't listening, in the UI language (its phrases are platform| entries; the path stays as it is)
-                vm.ControlSocketProblem is { } notListening ? T("Cli.SettingHelp") + " " + UiLocalizationService.Present(notListening) : T("Cli.SettingHelp"),
-                T("Cli.SettingTip"))));
-        // #301 (upstream 2.9.3 Settings › General › Colour theme): the theme, Custom's colours, Share / Import theme.
-        // #328 (upstream 2.9.6.4 SettingsHandler.Language): the Language row heads that card, which is then "Language and
-        // appearance"; a new pick is saved at once and shows fully after a restart, offered here with Restart now.
-        cards[SettingsSections.General].Add(SettingsLayout.Card(T("Lang.Title"), T("Lang.CardDesc"),
-            LanguageRows(model), SettingsLayout.Block(themeRows.Control)));
+        cards[SettingsSections.General].Add(SettingsLayout.Card(T("Set.CardWindows"), null, null,
+            [
+                SettingsLayout.Row(T("Set.TrayIcon"), SettingsLayout.OnOff(() => model.TrayIconEnabled, v => { model.TrayIconEnabled = v; model.TrayIconClicked(); },
+                    model, nameof(model.TrayIconEnabled), "TrayIcon"), T("Win.TraySupportDependsDesktopEnvironmentKDE"), T("Win.EnableSystemTrayIconStatusNotifierItemAppIndicat")),
+                SettingsLayout.Row(T("Set.CloseToTray"), closeToTray, tip: T("Set.CloseToTrayTip")),
+            ],
+            [
+                // w14/layouts-a (#303): the View mode row (Compact view) left: the top bar's layout switch replaced it, as upstream.
+                SettingsLayout.Row(T("Set.MotdAtStart"), SettingsLayout.OnOff(() => model.ShowMotdOnStartup, v => model.ShowMotdOnStartup = v, model,
+                    nameof(model.ShowMotdOnStartup), "ShowMotd"), tip: T("Win.ShowEachNewMOTDOnceAt")),
+                // w14/layouts-b (#308, upstream 2.9.0 Settings › General › Windows): Controller support, saved at once.
+                SettingsLayout.Row(T("Pad.Setting"), SettingsLayout.OnOff(() => vm.SpotlightSettings.ControllerSupport,
+                    v => Saved(vm.SetControllerSupport(v)), vm, nameof(vm.SpotlightSettings), "ControllerSupport"), T("Pad.SettingHelp"), T("Pad.SettingTip")),
+                // #329 (upstream 2.9.6.6 SettingsHandler.ControlPipe: the row under Controller support): RHI.Cli (scripts and agents),
+                // saved and applied at once. S6: when it is on but RHI can't listen (no private runtime folder), the row says why, and
+                // so does the status line the moment it is turned on.
+                SettingsLayout.Row(T("Cli.Setting"), SettingsLayout.OnOff(() => vm.ControlSocketEnabled,
+                    v => { Saved(vm.SetControlSocketEnabled(v)); if (v && vm.ControlSocketProblem is { } problem) Show(UiLocalizationService.Present(problem)); },
+                    vm, nameof(vm.ControlSocketEnabled), "ControlSocket"),
+                    // #329: why RHI isn't listening, in the UI language (its phrases are platform| entries; the path stays as it is)
+                    vm.ControlSocketProblem is { } notListening ? T("Cli.SettingHelp") + " " + UiLocalizationService.Present(notListening) : T("Cli.SettingHelp"),
+                    T("Cli.SettingTip")),
+            ]));
+        // #301/#328 (upstream 2.9.6.4 SettingsHandler.Theme + .Language): Language and appearance — the Language row and the colour
+        // theme on the left, the interface, top bar and game list sizes on the right.
+        cards[SettingsSections.General].Add(SettingsLayout.Card(T("Lang.Title"), T("Lang.CardDesc"), null,
+            [LanguageRows(model), SettingsLayout.Block(themeRows.Control)],
+            [
+                SettingsLayout.Row(T("Size.Interface"), SizeChoice("UiScale", nameof(vm.UiScale), () => vm.UiScale, vm.SetUiScale), tip: T("Size.InterfaceTip")),
+                SettingsLayout.Row(T("Size.TopBar"), SizeChoice("TopBarScale", nameof(vm.TopBarScale), () => vm.TopBarScale, vm.SetTopBarScale), tip: T("Size.TopBarTip")),
+                SettingsLayout.Row(T("Size.GameList"), SizeChoice("GameListScale", nameof(vm.GameListScale), () => vm.GameListScale, vm.SetGameListScale), tip: T("Size.GameListTip")),
+            ]));
 
-        // ── Accounts & Data ── (upstream: Accounts and mod data — GitHub token, Nexus Mods)
+        // ── Accounts & Data ── (upstream: Accounts and mod data — GitHub token | Nexus Mods; Artwork)
         if (parity is not null)
-            cards[SettingsSections.Accounts].Add(SettingsLayout.Card(T("Set.CardAccounts"), null,
-                SettingsLayout.Block(ParitySettingsTab.GitHubTokenSection(parity.GitHubToken)),
-                SettingsLayout.Block(ParitySettingsTab.NexusSection(parity.NexusAccount))));
-        // w14/layouts-b (#305, upstream 2.9.5 beta): SteamGridDB API key, for Spotlight › Artwork's community covers and banners.
+            cards[SettingsSections.Accounts].Add(SettingsLayout.Card(T("Set.CardAccounts"), null, null,
+                [SettingsLayout.Block(ParitySettingsTab.GitHubTokenSection(parity.GitHubToken))],
+                [SettingsLayout.Block(ParitySettingsTab.NexusSection(parity.NexusAccount))]));
+        // w14/layouts-b (#305, upstream 2.9.5): the SteamGridDB API key, in upstream 2.9.6's Artwork card.
         if (vm.SteamGridDbKey is { } sgdbKey)
-            cards[SettingsSections.Accounts].Add(SettingsLayout.Card(T("Sgdb.KeyTitle"), null, SettingsLayout.Block(SteamGridDbKeySection.Create(sgdbKey))));
+            cards[SettingsSections.Accounts].Add(SettingsLayout.Card(T("Artwork"), T("Sgdb.KeyTitle"), null,
+                [SettingsLayout.Block(SteamGridDbKeySection.Create(sgdbKey))]));
 
-        // ── ReShade & RenoDX ── (upstream: Keys, screenshots and brightness; Shaders and addons)
+        // ── ReShade, RenoDX & Luma ── (upstream: Keys, screenshots and brightness; Shaders and addons; Luma once Luma's builds are out)
         var screenshotFolder = SettingsLayout.Text(() => model.ScreenshotPath, v => model.ScreenshotPath = v, model, nameof(model.ScreenshotPath),
-            T("Win.OptionalScreenshotFolder"), "ScreenshotPath");
+            T("Win.OptionalScreenshotFolder"), "ScreenshotPath", minWidth: 200);
         var browseScreenshots = SettingsLayout.Button(T("Win.Browse"), T("Set.ScreenshotBrowseTip"));
         browseScreenshots.Command = model.BrowseScreenshotsCommand;
         var applyToGame = SettingsLayout.Button(T("Set.ApplyToSelectedGame"), T("Set.ApplyToSelectedGameTip"), "ApplyReShadeDefaultsToGame");
@@ -275,46 +289,56 @@ public sealed partial class SettingsDialogView : UserControl
             ToolTip.SetShowOnDisabled(applyToGame, true);
             SettingsLayout.Tip(applyToGame, T("Set.ApplyToSelectedGameGreyed")); // #302
         }
-        cards[SettingsSections.ReShade].Add(SettingsLayout.Card(T("Set.CardKeys"), null,
-            SettingsLayout.SubHeading(T("Set.KeysAndScreenshots"), T("Set.KeysAndScreenshotsTip")),
-            SettingsLayout.Row(T("Set.OverlayKey"), overlayHotkey.Control, T("Win.DefaultHomeRHIStoresHotkeyFormat"), T("Set.OverlayKeyTip")),
-            SettingsLayout.Row(T("Set.ScreenshotKey"), screenshotHotkey.Control, T("Win.DefaultPrintScreenRHIStoresHotkey"), T("Set.ScreenshotKeyTip")),
-            SettingsLayout.Row(T("Win.ScreenshotFolder"), SettingsLayout.Buttons(screenshotFolder, browseScreenshots), T("Win.EmptyKeepsSavePathAlreadyConfigured"), T("Set.ScreenshotFolderTip")),
-            SettingsLayout.Row(T("Set.FolderPerGame"), SettingsLayout.OnOff(() => model.PerGameScreenshots, v => model.PerGameScreenshots = v, model,
-                nameof(model.PerGameScreenshots), "PerGameScreenshots"), tip: T("Win.CreateScreenshotSubfolderEachGame")),
-            iniRows.KeysControl,
-            SettingsLayout.Block(applyToGame),
-            peakRows.Control));
+        cards[SettingsSections.ReShade].Add(SettingsLayout.Card(T("Set.CardKeys"), null, null,
+            [
+                SettingsLayout.SubHeading(T("Set.KeysAndScreenshots"), T("Set.KeysAndScreenshotsTip")),
+                SettingsLayout.Row(T("Set.OverlayKey"), overlayHotkey.Control, T("Win.DefaultHomeRHIStoresHotkeyFormat"), T("Set.OverlayKeyTip")),
+                SettingsLayout.Row(T("Set.ScreenshotKey"), screenshotHotkey.Control, T("Win.DefaultPrintScreenRHIStoresHotkey"), T("Set.ScreenshotKeyTip")),
+                SettingsLayout.Row(T("Win.ScreenshotFolder"), SettingsLayout.Buttons(screenshotFolder, browseScreenshots), T("Win.EmptyKeepsSavePathAlreadyConfigured"), T("Set.ScreenshotFolderTip")),
+                SettingsLayout.Row(T("Set.FolderPerGame"), SettingsLayout.OnOff(() => model.PerGameScreenshots, v => model.PerGameScreenshots = v, model,
+                    nameof(model.PerGameScreenshots), "PerGameScreenshots"), tip: T("Win.CreateScreenshotSubfolderEachGame")),
+            ],
+            [iniRows.KeysControl, SettingsLayout.Block(applyToGame), peakRows.Control]));
         var watchFolder = SettingsLayout.Text(() => model.AddonWatchFolder, v => model.AddonWatchFolder = v, model, nameof(model.AddonWatchFolder),
-            T("Win.OptionalWatchedFolderDefaultDownloads"), "AddonWatchFolder");
+            T("Win.OptionalWatchedFolderDefaultDownloads"), "AddonWatchFolder", minWidth: 200);
         var browseWatch = SettingsLayout.Button(T("Win.Browse"), T("Set.WatchBrowseTip"));
         browseWatch.Command = model.BrowseWatchFolderCommand;
-        cards[SettingsSections.ReShade].Add(SettingsLayout.Card(T("Set.CardShaders"), null,
-            SettingsLayout.Block(shaderSets.Control),
-            SettingsLayout.Row(T("Set.DownloadAllShaders"), SettingsLayout.OnOff(() => model.CacheAllShaders, v => model.CacheAllShaders = v, model,
-                nameof(model.CacheAllShaders), "CacheAllShaders"), T("Win.KeepsDownloadedShaderPacksRHIXDG"), T("Set.DownloadAllShadersTip")),
-            SettingsLayout.Row(T("Set.WatchAddons"), SettingsLayout.OnOff(() => model.AddonWatcherEnabled, v => model.AddonWatcherEnabled = v, model,
-                nameof(model.AddonWatcherEnabled), "AddonWatcher"), tip: T("Win.WatchSelectedFolderDownloadedAddOns")),
-            SettingsLayout.Row(T("Set.AddonWatchFolder"), SettingsLayout.Buttons(watchFolder, browseWatch), T("Win.NativeLinuxWatcherNeverDeletesSource"), T("Set.AddonWatchFolderTip"))));
-        // Linux: the default ReShade channel and ReShade.ini search paths (upstream keeps the channel per game only).
-        cards[SettingsSections.ReShade].Add(SettingsLayout.Card(T("Set.CardReShadeDefaults"), T("Win.NativeLinuxPersistenceRHICompatibleSettings"),
-            SettingsLayout.Row(T("Win.DefaultReShadeChannel"), SettingsLayout.Choice(model.ReShadeChannels, () => model.ReShadeChannel, v => model.ReShadeChannel = v, model,
-                nameof(model.ReShadeChannel), "ReShadeChannel"), tip: T("Set.DefaultChannelTip")),
-            SettingsLayout.Row(T("Set.ManageIni"), SettingsLayout.OnOff(() => model.ManageIni, v => model.ManageIni = v, model, nameof(model.ManageIni), "ManageIni"),
-                tip: T("Win.ManageReShadeIniSearchPaths"))));
+        cards[SettingsSections.ReShade].Add(SettingsLayout.Card(T("Set.CardShaders"), null, null,
+            [SettingsLayout.Block(shaderSets.Control)],
+            [
+                SettingsLayout.Row(T("Set.DownloadAllShaders"), SettingsLayout.OnOff(() => model.CacheAllShaders, v => model.CacheAllShaders = v, model,
+                    nameof(model.CacheAllShaders), "CacheAllShaders"), T("Win.KeepsDownloadedShaderPacksRHIXDG"), T("Set.DownloadAllShadersTip")),
+                SettingsLayout.Row(T("Set.WatchAddons"), SettingsLayout.OnOff(() => model.AddonWatcherEnabled, v => model.AddonWatcherEnabled = v, model,
+                    nameof(model.AddonWatcherEnabled), "AddonWatcher"), tip: T("Win.WatchSelectedFolderDownloadedAddOns")),
+                SettingsLayout.Row(T("Set.AddonWatchFolder"), SettingsLayout.Buttons(watchFolder, browseWatch), T("Win.NativeLinuxWatcherNeverDeletesSource"), T("Set.AddonWatchFolderTip")),
+            ]));
+        // Linux: the default ReShade channel and ReShade.ini search paths (upstream keeps the channel per game only), after
+        // upstream's cards, where its Luma card goes once Luma's own builds are out.
+        cards[SettingsSections.ReShade].Add(SettingsLayout.Card(T("Set.CardReShadeDefaults"), T("Win.NativeLinuxPersistenceRHICompatibleSettings"), null,
+            [
+                SettingsLayout.Row(T("Win.DefaultReShadeChannel"), SettingsLayout.Choice(model.ReShadeChannels, () => model.ReShadeChannel, v => model.ReShadeChannel = v, model,
+                    nameof(model.ReShadeChannel), "ReShadeChannel"), tip: T("Set.DefaultChannelTip")),
+            ],
+            [
+                SettingsLayout.Row(T("Set.ManageIni"), SettingsLayout.OnOff(() => model.ManageIni, v => model.ManageIni = v, model, nameof(model.ManageIni), "ManageIni"),
+                    tip: T("Win.ManageReShadeIniSearchPaths")),
+            ]));
 
-        // ── Display & HDR ── (upstream: Display › When a game starts; #312 the HDR / Resolution buttons)
-        cards[SettingsSections.Display].Add(SettingsLayout.Card(T("Set.CardDisplay"), null,
-            SettingsLayout.SubHeading(T("Set.WhenAGameStarts")),
-            SettingsLayout.Help(T("Set.WhenAGameStartsHelp")),
-            SettingsLayout.Row(T("Set.HdrButton"), SettingsLayout.ShowHide(() => model.ShowHdrLaunchButton, v => model.ShowHdrLaunchButton = v, model,
-                nameof(model.ShowHdrLaunchButton), "ShowHdrLaunchButton"), tip: T("Set.HdrButtonTip")),
-            SettingsLayout.Row(T("Set.ResButton"), SettingsLayout.ShowHide(() => model.ShowResLaunchButton, v => model.ShowResLaunchButton = v, model,
-                nameof(model.ShowResLaunchButton), "ShowResLaunchButton"), tip: T("Set.ResButtonTip"))));
-        // w14/display-modes (#311, upstream 2.9.3 Settings › Display › Display modes): after the When a game starts card.
-        cards[SettingsSections.Display].Add(new DisplayModesSettingsCard(vm.DisplayModes, () => TopLevel.GetTopLevel(this) as Window).Control);
+        // ── Displays ── upstream's Monitors, Colour, DLDSR and RTX Video are NVIDIA Control Panel / Windows display settings with
+        // no Linux card yet, so the section stays out of the page until a card goes in it (UPSTREAM.md, lane settings-ui).
 
-        // ── DLSS / Streamline ── (upstream: Defaults; Indicator, frame generation and batch deploy)
+        // ── Launch & presets ── (upstream 2.9.6.4: When a game starts; Display modes; Tune presets)
+        cards[SettingsSections.Launch].Add(SettingsLayout.Card(T("Set.WhenAGameStarts"), T("Set.WhenAGameStartsHelp"), null,
+            [
+                SettingsLayout.Row(T("Set.HdrButton"), SettingsLayout.ShowHide(() => model.ShowHdrLaunchButton, v => model.ShowHdrLaunchButton = v, model,
+                    nameof(model.ShowHdrLaunchButton), "ShowHdrLaunchButton"), tip: T("Set.HdrButtonTip")),
+                SettingsLayout.Row(T("Set.ResButton"), SettingsLayout.ShowHide(() => model.ShowResLaunchButton, v => model.ShowResLaunchButton = v, model,
+                    nameof(model.ShowResLaunchButton), "ShowResLaunchButton"), tip: T("Set.ResButtonTip")),
+            ]));
+        // w14/display-modes (#311): Display modes, after When a game starts (upstream 2.9.6.4 moved it here from Display).
+        cards[SettingsSections.Launch].Add(new DisplayModesSettingsCard(vm.DisplayModes, () => TopLevel.GetTopLevel(this) as Window).Control);
+
+        // ── DLSS / Streamline ── (upstream: Defaults; Updates and options)
         Control Version(string label, VersionChoice choice) => SettingsLayout.Row(label,
             SettingsLayout.Choice(choice.Items, () => choice.Selected, v => choice.Selected = v, choice, nameof(VersionChoice.Selected), minWidth: 200));
         Control Preset(PresetChoice choice)
@@ -325,47 +349,73 @@ public sealed partial class SettingsDialogView : UserControl
             choice.PropertyChanged += (_, _) => combo.SelectedItem = choice.Selected;
             return SettingsLayout.Row(choice.Label, combo, tip: choice.Tip);
         }
-        cards[SettingsSections.Dlss].Add(SettingsLayout.Card(T("Set.CardDefaults"), T("Win.QuickApplyBatchApplyReplaceOnly"),
-            Version(T("Win.SuperResolutionNvngxDlssDll"), model.DefaultDlss),
-            Version(T("Win.RayReconstructionNvngxDlssdDll"), model.DefaultDlssd),
-            Version(T("Win.FrameGenerationNvngxDlssgDll"), model.DefaultDlssg),
-            Version(T("Win.NeuralRenderingNvngxDlssnrDll"), model.DefaultDlssnr),
-            Version("Streamline", model.DefaultStreamline),
-            SettingsLayout.SubHeading(T("Dp.DefaultPresets"), model.DefaultPresetsTip),
-            Preset(model.DefaultSrPreset),
-            Preset(model.DefaultRrPreset),
-            Preset(model.DefaultFgPreset),
-            SettingsLayout.Help(T("Set.AutoDlssWhere"))));
+        cards[SettingsSections.Dlss].Add(SettingsLayout.Card(T("Set.CardDefaults"), T("Win.QuickApplyBatchApplyReplaceOnly"), null,
+            [
+                Version(T("Win.SuperResolutionNvngxDlssDll"), model.DefaultDlss),
+                Version(T("Win.RayReconstructionNvngxDlssdDll"), model.DefaultDlssd),
+                Version(T("Win.FrameGenerationNvngxDlssgDll"), model.DefaultDlssg),
+                Version(T("Win.NeuralRenderingNvngxDlssnrDll"), model.DefaultDlssnr),
+                Version("Streamline", model.DefaultStreamline),
+            ],
+            [
+                SettingsLayout.SubHeading(T("Dp.DefaultPresets"), model.DefaultPresetsTip),
+                Preset(model.DefaultSrPreset),
+                Preset(model.DefaultRrPreset),
+                Preset(model.DefaultFgPreset),
+            ]));
         var batch = SettingsLayout.Primary(T("Set.BatchDeploy"), T("Ui.BatchDlssTip"), "SettingsBatchDeploy");
         batch.Click += (_, _) => model.OpenDlssBatch?.Invoke();
         batch.IsEnabled = model.OpenDlssBatch is not null && vm.CanOpenDlssBatch;
         ToolTip.SetShowOnDisabled(batch, true);
         if (!batch.IsEnabled) SettingsLayout.Tip(batch, T("Set.BatchDeployGreyed")); // #302
-        cards[SettingsSections.Dlss].Add(SettingsLayout.Card(T("Set.CardBatch"), null,
-            SettingsLayout.Help(T("Set.BatchDeployHelp")),
-            SettingsLayout.Block(batch)));
+        // Upstream 2.9.6.4 Updates and options: the DLSS indicator and Dynamic multi frame generation on the left (NVIDIA driver
+        // profile settings, not ported: UPSTREAM.md), Automatic updates then Batch deploy on the right; on Linux that right
+        // column is the card.
+        cards[SettingsSections.Dlss].Add(SettingsLayout.Card(T("Updates and options"), null, null,
+            [SettingsLayout.SubHeading(T("Set.AutomaticUpdates")), updatePolicyRows.FollowControl,
+             SettingsLayout.SubHeading(T("Set.CardBatch")), SettingsLayout.Help(T("Set.BatchDeployHelp")), SettingsLayout.Block(batch)]));
 
-        // ── Driver Settings ── (upstream: NVIDIA driver profile defaults; Linux: per-game launch settings, see the note)
+        // ── Driver Settings ── (upstream: Driver updates; Driver defaults; Profiles. Linux: per-game launch settings, see the note)
         // #310 (upstream 2.8.9 Driver Settings › FPS Limit): on Linux the global cap is a launch variable (DXVK_FRAME_RATE /
         // VKD3D_FRAME_RATE), as the card's note describes for the per-game NVIDIA settings.
-        cards[SettingsSections.Driver].Add(SettingsLayout.Card(T("Set.CardDriverDefaults"), T("Set.DriverDefaultsLinux"),
-            SettingsLayout.Row(T("Fps.Label"), fpsRow.Control, T("Fps.GlobalNote"), T("Fps.GlobalTip"))));
+        cards[SettingsSections.Driver].Add(SettingsLayout.Card(T("Set.CardDriverDefaults"), T("Set.DriverDefaultsShort"), T("Set.DriverDefaultsLinux"),
+            [SettingsLayout.Row(T("Fps.Label"), fpsRow.Control, T("Fps.GlobalNote"), T("Fps.GlobalTip"))]));
 
-        // ── Components ── (upstream: ReLimiter and OptiScaler; GITC Uplift; Custom OptiScaler builds)
+        // ── Components ── (upstream: ReLimiter and OptiScaler, with OptiScaler's Custom builds in its column; GITC Uplift and HSF keys)
         optiScalerTemplates.PlaceAfterDlssInputs(optiScalerMenuKey.Control);
-        cards[SettingsSections.Components].Add(SettingsLayout.Card(T("Set.CardReLimiterOptiScaler"), null,
-            relimiterRows.Control,
-            optiScalerTemplates.Control));
+        cards[SettingsSections.Components].Add(SettingsLayout.Card(T("Set.CardReLimiterOptiScaler"), null, null,
+            [relimiterRows.Control],
+            [
+                optiScalerTemplates.Control,
+                // #271 (applies at once). Upstream 2.9.6.4: under OptiScaler's defaults, headed Custom builds.
+                SettingsLayout.CardHead(T("Custom builds"), T("Osc.Short"), T("Osc.Description"), asSubHeading: true),
+                Untitled(new OptiScalerCustomBuildsSettingsRows(vm.OptiScalerCustomBuilds).Control),
+            ]));
         cards[SettingsSections.Components].Add(gitcUplift.Control);
-        cards[SettingsSections.Components].Add(SettingsLayout.Card(T("Osc.Title"), null,
-            Untitled(new OptiScalerCustomBuildsSettingsRows(vm.OptiScalerCustomBuilds).Control))); // #271 (applies at once)
 
-        // ── Tools & Maintenance ── (upstream: Custom game folders first, Tools, Troubleshooting)
-        cards[SettingsSections.Tools].Add(SettingsLayout.Card(T("CustomFolders.Tab"), null,
-            Unwrap(CustomGameFoldersSettingsTab.Create(vm, Show, model.PickFolder)))); // #293
-        if (Unwrap(XboxFoldersSettingsTab.Create(vm.Settings.XboxFolders, Show, model.PickFolder)) is { } xbox) // w3/scan (#90)
-            cards[SettingsSections.Tools].Add(SettingsLayout.Card(XboxFoldersPresenter.Label, null, xbox));
-        // #321 (upstream 2.9.6.6: after Backup and restore, else after the game library cards): Data location.
+        // ── Overlay & Achievements ── (upstream 2.9.5: RHI overlay; Achievements. The RHI overlay is not on Linux.)
+        // w14/layouts-b (#307, upstream 2.9.2): Steam (off by default) and Show hidden, saved at once.
+        cards[SettingsSections.Overlay].Add(SettingsLayout.Card(T("Ach.Section"), T("Ach.StoresHelp"), null,
+            [
+                SettingsLayout.Row("Steam", SettingsLayout.OnOff(() => vm.Achievements.SteamOn, v => Saved(vm.Achievements.SetSteamOn(v)),
+                    vm, nameof(vm.SpotlightSettings), "SteamAchievements"), tip: T("Ach.SteamTip")),
+                SettingsLayout.Row(T("Ach.ShowHidden"), SettingsLayout.OnOff(() => vm.Achievements.ShowHidden, v => Saved(vm.Achievements.SetShowHidden(v)),
+                    vm, nameof(vm.SpotlightSettings), "AchievementsShowHidden"), tip: T("Ach.ShowHiddenTip")),
+            ]));
+
+        // ── Tools & Maintenance ── (upstream 2.9.6.10: Game library; Backup and restore; ZeroHook; Data location; Tools; Troubleshooting)
+        // Upstream 2.9.5 Game library: Custom game folders | Removed games. Linux: the Xbox app folders sit with the custom folders.
+        var xbox = Unwrap(XboxFoldersSettingsTab.Create(vm.Settings.XboxFolders, Show, model.PickFolder)); // w3/scan (#90)
+        cards[SettingsSections.Tools].Add(SettingsLayout.Card(T("Game library"), null, null,
+            [
+                SettingsLayout.SubHeading(T("CustomFolders.Tab")),
+                Unwrap(CustomGameFoldersSettingsTab.Create(vm, Show, model.PickFolder)), // #293
+                xbox is null ? null : SettingsLayout.SubHeading(XboxFoldersPresenter.Label),
+                xbox,
+            ],
+            [SettingsLayout.SubHeading(T("Removed.Tab")), Unwrap(RemovedGamesSettingsTab.Create(vm, Show))])); // #293 Removed games
+        // #321 (upstream 2.9.6.6 SettingsHandler.DataLocation: after Backup and restore, else after the Game library card): Data
+        // location, before Tools.
         cards[SettingsSections.Tools].Add(DataLocationSettingsCard.Create(vm.DataLocation, model.OpenFolder, Show));
         var paths = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto"), ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 14, RowSpacing = 6 };
         void PathRow(int row, string label, string path)
@@ -388,18 +438,19 @@ public sealed partial class SettingsDialogView : UserControl
             button.Command = command;
             return button;
         }
-        cards[SettingsSections.Tools].Add(SettingsLayout.Card(T("Set.CardTools"), null,
-            SettingsLayout.SubHeading(T("Set.DeployToMany")),
-            iniRows.Control,
-            SettingsLayout.SubHeading(T("Set.FoldersAndLogs"), T("Set.FoldersAndLogsTip")),
-            SettingsLayout.Block(paths),
-            SettingsLayout.Block(SettingsLayout.Buttons(
-                Folder(T("Win.OpenConfiguration"), T("Set.OpenConfigurationTip"), model.OpenConfigurationCommand),
-                Folder(T("Win.OpenCache"), T("Set.OpenCacheTip"), model.OpenCacheCommand),
-                Folder(T("Win.OpenData"), T("Set.OpenDataTip"), model.OpenDataCommand))),
-            Untitled(SupportSettingsTab.Create(vm.Support, Show, model.OpenFolder, model.CopyText).Content as Control), // #192 Copy logs, Open logs folder, Export game data
-            SettingsLayout.Row(T("Win.VerboseLogging"), SettingsLayout.OnOff(() => model.VerboseLogging, v => model.VerboseLogging = v, model,
-                nameof(model.VerboseLogging), "VerboseLogging"), T("Win.PreferencePersistedComponentLogsRemainUnder"))));
+        cards[SettingsSections.Tools].Add(SettingsLayout.Card(T("Set.CardTools"), null, null,
+            [SettingsLayout.SubHeading(T("Set.DeployToMany")), iniRows.Control],
+            [
+                SettingsLayout.SubHeading(T("Set.FoldersAndLogs"), T("Set.FoldersAndLogsTip")),
+                SettingsLayout.Block(paths),
+                SettingsLayout.Block(SettingsLayout.Buttons(
+                    Folder(T("Win.OpenConfiguration"), T("Set.OpenConfigurationTip"), model.OpenConfigurationCommand),
+                    Folder(T("Win.OpenCache"), T("Set.OpenCacheTip"), model.OpenCacheCommand),
+                    Folder(T("Win.OpenData"), T("Set.OpenDataTip"), model.OpenDataCommand))),
+                Untitled(SupportSettingsTab.Create(vm.Support, Show, model.OpenFolder, model.CopyText).Content as Control), // #192 Copy logs, Open logs folder, Export game data
+                SettingsLayout.Row(T("Win.VerboseLogging"), SettingsLayout.OnOff(() => model.VerboseLogging, v => model.VerboseLogging = v, model,
+                    nameof(model.VerboseLogging), "VerboseLogging"), T("Win.PreferencePersistedComponentLogsRemainUnder")),
+            ]));
         // Upstream 2.9.4 Troubleshooting: Full refresh first. (Its Purge staging files keeps shaders; RHI Linux has one cache,
         // and Clear cache deletes all of it, shaders included: see UPSTREAM.md.)
         var fullRefresh = SettingsLayout.Danger(T("Set.FullRefresh"), T("Set.FullRefreshTip"), "SettingsFullRefresh");
@@ -421,17 +472,8 @@ public sealed partial class SettingsDialogView : UserControl
             if (await SettingsLayout.ConfirmAsync(TopLevel.GetTopLevel(this) as Window, T("Ui.ResetSettings"), T("Set.ResetSettingsAsk"), T("Ui.ResetSettings")))
                 model.ResetCommand.Execute(null);
         };
-        cards[SettingsSections.Tools].Add(SettingsLayout.Card(T("Set.CardTroubleshooting"), T("Set.TroubleshootingDesc"),
-            SettingsLayout.Block(SettingsLayout.Buttons(fullRefresh, clearCache, reset)),
-            SettingsLayout.Help(T("Win.ClearCacheRemovesOnlyRHILinux")),
-            SettingsLayout.SubHeading(T("Removed.Tab")),
-            Unwrap(RemovedGamesSettingsTab.Create(vm, Show)))); // #293 Removed games
-        // w14/layouts-b (#307, upstream 2.9.2 Settings › Achievements): Steam (off by default) and Show hidden, saved at once.
-        cards[SettingsSections.Achievements].Add(SettingsLayout.Card(T("Ach.Stores"), T("Ach.StoresHelp"),
-            SettingsLayout.Row("Steam", SettingsLayout.OnOff(() => vm.Achievements.SteamOn, v => Saved(vm.Achievements.SetSteamOn(v)),
-                vm, nameof(vm.SpotlightSettings), "SteamAchievements"), tip: T("Ach.SteamTip")),
-            SettingsLayout.Row(T("Ach.ShowHidden"), SettingsLayout.OnOff(() => vm.Achievements.ShowHidden, v => Saved(vm.Achievements.SetShowHidden(v)),
-                vm, nameof(vm.SpotlightSettings), "AchievementsShowHidden"), tip: T("Ach.ShowHiddenTip"))));
+        cards[SettingsSections.Tools].Add(SettingsLayout.Card(T("Set.CardTroubleshooting"), T("Set.TroubleshootingDesc"), null,
+            [SettingsLayout.Block(SettingsLayout.Buttons(fullRefresh, clearCache, reset)), SettingsLayout.Help(T("Win.ClearCacheRemovesOnlyRHILinux"))]));
         // w14 lane rows: Settings cards (add to cards[SettingsSections.<Key>])
         return cards;
     }
@@ -499,7 +541,9 @@ public sealed partial class SettingsDialogView : UserControl
         _searchPanel.Children.Add(searchRow);
         _navList.Children.Add(_searchPanel);
 
-        foreach (var key in SettingsSections.Order)
+        // #330: Displays (upstream's cards are Windows display settings) is left out of the page and the index while it has no
+        // card, and comes back by itself once a card is added to it.
+        foreach (var key in SettingsSections.Order.Where(k => cards[k].Count > 0 || !SettingsSections.HiddenWhileEmpty.Contains(k)))
         {
             var panel = new StackPanel { Spacing = 12, Name = "SettingsSection" + key, Tag = "Section:" + key };
             panel.Children.Add(SettingsLayout.SectionHeader(SettingsSections.Title(key), SettingsSections.Description(key)));
@@ -541,11 +585,17 @@ public sealed partial class SettingsDialogView : UserControl
         root.SizeChanged += (_, e) => UpdateLayoutMode(e.NewSize.Width);
         if (this.FindControl<Panel>("PageHost") is { } host) host.Children.Add(root);
 
-        _current = model.LastSection;
+        _current = Shown(model.LastSection);
         SetHighlight(_current);
         // Reopens where it was left (upstream SettingsLastSection): once laid out, the last section is scrolled to.
         AttachedToVisualTree += (_, _) => RestoreWhenLaidOut(0);
     }
+
+    /// <summary>The section if the page shows it, else General (a saved section with no card on Linux).</summary>
+    private string Shown(string key) => _sections.Any(s => s.Key == key) ? key : SettingsSections.General;
+
+    /// <summary>The sections the page shows, in order (tests).</summary>
+    internal IReadOnlyList<string> ShownSections => _sections.Select(s => s.Key).ToList();
 
     private void RestoreWhenLaidOut(int attempt)
     {
@@ -599,7 +649,7 @@ public sealed partial class SettingsDialogView : UserControl
     private void ShowSection(string key, bool scroll)
     {
         if (_scroll is null || _content is null) return;
-        _current = SettingsSections.Restore(key);
+        _current = Shown(SettingsSections.Restore(key));
         var tabbed = _model?.Tabbed == true;
         foreach (var section in _sections) section.Panel.IsVisible = !tabbed || section.Key == _current;
         SetHighlight(_current);
@@ -792,6 +842,7 @@ public sealed partial class SettingsDialogView : UserControl
             var title = SettingsSections.Title(section.Key);
             Border? card = null;
             string? cardTitle = null, subHeading = null;
+            var headIndex = -1; // the entry of the card title or heading a More link belongs to
             // Where a setting is, as upstream's results show it: "Section › Card › Sub-heading".
             string Context() => string.Join(" › ", new[] { title, cardTitle, subHeading }.Where(t => !string.IsNullOrWhiteSpace(t)));
             void Walk(ILogical node)
@@ -802,7 +853,17 @@ public sealed partial class SettingsDialogView : UserControl
                     case Border border when border.Classes.Contains("settingsCard"):
                         card = border;
                         cardTitle = subHeading = null;
+                        headIndex = -1;
                         break;
+                    case Button { Classes: var classes } more when classes.Contains("settingsMore"):
+                        // #330: a folded explanation is searched as its card's (or heading's) description, as upstream's
+                        // More link holds it in its tooltip while it is folded.
+                        if (headIndex >= 0 && ToolTip.GetTip(more) is string folded)
+                            entries[headIndex] = entries[headIndex] with
+                            {
+                                Tooltip = string.Join("\n", new[] { entries[headIndex].Tooltip, folded }.Where(t => !string.IsNullOrWhiteSpace(t)))
+                            };
+                        return;
                     case TextBlock text when !string.IsNullOrWhiteSpace(text.Text):
                         if (text.Classes.Contains("settingsHelp"))
                         {
@@ -814,6 +875,7 @@ public sealed partial class SettingsDialogView : UserControl
                         if (text.Classes.Contains("settingsCardTitle"))
                         {
                             entries.Add(new(text.Text!, ToolTip.GetTip(text) as string, section.Key, title, text, card));
+                            headIndex = entries.Count - 1;
                             cardTitle = text.Text;
                             return;
                         }
@@ -821,6 +883,7 @@ public sealed partial class SettingsDialogView : UserControl
                         {
                             subHeading = null;
                             entries.Add(new(text.Text!, ToolTip.GetTip(text) as string, section.Key, Context(), text, card));
+                            headIndex = entries.Count - 1;
                             subHeading = text.Text;
                             return;
                         }

@@ -9,6 +9,6 @@ public sealed partial class MainWindow
 {
     private void DxvkHdrSettings_Click(object? sender, RoutedEventArgs e) => RunUiSafe(()
         => sender is Button { DataContext: ComponentRowViewModel { HasDxvkHdrSettings: true } } && DataContext is MainWindowViewModel { SelectedGame: { } game } vm
-            ? ShowFittedDialogAsync(DxvkHdrSettingsDialog.Create(vm.DxvkHdr, game.Name))
+            ? ShowFittedDialogAsync(DxvkHdrSettingsDialog.Create(vm.DxvkHdr, game.Name, vm))
             : Task.CompletedTask);
 }

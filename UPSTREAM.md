@@ -3270,3 +3270,78 @@ Not ported here:
   - *Deleting the Custom mode a game is in.* Upstream turns the game's mode off, then deletes its Custom mode and saves. RHI Linux saves display-modes.json first, as it will be without the mode, and only then turns the mode off and puts the game's settings back (in rhi-cli and in the game's ⚙ alike). If that save fails, the request fails and nothing has changed, in RHI or on disk. Why: a turn-off that ran before a failed save left the game's settings changed while the file still said it was in Custom.
 - **Linux additions in replies** (the contract test allows only these): `status` and each `list` entry add `nativeLinux` (a game that runs natively gets no Windows component: `refused`); `describe` adds `notAvailable` (the targets and commands below, with why) and `platform` ("linux"); `settings` adds `languages`, `reshadeChannel` and `configFolder`; `settings set --restart` adds a `note`, and `problems` when it didn't restart because something was running; `display-mode custom --delete` adds `restored` (false when the game was in its Custom mode and not every normal value could be written back, or they couldn't be saved in game-library.json, the reason then in `problems`: they stay pending, as in the window, and Off writes them again).
 - **Not available, answered under upstream's name** (error `not_available`, exit 1; `describe` lists them). Not on Linux: `driver-settings --reset` (there is no NVIDIA driver profile under Wine/Proton; RHI sets each game's NVIDIA settings as launch variables, #211) and `settings set --driver-branch` (the Linux driver comes from the distribution's packages); the `dxvk` Extra (Wine and Proton already run Direct3D 8–11 through DXVK; DX9 HDR is the DXVK HDR build). Not yet, each waiting for the wave-15 lane that ports the feature: Tune (`tune …`, `untune`, #347), `game uninstall` (#341), `launch --safe-mode` and `game mods-back` (#342), `refresh <game>` (#345), `custom-dll …` (#348), `gyro4all` (#365), `display-layout` (#372), `monitor …` (#371), `driver status | check` (#374), `driver-settings` (#373), `zerohook` and `ultraplus-manager` (#368), `app-update` (#323), `game times | activity | changes | news | about | notes` (#338), `reshade-settings`, `reshade-write-all`, `addons` (#349), `optiscaler-settings` (#370), `game overrides` (#331), `dlss preset` and the batch's `--sr-preset` / `--rr-preset` / `--fg-preset` (DLSS presets are each game's NVIDIA settings in its ⚙), `cache clear nvidia-shaders`, the `neural-sliders` (#369), `bfi-presenter` (#360) and `dgvoodoo2` targets, `install neural-rendering --addon-version / --nr-dll-version` other than `latest`, and `settings set` options other than language, the default DLSS versions and `--restart`. `component-config` too: RHI Linux's ⚙ dialogs change those settings files one setting at a time, each with its own checks and journaled write, and have no Section.Key editor to share; a generic one would skip their checks. A lane that ports one removes its line from `ControlAvailability` and routes the command in `MainWindowViewModel.RunControlRequestCoreAsync`.
+
+## Parity notes (upstream 2.9.5–2.9.6.10, lane settings-ui)
+
+### #330 — Settings reorganised as 2.9.6.4 (Launch & presets, Displays, ReShade, RenoDX & Luma, More folds, two columns, ⋯ menus)
+
+What you get:
+
+- Settings has upstream 2.9.6.10's sections in its order and with its names: General, Accounts & Data, **ReShade, RenoDX & Luma**, **Displays**, **Launch & presets** (new), DLSS / Streamline, Driver Settings, Components, **Overlay & Achievements**, Tools & Maintenance. The keys are upstream's (`Launch`, `RhiOverlay`), so a saved last section opens the same place; the old `Tune` and `Achievements` keys open Launch & presets and Overlay & Achievements, as upstream's `FindSection` does.
+- Cards in upstream's order (source: `MainWindow.xaml` plus the order `SettingsHandler.Navigation.OnSettingsPageOpened` inserts the C# cards, as `.kiro/steering/rhi-ui.md` "Settings Page Layout" writes it down; `SettingsUi29610Tests` holds the list): General › Updates, Windows, Language and appearance (Language and the colour theme on the left, Interface / Top bar / Game list size on the right); Accounts & Data › Accounts and mod data (GitHub token | Nexus Mods), Artwork (the SteamGridDB key); ReShade, RenoDX & Luma › Keys, screenshots and brightness, Shaders and addons; Launch & presets › When a game starts (the HDR and Resolution Show / Hide rows), Display modes; DLSS / Streamline › Defaults, **Updates and options** (Batch deploy; Follow newest DLSS / Streamline moved here from General › Updates, as upstream 2.9.6.4); Driver Settings › Driver defaults; Components › ReLimiter and OptiScaler (OptiScaler's **Custom builds** now under its defaults, upstream 2.9.6.4), GITC Uplift; Overlay & Achievements › Achievements; Tools & Maintenance › **Game library** (Custom game folders and the Xbox app folders | Removed games, out of Troubleshooting), Tools, Troubleshooting.
+- Long explanations fold behind **More** under a card's short line (upstream's `MakeCardHead`): the Display modes card and the Driver defaults note so far. The folded text is its card's description for Find a setting, so search still finds it; Less folds it again.
+- Cards use upstream's two columns with a divider (`SettingsColumns`); below 640 px of card width they stack.
+- Display modes rows show **Edit…** and a **⋯** menu (Rename, Move up, Move down, then a red Delete after a separator) instead of five buttons; OptiScaler custom builds show their DLSS NR DLL box and a ⋯ menu (Replace from the link box / a file / a folder, Rename, red Remove). The menu runs through the card's own busy guard and status line.
+
+Linux deviations:
+
+- **Displays** has no card on Linux yet, so the section is left out of the page and the index; it shows by itself once a card goes in it. Upstream's cards there are NVIDIA Control Panel / Windows display settings: Monitors (resolution, refresh, HDR per monitor through the Windows display APIs), Colour (NVIDIA output colour and digital vibrance), DLDSR and RTX Video (NVAPI). None has a Wine/Proton path; a Linux Monitors card (kscreen-doctor / wlr-randr, which RHI already drives for the resolution switch) is platform work, not this lane.
+- **Windows** keeps its Linux name: upstream's "Windows and Admin Mode" holds Admin Mode, Start with Windows and the Drop Helper, which Linux doesn't have (wave 14 notes). **GITC Uplift** keeps its name: upstream's card is "GITC Uplift and HSF keys", and RHI Linux has HSF's keys per game in HSF's ⚙ only.
+- **ReShade defaults (Linux)** (the default ReShade channel and Manage ReShade.ini) stays after Shaders and addons, where upstream's Luma card goes: upstream keeps the channel per game only.
+- When a game starts holds only the Show / Hide rows: on Linux HDR and resolution are chosen per game (the game's ⚙ › Launching and beside Launch), and its help line says so.
+- A setting row whose control is too wide for a half-width column (the hotkey editors) puts the control under its name instead of squeezing the name; upstream's rows have a fixed 210 px control column.
+- The ⋯ menu's Delete / Remove uses the colour theme's destructive colour (RHI Linux's red buttons), as upstream's AccentRed.
+
+Not ported (Windows-only, or a later lane):
+
+- Upstream's Windows HDR / Change resolution / Minimise while a game runs / Display layout rows of When a game starts (Windows display APIs; Minimise is the platform lane's), Tune presets (no Tune on Linux yet), Driver updates and Profiles (NVIDIA's Windows driver installer and NVAPI profiles), the RHI overlay card (no RHI overlay on Linux), Backup and restore, ZeroHook (a Windows PowerShell tool) and Data location (the platform lane, #321–#326). Each has its place in the table below.
+
+Where cards from other lanes go (so they slot in when they merge):
+
+| Card or row | Lane | Section › place |
+| --- | --- | --- |
+| RHI.Cli (scripts and agents) row | CLI (#329) | General › Windows, right column, under Controller support (upstream `SettingsHandler.ControlPipe`: the row under Controller support) — merged |
+| Update rows (Get beta updates, Back to stable, Update Now, install note) | platform (#323) | General › Updates, left column, in the RHI-Linux updates block — merged |
+| Minimise while a game runs | platform | Launch & presets › When a game starts, right column (upstream: "RHI's window") |
+| Data location | platform (#321) | Tools & Maintenance, after Game library, before Tools, in two columns as upstream — merged |
+| Backup and restore / ZeroHook | — | Tools & Maintenance, after Game library (Backup, then ZeroHook) |
+| Monitors / Colour / DLDSR / RTX Video | platform | Displays, in that order (the section then shows) |
+| Tune presets | — | Launch & presets, after Display modes |
+| Driver updates / Profiles | — | Driver Settings, before / after Driver defaults |
+| RHI overlay | — | Overlay & Achievements, before Achievements |
+| Luma (Install ReShade with Luma, menu key) | — | ReShade, RenoDX & Luma, last (after ReShade defaults (Linux)) |
+| Runner, Wine DLL overrides, launch variables | per game | the game's ⚙ › Launching (#331), never Settings |
+| Steam / Heroic / Lutris library folders, Xbox folders | — | Tools & Maintenance › Game library, left column |
+
+### #331 — Game Overrides removed: every setting lives in the game's ⚙ or its component's ⚙ (2.9.6, 2.9.6.3)
+
+What you get:
+
+- The Game Overrides section is gone from every layout (Classic+, Tabs, Spotlight); a saved section order or collapsed list that names it drops it, as upstream drops its saved GameOverrides keys. The Tabs order is upstream 2.9.6.10's: Overview, Extras, DLSS / Streamline, Driver Settings, Neural Rendering, Management.
+- Every game has the **⚙** beside its name (Classic+ flyout, Tabs flyout, Spotlight side panel), in upstream's groups:
+  - **Game**: Game name, Bitness, Graphics API (the detected API, the forced API and why), and on Linux Luma's mode next to it.
+  - **Launching**: **Install folder** with Change and Reset (moved from Management, upstream 2.9.6.4), Launch executable, Launch arguments (saved on Enter or leaving the box) with Reset launch options and the launcher button (#318), and on Linux the Wine prefix, target executable and patch folder, HDR on launch (the mode, Legacy WSI, Copy launch profile) and the resolution switch; Block Steam updates last.
+  - **Overlay and display**: Display modes (Choose…).
+  - **Reset**: Reset this game's settings (upstream's Reset Overrides, red, with its confirmation).
+- The Tabs Launch menu's Executable and Launch arguments… open the game's ⚙ (the box focused), as upstream 2.9.6.3.
+- The **ReShade ⚙** holds Game Overrides' ReShade card in upstream's groups: Setup (Check update / Apply, ReShade channel with its legacy version or Custom DLL, the manifest's note, ReShade DLL name, Load ReShade as ASI; Linux: D3DCompiler 47 with Protontricks / Winetricks / Browse), Shaders and addons (the game's shader packs, the full shader and add-on manager, Select ReShade Preset), Updates (Update All; Linux: Manage ReShade.ini), Files. It is there before ReShade is installed, so the channel and DLL name are chosen first.
+- An **Update All** row (Include / Exclude, greyed with the reason when Settings leaves the component out for every game) in the ⚙ of ReShade, RenoDX, ReLimiter, Display Commander, OptiScaler, RE Framework, Luma and DXVK HDR: the card menu's Update inclusion… store (#178), per component.
+- The **RenoDX ⚙** has **Mod matching** with the Wiki mod name, saved on Enter or leaving the box (Edit game's wiki mod name, #190).
+- A component's overrides show in brackets after its version on its row (the DLL name ReShade / OptiScaler is installed as, a ReShade channel other than Settings' default, "not in Update All"); a forced Graphics API is the header's API tag marked "(override)", and a **Launch args** tag shows while launch arguments are set.
+- Management holds upstream 2.9.6.10's two actions: Remove from RHI, Copy Report (Copy Report first in the Tabs tiles). Classic+ shows HDR on launch, the resolution switch and the display mode switch in a row under its header, as the Tabs header does beside Launch.
+
+Linux deviations:
+
+- Game name and Launch executable show their value with **Change**, which opens Edit game: RHI Linux edits the name, wiki name, folders, executable and launch command in that one dialog (with its folder-move and validation), rather than a box per row.
+- **Bitness** is upstream's Automatic / 32-bit / 64-bit choice with "Detected: …" under it, saved as Edit game's bitness. A pick that moves the game's bitness is refused while RHI components are installed (RHI Linux's Edit game rule: their files were picked for the old bitness) instead of upstream's uninstalling every component.
+- Luma mode, the Wine prefix, target executable, patch folder, HDR on launch and the resolution switch are Linux-only rows; they go where a Windows user looks for launch settings.
+- Launch variables (checked for review R5): RHI Linux has no free-form per-game launch variables. The ones it sets come from three places, each already where upstream has its counterpart: the HDR launch profile (the ⚙ › Launching › HDR on launch row above), the game's NVIDIA settings (#211, `NvidiaSettingsPresenter`: DLSS presets, render scale, indicator, RTX 50 frame generation, opened from the game's DLSS / Streamline section, upstream's DLSS / Streamline and Driver Settings sections) and the FPS limit (#310, `FrameRateLimitPresenter`, the game's Driver Settings section, upstream's Driver Settings › FPS Limit). `LinuxGameLauncher` adds only those and an Xbox package's own `LaunchEnvironment`. The runner is what the game's store reports (read only, shown in the header's tags) and each Wine DLL override is written by the install of the component it belongs to; neither has a per-game setting to move. When such rows come, they go in Launching.
+- The Update All rows cover the components RHI Linux's Update All updates (`LinuxUpdateAllService.SupportedComponents`).
+
+Not ported:
+
+- Upstream's **Wiki lookup** (Use wiki / Ignore wiki) in Mod matching: RHI Linux has no per-game wiki exclusion to show. Checked: a game's saved edit (`LinuxGameEditOverride`) holds launcher, patch target, launch command, display name, wiki name and bitness, nothing that skips the wikis, and the only exclusion RHI Linux reads is the upstream manifest's `wikiUnlinks` (`UpstreamRhiManifestPolicy`), which applies to every user. A later ticket.
+- Upstream's **DLSS indicator** and **Dynamic multi frame generation (RTX 50)** (DLSS / Streamline › Updates and options, left column): they set NVIDIA's global driver profile, which has no Wine/Proton equivalent (no NVIDIA driver profile under Wine; checked: RHI Linux writes NVIDIA settings only as DXVK-NVAPI launch variables per game). Each game's NVIDIA settings (#211) have the indicator and RTX 50 frame generation per game. On Linux the card is upstream's right column: Automatic updates, then Batch deploy.
+- **Display Commander's DLL name**: on Linux Display Commander is a ReShade add-on (`.addon64` beside ReShade), not a proxy DLL, so there is no name to pick (checked: `DisplayCommanderDllNameOverride` is parsed from the manifest and used by nothing). OptiScaler's ⚙ already had its DLL name.
+- The ReShade ⚙'s per-game Hotkeys group: RHI Linux sets ReShade's keys in Settings for every game only.
+- Upstream's Controller group (Gyro4All) and the RHI overlay row in Overlay and display: neither is on Linux.

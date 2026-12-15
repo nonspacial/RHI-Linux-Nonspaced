@@ -27,10 +27,9 @@ internal sealed class OptiScalerCustomBuildsSettingsRows : IOptiScalerCustomBuil
     {
         _presenter = presenter;
         presenter.Prompts = this;
-        var body = new StackPanel { Spacing = 10, Margin = new Thickness(0, 12, 0, 0) };
-        body.Children.Add(new TextBlock { Text = T("Osc.Title"), FontSize = 16, FontWeight = FontWeight.SemiBold });
-        body.Children.Add(new TextBlock { Text = T("Osc.Description"), TextWrapping = TextWrapping.Wrap, Opacity = 0.8 });
-        body.Children.Add(new TextBlock { Text = T("Osc.TrustWarning"), TextWrapping = TextWrapping.Wrap, Classes = { "warningText" }, Name = "OptiScalerCustomBuildsTrust" });
+        // #330 (upstream 2.9.6.4): headed "Custom builds" under OptiScaler's defaults, its explanation behind More (Settings).
+        var body = new StackPanel { Spacing = 10 };
+        body.Children.Add(new TextBlock { Text = T("Osc.TrustWarning"), TextWrapping = TextWrapping.Wrap, FontSize = 11, Classes = { "warningText" }, Name = "OptiScalerCustomBuildsTrust" });
         body.Children.Add(_list);
 
         var link = new TextBox { PlaceholderText = T("Osc.LinkPlaceholder"), Name = "OptiScalerCustomBuildLink" };
@@ -116,21 +115,29 @@ internal sealed class OptiScalerCustomBuildsSettingsRows : IOptiScalerCustomBuil
         ToolTip.SetShowDelay(nr, MiddleEllipsisText.TooltipDelay);
         nr.Click += (_, _) => _presenter.SetNeedsNrDll(row.Build, nr.IsChecked == true);
 
-        var replace = ParitySettingsTab.Button(T("Osp.FreshIniConfirm"), T("Osc.ReplaceTip"));
-        var fromLink = new MenuItem { Header = T("Osc.ReplaceFromLink") };
+        // #330 (upstream 2.9.6.4 SettingsHandler.OsCustomBuilds): Replace, Rename and Remove in a "⋯" menu, so a row fits in
+        // OptiScaler's half of the ReLimiter and OptiScaler card; Remove last, red, after a separator.
+        var fromLink = new MenuItem { Header = T("Osc.ReplaceFromLink"), Name = "OscReplaceLink" };
         fromLink.Click += (_, _) => Run(_presenter.ReplaceFromLinkAsync(row.Build));
-        var fromFile = new MenuItem { Header = T("Osc.ReplaceFromFile") };
+        var fromFile = new MenuItem { Header = T("Osc.ReplaceFromFile"), Name = "OscReplaceFile" };
         fromFile.Click += (_, _) => Run(_presenter.ReplaceFromFileAsync(row.Build));
-        var fromFolder = new MenuItem { Header = T("Osc.ReplaceFromFolder") };
+        var fromFolder = new MenuItem { Header = T("Osc.ReplaceFromFolder"), Name = "OscReplaceFolder" };
         fromFolder.Click += (_, _) => Run(_presenter.ReplaceFromFolderAsync(row.Build));
-        replace.Flyout = new MenuFlyout { ItemsSource = new[] { fromLink, fromFile, fromFolder } };
-
-        var rename = ParitySettingsTab.Button(T("Parity.ShaderProfileRename"), T("Osc.RenameTip"));
+        var replace = new MenuItem { Header = T("Osp.FreshIniConfirm"), ItemsSource = new[] { fromLink, fromFile, fromFolder }, Name = "OscReplace" };
+        ToolTip.SetTip(replace, T("Osc.ReplaceTip"));
+        var rename = new MenuItem { Header = T("Parity.ShaderProfileRename"), Name = "OscRename" };
+        ToolTip.SetTip(rename, T("Osc.RenameTip"));
         rename.Click += (_, _) => Run(_presenter.RenameAsync(row.Build));
-        var remove = ParitySettingsTab.Button(T("Vm.Remove"), T("Osc.RemoveTip"));
+        var remove = SettingsLayout.Danger(new MenuItem { Header = T("Vm.Remove"), Name = "OscRemove" });
+        ToolTip.SetTip(remove, T("Osc.RemoveTip"));
         remove.Click += (_, _) => Run(_presenter.RemoveAsync(row.Build));
+        var more = new Button { Content = "⋯", Padding = new Thickness(10, 6), Name = "OscMenu", Classes = { "settingsRowMenu" } };
+        var label = UiLocalizationService.Format("More actions for {0}", row.Name);
+        ToolTip.SetTip(more, label);
+        Avalonia.Automation.AutomationProperties.SetName(more, label);
+        more.Flyout = new MenuFlyout { ItemsSource = new Control[] { replace, rename, new Separator(), remove }, Placement = PlacementMode.BottomEdgeAlignedRight };
 
-        var actions = ParitySettingsTab.Buttons(nr, replace, rename, remove);
+        var actions = ParitySettingsTab.Buttons(nr, more);
         actions.VerticalAlignment = VerticalAlignment.Center;
         grid.Children.Add(actions);
         Grid.SetColumn(actions, 1);

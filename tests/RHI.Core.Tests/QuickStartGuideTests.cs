@@ -44,9 +44,9 @@ public sealed class QuickStartGuideTests
         foreach (var label in new[]
                  {
                      // w14/layouts-a (#303/#304): upstream's sections, top bar and Management names
-                     "Ui.LibraryToggle", "Sec.Components", "Sec.GameOverrides", "Sec.NeuralRendering", "Sec.Dlss", "Sec.Driver", "Sec.Management", "Sec.Extras",
+                     "Ui.LibraryToggle", "Sec.Components", "Sec.NeuralRendering", "Sec.Dlss", "Sec.Driver", "Sec.Management", "Sec.Extras",
                      "Ui.AvailableMods", "Ui.ShadersAddons", "Top.GlobalShaders", "Top.GlobalAddons", "Ui.UpdateAll", "Help.UpdateLog", "Ui.AddGame", "Ui.Refresh",
-                     "Mgmt.ChangeFolder", "Removed.Remove", "Lib.Filters",
+                     "Gs.InstallFolder", "Removed.Remove", "Lib.Filters",
                      "Ui.Edit", "Ui.OpenFolder", "Ui.OpenPrefix", "Ui.Play", "Ui.RepairMove", "Ui.CopyLaunchProfile", "Ui.NrVersions",
                      "Shell.CopyReport", "Shell.ResToggle", "Nv.SettingsButton", "Shell.CopyLogs", "Nrc.Button"
                  })

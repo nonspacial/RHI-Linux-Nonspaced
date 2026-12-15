@@ -126,17 +126,12 @@ public sealed class AvailableHdrModsTests
     }
 
     [Fact]
-    public void ExtrasAndRuntimeSummaries_FollowUpstreamLabels()
+    public void ExtrasSummaries_FollowUpstreamLabels()
     {
+        // #331: Game Overrides (and its summary) is gone; a Graphics API override is the header's API tag (LayoutsTests).
         Assert.Equal("ASI Loader  ·  ShortFuse 1.2.0",
             DetailSectionSummaryPresenter.Text(DetailSectionSummaryPresenter.Extras(true, true, "1.2.0")));
         Assert.Empty(DetailSectionSummaryPresenter.Extras(false, false, "1.2.0"));
-
-        var game = new DetectedGame { Name = "Game", InstallPath = "/games/game" };
-        Assert.Empty(DetailSectionSummaryPresenter.Runtime(game));
-        game.UserGraphicsApiOverride = GraphicsApi.DirectX11;
-        Assert.Equal("API: DX11", DetailSectionSummaryPresenter.Text(DetailSectionSummaryPresenter.Runtime(game)));
-        Assert.Empty(DetailSectionSummaryPresenter.Runtime(null));
     }
 
     private sealed class FakeHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler

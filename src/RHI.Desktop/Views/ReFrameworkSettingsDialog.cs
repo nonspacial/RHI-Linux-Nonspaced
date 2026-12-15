@@ -17,12 +17,14 @@ public static class ReFrameworkSettingsDialog
     // keeps the button's own (remove) text style.
     private static string Label(string key) => UiLocalizationService.Text(key).Replace("_", "__", StringComparison.Ordinal);
 
-    public static Window Create(ReFrameworkStoragePresenter presenter, string gameName) => Build(presenter, gameName).Build(height: 380);
+    public static Window Create(ReFrameworkStoragePresenter presenter, string gameName, MainWindowViewModel? vm = null)
+        => Build(presenter, gameName, vm).Build(height: 440);
 
-    /// <summary>The ⚙'s content (tests read it without a window).</summary>
-    internal static CogDialog Build(ReFrameworkStoragePresenter presenter, string gameName)
+    /// <summary>The ⚙'s content (tests read it without a window). #331: with <paramref name="vm"/>, upstream 2.9.6's Update All row first.</summary>
+    internal static CogDialog Build(ReFrameworkStoragePresenter presenter, string gameName, MainWindowViewModel? vm = null)
     {
         var cog = new CogDialog("RE Framework", gameName);
+        if (vm is not null) UpdateAllCogRow.AddSection(cog, vm, RHI.Core.Models.ManagedComponentKind.REFramework);
         cog.AddSection(UiLocalizationService.Text("Cog.Files"));
         cog.AddIntro(UiLocalizationService.Text("Journal.RefStorageIntro"));
         var found = cog.AddNote("");

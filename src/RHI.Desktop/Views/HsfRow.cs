@@ -161,6 +161,7 @@ internal static class HsfSettingsDialog
         cog.AddButtons(
             cog.MakeOpenFileButton(UiLocalizationService.Format("Fg.OpenFile", HsfPackage.IniName), settings.IniPath, "HsfOpenIni"),
             cog.MakeOpenFileButton(T("Cog.OpenHelperLog"), HelperLog(settings), "HsfOpenLog"));
+        UpdateAllCogRow.AddSection(cog, vm, RHI.Core.Models.ManagedComponentKind.Hsf); // w15 review S3 (#331)
         if (note is not null) cog.SetStatus(note);
         return cog;
     }

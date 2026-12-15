@@ -107,11 +107,11 @@ public sealed class LayoutsTests : IDisposable
     public void Tabs_FollowUpstreamsFixedOrder_AndNames()
     {
         var (layout, _, _) = NewLayout();
-        Assert.Equal(["Overview", "Game Overrides", "Extras", "DLSS / Streamline", "Driver Settings", "Neural Rendering", "Management"],
+        Assert.Equal(["Overview", "Extras", "DLSS / Streamline", "Driver Settings", "Neural Rendering", "Management"],
             layout.Tabs.Select(t => t.Title));
         Assert.Equal(GamePageSections.Overview, layout.SelectedTab);
         UiLocalizationService.Apply("pt-BR");
-        Assert.Equal(["Visão geral", "Substituições do jogo", "Extras", "DLSS / Streamline", "Configurações do driver", "Renderização Neural", "Gerenciamento"],
+        Assert.Equal(["Visão geral", "Extras", "DLSS / Streamline", "Configurações do driver", "Renderização Neural", "Gerenciamento"],
             layout.Tabs.Select(t => t.Title));
     }
 
@@ -176,7 +176,8 @@ public sealed class LayoutsTests : IDisposable
     [Fact]
     public void Sections_AreUpstreamsSeven_InClassicPlusDefaultOrder()
     {
-        Assert.Equal(["Components", "Game Overrides", "Neural Rendering", "DLSS / Streamline", "Driver Settings", "Management", "Extras"],
+        // #331: no Game Overrides since upstream 2.9.6.3 (Experimental is not on Linux).
+        Assert.Equal(["Components", "Neural Rendering", "DLSS / Streamline", "Driver Settings", "Management", "Extras"],
             DetailSectionLayoutStore.DefaultSectionOrder.Select(GamePageSections.Title));
     }
 
@@ -198,7 +199,8 @@ public sealed class LayoutsTests : IDisposable
             SectionOrder = ["Extras", "ReShadeProfile", "Runtime", "ManagedComponents", "DlssStreamline"],
             CollapsedSections = ["ReShadeProfile"]
         });
-        Assert.Equal(["Extras", "NeuralRendering", "Runtime", "ManagedComponents", "DlssStreamline", "DriverSettings", "Management"],
+        // #331: a saved Game Overrides ("Runtime") is dropped, as upstream 2.9.6.3 drops its saved GameOverrides keys.
+        Assert.Equal(["Extras", "NeuralRendering", "ManagedComponents", "DlssStreamline", "DriverSettings", "Management"],
             normalised.SectionOrder);
         Assert.Equal(["NeuralRendering"], normalised.CollapsedSections);
     }
@@ -399,15 +401,11 @@ public sealed class LayoutsTests : IDisposable
 
         fx.Vm.SelectedGame = Library(fx, "Hand Added");
         Assert.False(fx.Vm.CanResetInstallFolder);
-        Assert.True(fx.Vm.ShowResetInstallFolder); // Classic+: greyed, its tip says why (upstream)
-        var shown = new List<bool>();
-        fx.Vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(MainWindowViewModel.ShowResetInstallFolder)) shown.Add(fx.Vm.ShowResetInstallFolder); };
-        shown.Clear();
+        Assert.True(fx.Vm.ShowResetInstallFolder); // #331: the game ⚙ › Install folder › Reset, greyed; its tip says why
         fx.Vm.Layout.SetLayout(MainLayout.Tabs);
-        Assert.False(fx.Vm.ShowResetInstallFolder); // the tiles leave it out
-        Assert.False(shown.LastOrDefault(true)); // and the page is told
+        Assert.True(fx.Vm.ShowResetInstallFolder); // the ⚙ is the same in every layout
         fx.Vm.Layout.SetLayout(MainLayout.Classic);
-        Assert.Equal("You added this game yourself, so there's no detected folder to go back to. Use Change install folder.", fx.Vm.ResetInstallFolderTip);
+        Assert.Equal("You added this game yourself, so there's no detected folder to go back to. Use Change.", fx.Vm.ResetInstallFolderTip);
         Assert.True(fx.Vm.CanRemoveFromRhiAny);
         Assert.Equal("Remove this game you added yourself", fx.Vm.RemoveFromRhiDesc);
     }
@@ -415,14 +413,12 @@ public sealed class LayoutsTests : IDisposable
     [Fact]
     public void Management_ClassicPlusRow_AndTabsTiles_FollowUpstreamsOrderAndColours()
     {
-        // Upstream 2.9.4 DetailPanelBuilder.Overrides.Dxvk.cs: the Classic+ row, then the Tabs tiles (Tabs and Spotlight).
-        Assert.Equal(["ManagementChangeFolder", "ManagementResetFolder", "ManagementRemove", "ManagementResetOverrides", "ManagementCopyReport"],
-            ManagementActions.Order(tiles: false));
-        Assert.Equal(["ManagementChangeFolder", "ManagementResetOverrides", "ManagementCopyReport", "ManagementResetFolder", "ManagementRemove"],
-            ManagementActions.Order(tiles: true));
-        Assert.True(ManagementActions.IsDanger(ManagementActions.ResetOverrides, tiles: false));
-        Assert.False(ManagementActions.IsDanger(ManagementActions.ResetOverrides, tiles: true));
+        // Upstream 2.9.6.10 DetailPanelBuilder.Overrides.Dxvk.cs: the Classic+ row (Remove from RHI, Copy Report), then the Tabs
+        // tiles (Copy Report, Remove from RHI). #331: the install folder and Reset Overrides are in the game's ⚙.
+        Assert.Equal(["ManagementRemove", "ManagementCopyReport"], ManagementActions.Order(tiles: false));
+        Assert.Equal(["ManagementCopyReport", "ManagementRemove"], ManagementActions.Order(tiles: true));
         Assert.True(ManagementActions.IsDanger(ManagementActions.Remove, tiles: true));
+        Assert.False(ManagementActions.IsDanger(ManagementActions.CopyReport, tiles: false));
 
         // The window rearranges the same buttons both ways.
         var panel = new Avalonia.Controls.StackPanel();
@@ -432,7 +428,7 @@ public sealed class LayoutsTests : IDisposable
         Assert.Equal(["ManagementRemove"], panel.Children.Where(c => c.Classes.Contains("remove")).Select(c => c.Name));
         MainWindow.ArrangeManagement(panel, tiles: false);
         Assert.Equal(ManagementActions.Order(tiles: false), panel.Children.Select(c => c.Name));
-        Assert.Equal(["ManagementRemove", "ManagementResetOverrides"], panel.Children.Where(c => c.Classes.Contains("remove")).Select(c => c.Name));
+        Assert.Equal(["ManagementRemove"], panel.Children.Where(c => c.Classes.Contains("remove")).Select(c => c.Name));
     }
 
     [Fact]
@@ -491,8 +487,7 @@ public sealed class LayoutsTests : IDisposable
             Assert.True(named.ContainsKey(key + "SectionBody"), key);
             Assert.True(named.ContainsKey(key + "SectionToggle"), key);
         }
-        Assert.Equal(["ManagementChangeFolder", "ManagementResetFolder", "ManagementRemove", "ManagementResetOverrides", "ManagementCopyReport"],
-            named["ManagementActions"].Elements().Select(Name));
+        Assert.Equal(["ManagementRemove", "ManagementCopyReport"], named["ManagementActions"].Elements().Select(Name)); // #331
         // Remove from RHI left the Game settings ⚙ (Management holds it, as upstream); Block Steam updates stays there.
         Assert.DoesNotContain("RemoveFromRhi", File.ReadAllText(Path.Combine(LocalizationKeyUsageTests.RepoRoot(), "src", "RHI.Desktop", "Views", "GameSettingsView.cs")));
     }
@@ -601,9 +596,11 @@ public sealed class LayoutsTests : IDisposable
     {
         // Upstream 2.9.3/2.9.4: the display mode buttons sit beside the HDR and resolution buttons in every layout (#311).
         var named = MainWindowXaml().Descendants().Where(e => Name(e) is not null).ToDictionary(e => Name(e)!);
+        // #331: with Game Overrides gone, Classic+'s sit in the row under its header, as the Tabs header's do beside Launch.
         var classic = named["DisplayModeSwitch"];
-        Assert.Contains(classic, named["RuntimeSectionBody"].Descendants());
-        Assert.Equal("11", (string?)classic.Attribute("Grid.Row")); // the row under the resolution row (10)
+        Assert.Contains(classic, named["ClassicLaunchRow"].Descendants());
+        Assert.Contains(named["ClassicResolution"], named["ClassicLaunchRow"].Descendants());
+        Assert.Contains(named["ClassicHdrMode"], named["ClassicLaunchRow"].Descendants());
         var tabs = named["TabsDisplayModeSwitch"];
         Assert.Contains(tabs, named["TabsHeader"].Descendants());
         var row = named["TabsResolution"].Parent!;

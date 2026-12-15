@@ -20,28 +20,65 @@ public static class ComponentIniDialog
 {
     private static string T(string key) => UiLocalizationService.Text(key);
 
-    public static Window Create(MainWindowViewModel vm, ManagedComponentKind kind, string componentName, Func<string, string?> openFolder)
-        => Build(vm, kind, componentName, openFolder).Build(height: kind is ManagedComponentKind.ReShade or ManagedComponentKind.DisplayCommander ? 680 : 460);
+    public static Window Create(MainWindowViewModel vm, ManagedComponentKind kind, string componentName, Func<string, string?> openFolder,
+        ReShadeCogHost? reshade = null)
+        => Build(vm, kind, componentName, openFolder, reshade).Build(height: kind is ManagedComponentKind.ReShade or ManagedComponentKind.DisplayCommander ? 680 : 460);
+
+    /// <summary>What the ReShade ⚙'s Setup and Shaders and addons open (the window's file picker and shader manager).</summary>
+    public sealed record ReShadeCogHost(Func<string, Task<string?>>? PickDll = null, Func<Task>? OpenShaderManager = null);
 
     /// <summary>The ⚙'s content (tests read it without a window).</summary>
-    internal static CogDialog Build(MainWindowViewModel vm, ManagedComponentKind kind, string componentName, Func<string, string?> openFolder)
+    internal static CogDialog Build(MainWindowViewModel vm, ManagedComponentKind kind, string componentName, Func<string, string?> openFolder,
+        ReShadeCogHost? reshade = null)
     {
         var presenter = vm.IniPresets;
         var cog = new CogDialog(componentName, vm.SelectedGame?.Name);
+        if (kind == ManagedComponentKind.ReShade)
+        {
+            ReShadeCog(cog, vm, openFolder, reshade ?? new ReShadeCogHost());
+            return cog;
+        }
         if (kind == ManagedComponentKind.LumaFramework)
         {
             // #189 / #297: Luma's settings are upstream's Unreal Engine rows; any other game says it has nothing to set.
             if (presenter.LumaApplies()) LumaSection(cog, presenter);
             else cog.AddEmpty(T("Cog.LumaNotUnreal"));
+            UpdateAllCogRow.AddSection(cog, vm, kind); // #331
             return cog;
         }
 
-        if (kind == ManagedComponentKind.ReShade && presenter.ReShadeAsiMode().Offered) AsiSection(cog, presenter); // #283
         if (kind == ManagedComponentKind.DisplayCommander && presenter.DisplayCommanderSettings() is { } dc)
             DisplayCommanderSection(cog, presenter, dc); // #282, above the Files card as upstream
+        UpdateAllCogRow.AddSection(cog, vm, kind); // #331: upstream 2.9.6's Update All row
         FilesSection(cog, presenter, kind, openFolder);
-        if (kind == ManagedComponentKind.ReShade && presenter.PresetsApply()) PresetSection(cog, presenter, openFolder); // #180: RHI's ReShade only
         return cog;
+    }
+
+    /// <summary>
+    /// #331 (upstream 2.9.6 ReShade ⚙): Setup (ReShade channel, DLL name, Load ReShade as ASI; Linux: D3DCompiler 47), Shaders
+    /// and addons (the game's shader packs, Select ReShade Preset), Updates (Update All; Linux: Manage ReShade.ini) and Files —
+    /// what Game Overrides' ReShade card held. The ⚙ is there before ReShade is installed, so the channel can be chosen
+    /// first; the parts that need RHI's ReShade in the game (ASI, presets, Files) show once it is.
+    /// </summary>
+    private static void ReShadeCog(CogDialog cog, MainWindowViewModel vm, Func<string, string?> openFolder, ReShadeCogHost host)
+    {
+        var presenter = vm.IniPresets;
+        var installed = vm.Components.FirstOrDefault(row => row.Kind == ManagedComponentKind.ReShade) is { } row && row.Availability is ComponentAvailability.Installed or ComponentAvailability.UpdateAvailable && row.ManagedByRhi;
+        cog.AddSection(T("Setup"));
+        cog.AddContent(new ReShadeSetupView { DataContext = vm, PickDll = host.PickDll, Name = "ReShadeSetup" });
+        if (installed && presenter.ReShadeAsiMode().Offered) AsiRow(cog, presenter); // #283
+
+        cog.AddSection(T("Shaders and addons"));
+        cog.AddContent(new ReShadeShadersView { DataContext = vm, OpenManager = host.OpenShaderManager, Name = "ReShadeShaders" });
+        if (installed && presenter.PresetsApply()) PresetRows(cog, presenter, openFolder); // #180: RHI's ReShade only
+
+        cog.AddSection(T("Updates"));
+        UpdateAllCogRow.Add(cog, vm, ManagedComponentKind.ReShade);
+        var manageIni = new CheckBox { Content = T("Ui.ManageReShadeIni"), IsChecked = vm.ReShadeProfile.ReShadeManageIni, Name = "ReShadeManageIni" };
+        manageIni.IsCheckedChanged += (_, _) => vm.ReShadeProfile.ReShadeManageIni = manageIni.IsChecked == true;
+        cog.AddContent(manageIni);
+
+        FilesSection(cog, presenter, ManagedComponentKind.ReShade, openFolder); // its buttons are greyed while a file is missing
     }
 
     /// <summary>
@@ -264,9 +301,8 @@ public static class ComponentIniDialog
     /// #283 (upstream 2.8.9): the "Loading" card of ReShade's ⚙ with "Load ReShade as ASI" (Off / On). A change is applied
     /// at once (ReShade renamed in place); a refused one goes back to what the game has. Hidden for the Vulkan layer.
     /// </summary>
-    private static void AsiSection(CogDialog cog, IniPresetsPresenter presenter)
+    private static void AsiRow(CogDialog cog, IniPresetsPresenter presenter)
     {
-        cog.AddSection(T("Ini.LoadingSection"));
         cog.AddCombo(T("Ini.ReShadeAsi"), T("Ini.ReShadeAsiTip"), OptionLists.OffOn.Items, presenter.ReShadeAsiMode().On ? 1 : 0, async i =>
         {
             var on = i == 1;
@@ -280,9 +316,9 @@ public static class ComponentIniDialog
     /// the presets RHI installed in this game with Remove. With no preset in the folder the picker and its buttons are
     /// hidden and one line says where presets go.
     /// </summary>
-    private static void PresetSection(CogDialog cog, IniPresetsPresenter presenter, Func<string, string?> openFolder)
+    private static void PresetRows(CogDialog cog, IniPresetsPresenter presenter, Func<string, string?> openFolder)
     {
-        cog.AddSection(T("Ini.PresetSection"));
+        cog.AddContent(SettingsLayout.SubHeading(T("Ini.PresetSection")));
         var empty = cog.AddNote(T("Ini.PresetNone"));
         var picker = new ComboBox { Name = "PresetPicker" };
         var pickerRow = cog.AddRow(T("Ini.PresetInstall"), picker);

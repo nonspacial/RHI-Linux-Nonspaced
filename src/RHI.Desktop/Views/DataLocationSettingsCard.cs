@@ -45,9 +45,10 @@ internal static class DataLocationSettingsCard
         body.Children.Add(SettingsLayout.Buttons(open, switchButton));
         body.Children.Add(note);
         body.Children.Add(status);
-        return SettingsLayout.Card(T("Data.Title"), T("Data.Description"),
-            SettingsLayout.Row(T("Data.Current"), mode, tip: T("Data.CurrentTip")),
-            SettingsLayout.Block(paths),
-            SettingsLayout.Block(body));
+        // #330 (upstream 2.9.6.6 SettingsHandler.DataLocation): two columns — where the data is on the left, the buttons and
+        // what they did on the right.
+        return SettingsLayout.Card(T("Data.Title"), T("Data.Description"), null,
+            [SettingsLayout.Row(T("Data.Current"), mode, tip: T("Data.CurrentTip")), SettingsLayout.Block(paths)],
+            [SettingsLayout.Block(body)]);
     }
 }

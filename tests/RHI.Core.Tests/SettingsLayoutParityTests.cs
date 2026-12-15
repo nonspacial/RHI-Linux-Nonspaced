@@ -17,10 +17,11 @@ public sealed class SettingsLayoutParityTests
     public void Sections_AreUpstreamsEight_InUpstreamsOrder_WithUpstreamsTitles()
     {
         UiLocalizationService.Apply("en-US");
-        // Upstream 2.9.4 MainWindow.xaml: Tag="Section:<Key>" in this order, and the headings each section shows.
-        // w14/layouts-b (#307): upstream 2.9.2 added Achievements just before Tools & Maintenance.
-        Assert.Equal(["General", "Accounts", "ReShade", "Display", "Dlss", "Driver", "Components", "Achievements", "Tools"], SettingsSections.Order);
-        Assert.Equal(["General", "Accounts & Data", "ReShade & RenoDX", "Display & HDR", "DLSS / Streamline", "Driver Settings", "Components", "Achievements", "Tools & Maintenance"],
+        // Upstream 2.9.6.10 MainWindow.xaml: Tag="Section:<Key>" in this order, with the C#-built Launch (after Display) and
+        // RhiOverlay (before Tools), and the headings each section shows (#330; SettingsUi29610Tests has the cards).
+        Assert.Equal(["General", "Accounts", "ReShade", "Display", "Launch", "Dlss", "Driver", "Components", "RhiOverlay", "Tools"], SettingsSections.Order);
+        Assert.Equal(["General", "Accounts & Data", "ReShade, RenoDX & Luma", "Displays", "Launch & presets", "DLSS / Streamline", "Driver Settings", "Components",
+                "Overlay & Achievements", "Tools & Maintenance"],
             SettingsSections.Order.Select(SettingsSections.Title));
         foreach (var key in SettingsSections.Order)
         {
@@ -254,8 +255,10 @@ public sealed class SettingsLayoutParityTests
         var all = view.GetLogicalDescendants().ToList();
 
         var sections = all.OfType<StackPanel>().Select(p => p.Tag as string).Where(t => t?.StartsWith("Section:", StringComparison.Ordinal) == true).ToList();
-        Assert.Equal(SettingsSections.Order.Select(k => "Section:" + k), sections);
-        Assert.Equal(SettingsSections.Order.Select(SettingsSections.Title),
+        // #330: the sections that have a card on Linux, in upstream's order (no Displays card; no Accounts without its services).
+        Assert.Equal(view.ShownSections.Select(k => "Section:" + k), sections);
+        Assert.Equal(SettingsSections.Order.Where(view.ShownSections.Contains), view.ShownSections);
+        Assert.Equal(view.ShownSections.Select(SettingsSections.Title),
             all.OfType<Button>().Where(b => b.Name?.StartsWith("SettingsNav", StringComparison.Ordinal) == true).Select(b => b.Content as string));
         Assert.Contains(all.OfType<TextBox>(), b => b.Name == "SettingsFind");
         Assert.Contains(all.OfType<Avalonia.Controls.Primitives.ToggleButton>(), b => b.Name == "SettingsTabsToggle");
@@ -263,9 +266,9 @@ public sealed class SettingsLayoutParityTests
         // Find a setting: names in their sections and cards (the context line), tooltips too.
         var overlay = view.Find("Overlay key");
         Assert.Equal(["ReShade", "Components", "Components"], overlay.Select(r => r.Entry.SectionKey)); // ReShade, ReLimiter, OptiScaler
-        Assert.StartsWith("ReShade & RenoDX › Keys, screenshots and brightness", overlay[0].Entry.Context);
+        Assert.StartsWith("ReShade, RenoDX & Luma › Keys, screenshots and brightness", overlay[0].Entry.Context);
         Assert.Contains(view.Find("Remove old Nightly"), r => r.Entry.SectionKey == "Components");
-        Assert.Contains(view.Find("HDR button on game pages"), r => r.Entry.SectionKey == "Display");
+        Assert.Contains(view.Find("HDR button on game pages"), r => r.Entry.SectionKey == "Launch"); // #330: Launch & presets › When a game starts
         Assert.Contains(view.Find("Clear cache"), r => r.Entry.SectionKey == "Tools" && r.Entry.Target is Button);
         Assert.Contains(view.Find("Components to check"), r => r.Entry.SectionKey == "General");
         // #298: the update countdown in General › Updates, from the status bar's clock.

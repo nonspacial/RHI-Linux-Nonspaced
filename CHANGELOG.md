@@ -62,6 +62,28 @@ Not on `main` yet: wave 15 (upstream RHI 2.9.5 to 2.9.6.10).
 - **What's New starts with what changed since your version** (upstream 2.9.6): after a beta update, What's New lists
   what is new since the version you had above the full notes. It opens by itself on the first start after an update
   (#326).
+- **Settings is laid out as upstream 2.9.6.10's** (upstream 2.9.5–2.9.6.4): the sections are General, Accounts &
+  Data, ReShade, RenoDX & Luma, Launch & presets (new: When a game starts and Display modes), DLSS / Streamline, Driver
+  Settings, Components, Overlay & Achievements and Tools & Maintenance, with upstream's cards in upstream's order.
+  Interface, top bar and game list sizes sit with Language and the colour theme; Follow newest DLSS / Streamline moved
+  to DLSS / Streamline › Updates and options; OptiScaler's custom builds sit under its defaults; Custom game folders,
+  the Xbox folders and Removed games share a Game library card (#330).
+- **Long explanations fold behind More**, and Find a setting still finds what they say; cards use two columns, one
+  under the other in a narrow window (#330).
+- **Display modes and OptiScaler custom builds list Edit… and a ⋯ menu** (rename, move, delete; replace for builds)
+  instead of a row of buttons (#330).
+- **The status bar names the .NET RHI runs on** (".NET 10 / native Avalonia"; it said ".NET 8" since the move to
+  .NET 10, #320).
+- **Game Overrides is gone** (upstream 2.9.6.3). Every game has the ⚙ beside its name, in upstream's groups: Game (name,
+  bitness, Graphics API, Luma mode), Launching (Install folder with Change and Reset, launch executable and arguments,
+  Wine prefix, HDR on launch, the resolution switch, Block Steam updates), Overlay and display (Display modes) and Reset
+  (Reset this game's settings). The Launch menu's Executable and Launch arguments… open it (#331).
+- **The ReShade ⚙ holds the game's ReShade setup** (channel, legacy version or your own DLL, DLL name, D3DCompiler 47,
+  shader packs, presets), even before ReShade is installed; every component ⚙ has an **Update All** row (Include /
+  Exclude), and RenoDX's ⚙ has **Mod matching** with the wiki mod name (#331).
+- **A component's own settings show in brackets after its version** (its DLL name, a ReShade channel other than the
+  default, "not in Update All"); a forced Graphics API shows as the header's API tag "(override)", and a Launch args tag
+  appears while launch arguments are set. Management keeps Remove from RHI and Copy Report (#331).
 
 ## 2.9.4 — 2026-11-17: level with upstream RHI 2.9.4
 

@@ -29,26 +29,8 @@ public static class DetailSectionSummaryPresenter
         return items;
     }
 
-    /// <summary>Upstream "Game Overrides": only the graphics API override exists in this section on Linux.</summary>
-    public static IReadOnlyList<SectionSummaryItem> Runtime(DetectedGame? game)
-        => game is { HasExplicitGraphicsApiOverride: true, UserGraphicsApiOverride: { } api }
-            ? [new SectionSummaryItem($"API: {ShortApi(api)}", null)]
-            : [];
-
     public static string Text(IReadOnlyList<SectionSummaryItem> items)
         => string.Join(Separator, items.Select(item => item.Version is null ? item.Label : $"{item.Label} {item.Version}"));
-
-    private static string ShortApi(GraphicsApi api) => api switch
-    {
-        GraphicsApi.DirectX8 => "DX8",
-        GraphicsApi.DirectX9 => "DX9",
-        GraphicsApi.DirectX10 => "DX10",
-        GraphicsApi.DirectX11 => "DX11",
-        GraphicsApi.DirectX12 => "DX12",
-        GraphicsApi.Vulkan => "Vulkan",
-        GraphicsApi.OpenGL => "OpenGL",
-        _ => api.ToString()
-    };
 
     private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

@@ -35,6 +35,14 @@ public sealed class IniPresetsPresenter(MainWindowViewModel vm, LinuxManagedComp
                or ManagedComponentKind.LumaFramework;
 
     /// <summary>
+    /// #331: the row's ⚙ — the INI ⚙ above, and ReShade's ⚙ before ReShade is installed too: it holds the game's ReShade
+    /// channel, DLL name and shader packs (upstream 2.9.6 ReShade ⚙ › Setup / Shaders and addons; Game Overrides' ReShade card
+    /// before), chosen before the install. A copy the user installed still gets none (review finding 1).
+    /// </summary>
+    public static bool HasCog(ManagedComponent component)
+        => HasIniSettings(component) || component is { Kind: ManagedComponentKind.ReShade, Availability: ComponentAvailability.Available or ComponentAvailability.Unknown };
+
+    /// <summary>
     /// w14/ui-settings (#297, upstream 2.9.0 "New buttons to open relimiter.ini, DisplayCommander.ini and OptiScaler.ini"):
     /// the files the component's ⚙ opens, as upstream — ReShade.ini and ReShade.log; relimiter.ini and ReLimiter's log;
     /// DisplayCommander.ini. A file that does not exist yet keeps its expected path (its button is disabled); a log with no

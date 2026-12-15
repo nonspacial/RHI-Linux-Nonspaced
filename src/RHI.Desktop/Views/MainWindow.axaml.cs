@@ -293,32 +293,6 @@ public sealed partial class MainWindow : Window
         await ShowFittedDialogAsync(dialog);
     });
 
-    private void BrowseD3DCompiler47_Click(object? sender, RoutedEventArgs e) => RunUiSafe(async () =>
-    {
-        var path = await PickDllAsync(T("Win.PickD3DCompiler47"));
-        if (!string.IsNullOrWhiteSpace(path) && DataContext is MainWindowViewModel vm)
-            vm.ReShadeProfile.ReShadeD3DCompiler47Path = path;
-    });
-
-    private void BrowseReShadeCustomDll_Click(object? sender, RoutedEventArgs e) => RunUiSafe(async () =>
-    {
-        var path = await PickDllAsync(T("Win.PickReShadeCustomDll"));
-        if (!string.IsNullOrWhiteSpace(path) && DataContext is MainWindowViewModel vm)
-            vm.ReShadeProfile.ReShadeCustomDllPath = path;
-    });
-
-    private void ClearD3DCompiler47_Click(object? sender, RoutedEventArgs e)
-    {
-        if (DataContext is MainWindowViewModel vm)
-            vm.ReShadeProfile.ReShadeD3DCompiler47Path = string.Empty;
-    }
-
-    private void ClearReShadeCustomDll_Click(object? sender, RoutedEventArgs e)
-    {
-        if (DataContext is MainWindowViewModel vm)
-            vm.ReShadeProfile.ReShadeCustomDllPath = string.Empty;
-    }
-
     private async Task ShowShaderPackFilesDialogAsync(MainWindowViewModel vm, ReShadeShaderPackInfo pack)
     {
         var files = await vm.ReShadeProfile.GetShaderPackFilesAsync(pack.Id);
@@ -366,10 +340,15 @@ public sealed partial class MainWindow : Window
     });
 
     // w3/journal hook (#159): RE Framework ⚙ dialog (Views/ReFrameworkSettingsDialog.cs).
-    private void ReFrameworkSettings_Click(object? sender, RoutedEventArgs e) => RunUiSafe(() => DataContext is MainWindowViewModel { SelectedGame: { } game } vm ? ShowFittedDialogAsync(ReFrameworkSettingsDialog.Create(vm.ReFrameworkStorage, game.Name)) : Task.CompletedTask);
+    private void ReFrameworkSettings_Click(object? sender, RoutedEventArgs e) => RunUiSafe(() => DataContext is MainWindowViewModel { SelectedGame: { } game } vm
+        ? ShowFittedDialogAsync(ReFrameworkSettingsDialog.Create(vm.ReFrameworkStorage, game.Name, vm)) : Task.CompletedTask);
 
     // w5/ini-presets hook (#181): the ReShade / ReLimiter / Display Commander INI ⚙ (Views/ComponentIniDialog.cs).
-    private void IniSettings_Click(object? sender, RoutedEventArgs e) => RunUiSafe(() => sender is Button { DataContext: ComponentRowViewModel { HasIniSettings: true } row } && DataContext is MainWindowViewModel { SelectedGame: not null } vm ? ShowFittedDialogAsync(ComponentIniDialog.Create(vm, row.Kind, row.Name, folder => TryOpenFolder(folder, out var error) ? null : ErrorLineText.FolderNotOpened(error))) : Task.CompletedTask);
+    private void IniSettings_Click(object? sender, RoutedEventArgs e) => RunUiSafe(() => sender is Button { DataContext: ComponentRowViewModel { HasIniSettings: true } row } && DataContext is MainWindowViewModel { SelectedGame: not null } vm
+        ? ShowFittedDialogAsync(ComponentIniDialog.Create(vm, row.Kind, row.Name, folder => TryOpenFolder(folder, out var error) ? null : ErrorLineText.FolderNotOpened(error),
+            // #331: the ReShade ⚙'s Setup and Shaders and addons (Game Overrides' ReShade card before) open the window's picker and manager.
+            new ComponentIniDialog.ReShadeCogHost(PickDllAsync, () => { ShadersAddons_Click(this, new RoutedEventArgs()); return Task.CompletedTask; })))
+        : Task.CompletedTask);
 
     private void Rtx40MfgSettings_Click(object? sender, RoutedEventArgs e) => RunUiSafe(async () =>
     {
@@ -392,7 +371,10 @@ public sealed partial class MainWindow : Window
     /// </summary>
     private async Task ShowComponentDialogAsync(ProxyComponentDialogViewModel model)
     {
-        var dialog = CogWindow.Create(model.CogTitle, (DataContext as MainWindowViewModel)?.SelectedGame?.Name, new ContentControl { Content = model },
+        Control body = new ContentControl { Content = model };
+        // w15 review S3 (#331): the component's Update All row under its settings.
+        if (DataContext is MainWindowViewModel shell) body = ComponentCogExtras.Wrap(body, shell, model.ComponentKind);
+        var dialog = CogWindow.Create(model.CogTitle, (DataContext as MainWindowViewModel)?.SelectedGame?.Name, body,
             height: model.Height, width: Math.Max(CogWindow.DefaultWidth, model.Width));
         dialog.Closed += (_, _) => model.Dispose();
         await ShowFittedDialogAsync(dialog);
@@ -407,7 +389,9 @@ public sealed partial class MainWindow : Window
         // The layout is the view model's data template (Views/Dialogs/RenoDxSettingsDialogView.axaml; epic #89).
         var model = RenoDxSettingsDialogViewModel.For(vm, snapshot);
         // #297: the shared ⚙ frame (title, scroll, status inside, Close).
-        var dialog = CogWindow.Create(CogDialog.TitleFor("RenoDX"), vm.SelectedGame?.Name, new ContentControl { Content = model }, height: 680);
+        // #331: under it, Mod matching and Update All (upstream 2.9.6; Game Overrides before).
+        var dialog = CogWindow.Create(CogDialog.TitleFor("RenoDX"), vm.SelectedGame?.Name,
+            ComponentCogExtras.Wrap(new ContentControl { Content = model }, vm, ManagedComponentKind.RenoDX), height: 680);
         await ShowFittedDialogAsync(dialog);
     });
 
@@ -419,8 +403,8 @@ public sealed partial class MainWindow : Window
         // The layout is the view model's data template (Views/Dialogs/OptiScalerSettingsDialogView.axaml; epic #89).
         var model = new OptiScalerSettingsDialogViewModel(vm, vm.GetOptiScalerAdvancedSettings());
         // #297: the shared ⚙ frame (title, scroll, status inside, Close).
-        var dialog = CogWindow.Create(CogDialog.TitleFor("OptiScaler"), vm.SelectedGame?.Name, new ContentControl { Content = model },
-            height: 780, width: 740);
+        var dialog = CogWindow.Create(CogDialog.TitleFor("OptiScaler"), vm.SelectedGame?.Name,
+            ComponentCogExtras.Wrap(new ContentControl { Content = model }, vm, ManagedComponentKind.OptiScaler), height: 780, width: 740); // #331: + Update All
         // #187: after a preset is applied the dialog reopens, so every dropdown shows the applied values.
         model.ReopenRequested += () => { dialog.Close(); OptiScalerSettings_Click(sender, e); };
         dialog.Closed += (_, _) => model.Dispose();

@@ -104,10 +104,11 @@ public sealed partial class LaunchArgumentsPresenter : ObservableObject
             ? TF("LcArgs.Cleared", game.DisplayName())
             : TF("LcArgs.Saved", game.DisplayName(), normalized) + (Applies ? "" : " " + NoteFor(game)))
             + (LastLauncherLine.Length > 0 ? " " + LastLauncherLine : ""); // #318: the launcher's copy followed
+        _shell.NotifyHeader(); // #331: the header's Launch args tag follows
     }
 
     /// <summary>
-    /// Game Overrides › Reset launch options (upstream: clears the launch executable and the arguments). Linux: the arguments,
+    /// The game ⚙ › Launching › Reset launch options (upstream: clears the launch executable and the arguments). Linux: the arguments,
     /// and the launch command typed in Edit game for a detected game (Linux's launch executable choice; the game then starts
     /// with its detected command again). A game added by hand keeps its command: it is how RHI starts it.
     /// </summary>

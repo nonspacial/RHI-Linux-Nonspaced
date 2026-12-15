@@ -1,0 +1,18 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:RHI.Desktop.ViewModels"
+             x:Class="RHI.Desktop.Views.ReShadeShadersView"
+             x:DataType="vm:MainWindowViewModel">
+  <!-- #331 (upstream 2.9.6 ReShade ⚙ › Shaders and addons): the game's shader packs and the full shader and add-on manager (was Game Overrides' ReShade card). -->
+  <StackPanel Spacing="10">
+      <WrapPanel Orientation="Horizontal" ItemSpacing="14" LineSpacing="4">
+                <TextBlock Text="{DynamicResource Ui.QuickPackages}" Classes="muted" VerticalAlignment="Center"/>
+        <CheckBox Content="{DynamicResource Ui.Official}" IsChecked="{Binding ReShadeProfile.ShaderCrosireMaster}" ToolTip.Tip="crosire reshade-shaders master"/>
+        <CheckBox Content="{DynamicResource Ui.OfficialLegacy}" IsChecked="{Binding ReShadeProfile.ShaderCrosireLegacy}"/>
+        <CheckBox Content="clshortfuse HDR" IsChecked="{Binding ReShadeProfile.ShaderClshortfuse}"/>
+        <CheckBox Content="MaxG2D HDR" IsChecked="{Binding ReShadeProfile.ShaderMaxG2D}"/>
+        <Button Classes="rhi" Content="{DynamicResource Ui.FullShaderManager}" Click="ShaderManager_Click" x:Name="ReShadeShaderManager" IsEnabled="{Binding HasConfirmedPatchTarget}" Padding="12,6"/>
+      </WrapPanel>
+      <TextBlock Text="{DynamicResource Ui.XdgSettingsNote}"
+                 Classes="muted" TextWrapping="Wrap"/>  </StackPanel>
+</UserControl>

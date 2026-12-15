@@ -21,28 +21,20 @@ public enum MainLayout
 /// once and a new row in it works in every layout. The keys are the ones the Linux section store saves.
 /// </summary>
 /// <summary>
-/// The Management section's actions (by control name) and where they go. Upstream 2.9.4 orders them differently in its two
-/// looks (DetailPanelBuilder.Overrides.Dxvk.cs): the Classic+ row is Change install folder, Reset install folder, Remove
-/// from RHI, Reset Overrides, Copy Report, with Remove and Reset Overrides red; the Tabs tiles (Tabs and Spotlight) are
-/// Change install folder, Reset Overrides, Copy Report, Reset install folder, Remove from RHI, with only Remove red.
+/// The Management section's actions (by control name) and where they go. Upstream 2.9.6.10 (DetailPanelBuilder.Overrides.Dxvk.cs):
+/// the Classic+ row is Remove from RHI, Copy Report; the Tabs tiles (Tabs and Spotlight) are Copy Report, Remove from RHI;
+/// Remove is red in both. #331 (upstream 2.9.6.3 / 2.9.6.4): Change / Reset install folder and Reset Overrides moved to the
+/// game's ⚙ (Launching › Install folder, Reset › Reset this game's settings).
 /// </summary>
 public static class ManagementActions
 {
-    public const string ChangeFolder = "ManagementChangeFolder";
-    public const string ResetFolder = "ManagementResetFolder";
     public const string Remove = "ManagementRemove";
-    public const string ResetOverrides = "ManagementResetOverrides";
     public const string CopyReport = "ManagementCopyReport";
 
-    public static IReadOnlyList<string> Order(bool tiles) => tiles
-        ? [ChangeFolder, ResetOverrides, CopyReport, ResetFolder, Remove]
-        : [ChangeFolder, ResetFolder, Remove, ResetOverrides, CopyReport];
+    public static IReadOnlyList<string> Order(bool tiles) => tiles ? [CopyReport, Remove] : [Remove, CopyReport];
 
     /// <summary>Shown red (upstream's AccentRed buttons).</summary>
-    public static bool IsDanger(string action, bool tiles) => action == Remove || (!tiles && action == ResetOverrides);
-
-    /// <summary>Reset install folder for a game added by hand: greyed in the Classic+ row, left out of the tiles (upstream).</summary>
-    public static bool ShowsResetFolder(bool manuallyAdded, bool tiles) => !manuallyAdded || !tiles;
+    public static bool IsDanger(string action, bool tiles) => action == Remove;
 }
 
 public static class GamePageSections
@@ -50,15 +42,16 @@ public static class GamePageSections
     /// <summary>The Tabs layout's first tab (component cards and At a glance tiles); not a section.</summary>
     public const string Overview = "Overview";
     public const string Components = "ManagedComponents";
-    public const string GameOverrides = "Runtime";
     public const string NeuralRendering = "NeuralRendering";
     public const string Dlss = "DlssStreamline";
     public const string Driver = "DriverSettings";
     public const string Management = "Management";
     public const string Extras = "Extras";
 
-    /// <summary>Upstream's fixed tab order (DetailLayoutHost.FixedTabOrder), separate from Classic+'s drag order.</summary>
-    public static readonly IReadOnlyList<string> TabOrder = [Overview, GameOverrides, Extras, Dlss, Driver, NeuralRendering, Management];
+    /// <summary>Upstream 2.9.6.10's fixed tab order (DetailLayoutHost.FixedTabOrder: Overview, Extras, DLSS / Streamline, Driver
+    /// Settings, Neural Rendering, Experimental, Management; no Experimental on Linux), separate from Classic+'s drag order.
+    /// #331: no Game Overrides tab since upstream 2.9.6.3.</summary>
+    public static readonly IReadOnlyList<string> TabOrder = [Overview, Extras, Dlss, Driver, NeuralRendering, Management];
 
     /// <summary>The sections the At a glance tiles summarise (every tab after Overview), in tab order.</summary>
     public static IReadOnlyList<string> GlanceSections => TabOrder.Skip(1).ToArray();
@@ -68,7 +61,6 @@ public static class GamePageSections
     {
         Overview => "Sec.Overview",
         Components => "Sec.Components",
-        GameOverrides => "Sec.GameOverrides",
         NeuralRendering => "Sec.NeuralRendering",
         Dlss => "Sec.Dlss",
         Driver => "Sec.Driver",

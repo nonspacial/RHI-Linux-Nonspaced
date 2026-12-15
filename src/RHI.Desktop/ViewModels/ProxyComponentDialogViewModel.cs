@@ -39,6 +39,19 @@ public sealed record ProxyNameItem(string Name, string Display, bool IsFree, str
 /// </summary>
 public sealed partial class ProxyComponentDialogViewModel : ObservableObject, IDisposable
 {
+    /// <summary>w15 review S3: the component this ⚙ belongs to (its Update All row).</summary>
+    public ManagedComponentKind ComponentKind { get; }
+
+    /// <summary>The component a proxy dialog kind is for.</summary>
+    public static ManagedComponentKind ComponentKindOf(ProxyComponentDialogKind kind) => kind switch
+    {
+        ProxyComponentDialogKind.Dlssg2030 => ManagedComponentKind.Dlssg2030Unlock,
+        ProxyComponentDialogKind.DlssEnabler => ManagedComponentKind.DlssEnablerStandalone,
+        ProxyComponentDialogKind.RtxEncore => ManagedComponentKind.RtxEncore,
+        ProxyComponentDialogKind.MfgUnlock => ManagedComponentKind.MfgAdaUnlock,
+        _ => ManagedComponentKind.Rtx40MfgStandalone,
+    };
+
     private static string T(string key) => UiLocalizationService.Text(key);
     private static string TF(string key, params object?[] args) => UiLocalizationService.Format(key, args);
 
@@ -184,6 +197,7 @@ public sealed partial class ProxyComponentDialogViewModel : ObservableObject, ID
             ProxyComponentDialogKind.RtxEncore => ManagedComponentKind.RtxEncore,
             _ => ManagedComponentKind.Rtx40MfgStandalone
         };
+        ComponentKind = ComponentKindOf(kind);
         var rows = shell.ExtraDllNameOptions(extra, SelectedProxy).Select(ProxyNameItem.From).ToArray();
         ProxyNameOptions = rows.Length > 0 ? rows : ProxyOptions.Select(name => new ProxyNameItem(name, name, true, null)).ToArray();
         selectedProxyItem = FindProxyItem(SelectedProxy);

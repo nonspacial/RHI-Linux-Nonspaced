@@ -1,0 +1,85 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:RHI.Desktop.ViewModels"
+             x:Class="RHI.Desktop.Views.ReShadeSetupView"
+             x:DataType="vm:MainWindowViewModel">
+  <!-- #331 (upstream 2.9.6 ReShade ⚙ › Setup): the game's ReShade channel (legacy version, Custom DLL), the RHI manifest's note, ReShade's DLL name and, on Linux, the native D3DCompiler 47 the shaders need (was Game Overrides' ReShade card). -->
+  <StackPanel Spacing="10">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Text="{DynamicResource Ui.ManagedProfileControls}" Classes="muted" VerticalAlignment="Center"/>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button Classes="rhi" Content="{DynamicResource Ui.CheckUpdate}" Command="{Binding ReShadeProfile.CheckReShadeUpdateCommand}" IsEnabled="{Binding HasConfirmedPatchTarget}"/>
+          <Button Content="{DynamicResource Ui.ApplyUpdate}" Command="{Binding ReShadeProfile.ApplyReShadeProfileCommand}" IsEnabled="{Binding HasConfirmedPatchTarget}"
+                  Background="{DynamicResource RhiButtonBrush}" Foreground="{DynamicResource RhiButtonTextBrush}" BorderBrush="{DynamicResource RhiButtonBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="14,7"/>
+        </StackPanel>
+      </Grid>
+
+      <Grid ColumnDefinitions="120,220,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="8">
+        <TextBlock Grid.Row="0" Text="{DynamicResource Ui.Channel}" Classes="muted" VerticalAlignment="Center"/>
+        <ComboBox Grid.Row="0" Grid.Column="1" ItemsSource="{Binding ReShadeProfile.ReShadeChannels}" SelectedItem="{Binding ReShadeProfile.SelectedReShadeChannel}"/>
+        <TextBlock Grid.Row="0" Grid.Column="2" Text="{Binding ReShadeProfile.ReShadeUpdateText}" Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap"/>
+
+        <TextBlock Grid.Row="1" Text="{DynamicResource Ui.LegacyVersion}" Classes="muted" VerticalAlignment="Center" IsVisible="{Binding ReShadeProfile.IsReShadeLegacy}"/>
+        <!-- w5/reshade-core (#186): the RHI manifest's legacy versions (ReShadeLegacyPresenter). -->
+        <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding ReShadeLegacy.Versions}"
+                  SelectedItem="{Binding ReShadeProfile.ReShadeLegacyVersion, Mode=TwoWay}" IsVisible="{Binding ReShadeProfile.IsReShadeLegacy}"
+                  ToolTip.Tip="{Binding ReShadeLegacy.VersionTip}" ToolTip.ShowDelay="2000"/>
+        <TextBlock Grid.Row="1" Grid.Column="2" Text="{DynamicResource Ui.LegacyVersionNote}" Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" IsVisible="{Binding ReShadeProfile.IsReShadeLegacy}"/>
+
+        <TextBlock Grid.Row="2" Text="{DynamicResource Ui.CustomDll}" Classes="muted" VerticalAlignment="Center" IsVisible="{Binding ReShadeProfile.IsReShadeCustom}"/>
+        <Grid Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" IsVisible="{Binding ReShadeProfile.IsReShadeCustom}">
+          <TextBox Text="{Binding ReShadeProfile.ReShadeCustomDllPath}" PlaceholderText="{DynamicResource Ui.CustomDllPlaceholder}"/>
+          <Button Grid.Column="1" Content="{DynamicResource Ui.Browse}" Click="BrowseCustomDll_Click" Padding="12,6"/>
+          <Button Grid.Column="2" Content="{DynamicResource Ui.Clear}" Click="ClearCustomDll_Click" Padding="12,6"/>
+        </Grid>
+      </Grid>
+
+      <!-- w5/reshade-core (#186): the RHI manifest's ReShade note for this game (reshadeGameInfo). -->
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding ReShadeLegacy.HasNote}">
+        <TextBlock Text="{Binding ReShadeLegacy.Note}" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center"/>
+        <Button Grid.Column="1" Content="{Binding ReShadeLegacy.NoteLinkLabel}" Command="{Binding ReShadeLegacy.OpenNoteLinkCommand}"
+                IsVisible="{Binding ReShadeLegacy.HasNoteLink}" Padding="12,6" VerticalAlignment="Top"
+                ToolTip.Tip="{Binding ReShadeLegacy.NoteUrl}" ToolTip.ShowDelay="2000"/>
+      </Grid>
+
+      <!-- w3/dllnames (#120): ReShade's proxy DLL name; DllNamePickerViewModel. w7/reshade (#196): Reset DLL names
+           beside it, wrapping below at narrow widths. -->
+      <WrapPanel Orientation="Horizontal" ItemSpacing="10" LineSpacing="6" IsVisible="{Binding DllNamePicker.IsAvailable}">
+        <Grid ColumnDefinitions="120,220" ColumnSpacing="10">
+          <TextBlock Text="{Binding DllNamePicker.Label}" Classes="muted" VerticalAlignment="Center"/>
+          <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding DllNamePicker.Options}"
+                    SelectedItem="{Binding DllNamePicker.SelectedOption, Mode=TwoWay}" IsEnabled="{Binding DllNamePicker.CanChoose}"
+                    ToolTip.Tip="{Binding DllNamePicker.Hint}" ToolTip.ShowOnDisabled="True" ToolTip.ShowDelay="2000"/>
+        </Grid>
+        <Button x:Name="ResetDllNamesButton" Content="{Binding DllNamePicker.ResetLabel}" Command="{Binding DllNamePicker.ResetCommand}"
+                IsVisible="{Binding DllNamePicker.CanReset}" IsEnabled="{Binding !IsBusy}" Padding="12,6" VerticalAlignment="Center"
+                ToolTip.Tip="{Binding DllNamePicker.ResetTip}" ToolTip.ShowDelay="2000"/>
+      </WrapPanel>
+
+      <Grid ColumnDefinitions="120,*" ColumnSpacing="8">
+        <TextBlock Text="D3DCompiler 47" Classes="muted" VerticalAlignment="Top" Margin="0,7,0,0"/>
+        <StackPanel Grid.Column="1" Spacing="7">
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+            <TextBox Text="{Binding ReShadeProfile.ReShadeD3DCompiler47Path}"
+                     PlaceholderText="{DynamicResource Ui.D3DCompilerPlaceholder}"/>
+            <Button Grid.Column="1" Content="{DynamicResource Ui.Browse}" Click="BrowseD3DCompiler47_Click" Padding="12,6"/>
+            <Button Grid.Column="2" Content="{DynamicResource Ui.Clear}" Click="ClearD3DCompiler47_Click" Padding="12,6"/>
+          </Grid>
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="{DynamicResource Ui.InstallProtontricks}"
+                    Command="{Binding ReShadeProfile.InstallD3DCompilerWithProtontricksCommand}"
+                    IsVisible="{Binding ReShadeProfile.CanInstallD3DCompilerWithProtontricks}"
+                    Padding="12,6"/>
+            <Button Content="{Binding ReShadeProfile.D3DCompilerWinetricksButtonText}"
+                    Command="{Binding ReShadeProfile.InstallD3DCompilerWithWinetricksCommand}"
+                    IsVisible="{Binding ReShadeProfile.CanInstallD3DCompilerWithWinetricks}"
+                    Padding="12,6"/>
+          </StackPanel>
+        </StackPanel>
+      </Grid>
+      <TextBlock Text="{Binding ReShadeProfile.D3DCompilerToolHint}" Classes="muted" TextWrapping="Wrap"/>
+      <TextBlock Text="{DynamicResource Ui.D3DCompilerNote}"
+                 Classes="muted" TextWrapping="Wrap"/>
+
+  </StackPanel>
+</UserControl>

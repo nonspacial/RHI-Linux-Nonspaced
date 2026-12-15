@@ -14,7 +14,7 @@ public sealed partial class MainWindow
 {
     // Upstream 2.7.6 collapsed-section summaries. DlssStreamline already shows its summary line in
     // the header at all times; ReShadeProfile has no upstream counterpart.
-    private static readonly string[] SummarySectionKeys = ["Runtime", "ManagedComponents", "Extras", "NeuralRendering", "DriverSettings"];
+    private static readonly string[] SummarySectionKeys = ["ManagedComponents", "Extras", "NeuralRendering", "DriverSettings"];
 
     private MainWindowViewModel? _summaryViewModel;
     private bool _summaryRefreshQueued;
@@ -94,7 +94,6 @@ public sealed partial class MainWindow
 
     private static IReadOnlyList<SectionSummaryItem> SummaryItems(string key, MainWindowViewModel vm) => key switch
     {
-        "Runtime" => DetailSectionSummaryPresenter.Runtime(vm.SelectedGame),
         "ManagedComponents" => DetailSectionSummaryPresenter.ManagedComponents(vm.Components),
         "Extras" => DetailSectionSummaryPresenter.Extras(vm.Extras.UalInstalled, vm.Extras.ShortFuseInstalled, vm.Extras.ShortFuseInstalledVersion),
         // w14/layouts-a (#304): the new sections' one-line summaries (upstream's collapsed headers and At a glance).

@@ -3,8 +3,9 @@ using RHI.Desktop.Localization;
 namespace RHI.Desktop.ViewModels;
 
 /// <summary>
-/// #296 (upstream 2.8.9/2.9.3 Settings page): the eight sections in upstream's order. The keys are upstream's
-/// (<c>Tag="Section:&lt;Key&gt;"</c> in its MainWindow.xaml), so a saved last section means the same section on both.
+/// #296 (upstream 2.8.9/2.9.3 Settings page), #330 (upstream 2.9.6.4–2.9.6.10): Settings' sections in upstream's order. The
+/// keys are upstream's (<c>Tag="Section:&lt;Key&gt;"</c> in its MainWindow.xaml, and the C#-built <c>Launch</c> and
+/// <c>RhiOverlay</c>), so a saved last section means the same section on both.
 /// </summary>
 public static class SettingsSections
 {
@@ -12,27 +13,34 @@ public static class SettingsSections
     public const string Accounts = "Accounts";
     public const string ReShade = "ReShade";
     public const string Display = "Display";
+    /// <summary>#330 (upstream 2.9.6.4 SettingsHandler.LaunchSection): Launch &amp; presets, after Displays.</summary>
+    public const string Launch = "Launch";
     public const string Dlss = "Dlss";
     public const string Driver = "Driver";
     public const string Components = "Components";
+    /// <summary>#330 (upstream 2.9.5 SettingsHandler.Overlay): Overlay &amp; Achievements, just before Tools &amp; Maintenance.</summary>
+    public const string Overlay = "RhiOverlay";
     public const string Tools = "Tools";
-    /// <summary>w14/layouts-b (#307, upstream 2.9.2): Achievements, just before Tools &amp; Maintenance.</summary>
-    public const string Achievements = "Achievements";
 
-    /// <summary>Upstream's order: General, Accounts &amp; Data, ReShade &amp; RenoDX, Display &amp; HDR, DLSS / Streamline,
-    /// Driver Settings, Components, Achievements (2.9.2), Tools &amp; Maintenance.</summary>
-    public static IReadOnlyList<string> Order { get; } = [General, Accounts, ReShade, Display, Dlss, Driver, Components, Achievements, Tools];
+    /// <summary>
+    /// Upstream 2.9.6.10's order (SettingsHandler.Navigation <c>OnSettingsPageOpened</c>: the eight XAML sections, then
+    /// <c>EnsureLaunchSection</c> inserts Launch after Display and <c>EnsureRhiOverlaySection</c> puts RhiOverlay before Tools):
+    /// General, Accounts &amp; Data, ReShade, RenoDX &amp; Luma, Displays, Launch &amp; presets, DLSS / Streamline, Driver
+    /// Settings, Components, Overlay &amp; Achievements, Tools &amp; Maintenance.
+    /// </summary>
+    public static IReadOnlyList<string> Order { get; } = [General, Accounts, ReShade, Display, Launch, Dlss, Driver, Components, Overlay, Tools];
 
     public static string Title(string key) => UiLocalizationService.Text(key switch
     {
         General => "Set.SectionGeneral",
         Accounts => "Set.SectionAccounts",
-        ReShade => "Set.SectionReShade",
-        Display => "Set.SectionDisplay",
+        ReShade => "ReShade, RenoDX & Luma",
+        Display => "Displays",
+        Launch => "Launch & presets",
         Dlss => "Set.SectionDlss",
         Driver => "Set.SectionDriver",
         Components => "Set.SectionComponents",
-        Achievements => "Ach.Section",
+        Overlay => "Overlay & Achievements",
         _ => "Set.SectionTools",
     });
 
@@ -42,19 +50,38 @@ public static class SettingsSections
         Accounts => "Set.SectionAccountsDesc",
         ReShade => "Set.SectionReShadeDesc",
         Display => "Set.SectionDisplayDesc",
+        Launch => "Set.SectionLaunchDesc",
         Dlss => "Set.SectionDlssDesc",
         Driver => "Set.SectionDriverDesc",
         Components => "Set.SectionComponentsDesc",
-        Achievements => "Ach.SectionDesc",
+        Overlay => "Set.SectionOverlayDesc",
         _ => "Set.SectionToolsDesc",
     });
 
     /// <summary>
-    /// The section Settings opens on: the one left last time when it still exists (a key from an older build, or none,
-    /// opens General). Matched ignoring case, as upstream's <c>FindSection</c>.
+    /// #330: sections whose upstream cards are all Windows display settings with no Linux card yet (Displays: Monitors,
+    /// Colour, DLDSR, RTX Video). Left off the page while they hold no card; every other section always shows.
+    /// </summary>
+    public static IReadOnlySet<string> HiddenWhileEmpty { get; } = new HashSet<string>(StringComparer.Ordinal) { Display };
+
+    /// <summary>Saved keys of sections that moved (upstream <c>FindSection</c>'s renames): Tune presets was its own section
+    /// before 2.9.6.4 (now in Launch &amp; presets), and Achievements before 2.9.5 (now in Overlay &amp; Achievements).</summary>
+    private static readonly Dictionary<string, string> Moved = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Tune"] = Launch,
+        ["Achievements"] = Overlay,
+    };
+
+    /// <summary>
+    /// The section Settings opens on: the one left last time when it still exists (a moved section opens where it went;
+    /// a key from an older build, or none, opens General). Matched ignoring case, as upstream's <c>FindSection</c>.
     /// </summary>
     public static string Restore(string? saved)
-        => Order.FirstOrDefault(key => string.Equals(key, saved?.Trim(), StringComparison.OrdinalIgnoreCase)) ?? General;
+    {
+        var key = saved?.Trim() ?? "";
+        if (Moved.TryGetValue(key, out var moved)) return moved;
+        return Order.FirstOrDefault(k => string.Equals(k, key, StringComparison.OrdinalIgnoreCase)) ?? General;
+    }
 }
 
 /// <summary>

@@ -483,6 +483,26 @@
                       CornerRadius="8" Padding="16,8"/>
             </WrapPanel>
           </views:DetailHeaderPanel>
+          <!-- #331: Game Overrides is gone, so Classic+ shows HDR on launch, the resolution switch and the display mode switch under
+               its header, as the Tabs header does beside Launch (upstream: the HDR and resolution buttons beside Launch in every
+               layout). Their per-game details are in the game's ⚙ › Launching. -->
+          <WrapPanel x:Name="ClassicLaunchRow" Grid.Row="1" Orientation="Horizontal" ItemSpacing="18" LineSpacing="8" VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" Spacing="8" DataContext="{Binding Runtime}" x:DataType="vm:RuntimePanelViewModel" IsVisible="{Binding ShowHdrRow}"
+                        VerticalAlignment="Center">
+              <TextBlock Text="{DynamicResource Tabs.HdrOnLaunch}" Classes="muted" VerticalAlignment="Center"/>
+              <ComboBox x:Name="ClassicHdrMode" MinWidth="170" ItemsSource="{Binding HdrModeOptions}" SelectedItem="{Binding SelectedHdrMode, Mode=TwoWay}"
+                        IsEnabled="{Binding CanEditHdrProfile}" ToolTip.Tip="{Binding HdrModeTip}" ToolTip.ShowDelay="2000">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:OptionItem"><TextBlock Text="{Binding Display}"/></DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+            </StackPanel>
+            <views:ResolutionToggleRow x:Name="ClassicResolution" DataContext="{Binding Runtime}" IsVisible="{Binding ShowResolutionRow}" VerticalAlignment="Center"/>
+            <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding DisplayModes.ShowSwitch}" VerticalAlignment="Center">
+              <TextBlock Text="{l:T Dm.Label}" Classes="muted" VerticalAlignment="Center"/>
+              <views:DisplayModeSwitchView x:Name="DisplayModeSwitch" VerticalAlignment="Center"/>
+            </StackPanel>
+          </WrapPanel>
 
           <!-- w14/layouts-a (#304, upstream 2.9.0 Tabs header): the name in large type with the favourite star, Hide and the Game
                settings ⚙; quiet tags (store, runner, graphics API, engine); the install path with Open folder and Open prefix (the
@@ -566,7 +586,7 @@
                 </StackPanel>
                 <views:ResolutionToggleRow x:Name="TabsResolution" DataContext="{Binding Runtime}" IsVisible="{Binding ShowResolutionRow}" VerticalAlignment="Center"/>
                 <!-- w14/display-modes (#311, upstream 2.9.3/2.9.4: beside the HDR and resolution buttons in every layout): the same
-                     reusable switch as Classic+'s Game Overrides row, attached in MainWindow.DisplayModes.cs. -->
+                     reusable switch as Classic+'s launch row (#331), attached in MainWindow.DisplayModes.cs. -->
                 <StackPanel x:Name="TabsDisplayModes" Orientation="Horizontal" Spacing="8" IsVisible="{Binding DisplayModes.ShowSwitch}" VerticalAlignment="Center">
                   <TextBlock Text="{l:T Dm.Label}" Classes="muted" VerticalAlignment="Center"/>
                   <views:DisplayModeSwitchView x:Name="TabsDisplayModeSwitch" VerticalAlignment="Center"/>
@@ -613,229 +633,6 @@
 
           <!-- Detail sections are collapsible and drag-reorderable; Linux stores state in XDG_CONFIG_HOME. -->
           <StackPanel x:Name="DetailSectionsPanel" Grid.Row="2" Spacing="14">
-            <Border x:Name="RuntimeSection" Tag="Runtime" Classes="card"
-                    DragDrop.AllowDrop="True" DragDrop.DragOver="Section_DragOver" DragDrop.Drop="Section_Drop">
-              <StackPanel>
-                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
-                  <TextBlock Grid.Column="0" Text="≡" Tag="Runtime" FontSize="18" Foreground="{DynamicResource RhiMutedTextBrush}"
-                             VerticalAlignment="Center" ToolTip.Tip="{DynamicResource Ui.DragSectionTip}"
-                             PointerPressed="SectionDragHandle_PointerPressed"/>
-                  <StackPanel Grid.Column="1">
-                    <TextBlock Text="{DynamicResource Sec.GameOverrides}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource RhiTextBrush}"/>
-                    <TextBlock Text="{DynamicResource Sec.GameOverridesNote}" Classes="muted" Margin="0,3,0,0" TextWrapping="Wrap"/>
-                    <TextBlock x:Name="RuntimeSectionSummary" FontSize="11" Margin="0,3,0,0" IsVisible="False"
-                               TextTrimming="CharacterEllipsis"/>
-                  </StackPanel>
-                  <Button x:Name="RuntimeSectionToggle" Grid.Column="2" Tag="Runtime" Classes="rhi" Content="▼"
-                          Click="ToggleSection_Click" ToolTip.Tip="{DynamicResource Ui.CollapseExpandTip}" Padding="8,4"/>
-                </Grid>
-                <!-- Label/value form; labels move above their values below ~760 px of detail width. -->
-                <StackPanel x:Name="RuntimeSectionBody" Margin="0,10,0,0" Spacing="14">
-                <views:LabelValuePanel x:Name="RuntimeFactsPanel" ColumnSpacing="18" RowSpacing="8" StackBelow="678">
-                  <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource Ui.Launcher}" Classes="muted"/>
-                  <views:MiddleEllipsisText Grid.Row="0" Grid.Column="1" FullText="{Binding SelectedLaunchExecutable}" Foreground="{DynamicResource RhiSecondaryTextBrush}"/>
-
-                  <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource Ui.TargetSafety}" Classes="muted"/>
-                  <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding PatchTargetStatusText}" Foreground="{DynamicResource RhiAccentBrush}" TextWrapping="Wrap"/>
-
-                  <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource Ui.GameRoot}" Classes="muted"/>
-                  <views:MiddleEllipsisText Grid.Row="2" Grid.Column="1" FullText="{Binding SelectedInstallPath}" Foreground="{DynamicResource RhiSecondaryTextBrush}"/>
-
-                  <TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource Ui.Prefix}" Classes="muted"/>
-                  <views:MiddleEllipsisText Grid.Row="3" Grid.Column="1" FullText="{Binding SelectedPrefix}" Foreground="{DynamicResource RhiSecondaryTextBrush}"/>
-
-                  <TextBlock Grid.Row="4" Grid.Column="0" Text="{DynamicResource Ui.TargetExe}" Classes="muted"/>
-                  <views:MiddleEllipsisText Grid.Row="4" Grid.Column="1" FullText="{Binding SelectedExecutable}" Foreground="{DynamicResource RhiSecondaryTextBrush}"/>
-
-                  <TextBlock Grid.Row="5" Grid.Column="0" Text="{DynamicResource Ui.PatchDirectory}" Classes="muted"/>
-                  <views:MiddleEllipsisText Grid.Row="5" Grid.Column="1" FullText="{Binding SelectedBinaryDirectory}" Foreground="{DynamicResource RhiSecondaryTextBrush}"/>
-
-                  <TextBlock Grid.Row="6" Grid.Column="0" Text="{DynamicResource Ui.GraphicsApi}" Classes="muted"/>
-                  <TextBlock Grid.Row="6" Grid.Column="1" DataContext="{Binding Runtime}" x:DataType="vm:RuntimePanelViewModel" Text="{Binding SelectedApi}" Foreground="{DynamicResource RhiSecondaryTextBrush}" TextWrapping="Wrap"/>
-
-                  <TextBlock Grid.Row="7" Grid.Column="0" Text="{DynamicResource Ui.ForceApi}" Classes="muted" VerticalAlignment="Top" Margin="0,6,0,0"/>
-                  <StackPanel Grid.Row="7" Grid.Column="1" Spacing="4" DataContext="{Binding Runtime}" x:DataType="vm:RuntimePanelViewModel">
-                    <ComboBox Width="180" HorizontalAlignment="Left"
-                              ItemsSource="{Binding GraphicsApiOverrideOptions}"
-                              SelectedItem="{Binding SelectedGraphicsApiOverride, Mode=TwoWay}"
-                              IsEnabled="{Binding CanSelectGraphicsApiOverride}">
-                              <ComboBox.ItemTemplate>
-                                <DataTemplate x:DataType="vm:OptionItem"><TextBlock Text="{Binding Display}"/></DataTemplate>
-                              </ComboBox.ItemTemplate>
-                    </ComboBox>
-                    <TextBlock Text="{Binding GraphicsApiOverrideHint}" Foreground="{DynamicResource RhiMutedTextBrush}" FontSize="11" TextWrapping="Wrap"/>
-                  </StackPanel>
-
-                  <TextBlock Grid.Row="8" Grid.Column="0" Text="{DynamicResource Ui.LumaMode}" Classes="muted" VerticalAlignment="Top" Margin="0,6,0,0"/>
-                  <StackPanel Grid.Row="8" Grid.Column="1" Spacing="4" DataContext="{Binding Runtime}" x:DataType="vm:RuntimePanelViewModel">
-                    <ComboBox Width="180" HorizontalAlignment="Left"
-                              ItemsSource="{Binding LumaModeOptions}"
-                              SelectedItem="{Binding SelectedLumaModePreference, Mode=TwoWay}"
-                              IsEnabled="{Binding CanSelectLumaMode}">
-                              <ComboBox.ItemTemplate>
-                                <DataTemplate x:DataType="vm:OptionItem"><TextBlock Text="{Binding Display}"/></DataTemplate>
-                              </ComboBox.ItemTemplate>
-                    </ComboBox>
-                    <TextBlock Text="{Binding LumaPolicyText}" Foreground="{DynamicResource RhiMutedTextBrush}" FontSize="11" TextWrapping="Wrap"/>
-                    <TextBlock Text="{Binding LumaCoexistenceText}" Foreground="{DynamicResource RhiMutedTextBrush}" FontSize="11" TextWrapping="Wrap"/>
-                  </StackPanel>
-
-                  <!-- #251: the HDR section only for games that can use HDR; why it shows lives in the label's 2 s tooltip. -->
-                  <TextBlock Grid.Row="9" Grid.Column="0" Text="{DynamicResource Ui.HdrExecution}" Classes="muted" VerticalAlignment="Top" Margin="0,6,0,0"
-                             IsVisible="{Binding Runtime.ShowHdrRow}" ToolTip.Tip="{Binding Runtime.HdrSectionTip}" ToolTip.ShowDelay="2000"/>
-                  <StackPanel Grid.Row="9" Grid.Column="1" Spacing="5" DataContext="{Binding Runtime}" x:DataType="vm:RuntimePanelViewModel" IsVisible="{Binding ShowHdrRow}">
-                    <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="6">
-                      <ComboBox Width="180" ItemsSource="{Binding HdrModeOptions}" SelectedItem="{Binding SelectedHdrMode, Mode=TwoWay}" IsEnabled="{Binding CanEditHdrProfile}"
-                                ToolTip.Tip="{Binding HdrModeTip}" ToolTip.ShowDelay="2000">
-                              <ComboBox.ItemTemplate>
-                                <DataTemplate x:DataType="vm:OptionItem"><TextBlock Text="{Binding Display}"/></DataTemplate>
-                              </ComboBox.ItemTemplate>
-                      </ComboBox>
-                      <CheckBox Content="{DynamicResource Ui.LegacyWsi}" IsChecked="{Binding HdrLegacyWsi, Mode=TwoWay}" IsEnabled="{Binding CanEditHdrProfile}"
-                                IsVisible="{Binding ShowHdrLegacyWsi}" ToolTip.Tip="{DynamicResource Ui.LegacyWsiTip}" ToolTip.ShowDelay="2000"/>
-                      <Button Classes="rhi" Content="{DynamicResource Ui.CopyLaunchProfile}" Click="CopyHdrLaunchOptions_Click" IsEnabled="{Binding CanCopyHdrLaunchOptions}"
-                              IsVisible="{Binding ShowHdrLaunchProfile}" Padding="10,5"/>
-                    </WrapPanel>
-                    <TextBlock Text="{Binding HdrProfileHint}" Foreground="{DynamicResource RhiMutedTextBrush}" FontSize="11" TextWrapping="Wrap"/>
-                    <TextBlock Text="{Binding HdrLaunchOptions}" Foreground="{DynamicResource RhiAccentBrush}" FontSize="10" TextWrapping="Wrap" IsVisible="{Binding ShowHdrLaunchProfile}"/>
-                  </StackPanel>
-
-                  <!-- #191 resolution auto-toggle (saved with the HDR profile). w12/hdr-wsi (#251 correction): its own row, so it stays
-                       wherever a switch can apply when the HDR row above is hidden. -->
-                  <TextBlock Grid.Row="10" Grid.Column="0" Text="{Binding Runtime.ResolutionRowLabel}" Classes="muted" VerticalAlignment="Top" Margin="0,6,0,0"
-                             IsVisible="{Binding Runtime.ShowResolutionRow}"/>
-                  <views:ResolutionToggleRow Grid.Row="10" Grid.Column="1" DataContext="{Binding Runtime}"/>
-
-                  <!-- w14/display-modes (#311): the display mode switch beside the HDR / resolution rows (Classic+'s Game Overrides; Tabs
-                       hosts the same reusable view in its game header); shown while Settings › Display & HDR › Display modes is on. -->
-                  <TextBlock Grid.Row="11" Grid.Column="0" Text="{l:T Dm.Label}" Classes="muted" VerticalAlignment="Top" Margin="0,6,0,0"
-                             IsVisible="{Binding DisplayModes.ShowSwitch}"/>
-                  <views:DisplayModeSwitchView x:Name="DisplayModeSwitch" Grid.Row="11" Grid.Column="1"/>
-
-                  <!-- w14/layouts-c (upstream 2.9.0+ Game Overrides › Launch arguments and Reset launch options): saved on focus lost or
-                       Enter; the line under it says how the arguments reach the game on Linux, or where to add them. -->
-                  <TextBlock Grid.Row="12" Grid.Column="0" Text="{l:T LcArgs.Label}" Classes="muted" VerticalAlignment="Top" Margin="0,6,0,0"/>
-                  <StackPanel x:Name="LaunchArgumentsRow" Grid.Row="12" Grid.Column="1" Spacing="4" DataContext="{Binding LaunchArguments}" x:DataType="vm:LaunchArgumentsPresenter">
-                    <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="6">
-                      <TextBox x:Name="LaunchArgumentsBox" MinWidth="260" Text="{Binding Text, Mode=TwoWay}" PlaceholderText="{l:T LcArgs.Placeholder}"
-                               IsEnabled="{Binding HasGame}" ToolTip.Tip="{Binding Tip}" ToolTip.ShowDelay="1000" LostFocus="LaunchArgumentsBox_LostFocus">
-                        <TextBox.KeyBindings>
-                          <KeyBinding Gesture="Enter" Command="{Binding CommitCommand}"/>
-                        </TextBox.KeyBindings>
-                      </TextBox>
-                      <Button x:Name="ResetLaunchOptionsButton" Classes="rhi" Content="{l:T LcArgs.Reset}" Command="{Binding ResetCommand}" IsEnabled="{Binding HasGame}"
-                              ToolTip.Tip="{l:T LcArgs.ResetTip}" Padding="10,5"/>
-                      <!-- w14/launcher-options (#318): Add to Steam launch options / Lutris arguments / Heroic game arguments (or Remove). -->
-                      <Button x:Name="LauncherOptionsButton" Classes="rhi" Content="{Binding LauncherButtonText}" Command="{Binding ToggleLauncherOptionsCommand}"
-                              IsVisible="{Binding ShowLauncherButton}" ToolTip.Tip="{Binding LauncherButtonTip}" ToolTip.ShowDelay="1000" Padding="10,5"/>
-                    </WrapPanel>
-                    <TextBlock x:Name="LaunchArgumentsNote" Text="{Binding Note}" Foreground="{DynamicResource RhiMutedTextBrush}" FontSize="11" TextWrapping="Wrap"/>
-                    <TextBlock x:Name="LauncherOptionsNote" Text="{Binding LauncherCopyNote}" Foreground="{DynamicResource RhiAccentBrush}" FontSize="11" TextWrapping="Wrap"
-                               IsVisible="{Binding LauncherCopyNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
-                  </StackPanel>
-
-                  <TextBlock Grid.Row="13" Grid.Column="0" Text="{DynamicResource Ui.EngineArchitecture}" Classes="muted"/>
-                  <TextBlock Grid.Row="13" Grid.Column="1" DataContext="{Binding Runtime}" x:DataType="vm:RuntimePanelViewModel" Text="{Binding SelectedEngineHint}" Foreground="{DynamicResource RhiSecondaryTextBrush}" TextWrapping="Wrap"/>
-
-                  <TextBlock Grid.Row="14" Grid.Column="0" Text="{DynamicResource Ui.ApiEvidence}" Classes="muted"/>
-                  <TextBlock Grid.Row="14" Grid.Column="1" DataContext="{Binding Runtime}" x:DataType="vm:RuntimePanelViewModel" Text="{Binding SelectedApiEvidence}" Foreground="{DynamicResource RhiMutedTextBrush}" TextWrapping="Wrap"/>
-                </views:LabelValuePanel>
-                  <!-- w14/layouts-a (#304): upstream Game Overrides' ReShade card (was the ReShade profile section). -->
-                  <Border x:Name="GameOverridesReShadeCard" Classes="subCard">
-                    <StackPanel Spacing="10">
-                      <TextBlock Text="{DynamicResource Sec.ReShadeCard}" Classes="subCardTitle"/>
-                      <Grid ColumnDefinitions="*,Auto">
-                        <TextBlock Text="{DynamicResource Ui.ManagedProfileControls}" Classes="muted" VerticalAlignment="Center"/>
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                          <Button Classes="rhi" Content="{DynamicResource Ui.CheckUpdate}" Command="{Binding ReShadeProfile.CheckReShadeUpdateCommand}" IsEnabled="{Binding HasConfirmedPatchTarget}"/>
-                          <Button Content="{DynamicResource Ui.ApplyUpdate}" Command="{Binding ReShadeProfile.ApplyReShadeProfileCommand}" IsEnabled="{Binding HasConfirmedPatchTarget}"
-                                  Background="{DynamicResource RhiButtonBrush}" Foreground="{DynamicResource RhiButtonTextBrush}" BorderBrush="{DynamicResource RhiButtonBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="14,7"/>
-                        </StackPanel>
-                      </Grid>
-
-                      <Grid ColumnDefinitions="120,220,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="8">
-                        <TextBlock Grid.Row="0" Text="{DynamicResource Ui.Channel}" Classes="muted" VerticalAlignment="Center"/>
-                        <ComboBox Grid.Row="0" Grid.Column="1" ItemsSource="{Binding ReShadeProfile.ReShadeChannels}" SelectedItem="{Binding ReShadeProfile.SelectedReShadeChannel}"/>
-                        <TextBlock Grid.Row="0" Grid.Column="2" Text="{Binding ReShadeProfile.ReShadeUpdateText}" Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap"/>
-
-                        <TextBlock Grid.Row="1" Text="{DynamicResource Ui.LegacyVersion}" Classes="muted" VerticalAlignment="Center" IsVisible="{Binding ReShadeProfile.IsReShadeLegacy}"/>
-                        <!-- w5/reshade-core (#186): the RHI manifest's legacy versions (ReShadeLegacyPresenter). -->
-                        <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding ReShadeLegacy.Versions}"
-                                  SelectedItem="{Binding ReShadeProfile.ReShadeLegacyVersion, Mode=TwoWay}" IsVisible="{Binding ReShadeProfile.IsReShadeLegacy}"
-                                  ToolTip.Tip="{Binding ReShadeLegacy.VersionTip}" ToolTip.ShowDelay="2000"/>
-                        <TextBlock Grid.Row="1" Grid.Column="2" Text="{DynamicResource Ui.LegacyVersionNote}" Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" IsVisible="{Binding ReShadeProfile.IsReShadeLegacy}"/>
-
-                        <TextBlock Grid.Row="2" Text="{DynamicResource Ui.CustomDll}" Classes="muted" VerticalAlignment="Center" IsVisible="{Binding ReShadeProfile.IsReShadeCustom}"/>
-                        <Grid Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" IsVisible="{Binding ReShadeProfile.IsReShadeCustom}">
-                          <TextBox Text="{Binding ReShadeProfile.ReShadeCustomDllPath}" PlaceholderText="{DynamicResource Ui.CustomDllPlaceholder}"/>
-                          <Button Grid.Column="1" Content="{DynamicResource Ui.Browse}" Click="BrowseReShadeCustomDll_Click" Padding="12,6"/>
-                          <Button Grid.Column="2" Content="{DynamicResource Ui.Clear}" Click="ClearReShadeCustomDll_Click" Padding="12,6"/>
-                        </Grid>
-                      </Grid>
-
-                      <!-- w5/reshade-core (#186): the RHI manifest's ReShade note for this game (reshadeGameInfo). -->
-                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding ReShadeLegacy.HasNote}">
-                        <TextBlock Text="{Binding ReShadeLegacy.Note}" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center"/>
-                        <Button Grid.Column="1" Content="{Binding ReShadeLegacy.NoteLinkLabel}" Command="{Binding ReShadeLegacy.OpenNoteLinkCommand}"
-                                IsVisible="{Binding ReShadeLegacy.HasNoteLink}" Padding="12,6" VerticalAlignment="Top"
-                                ToolTip.Tip="{Binding ReShadeLegacy.NoteUrl}" ToolTip.ShowDelay="2000"/>
-                      </Grid>
-
-                      <!-- w3/dllnames (#120): ReShade's proxy DLL name; DllNamePickerViewModel. w7/reshade (#196): Reset DLL names
-                           beside it, wrapping below at narrow widths. -->
-                      <WrapPanel Orientation="Horizontal" ItemSpacing="10" LineSpacing="6" IsVisible="{Binding DllNamePicker.IsAvailable}">
-                        <Grid ColumnDefinitions="120,220" ColumnSpacing="10">
-                          <TextBlock Text="{Binding DllNamePicker.Label}" Classes="muted" VerticalAlignment="Center"/>
-                          <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding DllNamePicker.Options}"
-                                    SelectedItem="{Binding DllNamePicker.SelectedOption, Mode=TwoWay}" IsEnabled="{Binding DllNamePicker.CanChoose}"
-                                    ToolTip.Tip="{Binding DllNamePicker.Hint}" ToolTip.ShowOnDisabled="True" ToolTip.ShowDelay="2000"/>
-                        </Grid>
-                        <Button x:Name="ResetDllNamesButton" Content="{Binding DllNamePicker.ResetLabel}" Command="{Binding DllNamePicker.ResetCommand}"
-                                IsVisible="{Binding DllNamePicker.CanReset}" IsEnabled="{Binding !IsBusy}" Padding="12,6" VerticalAlignment="Center"
-                                ToolTip.Tip="{Binding DllNamePicker.ResetTip}" ToolTip.ShowDelay="2000"/>
-                      </WrapPanel>
-
-                      <Grid ColumnDefinitions="120,*" ColumnSpacing="8">
-                        <TextBlock Text="D3DCompiler 47" Classes="muted" VerticalAlignment="Top" Margin="0,7,0,0"/>
-                        <StackPanel Grid.Column="1" Spacing="7">
-                          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-                            <TextBox Text="{Binding ReShadeProfile.ReShadeD3DCompiler47Path}"
-                                     PlaceholderText="{DynamicResource Ui.D3DCompilerPlaceholder}"/>
-                            <Button Grid.Column="1" Content="{DynamicResource Ui.Browse}" Click="BrowseD3DCompiler47_Click" Padding="12,6"/>
-                            <Button Grid.Column="2" Content="{DynamicResource Ui.Clear}" Click="ClearD3DCompiler47_Click" Padding="12,6"/>
-                          </Grid>
-                          <StackPanel Orientation="Horizontal" Spacing="8">
-                            <Button Content="{DynamicResource Ui.InstallProtontricks}"
-                                    Command="{Binding ReShadeProfile.InstallD3DCompilerWithProtontricksCommand}"
-                                    IsVisible="{Binding ReShadeProfile.CanInstallD3DCompilerWithProtontricks}"
-                                    Padding="12,6"/>
-                            <Button Content="{Binding ReShadeProfile.D3DCompilerWinetricksButtonText}"
-                                    Command="{Binding ReShadeProfile.InstallD3DCompilerWithWinetricksCommand}"
-                                    IsVisible="{Binding ReShadeProfile.CanInstallD3DCompilerWithWinetricks}"
-                                    Padding="12,6"/>
-                          </StackPanel>
-                        </StackPanel>
-                      </Grid>
-                      <TextBlock Text="{Binding ReShadeProfile.D3DCompilerToolHint}" Classes="muted" TextWrapping="Wrap"/>
-                      <TextBlock Text="{DynamicResource Ui.D3DCompilerNote}"
-                                 Classes="muted" TextWrapping="Wrap"/>
-
-                      <WrapPanel Orientation="Horizontal" ItemSpacing="14" LineSpacing="4">
-                        <CheckBox Content="{DynamicResource Ui.ManageReShadeIni}" IsChecked="{Binding ReShadeProfile.ReShadeManageIni}"/>
-                        <TextBlock Text="{DynamicResource Ui.QuickPackages}" Classes="muted" VerticalAlignment="Center" Margin="10,0,0,0"/>
-                        <CheckBox Content="{DynamicResource Ui.Official}" IsChecked="{Binding ReShadeProfile.ShaderCrosireMaster}" ToolTip.Tip="crosire reshade-shaders master"/>
-                        <CheckBox Content="{DynamicResource Ui.OfficialLegacy}" IsChecked="{Binding ReShadeProfile.ShaderCrosireLegacy}"/>
-                        <CheckBox Content="clshortfuse HDR" IsChecked="{Binding ReShadeProfile.ShaderClshortfuse}"/>
-                        <CheckBox Content="MaxG2D HDR" IsChecked="{Binding ReShadeProfile.ShaderMaxG2D}"/>
-                        <Button Classes="rhi" Content="{DynamicResource Ui.FullShaderManager}" Click="ShadersAddons_Click" IsEnabled="{Binding HasConfirmedPatchTarget}" Padding="12,6"/>
-                      </WrapPanel>
-                      <TextBlock Text="{DynamicResource Ui.XdgSettingsNote}"
-                                 Classes="muted" TextWrapping="Wrap"/>
-                    </StackPanel>
-                  </Border>
-                </StackPanel>
-              </StackPanel>
-            </Border>
 
             <Border x:Name="DlssStreamlineSection" Tag="DlssStreamline" Classes="card" BorderBrush="{DynamicResource RhiAccentBorderBrush}"
                     DataContext="{Binding Dlss}" x:DataType="vm:DlssPanelViewModel"
@@ -990,32 +787,11 @@
                      colours (ManagementActions; the window reorders them). -->
                 <StackPanel x:Name="ManagementSectionBody" Spacing="8">
                   <views:AutoFitPanel x:Name="ManagementActions" MinColumnWidth="150" Spacing="8">
-                    <Button x:Name="ManagementChangeFolder" Classes="rhi managementTile" Click="EditGame_Click" IsEnabled="{Binding CanEditSelectedGame}"
-                            ToolTip.Tip="{DynamicResource Mgmt.ChangeFolderTip}" ToolTip.ShowOnDisabled="True" ToolTip.ShowDelay="2000">
-                      <StackPanel Spacing="2">
-                        <TextBlock Text="{DynamicResource Mgmt.ChangeFolder}" Classes="tileTitle"/>
-                        <TextBlock Text="{DynamicResource Mgmt.ChangeFolderDesc}" Classes="tileDesc"/>
-                      </StackPanel>
-                    </Button>
-                    <Button x:Name="ManagementResetFolder" Classes="rhi managementTile" Click="ResetInstallFolder_Click" IsEnabled="{Binding CanResetInstallFolder}"
-                            IsVisible="{Binding ShowResetInstallFolder}" ToolTip.Tip="{Binding ResetInstallFolderTip}" ToolTip.ShowOnDisabled="True" ToolTip.ShowDelay="2000">
-                      <StackPanel Spacing="2">
-                        <TextBlock Text="{DynamicResource Mgmt.ResetFolder}" Classes="tileTitle"/>
-                        <TextBlock Text="{DynamicResource Mgmt.ResetFolderDesc}" Classes="tileDesc"/>
-                      </StackPanel>
-                    </Button>
                     <Button x:Name="ManagementRemove" Classes="rhi managementTile remove" Command="{Binding RemoveFromRhiAnyCommand}" IsEnabled="{Binding CanRemoveFromRhiAny}"
                             ToolTip.Tip="{Binding RemoveFromRhiAnyTip}" ToolTip.ShowOnDisabled="True" ToolTip.ShowDelay="2000">
                       <StackPanel Spacing="2">
                         <TextBlock Text="{DynamicResource Removed.Remove}" Classes="tileTitle"/>
                         <TextBlock Text="{Binding RemoveFromRhiDesc}" Classes="tileDesc"/>
-                      </StackPanel>
-                    </Button>
-                    <Button x:Name="ManagementResetOverrides" Classes="rhi managementTile remove" Command="{Binding ResetOverridesCommand}" IsEnabled="{Binding CanResetOverrides}"
-                            ToolTip.Tip="{DynamicResource Mgmt.ResetOverridesTip}" ToolTip.ShowOnDisabled="True" ToolTip.ShowDelay="2000">
-                      <StackPanel Spacing="2">
-                        <TextBlock Text="{DynamicResource Mgmt.ResetOverrides}" Classes="tileTitle"/>
-                        <TextBlock Text="{DynamicResource Mgmt.ResetOverridesDesc}" Classes="tileDesc"/>
                       </StackPanel>
                     </Button>
                     <Button x:Name="ManagementCopyReport" Classes="rhi managementTile" Command="{Binding CopyReportCommand}" IsEnabled="{Binding HasSelectedGame}"
