@@ -52,7 +52,11 @@ public sealed class CliReplyContractTests : IDisposable
         var mfgGame = MfgUpdateAllTests.StreamlineGame(_root, "Mfg Game");
         var relimited = WineGame("Relimited Game");
         using var fx = await ViewModelFixture.StartAsync([WineGame("Cloudpunk"), WineGame("Spare Game"), mfgGame, relimited],
-            launcher: new StartingLauncher(), httpResponse: mfgRelease.Answer);
+            launcher: new StartingLauncher(), httpResponse: mfgRelease.Answer,
+            // w15/driver-displays: a KDE Plasma session with kscreen-doctor (the runner below is fake)
+            hdrProfiles: new RHI.Platform.Linux.Hdr.LinuxHdrLaunchProfileService(
+                environment: name => name switch { "XDG_SESSION_TYPE" => "wayland", "XDG_CURRENT_DESKTOP" => "KDE", _ => null },
+                commandExists: command => command == RHI.Platform.Linux.Displays.KScreenDoctorRunner.Tool, nvidiaVersion: () => null));
         using var service = new ControlService(fx.Vm, SocketPath, run => run());
         Assert.True(fx.Managed.SetRtx40MfgPreferences(mfgGame, "dinput8.dll").Success);
         var mfgInstall = await fx.Managed.InstallAsync(mfgGame, ManagedComponentKind.Rtx40MfgStandalone, []);
@@ -76,6 +80,14 @@ public sealed class CliReplyContractTests : IDisposable
         var newFolder = Directory.CreateDirectory(Path.Combine(_root, "moved", "Spare Game")).FullName;
         PeArchitectureDetectorTests.WritePe(Path.Combine(newFolder, "Game.exe"), 0x8664);
         var firstPack = fx.Managed.AvailableReShadeShaderPacks.First().Id;
+        // w15/driver-displays: KDE Plasma's monitors from recorded kscreen-doctor output (a fake runner), NVIDIA's version answered.
+        fx.Vm.Runtime.LastHdrHost = new RHI.Platform.Linux.Hdr.LinuxHdrHostSnapshot(true, "KDE", false, null, false) { KScreenDoctorAvailable = true };
+        var kscreen = new DriverDisplaysPlatformTests.FakeKScreen(_root, DriverDisplaysPlatformTests.Fixture("two-monitors-hdr.json"),
+            DriverDisplaysPlatformTests.Fixture("two-monitors-hdr.o.txt")).Runner();
+        fx.Vm.DriverDisplays.Attach(new RHI.Platform.Linux.Displays.MonitorService(kscreen, store: new RHI.Platform.Linux.Displays.MonitorChangeStore(Path.Combine(_root, "monitor-change")), startWatchdog: _ => true),
+            new RHI.Platform.Linux.Displays.DisplayLayoutSwitcher(kscreen, Path.Combine(_root, "display-layout.json")),
+            new RHI.Platform.Linux.Displays.DisplayLayoutStore(Path.Combine(_root, "display-layouts.json")),
+            new RHI.Platform.Linux.Hdr.NvidiaLinuxDriverUpdates(fetchLatest: _ => Task.FromResult("620.73.04"), installed: () => "595.58.03"));
 
         // (fixture, request): every reply RHI Linux builds, in an order that leaves each one's game in place
         (string Fixture, ControlRequest Request)[] cases =
@@ -105,6 +117,12 @@ public sealed class CliReplyContractTests : IDisposable
             ("display-mode-custom", R("display-mode-custom", "Cloudpunk", options: new() { ["set"] = "RdxPeakNits=600" })),
             ("display-mode-custom", R("display-mode-custom", "Cloudpunk", options: new() { ["delete"] = "true", ["force"] = "true" })),
             ("report", R("report", "Cloudpunk")),
+            ("monitors", R("monitors")), // w15/driver-displays
+            ("display-layout-list", R("display-layout", value: "list")),
+            ("display-layout-game", R("display-layout", "Cloudpunk", value: "game", options: new() { ["layout"] = "only HDMI-A-1" })),
+            ("driver-settings", R("driver-settings", "Cloudpunk", options: new() { ["bg-fps"] = "30", ["fps"] = "116" })),
+            ("driver-settings-dynamic", R("driver-settings", "Cloudpunk", options: new() { ["fg-mode"] = "dynamic", ["fg-max"] = "4x", ["fg-target"] = "120" })),
+            ("driver-status", R("driver-status")),
             ("settings-get", R("settings-get")),
             ("settings-set", R("settings-set", options: new() { ["language"] = "en", ["restart"] = "true" })),
             ("game-pin", R("game-pin", "Cloudpunk")),
@@ -151,6 +169,11 @@ public sealed class CliReplyContractTests : IDisposable
     {
         switch (shape)
         {
+            // w15/driver-displays (G2): "=text" pins upstream's exact value (its names, e.g. "Follow global"), not only the type
+            case JsonValue exact when exact.GetValue<string>().StartsWith('='):
+                if (actual is not JsonValue v || v.GetValueKind() != JsonValueKind.String || v.GetValue<string>() != exact.GetValue<string>()[1..])
+                    problems.Add($"{fixture}: {Display(path)} is {actual?.ToJsonString() ?? "null"}, upstream's is \"{exact.GetValue<string>()[1..]}\"");
+                break;
             case JsonValue typeName:
                 var allowed = typeName.GetValue<string>().Split('|');
                 if (!allowed.Contains(TypeOf(actual))) problems.Add($"{fixture}: {Display(path)} is {TypeOf(actual)}, upstream's is {typeName}");

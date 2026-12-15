@@ -137,6 +137,12 @@ public partial class MainWindowViewModel
             "game-remove" => await ControlGameRemoveAsync(request, cancellationToken),
             "game-set-folder" or "game-reset-folder" => await ControlGameFolderAsync(command, request, cancellationToken),
             "cache-clear" => await ControlCacheClearAsync(request),
+            // w15/driver-displays (#371 #372 #373 #374)
+            "monitors" => await ControlMonitorsAsync(request),
+            "display-layout" => await ControlDisplayLayoutAsync(request),
+            "driver-settings" => ControlDriverSettings(request),
+            "driver-status" => ControlDriverStatus(),
+            "driver-check" => await ControlDriverCheckAsync(),
             _ => ControlErrors.UnknownCommand(request.Command),
         };
     }

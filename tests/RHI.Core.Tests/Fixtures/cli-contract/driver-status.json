@@ -1,0 +1,13 @@
+{
+  "source": "RHI-2.9.6.10:RenoDXCommander/MainWindow.Control.Expanded.cs BuildDriverStatusReply",
+  "reply": {
+    "applicable": "boolean",
+    "installedVersion": "string|null",
+    "latestVersion": "string|null",
+    "branch": "string",
+    "updateAvailable": "boolean",
+    "released": "string|null",
+    "detailsUrl": "string|null"
+  },
+  "linuxExtras": []
+}

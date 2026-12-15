@@ -70,6 +70,12 @@ public sealed class App : Application
             pulledReleases.Detected += pull => Dispatcher.UIThread.Post(() => vm.ReportPulledRelease(pull));
             pulledReleases.RollBackRequested += pull => Dispatcher.UIThread.Post(() => vm.RollBackPulledRelease(pull));
             vm.NoteRunningVersion(ChangelogText.Load()); // #326 What's New's "Changed since"; #323 "Updated to RHI …"
+            // w15/driver-displays (#371–#374): only the app reads and changes the monitors and asks NVIDIA for its driver version.
+            var kscreen = new RHI.Platform.Linux.Displays.KScreenDoctorRunner();
+            vm.DriverDisplays.Attach(new RHI.Platform.Linux.Displays.MonitorService(kscreen), new RHI.Platform.Linux.Displays.DisplayLayoutSwitcher(kscreen),
+                new RHI.Platform.Linux.Displays.DisplayLayoutStore(), new RHI.Platform.Linux.Hdr.NvidiaLinuxDriverUpdates(http));
+            UiExceptionGuard.Forget(vm.DriverDisplays.WarmAsync(vm.Initialization), "DisplaysRead");
+            UiExceptionGuard.Forget(Task.Run(() => vm.DriverDisplays.CheckDriverAtStartupAsync(vm.Initialization)), "NvidiaDriverCheck");
             // #323/#321: an installed update, or a data move, reopens RHI once this one has exited.
             bool Restart(string executable)
             {

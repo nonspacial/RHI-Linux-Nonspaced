@@ -3260,14 +3260,14 @@ Not ported here:
 
 - **What you get.** `rhi-cli`, shipped beside RHI in the AppImage, the `.tar.gz`, the `.deb` and the `.rpm`, drives the running RHI the way upstream's `RHI.Cli.exe` does: one request, one JSON reply, the same commands, options, error codes and exit codes (0 ok, 1 error, 2 usage, 3 not running, 4 timeout, 5 busy / loading), and replies with upstream's field names, types and nesting (checked against fixtures written from upstream's code, `tests/RHI.Core.Tests/Fixtures/cli-contract`), so upstream's docs and agent skill carry over. RHI does the work through the code its buttons run (the component rows' questions, install and removal steps, Play, Remove from RHI, Edit game, Clear cache), behind the same operation gate (one change at a time; a second gets `busy`, and `ping` says what is running). `--start` starts RHI minimised (`RHI --minimized`) and waits until its game list is ready; `rhi-cli mcp --start` is the stdio MCP server with upstream's 54 tools under upstream's names and schemas; `rhi-cli skill --install` writes the agent skill (`skills/rhi-cli/SKILL.md`, stamped with the version and the command) to `~/.agents/skills` and, when they exist, Claude Code's (`$CLAUDE_CONFIG_DIR` or `~/.claude`), GitHub Copilot's (`~/.copilot`) and Cursor's (`~/.cursor`) skills folders, the same folders upstream uses (home-folder dotfolders on Linux too); `--uninstall` removes only a file whose front matter says `name: rhi-cli`. Settings › General › **RHI.Cli (scripts and agents)** (upstream's Off / On row, under Controller support) is on by default as upstream; Off stops the socket at once, and a request still waiting for RHI's window then never runs.
 - **What runs.** `ping`, `describe`, `list`, `status`, `report`; `install` / `uninstall` of upstream's components (reshade, renodx, luma, relimiter, display-commander, optiscaler, re-framework, dof-fix) and Extras (ultimate-asi-loader, hsf, rtx-encore, dlss-enabler, universal-mfg-unlocker, mfg-unlock, 20-30-fg-unlock) under upstream's names, plus RHI Linux's renodx-upgrade and dx9-hdr rows; `neural-rendering` with `--method` (gitc-uplift by default, shortfuse-dlss-tool, dlss5-tool, dlss5-feeder), one method at a time (see the deviations below); `bulk-install` / `bulk-uninstall` (a name that matches no game is one failed entry; the rest still run); `launch` (the Play button's own path: the reply says whether the game started; Play waits while rhi-cli is changing that game's files); `check-updates`, `update <game>`, `update --all` (hidden games left out, as Update All); `dlss versions | status | swap | quick-apply | restore | batch-deploy` (`latest` is the manifest's newest, Streamline's too; every version is checked before any file changes); `shaders list | select | deploy | remove`; `display-mode list | set | enable | disable | options | add | edit | rename | move | delete | custom` (2.9.6.3's "switch display modes from a script": one game or every game, `Off` included; an edit is checked whole before anything changes); `settings` and `settings set --language / --default-dlss-sr|rr|fg / --restart`; `game hide | unhide | pin | unpin | launch-args | add | size | remove | set-folder | reset-folder`; `refresh`; `cache clear staging`. As upstream, a bulk changed entry is the game, its store and the status (a component install adds its version and file). `game reset-folder` resets only the folder and patch target Edit game set (the launch command, name, wiki name and bitness stay; a game without a folder change is `changed: false`). `game remove --uninstall-components` refuses a running game, and when a removal is refused or fails the game stays in the library, the reply names what is left, and `uninstalled` lists only what was removed. Installs ask what the row asks first, for the OptiScaler version the row would install (the game's choice, else Settings › Components › OptiScaler › Default version) (manifest warnings, install notices, the DX9 HDR, F5 and Control UE confirmations, one shared step with the row): without `--force` the request replies `needs_confirmation` with RHI's question and nothing changes; with `--force` it goes ahead. No dialog opens for a request, and a click in RHI's window at the same moment still gets its own dialog (the request's answer is async-local). A component that is installed and current runs nothing (`changed: false`); one with an update is updated. Flags are `true` or `false` and nothing else (`usage`; the MCP server checks every argument against the tool's schema first and answers a wrong type with a JSON-RPC error, then carries on). Names match upstream's rule (case and anything that isn't a letter or digit ignored), and a game name must be the one RHI shows: a partial name is never acted on, the hint lists close names, and two stores need `--store`.
-- **Linux deviations.** Transport: a Unix domain socket `$XDG_RUNTIME_DIR/rhi-linux/control.sock` where upstream has a named pipe restricted to the Windows account. `$XDG_RUNTIME_DIR` must be set, ours and closed to everyone else (systemd's `/run/user/<uid>`, mode 0700), and the control folder exactly mode 0700; without such a folder RHI doesn't listen (the Settings row says why) and rhi-cli says why: no fallback to a persistent folder. The socket is mode 0600; both ends check the uid at the other end with `SO_PEERCRED`, so RHI serves only its own user and rhi-cli talks only to its own user's RHI (upstream's `PipeOptions.CurrentUserOnly`); a refused peer gets no reply at all. The listening RHI holds `control.lock` (flock) from before it binds until it has removed the socket: whoever holds it is the live listener, a socket nobody holds it for is stale and replaced, and a live RHI whose connection queue is full is `busy` (exit 5), as upstream's pipe with every instance taken. Upstream's other limits stay: a request is at most 64 KiB, read within 5 s, replies are written under their own timeout, at most 4 requests run at once (more get `busy`), and only one RHI per user listens. The reason the Settings row gives when RHI can't listen is shown in RHI's language (its phrases are `platform|` lines in the language files; the path stays as it is); rhi-cli prints it in English. Commands can't start programs (launch goes through the game's own Play path; `--start` starts only the RHI that ships with this rhi-cli: from an AppImage the image whose FUSE mount rhi-cli runs from, checked against the mount and its running runtime, otherwise the `RHI` beside rhi-cli, never an inherited path; changing rhi-cli's environment or `PATH` already takes running as this user, who can start any program anyway, so that is outside what this guards), and they only write into game folders and RHI's own data, through the same code as the buttons; `game add` and `game set-folder` take a game folder or `.exe` and refuse `$HOME`, `/` and the other roots Add game and Edit game refuse. `skill --install` writes through a randomly named temporary file created exclusively (O_EXCL), then renames it. `access_denied` means the socket isn't private (upstream: Admin Mode; RHI Linux never runs elevated). The executable is `rhi-cli` (`/usr/bin/rhi-cli` from the `.deb` / `.rpm`, `~/.local/bin/rhi-cli` from `install-user.sh`, `rhi-cli` in the `.tar.gz` folder, `RHI-Linux-….AppImage --cli` or a symlink to the AppImage named `rhi-cli`); `--start` from an AppImage starts the AppImage itself, since its mount goes away when rhi-cli exits. The skill's "finding the CLI" section and examples are Linux's (no PowerShell or registry). `report` returns RHI Linux's masked Markdown report in `report` (with `format: "markdown"`), where upstream returns its report as JSON. `dlss status` reports the game's DLSS presets from its own NVIDIA settings (RHI Linux passes them as launch variables), with `nvapiSupported: false` (no driver profile under Wine/Proton), and `dlss restore` leaves them as chosen (`presetsReset: false`). `settings` answers null for the settings RHI Linux doesn't have (beta updates, driver branch, ReShade's startup banner, Components to check, background FPS limit, default render scales); `settings` reports the language in use; `settings set --language` takes a language file's code first (so a drop-in `pt.json` is `pt`), English by any of its codes (`en`, `en-US`), then upstream's names. A language that isn't the one RHI started in needs a restart, as Settings' Restart now says (`restartRequired: true`), and `--restart` then starts RHI again once the reply is sent (`restarting: true`), but never while an operation or an rhi-cli launch is running: then `restarting: false`, `problems` says what is running, and the saved language shows at the next start; the other settings apply at once and need none. `game set-folder` moves RHI's installed mods with the game only with `--move-mods`, as Edit game asks; RHI Linux can't leave them behind, so a game with RHI components needs it. `cache clear staging` empties RHI's download cache (Settings › Folders and logs › Clear cache). RHI's messages in replies are English, whatever language RHI's window uses, as upstream's CLI output.
+- **Linux deviations.** Transport: a Unix domain socket `$XDG_RUNTIME_DIR/rhi-linux/control.sock` where upstream has a named pipe restricted to the Windows account. `$XDG_RUNTIME_DIR` must be set, ours and closed to everyone else (systemd's `/run/user/<uid>`, mode 0700), and the control folder exactly mode 0700; without such a folder RHI doesn't listen (the Settings row says why) and rhi-cli says why: no fallback to a persistent folder. The socket is mode 0600; both ends check the uid at the other end with `SO_PEERCRED`, so RHI serves only its own user and rhi-cli talks only to its own user's RHI (upstream's `PipeOptions.CurrentUserOnly`); a refused peer gets no reply at all. The listening RHI holds `control.lock` (flock) from before it binds until it has removed the socket: whoever holds it is the live listener, a socket nobody holds it for is stale and replaced, and a live RHI whose connection queue is full is `busy` (exit 5), as upstream's pipe with every instance taken. Upstream's other limits stay: a request is at most 64 KiB, read within 5 s, replies are written under their own timeout, at most 4 requests run at once (more get `busy`), and only one RHI per user listens. The reason the Settings row gives when RHI can't listen is shown in RHI's language (its phrases are `platform|` lines in the language files; the path stays as it is); rhi-cli prints it in English. Commands can't start programs (launch goes through the game's own Play path; `--start` starts only the RHI that ships with this rhi-cli: from an AppImage the image whose FUSE mount rhi-cli runs from, checked against the mount and its running runtime, otherwise the `RHI` beside rhi-cli, never an inherited path; changing rhi-cli's environment or `PATH` already takes running as this user, who can start any program anyway, so that is outside what this guards), and they only write into game folders and RHI's own data, through the same code as the buttons; `game add` and `game set-folder` take a game folder or `.exe` and refuse `$HOME`, `/` and the other roots Add game and Edit game refuse. `skill --install` writes through a randomly named temporary file created exclusively (O_EXCL), then renames it. `access_denied` means the socket isn't private (upstream: Admin Mode; RHI Linux never runs elevated). The executable is `rhi-cli` (`/usr/bin/rhi-cli` from the `.deb` / `.rpm`, `~/.local/bin/rhi-cli` from `install-user.sh`, `rhi-cli` in the `.tar.gz` folder, `RHI-Linux-….AppImage --cli` or a symlink to the AppImage named `rhi-cli`); `--start` from an AppImage starts the AppImage itself, since its mount goes away when rhi-cli exits. The skill's "finding the CLI" section and examples are Linux's (no PowerShell or registry). `report` returns RHI Linux's masked Markdown report in `report` (with `format: "markdown"`), where upstream returns its report as JSON. `dlss status` reports the game's DLSS presets from its own NVIDIA settings (RHI Linux passes them as launch variables), with `nvapiSupported: false` (no driver profile under Wine/Proton), and `dlss restore` leaves them as chosen (`presetsReset: false`). `settings` answers null for the settings RHI Linux doesn't have (beta updates, driver branch, ReShade's startup banner, Components to check, default render scales); `settings` reports the language in use; `settings set --language` takes a language file's code first (so a drop-in `pt.json` is `pt`), English by any of its codes (`en`, `en-US`), then upstream's names. A language that isn't the one RHI started in needs a restart, as Settings' Restart now says (`restartRequired: true`), and `--restart` then starts RHI again once the reply is sent (`restarting: true`), but never while an operation or an rhi-cli launch is running: then `restarting: false`, `problems` says what is running, and the saved language shows at the next start; the other settings apply at once and need none. `game set-folder` moves RHI's installed mods with the game only with `--move-mods`, as Edit game asks; RHI Linux can't leave them behind, so a game with RHI components needs it. `cache clear staging` empties RHI's download cache (Settings › Folders and logs › Clear cache). RHI's messages in replies are English, whatever language RHI's window uses, as upstream's CLI output.
 - **Linux deviations in what a request does** (review round 4: simpler and safe where upstream's behaviour needs undo RHI Linux can't give).
   - *An Extra already installed.* Upstream's `install <extra>` reinstalls an Extra that is already in the game (`reinstalled: true`), and `bulk-install --reinstall` does too. RHI Linux leaves an Extra its record says it installed exactly as it is and answers `changed: false` (bulk: `unchanged`); `update` updates it. Why: RHI Linux's Extras (HSF, RenoDX Upgrade, Ultimate ASI Loader, DLSS Enabler, RTX Encore, Universal MFG Unlocker and the others) have no in-place reinstall that is safe for every one of them, and a remove-then-install loses the Extra and its settings when the download then fails.
   - *Switching Neural Rendering method.* Upstream's `install neural-rendering --method X` removes the installed method and installs X. RHI Linux answers `usage` while another method is installed (a DX11 Bridge installed on its own counts), names it and says to run `uninstall neural-rendering` first, and changes nothing; `uninstall neural-rendering` removes the method and what came with it (the DLSS5 Tool's DX11 Bridge). Why: the switch needs a removal that can't be undone if the new method's install then fails. The window's Neural Rendering section is unchanged.
   - *Launches.* Upstream starts each `launch` as it comes. RHI Linux runs rhi-cli's launches one at a time: a second waits until the first has started (or failed), then finds its game in the library again (`not_found` if it was removed meanwhile). Why: a launch can switch the display (the resolution toggle), and two preparing at once would each record and put back the other's mode. Play in the window is unchanged.
   - *Deleting the Custom mode a game is in.* Upstream turns the game's mode off, then deletes its Custom mode and saves. RHI Linux saves display-modes.json first, as it will be without the mode, and only then turns the mode off and puts the game's settings back (in rhi-cli and in the game's ⚙ alike). If that save fails, the request fails and nothing has changed, in RHI or on disk. Why: a turn-off that ran before a failed save left the game's settings changed while the file still said it was in Custom.
 - **Linux additions in replies** (the contract test allows only these): `status` and each `list` entry add `nativeLinux` (a game that runs natively gets no Windows component: `refused`); `describe` adds `notAvailable` (the targets and commands below, with why) and `platform` ("linux"); `settings` adds `languages`, `reshadeChannel` and `configFolder`; `settings set --restart` adds a `note`, and `problems` when it didn't restart because something was running; `display-mode custom --delete` adds `restored` (false when the game was in its Custom mode and not every normal value could be written back, or they couldn't be saved in game-library.json, the reason then in `problems`: they stay pending, as in the window, and Off writes them again).
-- **Not available, answered under upstream's name** (error `not_available`, exit 1; `describe` lists them). Not on Linux: `driver-settings --reset` (there is no NVIDIA driver profile under Wine/Proton; RHI sets each game's NVIDIA settings as launch variables, #211) and `settings set --driver-branch` (the Linux driver comes from the distribution's packages); the `dxvk` Extra (Wine and Proton already run Direct3D 8–11 through DXVK; DX9 HDR is the DXVK HDR build). Not yet, each waiting for the wave-15 lane that ports the feature: Tune (`tune …`, `untune`, #347), `game uninstall` (#341), `launch --safe-mode` and `game mods-back` (#342), `refresh <game>` (#345), `custom-dll …` (#348), `gyro4all` (#365), `display-layout` (#372), `monitor …` (#371), `driver status | check` (#374), `driver-settings` (#373), `zerohook` and `ultraplus-manager` (#368), `app-update` (#323), `game times | activity | changes | news | about | notes` (#338), `reshade-settings`, `reshade-write-all`, `addons` (#349), `optiscaler-settings` (#370), `game overrides` (#331), `dlss preset` and the batch's `--sr-preset` / `--rr-preset` / `--fg-preset` (DLSS presets are each game's NVIDIA settings in its ⚙), `cache clear nvidia-shaders`, the `neural-sliders` (#369), `bfi-presenter` (#360) and `dgvoodoo2` targets, `install neural-rendering --addon-version / --nr-dll-version` other than `latest`, and `settings set` options other than language, the default DLSS versions and `--restart`. `component-config` too: RHI Linux's ⚙ dialogs change those settings files one setting at a time, each with its own checks and journaled write, and have no Section.Key editor to share; a generic one would skip their checks. A lane that ports one removes its line from `ControlAvailability` and routes the command in `MainWindowViewModel.RunControlRequestCoreAsync`.
+- **Not available, answered under upstream's name** (error `not_available`, exit 1; `describe` lists them). Not on Linux: `driver-settings --reset` (there is no NVIDIA driver profile under Wine/Proton; RHI sets each game's NVIDIA settings as launch variables, #211) and `settings set --driver-branch` (the Linux driver comes from the distribution's packages); the `dxvk` Extra (Wine and Proton already run Direct3D 8–11 through DXVK; DX9 HDR is the DXVK HDR build). Not yet, each waiting for the wave-15 lane that ports the feature: Tune (`tune …`, `untune`, #347), `game uninstall` (#341), `launch --safe-mode` and `game mods-back` (#342), `refresh <game>` (#345), `custom-dll …` (#348), `gyro4all` (#365), `zerohook` and `ultraplus-manager` (#368), `app-update` (#323), `game times | activity | changes | news | about | notes` (#338), `reshade-settings`, `reshade-write-all`, `addons` (#349), `optiscaler-settings` (#370), `game overrides` (#331), `dlss preset` and the batch's `--sr-preset` / `--rr-preset` / `--fg-preset` (DLSS presets are each game's NVIDIA settings in its ⚙), `cache clear nvidia-shaders`, the `neural-sliders` (#369), `bfi-presenter` (#360) and `dgvoodoo2` targets, `install neural-rendering --addon-version / --nr-dll-version` other than `latest`, and `settings set` options other than language, the default DLSS versions and `--restart`. `component-config` too: RHI Linux's ⚙ dialogs change those settings files one setting at a time, each with its own checks and journaled write, and have no Section.Key editor to share; a generic one would skip their checks. A lane that ports one removes its line from `ControlAvailability` and routes the command in `MainWindowViewModel.RunControlRequestCoreAsync`.
 
 ## Parity notes (upstream 2.9.5–2.9.6.10, lane settings-ui)
 
@@ -3343,6 +3343,168 @@ Not ported:
 - **Display Commander's DLL name**: on Linux Display Commander is a ReShade add-on (`.addon64` beside ReShade), not a proxy DLL, so there is no name to pick (checked: `DisplayCommanderDllNameOverride` is parsed from the manifest and used by nothing). OptiScaler's ⚙ already had its DLL name.
 - The ReShade ⚙'s per-game Hotkeys group: RHI Linux sets ReShade's keys in Settings for every game only.
 - Upstream's Controller group (Gyro4All) and the RHI overlay row in Overlay and display: neither is on Linux.
+
+## Parity notes (upstream 2.9.5–2.9.6.10, lane driver-displays)
+
+Upstream's Monitors, Display layout, G-SYNC per monitor and Texture Filtering use the Windows display APIs and the NVIDIA
+driver profile (NVAPI); neither exists under Wine/Proton. On Linux they go through KDE Plasma's `kscreen-doctor` and DXVK.
+Every `kscreen-doctor` flag RHI runs was checked against kscreen-doctor 6.8.4's `--help` and libkscreen's parser
+(`doctor.cpp`): `mode`, `hdr`, `iccprofile` / `hdrIccProfile`, `colorProfileSource` / `hdrColorProfileSource`, `vrrpolicy`,
+`enable`, `disable`, `mirror` and `position`. Each runs as an argument vector, never through a shell. Mirror, disable,
+enable and position were also run in a nested virtual KWin with two outputs (its own D-Bus, never the desktop's).
+Output names and mode ids from its answer are checked before they are passed back. RHI changes displays only on KDE
+Plasma with kscreen-doctor; elsewhere the cards and rows say so.
+
+### #371 — Monitors in Settings › Displays (2.9.6.2, 2.9.6.5)
+
+- **What you get.** Settings › Displays now shows, with **Monitors** first. Every connected monitor is listed: the main
+  display marked, then Resolution, Refresh rate (the exact rate, e.g. 143.988 Hz), HDR (Off / On, greyed with "not
+  supported") and Colour profile. Under them is "Now W x H at R Hz, HDR on/off." A resolution or refresh change waits for
+  **Keep**, with a countdown and **Revert**. Without Keep it goes back by itself after 15 seconds (upstream's
+  `MonRevertSeconds`). One change waits at a time, and it goes back by mode id.
+  - The revert outlives RHI (review r1–r2).
+    - Each change has its own id and folder, `monitor-change/<id>/` in RHI's state folder, holding `record.json` (the
+      output, and the old and new modes by id, size and refresh rate).
+    - Before the change is applied, a detached watchdog starts. It is RHI itself, as `RHI --monitor-watchdog <folder>`
+      (the AppImage when RHI runs from one), under `setsid`. It writes its pid and start time to the folder, waits for the
+      deadline, and puts the mode back unless the change was kept. It touches only its own folder.
+    - **Keep** claims the change, kills its watchdog (only a process whose `/proc/<pid>/cmdline` names this folder, at the
+      recorded start time), writes `kept` and deletes the folder.
+    - Whoever puts the mode back (RHI's timer, Revert, start-up recovery or the watchdog) first claims it.
+      - The claim, `restoring`, holds its pid and start time. It is written whole to a temporary file, then `link(2)`ed
+        into place, so it is never seen without its owner.
+      - Every claim and takeover runs under the change's `claim.lock` (an exclusive flock, released by the kernel if its
+        holder dies), and a stale claim is re-read just before it is removed.
+      - A claim is taken over only when its owner is gone; never while it runs, and never when it can't be read.
+      - A retry first removes the earlier `failed` (and checks it is gone), then publishes its claim, so a retry that
+        dies at any point is finished at the next start.
+    - Whoever finds the restore claimed by another process stays until it ends. The watchdog waits with no time limit
+      for as long as that process lives (a hung RHI force-quit later is still covered); RHI's own wait gives up after
+      2 minutes. If that process dies first, it takes the claim and puts the mode back itself. If that process finished, the
+      outputs are read back, and only the previous mode on screen raises the "went back" notice.
+    - The old mode is found again by size and refresh rate (±0.5 Hz), using the saved id only when all three still match,
+      so ids that change after a reboot are fine. After kscreen-doctor runs, the outputs are read again, and only that
+      mode on screen counts as restored. A refusal that exits 0, a missing output or a time-out writes `failed` with the
+      reason.
+    - `kept`, `restored`, `restoring` and `failed` are separate durable states, so a crash mid-restore is finished at the
+      next start, never taken for Keep.
+    - A new change is refused while any change folder exists. A failed change shows Revert (retry) and Forget (after a
+      confirmation; the monitor stays as it is).
+- **Colour profile** lists the choices for the monitor's current mode, as upstream lists SDR or HDR profiles:
+  - SDR: None (sRGB), Built-in (EDID), and the `.icc` / `.icm` files in `$XDG_DATA_HOME/icc` and each
+    `$XDG_DATA_DIRS/color/icc` (folders read, never walked below).
+  - HDR: Built-in (EDID) and the files.
+  - Switching applies at once (`iccprofile` + `colorProfileSource`, or the `hdr…` pair).
+  - The current source is read from `kscreen-doctor -o`, because its JSON leaves the source out.
+  - A path with dots (`~/.local/share/icc/x.icc`) passes whole: kscreen-doctor splits each argument on `.` but joins
+    everything after `iccprofile` / `hdrIccProfile` back with `.` (libkscreen 6.8 `doctor.cpp`).
+- **Linux deviations.**
+  - Upstream's *Windows HDR Calibration* and *Display colour calibration* buttons are one **Display settings** button. It
+    opens KDE's Display Configuration (`systemsettings kcm_kscreen`), which has KDE's HDR calibration and colour settings.
+  - Off KDE Plasma (or without kscreen-doctor) the card lists the monitors read only, with the main display and the
+    current mode, and says to change them in the desktop's own settings. GNOME on Wayland: Mutter's
+    `org.gnome.Mutter.DisplayConfig.GetCurrentState` on the session bus (through `busctl --user --json=short`). wlroots:
+    `wlr-randr --json`. An X11 session: `xrandr --query`. `rhi-cli monitor list` gives the same list (no colour profiles
+    to switch). The xrandr parser is tested on output recorded in the nested KWin's Xwayland; the Mutter one on an answer
+    written from Mutter's D-Bus interface (there is no GNOME here to record it).
+  - Not proven on real hardware: the real-app proof ran in the nested virtual KWin, whose virtual outputs have no HDR, VRR
+    or ICC capability and one mode each. HDR, adaptive sync, colour profile and resolution changes (and the 15-second
+    revert) are proven against recorded `kscreen-doctor` output in tests.
+- **Not ported (still Windows-only in this section):** Colour (NVIDIA output colour and digital vibrance), DLDSR and RTX
+  Video are NVIDIA driver settings. The Linux driver has no output-colour or vibrance control RHI could set per monitor,
+  and has neither DLDSR nor RTX Video (see #374).
+- `rhi-cli monitor list | color-profile "<monitor>" "<profile>"` (command `monitors`) has upstream's reply. `display` is
+  the KScreen output name (upstream: the Windows device name). Profiles are named `sRGB`, `EDID` or the file's name.
+
+### #372 — Display layout on launch (2.9.6.4)
+
+- **What you get.** The choices are Don't change, **Extend all displays**, **Duplicate all displays**, **Only
+  &lt;output&gt;** or a saved layout. They appear in:
+  - Settings › Launch & presets › When a game starts › **Display layout**. **Save current layout** names and saves the
+    layout KDE has now, and makes it the default, as upstream.
+  - The game's ⚙ › Launching, after the resolution switch, with Follow Settings by default.
+  - Display modes, as the `DisplayLayout` item (upstream's key), in the Launch group.
+
+  The values are upstream's (`Off`, `Extend`, `Clone`, `Only|…`, `Saved|…`).
+- **Order.** Play changes the layout before the resolution switch (so the resolution goes to the display that is on).
+  When the game's command ends it puts the resolution back, then the layout. The exact layout from before (outputs on or
+  off, positions, mirrors) is recorded in `display-layout.json` in RHI's state folder before anything changes.
+  - The launch shell runs the restore itself after the game, in the same `kscreen-doctor` call as the resolution's, so
+    the layout comes back even when RHI was closed.
+  - A record left behind is put back at the next start, once the recorded game has ended.
+  - A failed switch puts the layout back at once. A failed or stopped launch puts both back.
+  - Two changes never stack.
+- **Linux deviations.**
+  - **Only** names a KScreen output (its connector, e.g. `HDMI-A-1`, stable across reboots), where upstream uses the
+    monitor device path.
+  - **Extend** places every output side by side in its current order, at its scaled width, where Windows restores its
+    own extend topology.
+  - Saved layouts are `display-layouts.json` in RHI's config folder.
+  - Like the resolution switch, a game a store client starts (Steam, Heroic, Lutris, Xbox) gets no layout change. RHI
+    doesn't see it close, so it couldn't put the layout back; the ⚙ says so. Upstream watches the game process. Off KDE
+    Plasma the rows say why and nothing runs.
+- `rhi-cli display-layout list | default | game | save | rename | delete` has upstream's replies. `from` is "set for this
+  game" or "Settings": a display mode writes the game's own value on Linux.
+
+### #373 — Driver Settings: Texture Filtering, groups side by side, G-SYNC per monitor, background FPS limit (2.9.6, 2.9.6.3, 2.9.6.8)
+
+- **Texture Filtering**, per game in its Driver Settings section:
+  - **LOD Bias** runs from Default through −2.000 to +1.000 in eighths, with upstream's starting values marked (DLSS
+    Quality −0.625, Balanced −0.750, Performance −1.000, Ultra Performance −1.625).
+  - **Anisotropic Filtering** is App Controlled, 2x, 4x, 8x or 16x.
+  - Both go to DXVK at launch as `DXVK_CONFIG` (`d3d9.samplerLodBias` / `d3d11.samplerLodBias`, `d3d9.samplerAnisotropy`
+    / `d3d11.samplerAnisotropy`), the way the FPS limit goes through `DXVK_FRAME_RATE` (#310). For a store hand-off they
+    are in the launch options line.
+  - DXVK reads `DXVK_CONFIG` after (and over) a dxvk.conf, so DX9 HDR's dxvk.conf keeps its own keys. A `DXVK_CONFIG` of
+    the user's own stays, in front of RHI's entries.
+  - Default writes nothing. Reset this game's settings clears the group, with the background FPS limit and the layout.
+- **Linux deviations (Texture Filtering).**
+  - DXVK's range is −2.0 to 1.0 (upstream's driver bias goes to −3.0). DXVK adds the value to the game's own bias, where
+    the NVIDIA setting replaces it. Upstream's transparency supersampling and negative-bias switches have no DXVK key and
+    aren't needed.
+  - **Quality** shows, greyed, as "Default (the driver's)": DXVK has no texture filtering quality setting.
+  - DirectX 12 games are not covered: VKD3D-Proton's README lists no sampler or LOD option. Native Linux games and
+    launchers that take no launch variables don't show the group.
+- **Five groups side by side.** Upstream's VSync and latency, ReBAR and Smooth Motion are NVIDIA driver profile settings
+  with no Wine/Proton equivalent. Linux shows the other two side by side, in upstream's order: Texture Filtering, then
+  Power, G-Sync and FPS (FPS Limit with its ⚙).
+- **G-SYNC per monitor.** Settings › Driver Settings › Driver defaults has **G-Sync** with a ⚙. It lists each monitor
+  with KWin's Adaptive Sync policy (Never / Automatic / Always, `vrrpolicy`), greyed where KDE says the monitor can't.
+  Changes apply at once. There is no driver restart, so upstream's warnings about one don't apply.
+- **Background FPS limit.** The ⚙ beside FPS Limit sets it globally (Settings) and per game (Follow Settings, Off, 5–60
+  presets, or a value up to 1000 from rhi-cli). The game's ⚙ is there for every game, native ones included, as rhi-cli
+  takes it for any game; FPS Limit and Texture Filtering show only for games DXVK / VKD3D-Proton render.
+  - Checked once each: DXVK's dxvk.conf has only `maxFrameRate` and `d3d9.deviceLossOnFocusLoss`, VKD3D-Proton only
+    `VKD3D_FRAME_RATE`, and neither caps a game that isn't in front.
+  - gamescope 3.17 has `-o` / `--nested-unfocused-refresh` ("game refresh rate when unfocused"). So the limit applies to
+    games RHI starts in gamescope (HDR on launch › Gamescope) and is not ported for any other launch. The ⚙ says so.
+- `rhi-cli driver-settings "<game>"` takes `--fps`, `--bg-fps`, and upstream's Multi Frame Gen options with upstream's
+  checks (`ParseMfg`): `--fg-mode`, `--fg-count 2x..6x|app` (Fixed), `--fg-max 3x..6x|global` and `--fg-target
+  max|20-1000|global` (Dynamic). The reply names them as upstream (`App-controlled`, `Follow global`, `Max refresh rate`).
+  `settings set --global-bg-fps` sets the global limit, and `settings` shows it.
+  - `--vsync`, `--low-latency`, `--power` and `--smooth-motion` answer `not_available` (NVIDIA driver profile settings,
+    no Wine/Proton equivalent), and the reply holds `null` for them.
+
+### #374 — NVIDIA driver updates, RTX HDR / RTX Video, DLDSR (2.9.6, 2.9.6.2, 2.9.6.4, 2.9.6.8)
+
+- **What you get.** Settings › Driver Settings starts with **Driver updates**. It shows the loaded driver
+  (`/proc/driver/nvidia/version`), NVIDIA's newest Linux driver, **Check now**, **Driver notes** (NVIDIA's README for that
+  version) and **OK** (that version isn't mentioned again).
+  - RHI checks once at start, and the status bar says when NVIDIA's driver is newer than the loaded one.
+  - The source is `https://download.nvidia.com/XFree86/Linux-x86_64/latest.txt`: anonymous, one line, 55 bytes, and on
+    NVIDIA's download server for years. It is read through the `NvidiaLinuxDriverVersion` download policy
+    (download.nvidia.com only, 4 KiB).
+  - A driver newer than NVIDIA's production line (a beta or new feature branch) counts as up to date. Nothing is asked
+    without an NVIDIA driver loaded.
+  - `rhi-cli driver status | check` has upstream's reply, with `branch: "Linux"` and `released: null` (the file has no
+    date).
+- **Not ported.**
+  - Downloading and installing a driver: on Linux the driver comes from the distribution's packages (and needs root and a
+    kernel module), so RHI only gives notice. The Driver only / Choose components / Full installer options and the
+    profile backup go with it.
+  - **RTX HDR** without the NVIDIA App, **RTX Video** (Super Resolution, HDR): NVIDIA's Linux driver has neither.
+  - **DLDSR** and its overclock warnings: the Linux driver has no DL-DSR. Its DSR-like scaling isn't exposed per mode
+    through a setting RHI could change.
 
 ## Parity notes (upstream 2.9.5–2.9.6.10, lane fixes-general)
 

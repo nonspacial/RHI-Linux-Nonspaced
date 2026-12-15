@@ -116,6 +116,15 @@ public sealed partial class LinuxAppSettings
     /// VKD3D_FRAME_RATE, unless the game has its own (or ReLimiter / Display Commander). 0 = Off, else 20–1000.
     /// </summary>
     public uint GlobalFpsLimit { get; set; }
+    /// <summary>
+    /// #373 (upstream 2.9.6.8 Background Application Max Frame Rate): every game's frame rate while it isn't in front, for
+    /// games RHI starts in gamescope (gamescope <c>-o</c>). 0 = Off, else 5–1000.
+    /// </summary>
+    public uint GlobalBackgroundFpsLimit { get; set; }
+    /// <summary>#372 (upstream 2.9.6.4 DisplayLayoutDefault): the display layout on launch for games without their own ("Off" = don't change).</summary>
+    public string DisplayLayoutDefault { get; set; } = RHI.Platform.Linux.Displays.DisplayLayouts.Off;
+    /// <summary>#374: the newer NVIDIA Linux driver whose notice was dismissed (it is not shown again for that version).</summary>
+    public string? NvidiaDriverNoticeDismissed { get; set; }
     // w14/ui-settings rows
     /// <summary>#296 (upstream SettingsLastSection): the Settings section left last time; Settings reopens there.</summary>
     public string SettingsLastSection { get; set; } = "";
@@ -244,6 +253,9 @@ public sealed partial class LinuxAppSettings
         ColourTheme = NormalizeColourTheme(ColourTheme); // #301
         CustomThemeColours = string.IsNullOrWhiteSpace(CustomThemeColours) ? null : CustomThemeColours.Trim();
         GlobalFpsLimit = RHI.Platform.Linux.Hdr.FrameRateLimit.Valid(GlobalFpsLimit) ?? 0; // #310
+        GlobalBackgroundFpsLimit = RHI.Platform.Linux.Hdr.BackgroundFpsLimit.Valid(GlobalBackgroundFpsLimit) ?? 0; // #373
+        DisplayLayoutDefault = RHI.Platform.Linux.Displays.DisplayLayouts.Normalize(DisplayLayoutDefault) ?? RHI.Platform.Linux.Displays.DisplayLayouts.Off; // #372
+        NvidiaDriverNoticeDismissed = RHI.Platform.Linux.Hdr.NvidiaLinuxDriverUpdates.ParseLatest(NvidiaDriverNoticeDismissed); // #374
         // w14/ui-settings (small) rows
         WhatsNewFontSize = double.IsFinite(WhatsNewFontSize) ? Math.Clamp(Math.Round(WhatsNewFontSize), WhatsNewMinFontSize, WhatsNewMaxFontSize) : WhatsNewDefaultFontSize; // #309
         // w14/layouts-a rows

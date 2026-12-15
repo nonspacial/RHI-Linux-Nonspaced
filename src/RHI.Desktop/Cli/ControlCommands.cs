@@ -258,11 +258,6 @@ public static class ControlAvailability
         ["custom-dll-install"] = "custom DLLs, #348",
         ["custom-dll-uninstall"] = "custom DLLs, #348",
         ["gyro4all"] = "Gyro4All, #365",
-        ["display-layout"] = "display layout on launch, #372",
-        ["monitors"] = "monitors in Settings › Displays, #371",
-        ["driver-status"] = "NVIDIA driver check, #374",
-        ["driver-check"] = "NVIDIA driver check, #374",
-        ["driver-settings"] = "Driver Settings, #373; each game's NVIDIA settings are in its ⚙ in RHI's window",
         ["zerohook"] = "ZeroHook, #368 decides whether it runs under Wine",
         ["ultraplus-manager"] = "Ultra+ Mod Manager, #368 decides whether it runs under Wine",
         ["app-update"] = "RHI updates from rhi-cli, #323",
@@ -286,6 +281,7 @@ public static class ControlAvailability
                 "refresh <game>: not available yet (refreshing one game, #345)",
                 "dlss batch-deploy --sr-preset/--rr-preset/--fg-preset: not available yet (DLSS presets from rhi-cli)",
                 "settings set --driver-branch: not available on Linux",
+                "driver-settings --vsync/--low-latency/--power/--smooth-motion: not available on Linux (NVIDIA driver profile settings)",
                 "cache clear nvidia-shaders: not available yet (clearing NVIDIA's shader caches)",
             ]);
 
@@ -298,6 +294,12 @@ public static class ControlAvailability
         if (command == "driver-settings" && Has("reset"))
             return ControlErrors.NotOnLinux("driver-settings --reset",
                 "there is no NVIDIA driver profile under Wine/Proton; RHI sets each game's NVIDIA settings as launch variables");
+        // #373: the NVIDIA driver profile settings with no Wine/Proton equivalent (RHI Linux sets the FPS limit, Multi Frame
+        // Gen and Texture Filtering as launch variables, and the background FPS limit in gamescope).
+        foreach (var option in new[] { "vsync", "low-latency", "power", "smooth-motion" })
+            if (command == "driver-settings" && Has(option))
+                return ControlErrors.NotOnLinux($"driver-settings --{option}",
+                    "it is an NVIDIA driver profile setting, and there is no NVIDIA driver profile under Wine/Proton");
         if (NotYetCommands.TryGetValue(command, out var feature)) return ControlErrors.NotYet(command, feature);
         if (command == "launch" && Has("safe-mode")) return ControlErrors.NotYet("launch --safe-mode", "safe mode, #342");
         if (command == "refresh" && !string.IsNullOrWhiteSpace(request.Game))

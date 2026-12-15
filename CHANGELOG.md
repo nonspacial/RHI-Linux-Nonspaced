@@ -85,6 +85,26 @@ Not on `main` yet: wave 15 (upstream RHI 2.9.5 to 2.9.6.10).
   default, "not in Update All"); a forced Graphics API shows as the header's API tag "(override)", and a Launch args tag
   appears while launch arguments are set. Management keeps Remove from RHI and Copy Report (#331).
 
+### Displays and driver settings
+
+- **Monitors in Settings › Displays** (upstream 2.9.6.2 / 2.9.6.5): every connected monitor with its resolution, exact
+  refresh rate, HDR on or off and colour profile (none, the monitor's own, or an ICC file), on KDE Plasma through
+  kscreen-doctor. A resolution or refresh rate you don't Keep within 15 seconds goes back by itself, even if RHI is
+  closed. Display settings opens KDE's own page. GNOME, wlroots and X11 desktops list the monitors read only (#371).
+- **Display layout on launch** (upstream 2.9.6.4): Extend all, Duplicate all, only one display, or a layout you saved,
+  in Settings › Launch & presets › When a game starts and per game in its ⚙ › Launching; display modes can set it too.
+  It changes before the resolution switch and goes back after it when the game closes, even if RHI was closed (#372).
+- **Texture Filtering per game** (upstream 2.9.6.3): LOD Bias (DLSS starting values marked) and Anisotropic Filtering
+  in the game's Driver Settings, handed to DXVK at launch (`DXVK_CONFIG`); Quality has no DXVK setting (#373).
+- **Driver Settings shows its groups side by side**, and Settings › Driver Settings has G-Sync with a ⚙ that sets each
+  monitor's adaptive sync (KWin's Never / Automatic / Always) (#373).
+- **Background FPS limit** (upstream 2.9.6.8): the ⚙ beside FPS Limit, globally and per game, caps the frame rate while
+  the game isn't in front, for games RHI starts in gamescope (its unfocused refresh rate) (#373).
+- **Driver updates** (upstream 2.9.6.4): Settings › Driver Settings says when NVIDIA has a newer Linux driver than the
+  one loaded, with a link to its notes; your distribution installs it, RHI installs nothing (#374).
+- **rhi-cli** runs `monitor`, `display-layout`, `driver-settings` (`--fps`, `--bg-fps`, `--fg-mode`, `--fg-count`,
+  `--fg-max`, `--fg-target`), `driver status`, `driver check` and `settings set --global-bg-fps` (#371–#374).
+
 ### Fixes (upstream 2.9.5–2.9.6.10)
 
 - **Two installs at once no longer lose a record** (upstream 2.9.5): RHI's install ledger kept only what the last of two

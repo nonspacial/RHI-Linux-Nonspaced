@@ -1,0 +1,19 @@
+{
+  "source": "RHI-2.9.6.10:RenoDXCommander/MainWindow.Control.Display.cs RunMonitorsForControlAsync",
+  "reply": {
+    "changed": "boolean",
+    "monitors": [
+      {
+        "name": "string",
+        "display": "string",
+        "hdrSupported": "boolean",
+        "hdrOn": "boolean",
+        "refreshHz": "number",
+        "profileMode": "string",
+        "colorProfile": "string|null",
+        "colorProfiles": ["string"]
+      }
+    ]
+  },
+  "linuxExtras": []
+}

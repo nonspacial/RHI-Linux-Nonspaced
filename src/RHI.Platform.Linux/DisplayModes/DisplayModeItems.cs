@@ -31,6 +31,8 @@ public static class DisplayModeItemKeys
     public const string Hdr = "Hdr";
     /// <summary>Upstream: the resolution on launch. Linux: the resolution switch around the launch (#191).</summary>
     public const string Resolution = "Resolution";
+    /// <summary>#372 (upstream 2.9.6.4): the display layout on launch (KDE Plasma's outputs through kscreen-doctor).</summary>
+    public const string DisplayLayout = "DisplayLayout";
     /// <summary>w14/layouts-c (upstream 2.9.3): the game's launch arguments in this mode ("" = none in this mode).</summary>
     public const string LaunchArgs = "LaunchArgs";
 
@@ -66,7 +68,7 @@ public enum DisplayModeTarget
 }
 
 /// <summary>The fixed list a Choice item offers (the desktop names the entries).</summary>
-public enum DisplayModeChoices { None, OffOn01, FpsLimit, FrameGeneration, SrPreset, RrPreset, RenderScale, HdrMode, Resolution }
+public enum DisplayModeChoices { None, OffOn01, FpsLimit, FrameGeneration, SrPreset, RrPreset, RenderScale, HdrMode, Resolution, DisplayLayout }
 
 /// <summary>One swappable thing. Values are strings in the formats below; <see cref="Normalize"/> checks a typed one.</summary>
 public sealed class DisplayModeItem
@@ -180,6 +182,7 @@ public static class DisplayModeItems
         // When RHI launches the game
         Choice(DisplayModeItemKeys.Hdr, DisplayModeGroup.Launch, DisplayModeChoices.HdrMode),
         Choice(DisplayModeItemKeys.Resolution, DisplayModeGroup.Launch, DisplayModeChoices.Resolution),
+        Choice(DisplayModeItemKeys.DisplayLayout, DisplayModeGroup.Launch, DisplayModeChoices.DisplayLayout), // #372
         new() { Key = DisplayModeItemKeys.LaunchArgs, Group = DisplayModeGroup.Launch, Target = DisplayModeTarget.LaunchSettings,
             Kind = DisplayModeValueKind.Text, AllowEmpty = true },
     ];
@@ -202,6 +205,9 @@ public static class DisplayModeItems
 
     /// <summary>FPS limit "Follow global" (the game has no limit of its own).</summary>
     public const string FpsGlobal = "global";
+
+    /// <summary>#372: display layout "Follow Settings" (the game has no layout of its own).</summary>
+    public const string LayoutSettings = "settings";
 
     /// <summary>Frame generation: Default (upstream "Off": no override), "fixed:N" (N = 1–5, 2×–6×), "dynamic".</summary>
     public const string FrameGenerationOff = "off";

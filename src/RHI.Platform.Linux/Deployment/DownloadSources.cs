@@ -190,6 +190,13 @@ public static class DownloadSources
     /// </summary>
     public static readonly TrustedDownloadPolicy ComponentNotes = new(
         "Component notes", "raw.githubusercontent.com", ["raw.githubusercontent.com"], maxBytes: 4L * 1024 * 1024);
+
+    /// <summary>
+    /// #374: NVIDIA's newest Linux driver version (<c>download.nvidia.com/XFree86/Linux-x86_64/latest.txt</c>, one line,
+    /// anonymous): download.nvidia.com only, 4 KiB. Read, never installed from.
+    /// </summary>
+    public static readonly TrustedDownloadPolicy NvidiaLinuxDriverVersion = new(
+        "NVIDIA Linux driver version", "download.nvidia.com", ["download.nvidia.com"], maxBytes: 4L * 1024);
     // w5/ini-presets rows
     // w5/shell-launch rows
     // w5/reshade-core rows
@@ -293,6 +300,7 @@ public static class DownloadSources
         // w5/catalogue-info rows
         UltraPlusGameList, UltrawideFixList, CommunityGameList, SteamStoreSearch, OptiScalerWiki, ComponentNotes,
         LanguageFiles, // w15/i18n (#328)
+        NvidiaLinuxDriverVersion, // w15/driver-displays (#374)
         // w5/ini-presets rows
         // w5/shell-launch rows
         // w5/reshade-core rows

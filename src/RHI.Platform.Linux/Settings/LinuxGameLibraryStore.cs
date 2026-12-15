@@ -212,6 +212,13 @@ public sealed class LinuxGameLibraryState
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<string, string>? LaunchArguments { get; set; }
 
+    /// <summary>
+    /// #372 #373 (upstream 2.9.6.3 / 2.9.6.4 / 2.9.6.8 per-game Texture Filtering, display layout on launch and background
+    /// FPS limit): a game's choices by library key. Null when no game has one, so the file keeps its older shape.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, RHI.Platform.Linux.Hdr.GameDriverDisplaySettings>? DriverDisplay { get; set; }
+
     /// <summary>#300: the collection the game list shows (remembered across launches), or null.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ActiveCollection { get; set; }
@@ -269,6 +276,11 @@ public sealed class LinuxGameLibraryState
             if (RHI.Platform.Linux.Launch.LaunchArguments.Normalize(args[key]) is { } text) args[key] = text;
             else args.Remove(key);
         LaunchArguments = args.Count == 0 ? null : args;
+        var driverDisplay = JsonStoreMaps.CaseInsensitive(DriverDisplay ?? []); // #372 #373: only what is set
+        foreach (var key in driverDisplay.Keys.ToArray())
+            if ((driverDisplay[key] ?? new()).Normalize() is { } settings && !settings.IsDefault()) driverDisplay[key] = settings;
+            else driverDisplay.Remove(key);
+        DriverDisplay = driverDisplay.Count == 0 ? null : driverDisplay;
         return this;
     }
 
@@ -336,6 +348,9 @@ public sealed class LinuxGameLibraryState
         if (LaunchArguments is not null)
             foreach (var old in OlderKeys(game))
                 if (!string.Equals(old, key, StringComparison.OrdinalIgnoreCase)) changed |= Move(LaunchArguments, old, key); // w14/layouts-c
+        if (DriverDisplay is not null)
+            foreach (var old in OlderKeys(game))
+                if (!string.Equals(old, key, StringComparison.OrdinalIgnoreCase)) changed |= Move(DriverDisplay, old, key); // #372 #373
         return changed;
     }
 
@@ -485,6 +500,7 @@ public sealed class LinuxGameLibraryStore : IGameStateStore
             changed |= LinuxGameCollections.ReplaceKeys(state.GameCollections, move.OldLibraryKeys, move.NewLibraryKey); // #300
             if (state.FpsLimits is not null) changed |= move.MoveLibraryEntries(state.FpsLimits); // #310
             if (state.LaunchArguments is not null) changed |= move.MoveLibraryEntries(state.LaunchArguments); // w14/layouts-c
+            if (state.DriverDisplay is not null) changed |= move.MoveLibraryEntries(state.DriverDisplay); // #372 #373
             return changed ? state.Normalize() : null;
         });
     }

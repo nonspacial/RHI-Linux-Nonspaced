@@ -179,6 +179,7 @@ public sealed partial class DisplayModesPresenter : ObservableObject
             // #251: the selected game's page knows whether it can use HDR; for other games RHI has not looked yet.
             HdrOffered = !selected || _shell.Runtime.ShowHdrSection,
             ResolutionOffered = DisplayModeSwitcher.CanEverApply(game, host),
+            DisplayLayoutOffered = _shell.DriverDisplays.LayoutApplies(game), // w15/driver-displays (#372)
             // w14/layouts-c: launch arguments only where RHI adds them (a command it built, Steam's -applaunch).
             LaunchArgsOffered = _shell.LaunchArguments.RouteFor(game) is RHI.Platform.Linux.Launch.LaunchArgumentsRoute.Direct
                 or RHI.Platform.Linux.Launch.LaunchArgumentsRoute.Steam
@@ -316,6 +317,7 @@ public sealed partial class DisplayModesPresenter : ObservableObject
         _shell.Runtime.LoadHdrProfile(game);
         _shell.FrameRateLimit.Load();
         _shell.LaunchArguments.Load(); // w14/layouts-c
+        _shell.GameDriverSettings.Load(); // w15/driver-displays (S4): the game's display layout row
     }
 
     // ── A game's Custom mode ──────────────────────────────────────────────────

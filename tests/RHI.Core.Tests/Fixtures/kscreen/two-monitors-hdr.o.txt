@@ -1,0 +1,28 @@
+[01;32mOutput: [0;0m1 DP-2 UUID
+	enabled
+	connected
+	priority 2
+	DisplayPort
+	replication source:0
+	Modes:  1:1920x1080@60.00*! 2:1920x1080@50.00 3:1280x720@59.94
+	Geometry: 0,226 1920x1080
+	Vrr: incapable
+	HDR: incapable
+	Wide Color Gamut: incapable
+	ICC profile: none
+	Color profile source: EDID
+[01;32mOutput: [0;0m2 HDMI-A-1 UUID
+	enabled
+	connected
+	priority 1
+	HDMI
+	Geometry: 1920,0 3072x1728
+	Scale: 1.25
+	Vrr: Automatic
+	HDR: enabled
+		SDR brightness: 600 nits
+		HDR color profile source: ICC
+		HDR ICC profile: /home/user/.local/share/icc/tv-hdr.icc
+	Wide Color Gamut: enabled
+	ICC profile: none
+	Color profile source: sRGB

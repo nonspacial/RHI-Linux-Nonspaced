@@ -189,9 +189,11 @@ public sealed class DisplayModeTests : IDisposable
     public void ItemKeys_AreUnique_AndUpstreamsWhereKept()
     {
         Assert.Equal(DisplayModeItems.All.Count, DisplayModeItems.All.Select(i => i.Key).Distinct(StringComparer.OrdinalIgnoreCase).Count());
-        // Upstream's keys (RHI-2.9.4 DisplayModeItemKeys) less RtxHdrPeak / HdrDisplay (no Linux equivalent); LaunchArgs since w14/layouts-c.
+        // Upstream's keys (RHI-2.9.4 DisplayModeItemKeys) less RtxHdrPeak / HdrDisplay (no Linux equivalent); LaunchArgs since w14/layouts-c,
+        // DisplayLayout since w15/driver-displays (#372, upstream 2.9.6.4).
         Assert.Equal(["RdxPeakNits", "RdxGameNits", "RdxUiNits", "UlTargetFps", "DcFpsLimit", "DriverFpsCap", "MfgMode", "DlssSrPreset", "DlssSrScale",
-            "DlssRrPreset", "DlssRrScale", "RsPreset", "RsOverlayKey", "RsScreenshotKey", "RsGamepadNav", "UlOsdKey", "Hdr", "Resolution", "LaunchArgs"],
+            "DlssRrPreset", "DlssRrScale", "RsPreset", "RsOverlayKey", "RsScreenshotKey", "RsGamepadNav", "UlOsdKey", "Hdr", "Resolution", "DisplayLayout",
+            "LaunchArgs"],
             DisplayModeItems.All.Select(i => i.Key));
     }
 

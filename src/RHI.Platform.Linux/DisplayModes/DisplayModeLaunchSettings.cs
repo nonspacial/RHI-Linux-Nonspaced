@@ -20,14 +20,16 @@ public sealed class DisplayModeLaunchValues
     public NvidiaGameSettings Nvidia { get; set; } = new();
     /// <summary>w14/layouts-c: the game's launch arguments (null = none).</summary>
     public string? LaunchArgs { get; set; }
+    /// <summary>#372: the game's display layout on launch (null = follow Settings).</summary>
+    public string? DisplayLayout { get; set; }
     /// <summary>A switch changed something (the desktop saves the library file and reloads the page's controls).</summary>
     public bool Changed { get; set; }
 
     // What the copy held when it was taken: ApplyTo puts back only what the switch changed since (w14 final review nit).
-    private (string Hdr, bool Toggle, string? Resolution, uint? Fps, string Nvidia, string? Args)? _taken;
+    private (string Hdr, bool Toggle, string? Resolution, uint? Fps, string Nvidia, string? Args, string? Layout)? _taken;
 
-    private (string Hdr, bool Toggle, string? Resolution, uint? Fps, string Nvidia, string? Args) Now()
-        => (HdrMode, ResolutionToggle, Resolution, FpsLimit, System.Text.Json.JsonSerializer.Serialize(Nvidia), LaunchArgs);
+    private (string Hdr, bool Toggle, string? Resolution, uint? Fps, string Nvidia, string? Args, string? Layout) Now()
+        => (HdrMode, ResolutionToggle, Resolution, FpsLimit, System.Text.Json.JsonSerializer.Serialize(Nvidia), LaunchArgs, DisplayLayout);
 
     public static DisplayModeLaunchValues From(LinuxGameLibraryState state, string key)
     {
@@ -40,6 +42,7 @@ public sealed class DisplayModeLaunchValues
             FpsLimit = state.FpsLimits is { } limits && limits.TryGetValue(key, out var fps) ? fps : null,
             Nvidia = profile.Nvidia?.Copy() ?? new NvidiaGameSettings(),
             LaunchArgs = state.LaunchArguments is { } args && args.TryGetValue(key, out var text) ? text : null,
+            DisplayLayout = state.DriverDisplay is { } dd && dd.TryGetValue(key, out var own) ? own.DisplayLayout : null,
         };
         values._taken = values.Now();
         return values;
@@ -54,7 +57,7 @@ public sealed class DisplayModeLaunchValues
     {
         var now = Now();
         var taken = _taken;
-        bool Changed<T>(Func<(string Hdr, bool Toggle, string? Resolution, uint? Fps, string Nvidia, string? Args), T> part)
+        bool Changed<T>(Func<(string Hdr, bool Toggle, string? Resolution, uint? Fps, string Nvidia, string? Args, string? Layout), T> part)
             => taken is not { } t || !EqualityComparer<T>.Default.Equals(part(t), part(now));
         var profile = state.HdrProfiles.TryGetValue(key, out var saved) ? saved : new LinuxHdrGameProfile();
         if (Changed(v => v.Hdr)) profile.Mode = HdrMode;
@@ -82,6 +85,15 @@ public sealed class DisplayModeLaunchValues
             else arguments.Remove(key);
             state.LaunchArguments = arguments.Count == 0 ? null : arguments;
         }
+        if (Changed(v => v.Layout))
+        {
+            var map = state.DriverDisplay ?? new Dictionary<string, GameDriverDisplaySettings>(StringComparer.OrdinalIgnoreCase);
+            var settings = map.TryGetValue(key, out var existing) ? existing.Copy() : new GameDriverDisplaySettings();
+            settings.DisplayLayout = RHI.Platform.Linux.Displays.DisplayLayouts.Normalize(DisplayLayout);
+            if (settings.Normalize().IsDefault()) map.Remove(key);
+            else map[key] = settings;
+            state.DriverDisplay = map.Count == 0 ? null : map;
+        }
     }
 }
 
@@ -94,6 +106,7 @@ public static class DisplayModeLaunchSettings
         DisplayModeItemKeys.Resolution => ctx.ResolutionOffered ? DisplayModeUnavailable.None : DisplayModeUnavailable.ResolutionNotOffered,
         DisplayModeItemKeys.DriverFpsCap => ctx.FpsLimitOffered ? DisplayModeUnavailable.None : DisplayModeUnavailable.FpsLimitNotOffered,
         DisplayModeItemKeys.LaunchArgs => ctx.LaunchArgsOffered ? DisplayModeUnavailable.None : DisplayModeUnavailable.LaunchArgsNotOffered,
+        DisplayModeItemKeys.DisplayLayout => ctx.DisplayLayoutOffered ? DisplayModeUnavailable.None : DisplayModeUnavailable.DisplayLayoutNotOffered,
         _ => ctx.NvidiaOffered ? DisplayModeUnavailable.None : DisplayModeUnavailable.NvidiaNotOffered
     };
 
@@ -120,6 +133,7 @@ public static class DisplayModeLaunchSettings
             DisplayModeItemKeys.DlssRrScale => n.RayReconstructionRenderScale.ToString(CultureInfo.InvariantCulture),
             // "" = no arguments: a value of its own, so "before modes" remembers it and Off puts it back.
             DisplayModeItemKeys.LaunchArgs => v.LaunchArgs ?? "",
+            DisplayModeItemKeys.DisplayLayout => v.DisplayLayout ?? DisplayModeItems.LayoutSettings,
             _ => null
         };
     }
@@ -127,10 +141,10 @@ public static class DisplayModeLaunchSettings
     /// <summary>Sets an item; null on success, else why the value was not taken.</summary>
     public static string? Write(DisplayModeLaunchValues v, string itemKey, string value)
     {
-        var before = (v.HdrMode, v.ResolutionToggle, v.Resolution, v.FpsLimit, Nvidia: System.Text.Json.JsonSerializer.Serialize(v.Nvidia), v.LaunchArgs);
+        var before = (v.HdrMode, v.ResolutionToggle, v.Resolution, v.FpsLimit, Nvidia: System.Text.Json.JsonSerializer.Serialize(v.Nvidia), v.LaunchArgs, v.DisplayLayout);
         var problem = Set(v, itemKey, value);
         if (problem is null)
-            v.Changed |= before != (v.HdrMode, v.ResolutionToggle, v.Resolution, v.FpsLimit, System.Text.Json.JsonSerializer.Serialize(v.Nvidia), v.LaunchArgs);
+            v.Changed |= before != (v.HdrMode, v.ResolutionToggle, v.Resolution, v.FpsLimit, System.Text.Json.JsonSerializer.Serialize(v.Nvidia), v.LaunchArgs, v.DisplayLayout);
         return problem;
     }
 
@@ -204,6 +218,11 @@ public static class DisplayModeLaunchSettings
                     return NotTaken + value;
                 if (itemKey == DisplayModeItemKeys.DlssSrScale) n.SuperResolutionRenderScale = scale;
                 else n.RayReconstructionRenderScale = scale;
+                return null;
+            case DisplayModeItemKeys.DisplayLayout:
+                if (value.Equals(DisplayModeItems.LayoutSettings, StringComparison.OrdinalIgnoreCase)) { v.DisplayLayout = null; return null; }
+                if (RHI.Platform.Linux.Displays.DisplayLayouts.Normalize(value) is not { } layout) return NotTaken + value;
+                v.DisplayLayout = layout;
                 return null;
             case DisplayModeItemKeys.LaunchArgs:
                 if (value.Trim().Length == 0) { v.LaunchArgs = null; return null; }

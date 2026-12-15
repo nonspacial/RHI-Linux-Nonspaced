@@ -258,14 +258,18 @@ repeat with the option the `hint` names only after they agree.
 
 RHI Linux takes the same commands, options and JSON as RHI on Windows. A few
 answer `not_available` instead: the Windows-only ones (`driver-settings
---reset`, `settings set --driver-branch`, the `dxvk` extra: Proton already runs
-DirectX through DXVK) and the ones RHI Linux hasn't ported yet, such as Tune,
-`game uninstall`, safe mode, custom DLLs, Gyro4All, display layouts, monitors
-and driver settings (`describe` on a running RHI lists every one under
-`notAvailable`, with why). `report` is RHI's Markdown report in `report`.
-`dlss status` shows the presets from the game's own NVIDIA settings. Games that
-run natively on Linux get no Windows components: RHI refuses those installs.
-`--start` starts RHI minimised (`RHI --minimized`).
+--reset`, `--vsync`, `--low-latency`, `--power` and `--smooth-motion`, `settings
+set --driver-branch`, the `dxvk` extra: Proton already runs DirectX through
+DXVK) and the ones RHI Linux hasn't ported yet, such as Tune, `game uninstall`,
+safe mode, custom DLLs and Gyro4All (`describe` on a running RHI lists every one
+under `notAvailable`, with why). `monitor` and `display-layout` change monitors
+on KDE Plasma (through kscreen-doctor; elsewhere `monitor list` is read only),
+`--bg-fps` applies to games RHI starts in gamescope, and `driver status`
+compares the loaded driver with NVIDIA's newest Linux driver (nothing is
+installed). `report` is RHI's Markdown report in `report`. `dlss status` shows
+the presets from the game's own NVIDIA settings. Games that run natively on
+Linux get no Windows components: RHI refuses those installs. `--start` starts
+RHI minimised (`RHI --minimized`).
 
 ## Reading replies
 

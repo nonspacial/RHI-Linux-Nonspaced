@@ -750,18 +750,60 @@
                           Click="ToggleSection_Click" ToolTip.Tip="{DynamicResource Ui.CollapseExpandTip}" Padding="8,4"/>
                 </Grid>
                 <StackPanel x:Name="DriverSettingsSectionBody" Spacing="10">
-                  <!-- w14/ui-logic (#310): the game's FPS Limit (upstream Driver Settings › FPS Limit), set through DXVK /
-                       VKD3D-Proton launch variables; shown for Wine/Proton games whose launcher takes them. -->
-                  <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding FrameRateLimit.IsShown}">
-                    <TextBlock Text="{l:T Fps.Label}" VerticalAlignment="Center" Classes="muted"/>
-                    <ComboBox x:Name="FpsLimitCombo" ItemsSource="{Binding FrameRateLimit.Choices}" SelectedItem="{Binding FrameRateLimit.Selected}"
-                              MinWidth="220" MaxDropDownHeight="300" ToolTip.Tip="{Binding FrameRateLimit.Tip}" ToolTip.ShowDelay="2000"/>
-                    <TextBox x:Name="FpsLimitCustom" Text="{Binding FrameRateLimit.CustomText}" PlaceholderText="20–1000" Width="90"
-                             IsVisible="{Binding FrameRateLimit.IsCustomEntry}"/>
-                    <Button Classes="rhi" Content="{l:T Fps.Set}" Command="{Binding FrameRateLimit.ApplyCustomCommand}"
-                            IsVisible="{Binding FrameRateLimit.IsCustomEntry}"/>
-                  </StackPanel>
-                  <TextBlock Text="{DynamicResource Sec.DriverNothing}" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding !FrameRateLimit.IsShown}"/>
+                  <!-- w15/driver-displays (#373, upstream 2.9.6.3): the groups side by side, in upstream's order. Upstream's five are
+                       VSync and latency, ReBAR, Smooth Motion, Texture Filtering, and Power, G-Sync and FPS; the first three are NVIDIA
+                       driver profile settings with no Wine/Proton equivalent, so Linux shows the last two. -->
+                  <!-- G3: the background FPS ⚙ is there for every game, as rhi-cli's driver-settings -bg-fps (gamescope launches,
+                       native games included); FPS Limit and Texture Filtering only where DXVK / VKD3D-Proton read them. -->
+                  <views:AutoFitPanel x:Name="DriverSettingsGroups" MinColumnWidth="260" Spacing="16" MaxColumns="5"
+                                      IsVisible="{Binding GameDriver.IsBackgroundShown}">
+                    <StackPanel x:Name="DriverTextureGroup" Spacing="4" IsVisible="{Binding GameDriver.IsTextureShown}">
+                      <TextBlock Text="{l:T Dd.TextureFiltering}" FontSize="11" Foreground="{DynamicResource RhiTextBrush}"
+                                 ToolTip.Tip="{l:T Dd.TextureTip}" ToolTip.ShowDelay="2000"/>
+                      <TextBlock Text="{l:T Dd.LodBias}" FontSize="10" Classes="muted" Margin="0,2,0,0"/>
+                      <ComboBox x:Name="DriverLodBias" ItemsSource="{Binding GameDriver.LodChoices}" SelectedItem="{Binding GameDriver.SelectedLod}"
+                                HorizontalAlignment="Stretch" MaxDropDownHeight="300" ToolTip.Tip="{l:T Dd.LodTip}" ToolTip.ShowDelay="2000"/>
+                      <TextBlock Text="{l:T Dd.Anisotropic}" FontSize="10" Classes="muted" Margin="0,2,0,0"/>
+                      <ComboBox x:Name="DriverAnisotropy" ItemsSource="{Binding GameDriver.AnisotropyChoices}" SelectedItem="{Binding GameDriver.SelectedAnisotropy}"
+                                HorizontalAlignment="Stretch" ToolTip.Tip="{l:T Dd.AnisoTip}" ToolTip.ShowDelay="2000"/>
+                      <TextBlock Text="{l:T Dd.Quality}" FontSize="10" Classes="muted" Margin="0,2,0,0"/>
+                      <ComboBox x:Name="DriverTextureQuality" ItemsSource="{Binding GameDriver.QualityChoices}" SelectedItem="{Binding GameDriver.QualitySelected, Mode=OneWay}"
+                                HorizontalAlignment="Stretch" IsEnabled="False" ToolTip.ShowOnDisabled="True" ToolTip.Tip="{l:T Dd.QualityTip}"/>
+                      <TextBlock Text="{l:T Dd.TextureNote}" FontSize="10" Classes="muted" TextWrapping="Wrap"/>
+                    </StackPanel>
+                    <!-- w14/ui-logic (#310): the game's FPS Limit (upstream Driver Settings › FPS Limit), set through DXVK /
+                         VKD3D-Proton launch variables; shown for Wine/Proton games whose launcher takes them. -->
+                    <StackPanel x:Name="DriverPowerGroup" Spacing="4">
+                      <TextBlock Text="{l:T Dd.PowerGroup}" FontSize="11" Foreground="{DynamicResource RhiTextBrush}"/>
+                      <TextBlock Text="{l:T Fps.Label}" FontSize="10" Classes="muted" Margin="0,2,0,0"/>
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <ComboBox x:Name="FpsLimitCombo" ItemsSource="{Binding FrameRateLimit.Choices}" SelectedItem="{Binding FrameRateLimit.Selected}"
+                                  MinWidth="200" MaxDropDownHeight="300" ToolTip.Tip="{Binding FrameRateLimit.Tip}" ToolTip.ShowDelay="2000"
+                                  IsVisible="{Binding FrameRateLimit.IsShown}"/>
+                        <TextBlock x:Name="FpsLimitNotHere" Text="{l:T Dd.FpsNotHere}" Classes="muted" TextWrapping="Wrap" MaxWidth="220"
+                                   VerticalAlignment="Center" IsVisible="{Binding !FrameRateLimit.IsShown}"/>
+                        <!-- #373 (upstream 2.9.6.8): the background FPS limit behind the ⚙ beside FPS Limit -->
+                        <Button x:Name="DriverBackgroundFpsCog" Classes="rhi" Content="⚙" Padding="8,2" ToolTip.Tip="{l:T Dd.BgCogTip}">
+                          <Button.Flyout>
+                            <Flyout Placement="BottomEdgeAlignedLeft">
+                              <StackPanel Spacing="6" MinWidth="280">
+                                <TextBlock Text="{l:T Dd.BgTitle}" FontWeight="SemiBold"/>
+                                <ComboBox x:Name="DriverBackgroundFps" ItemsSource="{Binding GameDriver.BackgroundChoices}"
+                                          SelectedItem="{Binding GameDriver.SelectedBackground}" MinWidth="200"/>
+                                <TextBlock Text="{l:T Dd.BgHelp}" Classes="muted" TextWrapping="Wrap" MaxWidth="320"/>
+                              </StackPanel>
+                            </Flyout>
+                          </Button.Flyout>
+                        </Button>
+                      </StackPanel>
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBox x:Name="FpsLimitCustom" Text="{Binding FrameRateLimit.CustomText}" PlaceholderText="20–1000" Width="90"
+                                 IsVisible="{Binding FrameRateLimit.IsCustomEntry}"/>
+                        <Button Classes="rhi" Content="{l:T Fps.Set}" Command="{Binding FrameRateLimit.ApplyCustomCommand}"
+                                IsVisible="{Binding FrameRateLimit.IsCustomEntry}"/>
+                      </StackPanel>
+                    </StackPanel>
+                  </views:AutoFitPanel>
                 </StackPanel>
               </StackPanel>
             </Border>

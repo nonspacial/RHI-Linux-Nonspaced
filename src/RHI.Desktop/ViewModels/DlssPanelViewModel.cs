@@ -34,6 +34,9 @@ public sealed partial class DlssPanelViewModel : PanelViewModel
     /// <summary>#310: the game's FPS Limit, beside NVIDIA settings… (phase 2 moves it into Driver Settings, as upstream).</summary>
     public FrameRateLimitPresenter FrameRateLimit => Shell.FrameRateLimit;
 
+    /// <summary>w15/driver-displays (#372 #373): the game's Texture Filtering, background FPS limit and display layout.</summary>
+    public GameDriverSettingsPresenter GameDriver => Shell.GameDriverSettings;
+
     /// <summary>The selected game's DLSS detection (from its published analysis; empty while none).</summary>
     internal DlssDetectionResult Detection
     {

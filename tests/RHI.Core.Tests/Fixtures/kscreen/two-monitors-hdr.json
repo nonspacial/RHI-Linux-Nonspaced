@@ -1,0 +1,34 @@
+{
+  "outputs": [
+    {
+      "brightness": 1, "clones": [], "connected": true, "currentModeId": "1", "enabled": true, "followPreferredMode": false,
+      "iccProfilePath": "", "icon": "", "id": 1,
+      "modes": [
+        {"id": "1", "name": "1920x1080@60", "refreshRate": 60, "size": {"height": 1080, "width": 1920}},
+        {"id": "2", "name": "1920x1080@50", "refreshRate": 50, "size": {"height": 1080, "width": 1920}},
+        {"id": "3", "name": "1280x720@60", "refreshRate": 59.939998626708984, "size": {"height": 720, "width": 1280}}
+      ],
+      "name": "DP-2", "pos": {"x": 0, "y": 226}, "preferredModes": ["1"], "priority": 2, "replicationSource": 0,
+      "rotation": 1, "scale": 1, "size": {"height": 1080, "width": 1920}, "sizeMM": {"height": 90, "width": 160}, "type": 14
+    },
+    {
+      "brightness": 1, "clones": [], "connected": true, "currentModeId": "33", "enabled": true, "followPreferredMode": false,
+      "hdr": true, "iccProfilePath": "", "icon": "", "id": 2,
+      "modes": [
+        {"id": "31", "name": "3840x2160@120", "refreshRate": 120, "size": {"height": 2160, "width": 3840}},
+        {"id": "32", "name": "3840x2160@60", "refreshRate": 60, "size": {"height": 2160, "width": 3840}},
+        {"id": "33", "name": "3840x2160@144", "refreshRate": 143.98800659179688, "size": {"height": 2160, "width": 3840}},
+        {"id": "35", "name": "3840x2160@120", "refreshRate": 119.87999725341797, "size": {"height": 2160, "width": 3840}},
+        {"id": "39", "name": "3840x2160@60", "refreshRate": 59.939998626708984, "size": {"height": 2160, "width": 3840}},
+        {"id": "50", "name": "2560x1440@144", "refreshRate": 143.97000122070312, "size": {"height": 1440, "width": 2560}},
+        {"id": "51", "name": "2560x1440@60", "refreshRate": 59.95100021362305, "size": {"height": 1440, "width": 2560}}
+      ],
+      "name": "HDMI-A-1", "pos": {"x": 1920, "y": 0}, "preferredModes": ["31", "32"], "priority": 1, "replicationSource": 0,
+      "rotation": 1, "scale": 1.25, "sdr-brightness": 600, "size": {"height": 2160, "width": 3840},
+      "sizeMM": {"height": 680, "width": 1210}, "type": 6, "vrrPolicy": 2, "wcg": true
+    }
+  ],
+  "screen": {"currentSize": {"height": 1728, "width": 4992}, "id": 0, "maxActiveOutputsCount": 2,
+             "maxSize": {"height": 64000, "width": 64000}, "minSize": {"height": 0, "width": 0}},
+  "tabletModeAvailable": false, "tabletModeEngaged": false
+}

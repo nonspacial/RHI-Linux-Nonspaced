@@ -226,6 +226,12 @@ public partial class MainWindowViewModel
             if (LaunchArguments.Saved(game) is null) return false;
             return LaunchArguments.Save(game, null) is { } refused ? throw new IOException(refused) : true;
         });
+        Step("Mgmt.DriverDisplay", () => // w15/driver-displays (#372 #373): Texture Filtering, background FPS, display layout
+        {
+            if (DriverDisplays.For(game).IsDefault()) return false;
+            return DriverDisplays.Save(game, s => { s.LodBias = null; s.Anisotropy = 0; s.BackgroundFps = null; s.DisplayLayout = null; }) is { } refused
+                ? throw new IOException(refused) : true;
+        });
         if (DllNamePicker.CanReset)
         {
             try

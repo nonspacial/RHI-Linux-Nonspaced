@@ -57,7 +57,8 @@ public sealed class SettingsUi29610Tests : IDisposable
     /// <summary>Upstream cards with no Linux card yet (UPSTREAM.md, lane settings-ui, says why for each).</summary>
     private static readonly HashSet<string> NotOnLinux =
     [
-        "Luma", "Monitors", "Colour", "DLDSR", "RTX Video", "Tune presets", "Driver updates", "Profiles", "RHI overlay",
+        // w15/driver-displays: Monitors (KDE Plasma's kscreen-doctor) and Driver updates (a notice) are on Linux now.
+        "Luma", "Colour", "DLDSR", "RTX Video", "Tune presets", "Profiles", "RHI overlay",
         "Backup and restore", "ZeroHook",
     ];
 
@@ -122,7 +123,7 @@ public sealed class SettingsUi29610Tests : IDisposable
             Assert.Equal(expected, CardTitles(panels[key]));
             Assert.Equal(title, panels[key].GetLogicalDescendants().OfType<TextBlock>().First().Text);
         }
-        Assert.Equal(SettingsSections.Order.Where(k => k != SettingsSections.Display), view.ShownSections);
+        Assert.Equal(SettingsSections.Order, view.ShownSections); // Displays shows now that Monitors is in it
         Assert.Equal(view.ShownSections.Select(SettingsSections.Title),
             view.GetLogicalDescendants().OfType<Button>().Where(b => b.Name?.StartsWith("SettingsNav", StringComparison.Ordinal) == true).Select(b => b.Content as string));
     }
@@ -131,7 +132,7 @@ public sealed class SettingsUi29610Tests : IDisposable
     [InlineData("Tune", "Launch")] // upstream: Tune presets was its own section before 2.9.6.4
     [InlineData("Achievements", "RhiOverlay")] // before 2.9.5
     [InlineData(" launch ", "Launch")]
-    [InlineData("Display", "Display")] // the key stays upstream's; the page opens General while Displays has no card
+    [InlineData("Display", "Display")] // the key stays upstream's
     [InlineData("Gone", "General")]
     public void ASavedSection_OpensWhereItWent(string saved, string expected) => Assert.Equal(expected, SettingsSections.Restore(saved));
 

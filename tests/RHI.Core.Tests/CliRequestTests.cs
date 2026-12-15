@@ -188,7 +188,7 @@ public sealed class CliRequestTests : IDisposable
     [InlineData("game-uninstall", null, null, "not available yet")]
     [InlineData("driver-settings", null, "reset", "not available on Linux")]
     [InlineData("launch", null, "safe-mode", "not available yet")]
-    [InlineData("monitors", null, null, "not available yet")]
+    [InlineData("zerohook", null, null, "not available yet")]
     public async Task UpstreamsCommandsRhiLinuxCantRun_AnswerNotAvailable_UnderTheirOwnName(string command, string? component, string? option, string why)
     {
         var (fx, service) = await StartAsync(WineGame("Cloudpunk"));

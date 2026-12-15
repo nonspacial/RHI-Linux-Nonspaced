@@ -293,7 +293,8 @@ public sealed class LaunchArgumentsTests : IDisposable
         Assert.Equal(DisplayModeTarget.LaunchSettings, item.Target);
         Assert.Equal("", item.Normalize("  "));
         Assert.Equal("-a -b", item.Normalize(" -a\n-b "));
-        Assert.Equal(DisplayModeItemKeys.Resolution, DisplayModeItems.All[^2].Key); // after Resolution on launch, as upstream
+        Assert.Equal(DisplayModeItemKeys.DisplayLayout, DisplayModeItems.All[^2].Key); // after Resolution and Display layout on launch, as upstream
+        Assert.Equal(DisplayModeItemKeys.Resolution, DisplayModeItems.All[^3].Key);
         Assert.Same(item, DisplayModeItems.All[^1]);
     }
 

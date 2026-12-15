@@ -574,7 +574,7 @@ public partial class MainWindowViewModel
             ["reshadeStartupBanner"] = null,
             ["checkDxvkUpdates"] = null,
             ["checkLumaUpdates"] = null,
-            ["globalBackgroundFpsLimit"] = null,
+            ["globalBackgroundFpsLimit"] = _settings.GlobalBackgroundFpsLimit, // #373: gamescope's unfocused rate on Linux
             // RHI Linux additions (UPSTREAM.md #329)
             ["languages"] = JsonNames(Language.Available().Select(l => l.Code)), // #328: English and every language file RHI has
             ["reshadeChannel"] = _settings.ReShadeChannel,
@@ -586,10 +586,10 @@ public partial class MainWindowViewModel
     private ControlReply ControlSettingsSet(ControlRequest request)
     {
         var options = request.Options ?? [];
-        if (options.Count == 0) return ControlErrors.Usage("Specify at least one setting: --language, --default-dlss-sr, --default-dlss-rr, --default-dlss-fg, --restart.");
+        if (options.Count == 0) return ControlErrors.Usage("Specify at least one setting: --language, --default-dlss-sr, --default-dlss-rr, --default-dlss-fg, --global-bg-fps, --restart.");
         if (options.ContainsKey("driver-branch"))
             return ControlErrors.NotOnLinux("settings set --driver-branch", "the NVIDIA driver comes from the distribution's packages, not from NVIDIA's Game Ready / Studio downloads");
-        var supported = new[] { "language", "default-dlss-sr", "default-dlss-rr", "default-dlss-fg", "restart" };
+        var supported = new[] { "language", "default-dlss-sr", "default-dlss-rr", "default-dlss-fg", "restart", "global-bg-fps" };
         if (options.Keys.FirstOrDefault(k => !supported.Contains(k, StringComparer.OrdinalIgnoreCase)) is { } other)
             return ControlErrors.NotYet($"settings set --{other}");
         var saved = _settingsStore.Load();
@@ -631,6 +631,13 @@ public partial class MainWindowViewModel
             else return ControlErrors.Usage($"DLSS {version} isn't in RHI's list.", "rhi-cli dlss versions lists them; 'off' clears the default.");
             set(value);
             updated[reply] = value;
+        }
+        if (ControlOption(request, "global-bg-fps") is { } bg) // #373 (upstream 2.9.6.8)
+        {
+            if (!TryParseBackgroundFps(bg, allowGlobal: false, out var cap))
+                return ControlErrors.Usage($"Invalid --global-bg-fps '{bg}'. Use 0 / 'off', or 5-1000.");
+            saved.GlobalBackgroundFpsLimit = cap ?? 0;
+            updated["globalBackgroundFpsLimit"] = saved.GlobalBackgroundFpsLimit;
         }
         if (TryPersist(() => _settingsStore.Save(saved), "Ui.WhatSettings", sessionOnly: false, reportStatus: false) is { } refused)
             return ControlErrors.Failed("The settings weren't saved: " + En(refused));

@@ -175,6 +175,19 @@ public sealed partial class SettingsDialogView : UserControl
         gitcUplift.KeyChanged += model.SaveSoon; // #297 (upstream): saved the moment the key is pressed
         model.Host(new(current => current.UpliftEnableKey = gitcUplift.Key, gitcUplift.Reset));
         // w14 lane rows: Settings rows (build the row, add it to its card below, Host its values)
+        // w15/driver-displays (#372 #373): the display layout default and the background FPS limit (saved with Settings)
+        var layoutRow = new DriverDisplaysSettingsCards.LayoutRow(vm, settings, Show, model.SaveSoon);
+        var backgroundFps = new DriverDisplaysSettingsCards.BackgroundFpsRow(settings);
+        backgroundFps.Changed += model.SaveSoon;
+        model.Host(new(current =>
+        {
+            current.DisplayLayoutDefault = layoutRow.Value(settings.DisplayLayoutDefault);
+            current.GlobalBackgroundFpsLimit = backgroundFps.Value;
+        }, defaults =>
+        {
+            backgroundFps.Set(defaults.GlobalBackgroundFpsLimit);
+            layoutRow.Set(defaults.DisplayLayoutDefault); // S5: Reset settings puts Don't change back, so a later save keeps it
+        }));
 
         // #330: every card in upstream 2.9.6.10's place (SettingsHandler.Navigation OnSettingsPageOpened, MainWindow.xaml); the
         // Linux-only cards where a Windows user looks for the nearest upstream one (UPSTREAM.md, lane settings-ui).
@@ -324,8 +337,9 @@ public sealed partial class SettingsDialogView : UserControl
                     tip: T("Win.ManageReShadeIniSearchPaths")),
             ]));
 
-        // ── Displays ── upstream's Monitors, Colour, DLDSR and RTX Video are NVIDIA Control Panel / Windows display settings with
-        // no Linux card yet, so the section stays out of the page until a card goes in it (UPSTREAM.md, lane settings-ui).
+        // ── Displays ── (upstream 2.9.6.4: Monitors first, then Colour, DLDSR and RTX Video.) w15/driver-displays (#371): Monitors
+        // through KDE Plasma's kscreen-doctor; Colour, DLDSR and RTX Video are NVIDIA driver settings with no Linux equivalent.
+        cards[SettingsSections.Display].Add(DriverDisplaysSettingsCards.Monitors(vm, Show));
 
         // ── Launch & presets ── (upstream 2.9.6.4: When a game starts; Display modes; Tune presets)
         cards[SettingsSections.Launch].Add(SettingsLayout.Card(T("Set.WhenAGameStarts"), T("Set.WhenAGameStartsHelp"), null,
@@ -334,6 +348,8 @@ public sealed partial class SettingsDialogView : UserControl
                     nameof(model.ShowHdrLaunchButton), "ShowHdrLaunchButton"), tip: T("Set.HdrButtonTip")),
                 SettingsLayout.Row(T("Set.ResButton"), SettingsLayout.ShowHide(() => model.ShowResLaunchButton, v => model.ShowResLaunchButton = v, model,
                     nameof(model.ShowResLaunchButton), "ShowResLaunchButton"), tip: T("Set.ResButtonTip")),
+                // w15/driver-displays (#372, upstream 2.9.6.4): Display layout, with Save current layout
+                SettingsLayout.Row(T("Dd.DisplayLayout"), layoutRow.Control, T("Dd.DisplayLayoutHelp"), T("Dd.LayoutDefaultTip")),
             ]));
         // w14/display-modes (#311): Display modes, after When a game starts (upstream 2.9.6.4 moved it here from Display).
         cards[SettingsSections.Launch].Add(new DisplayModesSettingsCard(vm.DisplayModes, () => TopLevel.GetTopLevel(this) as Window).Control);
@@ -378,8 +394,16 @@ public sealed partial class SettingsDialogView : UserControl
         // ── Driver Settings ── (upstream: Driver updates; Driver defaults; Profiles. Linux: per-game launch settings, see the note)
         // #310 (upstream 2.8.9 Driver Settings › FPS Limit): on Linux the global cap is a launch variable (DXVK_FRAME_RATE /
         // VKD3D_FRAME_RATE), as the card's note describes for the per-game NVIDIA settings.
+        // w15/driver-displays (#374, upstream 2.9.6.4): Driver updates first; on Linux a notice, nothing is installed.
+        cards[SettingsSections.Driver].Add(DriverDisplaysSettingsCards.DriverUpdates(vm, Show));
+        var fpsWithCog = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8 };
+        fpsWithCog.Children.Add(fpsRow.Control);
+        fpsWithCog.Children.Add(backgroundFps.Cog); // #373 (upstream 2.9.6.8): the ⚙ beside FPS Limit
         cards[SettingsSections.Driver].Add(SettingsLayout.Card(T("Set.CardDriverDefaults"), T("Set.DriverDefaultsShort"), T("Set.DriverDefaultsLinux"),
-            [SettingsLayout.Row(T("Fps.Label"), fpsRow.Control, T("Fps.GlobalNote"), T("Fps.GlobalTip"))]));
+            [
+                SettingsLayout.Row(T("Fps.Label"), fpsWithCog, T("Fps.GlobalNote"), T("Fps.GlobalTip")),
+                SettingsLayout.Row(T("Dd.GSync"), DriverDisplaysSettingsCards.GSyncRow(vm, Show), T("Dd.GSyncNote")), // #373 (upstream 2.9.6.3)
+            ]));
 
         // ── Components ── (upstream: ReLimiter and OptiScaler, with OptiScaler's Custom builds in its column; GITC Uplift and HSF keys)
         optiScalerTemplates.PlaceAfterDlssInputs(optiScalerMenuKey.Control);

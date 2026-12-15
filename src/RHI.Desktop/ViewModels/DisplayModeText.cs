@@ -42,8 +42,12 @@ public static class DisplayModeText
         [DisplayModeItemKeys.UlOsdKey] = ("DmItem.UlOsdKey", "DmHelp.UlOsdKey"),
         [DisplayModeItemKeys.Hdr] = ("DmItem.Hdr", "DmHelp.Hdr"),
         [DisplayModeItemKeys.Resolution] = ("DmItem.Resolution", "DmHelp.Resolution"),
+        [DisplayModeItemKeys.DisplayLayout] = ("DmItem.DisplayLayout", "DmHelp.DisplayLayout"), // w15/driver-displays (#372)
         [DisplayModeItemKeys.LaunchArgs] = ("DmItem.LaunchArgs", "DmHelp.LaunchArgs"), // w14/layouts-c
     };
+
+    /// <summary>#372: the display layout list (set by the shell: it knows the monitors and saved layouts).</summary>
+    internal static Func<IReadOnlyList<DisplayModeChoice>>? DisplayLayoutChoices { get; set; }
 
     public static string Label(DisplayModeItem item) => ItemKeys.TryGetValue(item.Key, out var k) ? T(k.Label) : item.Key;
     public static string Help(DisplayModeItem item) => ItemKeys.TryGetValue(item.Key, out var k) ? T(k.Help) : "";
@@ -116,6 +120,8 @@ public static class DisplayModeText
                     v == "0" ? T("DmChoice.GameDecides") : OptionLists.NvidiaRenderScale.Display(uint.Parse(v, CultureInfo.InvariantCulture)))).ToList();
             case DisplayModeChoices.HdrMode:
                 return OptionLists.HdrMode.Values.Select(v => new DisplayModeChoice(v, OptionLists.HdrMode.Display(v))).ToList();
+            case DisplayModeChoices.DisplayLayout: // #372: Follow Settings, Don't change, Extend, Duplicate, each display, saved layouts
+                return DisplayLayoutChoices?.Invoke() ?? [new(DisplayModeItems.LayoutSettings, T("DmChoice.FollowGlobal"))];
             case DisplayModeChoices.Resolution:
                 var list = new List<DisplayModeChoice> { new(DisplayModeItems.ResolutionOff, T("DmChoice.Off")), new(DisplayModeItems.ResolutionOn, T("DmChoice.ResolutionOn")) };
                 foreach (var size in (resolutions ?? OptionLists.GameResolution.Values).Distinct(StringComparer.OrdinalIgnoreCase))
@@ -144,6 +150,7 @@ public static class DisplayModeText
         DisplayModeUnavailable.FpsLimitNotOffered => T("DmWhy.FpsLimitNotOffered"),
         DisplayModeUnavailable.HdrNotOffered => T("DmWhy.HdrNotOffered"),
         DisplayModeUnavailable.LaunchArgsNotOffered => T("DmWhy.LaunchArgsNotOffered"), // w14/layouts-c
+        DisplayModeUnavailable.DisplayLayoutNotOffered => T("DmWhy.DisplayLayoutNotOffered"), // w15/driver-displays (#372)
         _ => T("DmWhy.ResolutionNotOffered")
     };
 

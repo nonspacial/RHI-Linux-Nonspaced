@@ -667,7 +667,9 @@ public sealed partial class RuntimePanelViewModel : PanelViewModel
     public LinuxHdrLaunchPlan SelectedHdrPlan => SelectedGame is null
         ? LinuxHdrLaunchPlan.NoGame
         : _hdrProfiles.BuildPlan(SelectedGame, PlannedProfile(), HdrHost, NvidiaFamilies(),
-            (Host as MainWindowViewModel)?.FrameRateLimitFor(SelectedGame)); // w14/ui-logic hook (#310)
+            (Host as MainWindowViewModel)?.FrameRateLimitFor(SelectedGame), // w14/ui-logic hook (#310)
+            (Host as MainWindowViewModel)?.DriverDisplays.For(SelectedGame), // w15/driver-displays (#373): Texture Filtering
+            (Host as MainWindowViewModel)?.DriverDisplays.BackgroundFpsFor(SelectedGame)); // and the background FPS limit
 
     /// <summary>
     /// The HDR host the plan is built for: the selected game's analysis probed it off the UI thread; before the first

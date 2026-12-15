@@ -16,6 +16,12 @@ internal static class Program
         // decide where every RHI file below lives (RhiDataLocation reads portable.mode once).
         RHI.Platform.Linux.Network.AppSelfUpdater.FinishInterruptedUpdate(RHI.Platform.Linux.Network.AppInstallation.Current);
         AppLog.Current = new AppLog(LinuxPaths.AppLogPath);
+        // #371 (review r2): the detached revert watchdog of one monitor change (its folder is the only argument); no window.
+        if (args is [RHI.Platform.Linux.Displays.MonitorWatchdog.Flag, var changeFolder])
+        {
+            Environment.ExitCode = RHI.Platform.Linux.Displays.MonitorWatchdog.RunAsync(changeFolder).GetAwaiter().GetResult();
+            return;
+        }
         // w3/parity hook: a desktop shortcut (--launch <GameKey>, #162) or an nxm:// link (#99) goes to the RHI already
         // running (single-instance hand-off); this process then exits without a window. Otherwise it starts as before
         // and handles the request itself once its library has loaded.

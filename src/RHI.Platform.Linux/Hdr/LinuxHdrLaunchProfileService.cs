@@ -157,19 +157,26 @@ public sealed record LinuxHdrLaunchPlan(
     /// </summary>
     public FrameRateLimitPlan FrameRate { get; init; } = FrameRateLimitPlan.Hidden(FrameRateLimitReason.NoGame);
 
-    /// <summary>The variables RHI adds with HDR Off: the NVIDIA settings' (when they apply) and the FPS limit's.</summary>
+    /// <summary>
+    /// #373: the game's Texture Filtering (<see cref="TextureFiltering.DxvkConfigVariable"/>); already part of
+    /// <see cref="Environment"/> and <see cref="LaunchOptions"/>, as the FPS limit's.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> TextureEnvironment { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
+
+    /// <summary>The variables RHI adds with HDR Off: the NVIDIA settings' (when they apply), the FPS limit's and Texture Filtering's.</summary>
     public IReadOnlyDictionary<string, string> LaunchVariables
     {
         get
         {
             var env = new Dictionary<string, string>(Nvidia.Environment, StringComparer.Ordinal);
             foreach (var pair in FrameRate.Environment) env[pair.Key] = pair.Value;
+            foreach (var pair in TextureEnvironment) env[pair.Key] = pair.Value;
             return env;
         }
     }
 
-    /// <summary>NVIDIA settings (#211) or an FPS limit (#310) to apply at launch.</summary>
-    public bool HasLaunchVariables => Nvidia.HasVariables || FrameRate.HasVariables;
+    /// <summary>NVIDIA settings (#211), an FPS limit (#310) or Texture Filtering (#373) to apply at launch.</summary>
+    public bool HasLaunchVariables => Nvidia.HasVariables || FrameRate.HasVariables || TextureEnvironment.Count > 0;
 
     /// <summary>
     /// RHI applies this profile itself when it launches the game (not a store hand-off): an enabled, valid HDR profile,
@@ -237,8 +244,10 @@ public sealed partial class LinuxHdrLaunchProfileService
     /// ships (null while its files are not known: a saved choice then applies as it is).
     /// </summary>
     /// <param name="frameRateLimit">#310: the FPS cap in effect for this launch (<see cref="FrameRateLimit.Effective"/>); null = none.</param>
+    /// <param name="driverDisplay">#373: the game's Texture Filtering (DXVK_CONFIG); null = none.</param>
+    /// <param name="backgroundFps">#373: the background FPS cap in effect (gamescope <c>-o</c>); null = none.</param>
     public LinuxHdrLaunchPlan BuildPlan(DetectedGame game, LinuxHdrGameProfile? profile, LinuxHdrHostSnapshot host, NvidiaDlssFamilies? dlss,
-        uint? frameRateLimit = null)
+        uint? frameRateLimit = null, GameDriverDisplaySettings? driverDisplay = null, uint? backgroundFps = null)
     {
         ArgumentNullException.ThrowIfNull(game);
         ArgumentNullException.ThrowIfNull(host);
@@ -254,10 +263,42 @@ public sealed partial class LinuxHdrLaunchProfileService
         else
             plan = profile.Mode == LinuxHdrModes.NativeWayland
                 ? BuildNativeWayland(game, profile, host)
-                : BuildGamescope(game, profile, host);
+                : BuildGamescope(game, profile, host, backgroundFps);
         plan = WithNvidia(plan, nvidia);
-        plan = WithFrameRate(plan, FrameRateLimit.Plan(game, frameRateLimit)) with { Handoff = handoff };
-        return handoff == LaunchHandoff.None ? KeepingInheritedDrsSettings(plan) : plan;
+        plan = WithFrameRate(plan, FrameRateLimit.Plan(game, frameRateLimit));
+        plan = WithTexture(plan, TextureFiltering.Environment(game, driverDisplay)) with { Handoff = handoff };
+        return handoff == LaunchHandoff.None ? KeepingInherited(plan) : plan;
+    }
+
+    /// <summary>
+    /// #373: adds Texture Filtering's DXVK_CONFIG to the plan's environment and launch options, as <see cref="WithFrameRate"/>
+    /// does; HDR's, the NVIDIA settings' and the FPS limit's variables win a clash (there is none).
+    /// </summary>
+    private static LinuxHdrLaunchPlan WithTexture(LinuxHdrLaunchPlan plan, IReadOnlyDictionary<string, string> texture)
+    {
+        if (texture.Count == 0) return plan;
+        var env = new Dictionary<string, string>(texture, StringComparer.Ordinal);
+        foreach (var pair in plan.Environment) env[pair.Key] = pair.Value;
+        var applies = plan.Enabled && plan.CanApply;
+        var withHdrOff = new Dictionary<string, string>(texture, StringComparer.Ordinal);
+        foreach (var pair in plan.Nvidia.Environment) withHdrOff[pair.Key] = pair.Value;
+        foreach (var pair in plan.FrameRate.Environment) withHdrOff[pair.Key] = pair.Value;
+        var options = BuildLaunchOptions(applies ? env : withHdrOff, applies ? plan.CommandPrefix : null);
+        return plan with { Environment = env, LaunchOptions = options, TextureEnvironment = texture };
+    }
+
+    /// <summary>A direct launch keeps the user's own DXVK_NVAPI_DRS_SETTINGS and DXVK_CONFIG in front of RHI's entries.</summary>
+    private LinuxHdrLaunchPlan KeepingInherited(LinuxHdrLaunchPlan plan)
+    {
+        plan = KeepingInheritedDrsSettings(plan);
+        if (!plan.Environment.TryGetValue(TextureFiltering.DxvkConfigVariable, out var ours)) return plan;
+        var inherited = _environment(TextureFiltering.DxvkConfigVariable);
+        if (string.IsNullOrWhiteSpace(inherited)) return plan;
+        var env = new Dictionary<string, string>(plan.Environment, StringComparer.Ordinal)
+        {
+            [TextureFiltering.DxvkConfigVariable] = TextureFiltering.Merge(inherited, ours)
+        };
+        return plan with { Environment = env };
     }
 
     /// <summary>
@@ -350,7 +391,7 @@ public sealed partial class LinuxHdrLaunchProfileService
         return new LinuxHdrLaunchPlan(true, true, env, null, options, reason, host, LegacyNote(profile, host));
     }
 
-    private LinuxHdrLaunchPlan BuildGamescope(DetectedGame game, LinuxHdrGameProfile profile, LinuxHdrHostSnapshot host)
+    private LinuxHdrLaunchPlan BuildGamescope(DetectedGame game, LinuxHdrGameProfile profile, LinuxHdrHostSnapshot host, uint? backgroundFps)
     {
         // RHI never installs gamescope.
         if (!host.GamescopeAvailable)
@@ -361,9 +402,11 @@ public sealed partial class LinuxHdrLaunchProfileService
         var env = new Dictionary<string, string>(StringComparer.Ordinal);
         ApplyLegacyWsi(profile, host, env);
         // #191: with the resolution toggle on, gamescope's own output size is the game's resolution (no display switch).
+        // #373: the background FPS limit is gamescope's refresh rate while the game isn't focused (-o).
+        var unfocused = BackgroundFpsLimit.GamescopeArguments(backgroundFps);
         var prefix = DisplayModeSwitcher.GamescopeSize(profile) is { } size
-            ? $"gamescope -W {size.Width} -H {size.Height} --hdr-enabled --"
-            : "gamescope --hdr-enabled --";
+            ? $"gamescope -W {size.Width} -H {size.Height} {unfocused}--hdr-enabled --"
+            : $"gamescope {unfocused}--hdr-enabled --";
         var options = BuildLaunchOptions(env, prefix);
         var reason = string.Equals(game.Runner, "Native Linux", StringComparison.OrdinalIgnoreCase)
             ? LinuxHdrPlanReason.GamescopeNativeGame

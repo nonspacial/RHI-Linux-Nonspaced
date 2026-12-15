@@ -1,0 +1,17 @@
+{
+  "source": "RHI-2.9.6.10:RenoDXCommander/MainWindow.Control.Display.cs RunDisplayLayoutForControlAsync (list)",
+  "reply": {
+    "changed": "boolean",
+    "default": "string",
+    "choices": ["string"],
+    "saved": [
+      {
+        "id": "string",
+        "name": "string",
+        "layout": "string"
+      }
+    ],
+    "now": "string|null"
+  },
+  "linuxExtras": []
+}

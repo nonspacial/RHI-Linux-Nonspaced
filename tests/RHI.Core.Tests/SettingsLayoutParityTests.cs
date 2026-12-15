@@ -531,6 +531,9 @@ public sealed class SettingsLayoutParityTests
         nameof(LinuxAppSettings.ColourTheme) => "OledBlack",
         nameof(LinuxAppSettings.CustomThemeColours) => "Background=#101010;Text=#F0F0F0",
         nameof(LinuxAppSettings.GlobalFpsLimit) => 141u,
+        nameof(LinuxAppSettings.GlobalBackgroundFpsLimit) => 30u, // w15/driver-displays
+        nameof(LinuxAppSettings.DisplayLayoutDefault) => "Clone",
+        nameof(LinuxAppSettings.NvidiaDriverNoticeDismissed) => "620.73.04",
         nameof(LinuxAppSettings.SettingsLastSection) => "Driver",
         nameof(LinuxAppSettings.WhatsNewFontSize) => 16d,
         nameof(LinuxAppSettings.MainLayout) => "Tabs",

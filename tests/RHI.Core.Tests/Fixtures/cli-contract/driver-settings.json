@@ -1,0 +1,32 @@
+{
+  "source": "RHI-2.9.6.10:RenoDXCommander/MainWindow.Control.Expanded.cs RunDriverSettingsForControlAsync",
+  "reply": {
+    "game": "string",
+    "fpsLimit": "number",
+    "vsync": "string|null",
+    "lowLatency": "string|null",
+    "powerManagement": "string|null",
+    "smoothMotion": "string|null",
+    "fgMode": "=Default",
+    "dmfgOn": "boolean",
+    "backgroundFpsLimit": "number",
+    "backgroundFpsFollowsGlobal": "boolean",
+    "globalBackgroundFpsLimit": "number",
+    "fgCount": "=App-controlled",
+    "fgMax": "=Follow global",
+    "fgTarget": "=Follow global",
+    "updated?": {
+      "fpsLimit?": "number|string",
+      "vsync?": "string",
+      "lowLatency?": "string",
+      "powerManagement?": "string",
+      "smoothMotion?": "string",
+      "fgMode?": "string",
+      "fgCount?": "string",
+      "fgMax?": "string",
+      "fgTarget?": "string",
+      "backgroundFpsLimit?": "number|string"
+    }
+  },
+  "linuxExtras": []
+}

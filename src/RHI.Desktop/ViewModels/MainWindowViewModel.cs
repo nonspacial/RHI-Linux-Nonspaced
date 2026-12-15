@@ -102,6 +102,7 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
         if (restartLoop) Updates.RestartBackgroundUpdateLoop(runImmediate);
         NotifyDlssDefaults();
         AdoptTheme(); // #301
+        _driverDisplays?.RaiseChanged(); // w15/driver-displays: a game's "Follow Settings" shows Settings' new layout / background FPS
         AdoptLayoutSettings(); // w14/layouts-a (#303/#306)
         ControlSocketSettingChanged?.Invoke(); // #329: Reset settings or a dialog save can turn RHI.Cli on or off
         OnPropertyChanged(nameof(ControlSocketEnabled));
@@ -1182,18 +1183,20 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
         // #329 review r2 (S4), r3 (S2, S20): checked again right before the process starts, after the HDR / resolution
         // preparation's awaits: an rhi-cli write to the game, or the request that asked for Play stopped. A display switch
         // this launch made (and only that one) is put back.
-        async Task<PlayOutcome?> StoppedMeanwhile(DetectedGame target, bool switched)
+        async Task<PlayOutcome?> StoppedMeanwhile(DetectedGame target, bool switched, bool layoutSwitched = false)
         {
             if (PlayPreparedForTesting is { } prepared) await prepared();
             if (_dataLocation is { IsMoving: true }) // #321: a data move that started while the display was prepared
             {
                 if (switched) await Resolution.RestoreAsync();
+                if (layoutSwitched) await DriverDisplays.RestoreAsync(); // #372: the layout after the resolution
                 StatusText = T("Data.NoLaunchWhileMoving");
                 return new(PlayOutcomeKind.Refused, StatusText);
             }
             var writing = ControlWritingTo(target);
             if (!writing && !cancellationToken.IsCancellationRequested) return null;
             if (switched) await Resolution.RestoreAsync();
+            if (layoutSwitched) await DriverDisplays.RestoreAsync();
             if (writing) StatusText = T("Vm.AnotherRHIOperationAlreadyRunning");
             return new(PlayOutcomeKind.Refused, StatusText);
         }
@@ -1214,17 +1217,21 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
             var hdrGame = SelectedGame;
             var profileLine = WithArguments(Runtime.ProfileLaunchLine(hdrGame, plan)); // w7/nvapi-launch hook (#211): HDR's line, or the NVIDIA settings' with HDR Off
             StatusText = profileLine;
+            // w15/driver-displays (#372, upstream 2.9.6.4): the display layout changes before the resolution, and goes back after it.
+            var (layoutSwitched, layoutNotice) = await DriverDisplays.SwitchForLaunchAsync(hdrGame);
             var (hdrOptions, hdrNotice, hdrSwitched) = await Resolution.PrepareAsync(resolutionPlan,
                 new GameLaunchOptions(plan.Environment, plan.CommandPrefix, Arguments: arguments.Count > 0 ? arguments : null));
-            var hdrLine = hdrNotice is null ? profileLine : profileLine + " " + hdrNotice;
+            if (layoutSwitched) hdrOptions = DriverDisplays.WithLayoutRestore(hdrOptions, hdrSwitched);
+            var hdrLine = string.Join(" ", new[] { profileLine, layoutNotice, hdrNotice }.Where(part => part is not null));
             StatusText = hdrLine;
-            if (await StoppedMeanwhile(hdrGame, hdrSwitched) is { } refusedNow) return refusedNow;
+            if (await StoppedMeanwhile(hdrGame, hdrSwitched, layoutSwitched) is { } refusedNow) return refusedNow;
             if (await TryLaunchAsync(hdrGame, () => profiledLauncher.LaunchAsync(hdrGame, hdrOptions)))
             {
                 StatusText = hdrLine;
                 return new(PlayOutcomeKind.Launched, hdrLine);
             }
             if (hdrSwitched) await Resolution.RestoreAsync();
+            if (layoutSwitched) await DriverDisplays.RestoreAsync();
             return new(PlayOutcomeKind.Failed, StatusText);
         }
 
@@ -1235,19 +1242,24 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
         // A store hand-off starts unwrapped; its launcher applies the HDR profile, so say where to enter it (#46).
         if (HdrLaunchText.HandoffNotice(plan, game) is { } handoff) started += " " + handoff;
         started = WithArguments(started);
-        if (resolutionPlan.SwitchesAroundLaunch && _launcher is IGameLaunchOptionsLauncher resolutionLauncher) // #191
+        var layoutWanted = DriverDisplays.LayoutApplies(game) && RHI.Platform.Linux.Displays.DisplayLayouts.IsActive(DriverDisplays.EffectiveLayout(game));
+        if ((resolutionPlan.SwitchesAroundLaunch || layoutWanted) && _launcher is IGameLaunchOptionsLauncher resolutionLauncher) // #191, #372
         {
             StatusText = started;
+            var (layoutSwitched, layoutNotice) = await DriverDisplays.SwitchForLaunchAsync(game); // #372: before the resolution
+            if (layoutNotice is not null) started += " " + layoutNotice;
             var (options, notice, switched) = await Resolution.PrepareAsync(resolutionPlan, new GameLaunchOptions(Arguments: arguments.Count > 0 ? arguments : null));
+            if (layoutSwitched) options = DriverDisplays.WithLayoutRestore(options, switched);
             if (notice is not null) started += " " + notice;
             StatusText = started;
-            if (await StoppedMeanwhile(game, switched) is { } refusedNow) return refusedNow;
+            if (await StoppedMeanwhile(game, switched, layoutSwitched) is { } refusedNow) return refusedNow;
             if (await TryLaunchAsync(game, () => resolutionLauncher.LaunchAsync(game, options)))
             {
                 StatusText = started;
                 return new(PlayOutcomeKind.Launched, started);
             }
             if (switched) await Resolution.RestoreAsync();
+            if (layoutSwitched) await DriverDisplays.RestoreAsync();
             return new(PlayOutcomeKind.Failed, StatusText);
         }
         StatusText = started;

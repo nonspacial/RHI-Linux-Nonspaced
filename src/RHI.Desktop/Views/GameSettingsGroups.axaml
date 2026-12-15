@@ -133,6 +133,14 @@
           <TextBlock TextWrapping="Wrap" Text="{Binding ResolutionRowLabel}" Classes="cogLabel"/>
           <views:ResolutionToggleRow x:Name="GameSettingsResolution" IsVisible="True"/>
         </StackPanel>
+        <!-- w15/driver-displays (#372, upstream 2.9.6.4): Display layout on launch; Follow Settings by default. -->
+        <StackPanel Spacing="4" DataContext="{Binding GameDriverSettings}" x:DataType="vm:GameDriverSettingsPresenter">
+          <TextBlock TextWrapping="Wrap" Text="{l:T Dd.DisplayLayout}" Classes="cogLabel"/>
+          <TextBlock TextWrapping="Wrap" Text="{l:T Dd.GameLayoutDesc}" Classes="cogHelp"/>
+          <ComboBox x:Name="GameSettingsDisplayLayout" Width="260" MaxDropDownHeight="300" ItemsSource="{Binding LayoutChoices}"
+                    SelectedItem="{Binding SelectedLayout, Mode=TwoWay}" IsVisible="{Binding IsLayoutShown}"/>
+          <TextBlock x:Name="GameSettingsDisplayLayoutNote" TextWrapping="Wrap" Text="{Binding LayoutNote}" Classes="cogHelp" IsVisible="{Binding !IsLayoutShown}"/>
+        </StackPanel>
       </StackPanel>
     </Border>
 

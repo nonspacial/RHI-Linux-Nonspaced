@@ -27,6 +27,9 @@ public sealed class DisplayModeContext
     /// <summary>The game page offers the resolution switch (#191).</summary>
     public bool ResolutionOffered { get; init; }
 
+    /// <summary>#372: the game's ⚙ offers the display layout on launch (KDE Plasma with kscreen-doctor, a direct launch).</summary>
+    public bool DisplayLayoutOffered { get; init; }
+
     /// <summary>
     /// w14/layouts-c: RHI adds launch arguments when it launches this game (a command RHI built, or Steam's <c>-applaunch</c>);
     /// not for a command the user typed or another launcher.
@@ -57,6 +60,8 @@ public enum DisplayModeUnavailable
     FpsLimitNotOffered,
     HdrNotOffered,
     ResolutionNotOffered,
+    /// <summary>#372: no display layout on launch for this game (not KDE Plasma, or a store client starts it).</summary>
+    DisplayLayoutNotOffered,
     /// <summary>w14/layouts-c: RHI does not add launch arguments when it launches this game.</summary>
     LaunchArgsNotOffered
 }
