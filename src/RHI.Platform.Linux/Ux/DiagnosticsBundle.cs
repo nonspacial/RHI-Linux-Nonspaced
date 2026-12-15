@@ -61,8 +61,6 @@ public sealed class DiagnosticsBundle
     /// <summary>Where the zips and reports are written (RHI's own state folder).</summary>
     public string OutputDirectory { get; }
 
-    private static readonly Regex SteamUserData = new(@"(userdata[/\\])\d+(?=[/\\]|$)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-    private static readonly Regex SteamId64 = new(@"\b7656119\d{10}\b", RegexOptions.Compiled);
     private static readonly Regex KeyInLink = new(@"([?&](?:api_?key|key)=)[^\s&#""']+", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex ApiKeyField = new(@"(\bapi_?key\b[""']?\s*[:=]\s*[""']?)[^\s""',;&]+", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex GitHubToken = new(@"\b(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b", RegexOptions.Compiled);
@@ -92,8 +90,8 @@ public sealed class DiagnosticsBundle
         // Then key fields.
         masked = KeyInLink.Replace(masked, "$1" + SecretPlaceholder);
         masked = ApiKeyField.Replace(masked, "$1" + SecretPlaceholder);
-        masked = SteamUserData.Replace(masked, "$1[userid]");
-        masked = SteamId64.Replace(masked, "[steamid]");
+        // The same Steam account-id and network-host masking rhi.log is written with (#375).
+        masked = LogPrivacy.ScrubNetworkHosts(LogPrivacy.ScrubAccountIds(masked));
         masked = GitHubToken.Replace(masked, "[token]");
         masked = InstallerName.Replace(masked, InstallerPlaceholder);
         return masked;

@@ -4,9 +4,11 @@ namespace RHI.Platform.Linux.Persistence;
 
 /// <summary>
 /// One file of a multi-file change: the bytes it held when the change was prepared (null: no
-/// file) and the bytes to write.
+/// file) and the bytes to write. <paramref name="Lock"/>, when set, is taken before the file is checked and held until
+/// the change is written or rolled back (#375: the install ledger's locks, so no other store or RHI process writes it
+/// between the check and the write).
 /// </summary>
-public sealed record StagedFileWrite(string Path, byte[]? Before, byte[] After);
+public sealed record StagedFileWrite(string Path, byte[]? Before, byte[] After, Func<IDisposable>? Lock = null);
 
 /// <summary>A staged multi-file change failed; every file that could be put back was.</summary>
 public sealed class StagedFileCommitException : IOException
@@ -48,6 +50,22 @@ public static class StagedFileCommit
         ArgumentNullException.ThrowIfNull(writes);
         if (writes.Select(w => w.Path).Distinct(StringComparer.Ordinal).Count() != writes.Count)
             throw new StagedFileCommitException(NothingChangedPrefix + StagedTwiceReason, [], null, StagedTwiceReason);
+
+        var held = new List<IDisposable>();
+        try
+        {
+            foreach (var write in writes)
+                if (write.Lock is { } take) held.Add(take());
+            CommitHeld(writes);
+        }
+        finally
+        {
+            for (var i = held.Count - 1; i >= 0; i--) held[i].Dispose();
+        }
+    }
+
+    private static void CommitHeld(IReadOnlyList<StagedFileWrite> writes)
+    {
 
         foreach (var write in writes)
         {

@@ -163,9 +163,9 @@ public partial class MainWindowViewModel
     /// <summary>
     /// #304 (upstream Management › Reset Overrides): this game's overrides go back to the defaults: the forced graphics API,
     /// Luma mode, DLL names (#196 Reset DLL names), the Update All inclusion, the NVIDIA settings and the launch arguments
-    /// (w14/layouts-c). HDR and resolution on
-    /// launch stay, as upstream. Nothing installed is removed; a DLL name reset renames installed files through its own
-    /// journaled path. The status line says what was reset.
+    /// (w14/layouts-c), and (#346, upstream 2.9.6.10) the HDR and resolution on launch switches (the HDR and RES buttons).
+    /// RE Framework's Update All choice is in the Update All inclusion. Nothing installed is removed; a DLL name reset
+    /// renames installed files through its own journaled path. The status line says what was reset.
     /// </summary>
     [RelayCommand]
     private async Task ResetOverridesAsync()
@@ -211,7 +211,16 @@ public partial class MainWindowViewModel
             inclusion.SetExcluded(game, excluded, []);
             return true;
         });
-        Step("Mgmt.NvidiaSettings", () => Runtime.ResetNvidiaSettings(game));
+        // S3: a step whose library save was refused is reported under "could not reset" with the save's own line, which
+        // says the change lasts until RHI is closed; never as reset.
+        void SavedStep(string labelKey, Func<(bool Changed, string? Refused)> reset)
+        {
+            var (changed, refused) = reset();
+            if (refused is not null) failed.Add($"{T(labelKey)} ({refused})");
+            else if (changed) done.Add(T(labelKey));
+        }
+        SavedStep("Mgmt.NvidiaSettings", () => (Runtime.ResetNvidiaSettings(game, out var refused), refused));
+        SavedStep("Mgmt.HdrAndResolution", () => (Runtime.ResetLaunchToggles(game, out var refused), refused)); // #346 (upstream 2.9.6.10: the HDR and RES buttons)
         Step("Mgmt.LaunchArguments", () => // w14/layouts-c (upstream ResetAction clears LaunchArgsOverrides too)
         {
             if (LaunchArguments.Saved(game) is null) return false;

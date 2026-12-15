@@ -107,6 +107,29 @@ public sealed class GitHubConditionalCacheHandlerTests
         Assert.Equal(1, inner.NotModifiedAnswers);
     }
 
+    [Fact]
+    public async Task WithdrawnRelease_404_DropsTheCachedAnswer_SoARateLimitNeverBringsItBack()
+    {
+        // Upstream 2.9.5 (5ab5bea GitHubETagCache): a 404 / 410 means the release is gone; its saved answer must never
+        // stand in again (a withdrawn release was offered every hour).
+        var now = DateTimeOffset.UtcNow;
+        var inner = new GitHubFake("[{\"tag_name\":\"v1\"}]", "\"etag-1\"");
+        using var http = new HttpClient(new GitHubConditionalCacheHandler(inner, () => now));
+
+        await http.GetStringAsync(ReleasesUrl);
+        now += PastFreshness;
+        inner.Withdrawn = HttpStatusCode.NotFound;
+        using (var gone = await http.GetAsync(ReleasesUrl))
+            Assert.Equal(HttpStatusCode.NotFound, gone.StatusCode);
+        now += PastFreshness;
+        inner.Withdrawn = null;
+        inner.RateLimitUntil = now.AddMinutes(30);
+        using var limited = await http.GetAsync(ReleasesUrl);
+
+        Assert.Equal(HttpStatusCode.Forbidden, limited.StatusCode);
+        Assert.DoesNotContain("v1", await limited.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+    }
+
     private sealed class GitHubFake(string body, string etag) : HttpMessageHandler
     {
         private string _body = body;
@@ -115,6 +138,7 @@ public sealed class GitHubConditionalCacheHandlerTests
         public List<HttpRequestHeaders> Requests { get; } = [];
         public int NotModifiedAnswers { get; private set; }
         public DateTimeOffset? RateLimitUntil { get; set; }
+        public HttpStatusCode? Withdrawn { get; set; }
 
         public void Publish(string body, string etag) => (_body, _etag) = (body, etag);
 
@@ -130,6 +154,8 @@ public sealed class GitHubConditionalCacheHandlerTests
                 limited.Headers.Add("X-RateLimit-Reset", until.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture));
                 return Task.FromResult(limited);
             }
+            if (Withdrawn is { } status)
+                return Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent("{\"message\":\"Not Found\"}") });
             if (request.Headers.IfNoneMatch.Any(tag => tag.Tag == _etag))
             {
                 NotModifiedAnswers++;

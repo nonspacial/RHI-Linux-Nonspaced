@@ -116,13 +116,45 @@ public sealed partial class RuntimePanelViewModel : PanelViewModel
     /// #211: Restore all in the DLSS section: every NVIDIA setting of <paramref name="game"/> back to Default (as
     /// upstream's Restore all clears its preset overrides). False when nothing was chosen or library writes wait.
     /// </summary>
-    internal bool ResetNvidiaSettings(DetectedGame game)
+    /// <param name="refused">S3: the save's refusal (the change lasts for this session only), null when it was saved.</param>
+    internal bool ResetNvidiaSettings(DetectedGame game, out string? refused)
     {
+        refused = null;
         if (!ReferenceEquals(game, SelectedGame) || !Nvidia.HasChoices || Host.LibraryWritesPaused()) return false;
         Nvidia.Load(null);
-        SaveHdrProfile(game, HdrControl.Nvidia, _ => null);
+        refused = SaveHdrProfile(game, HdrControl.Nvidia, _ => null);
         return true;
     }
+
+    /// <summary>
+    /// #346 (upstream 2.9.6.10 Reset this game's settings: the HDR and RES buttons follow Settings again): the game's HDR on
+    /// launch mode and its resolution switch go back to off, each saved as its control saves it. The size picked and the
+    /// legacy WSI choice stay (upstream's reset keeps the resolution it would switch to); the NVIDIA settings are their own step.
+    /// </summary>
+    /// <param name="refused">S3: the first save's refusal (the change lasts for this session only), null when both were saved.</param>
+    internal bool ResetLaunchToggles(DetectedGame game, out string? refused)
+    {
+        refused = null;
+        if (!ReferenceEquals(game, SelectedGame) || Host.LibraryWritesPaused()) return false;
+        _hdrSaveRefusal = null;
+        var changed = false;
+        if (ParseHdrMode(SelectedHdrMode) != LinuxHdrModes.Off)
+        {
+            SelectedHdrMode = FormatHdrMode(LinuxHdrModes.Off);
+            changed = true;
+        }
+        if (ResolutionToggle)
+        {
+            ResolutionToggle = false;
+            changed = true;
+        }
+        refused = _hdrSaveRefusal; // the controls' own saves (their change handlers) set it
+        _hdrSaveRefusal = null;
+        return changed;
+    }
+
+    // S3: the first refusal of the HDR profile saves a reset makes through the controls, for the reset's status line.
+    private string? _hdrSaveRefusal;
 
     /// <summary>
     /// #211 (shell hook): the status line of a launch RHI applies a profile to — the HDR mode's, or the NVIDIA settings'
@@ -931,12 +963,13 @@ public sealed partial class RuntimePanelViewModel : PanelViewModel
     }
 
     /// <param name="nvidiaChange">#211: the NVIDIA change applied to the restored settings after a restored library file.</param>
-    private void SaveHdrProfile(DetectedGame game, HdrControl touched, Func<NvidiaGameSettings?, NvidiaGameSettings?>? nvidiaChange = null)
+    /// <returns>Null when saved (or writes are paused, which reloads the controls); else the refusal shown on the status line.</returns>
+    private string? SaveHdrProfile(DetectedGame game, HdrControl touched, Func<NvidiaGameSettings?, NvidiaGameSettings?>? nvidiaChange = null)
     {
         if (Host.LibraryWritesPaused())
         {
             LoadHdrProfile(game);
-            return;
+            return null;
         }
         var key = LinuxGameLibraryStore.GameKey(game);
         var shown = ShownProfile();
@@ -963,9 +996,11 @@ public sealed partial class RuntimePanelViewModel : PanelViewModel
         }
         if (profile.IsDefault()) Host.LibraryState.HdrProfiles.Remove(key);
         else Host.LibraryState.HdrProfiles[key] = profile;
-        Host.PersistLibraryState("Ui.WhatHdrProfile");
+        var refused = Host.PersistLibraryState("Ui.WhatHdrProfile");
+        _hdrSaveRefusal ??= refused;
         if (adopted) LoadHdrProfile(game);
         else NotifyHdrProfile();
+        return refused;
     }
 
     /// <summary>The HDR control a save comes from (<see cref="SaveHdrProfile"/>).</summary>

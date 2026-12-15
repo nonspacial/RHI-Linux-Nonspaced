@@ -68,6 +68,25 @@ internal sealed class SteamAppClassifier
         return DetectionHelpers.IsKnownSteamTool(name, installDir);
     }
 
+    /// <summary>
+    /// #346 (upstream 2.9.5 b3bc5a8 <c>FixPlaceholderNames</c>): Steam writes <c>appid_&lt;id&gt;</c> (or no name) into a
+    /// manifest when it installs a game before it has the app's details, and keeps it until the game updates. The name
+    /// for such a manifest: the one in appinfo.vdf, else the placeholder, else (no name at all) the install folder.
+    /// Any other name is the manifest's.
+    /// </summary>
+    public string NameFor(int? appId, string? manifestName, string installDir)
+    {
+        if (!IsPlaceholderName(manifestName, appId)) return manifestName!;
+        if (appId is int id && _appInfo.TryGetValue(id, out var entry) && !string.IsNullOrWhiteSpace(entry.Name)) return entry.Name.Trim();
+        return string.IsNullOrWhiteSpace(manifestName) ? installDir : manifestName;
+    }
+
+    /// <summary>No name, or <c>appid_&lt;digits&gt;</c> naming this app (upstream <c>SteamAppInfoReader.IsPlaceholderName</c>).</summary>
+    internal static bool IsPlaceholderName(string? name, int? appId)
+        => string.IsNullOrWhiteSpace(name)
+           || (name.StartsWith("appid_", StringComparison.OrdinalIgnoreCase) && name.Length > 6 && name[6..].All(char.IsAsciiDigit)
+               && (appId is null || name[6..] == appId.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+
     public LaunchPlatform Platform(int? appId)
     {
         if (appId is not int id) return LaunchPlatform.Unknown;

@@ -30,6 +30,8 @@ internal sealed class SimulatedDeath : IDisposable
         lock (_started)
             foreach (var operation in _started.Where(operation => File.Exists(_journal.EntryPath(operation.Id))))
                 operation.AbandonAsIfCrashed();
+        // The kernel drops a dead process's flocks: the next start's recovery takes the ledger's at once.
+        RHI.Platform.Linux.Deployment.LinuxDeploymentRecordStore.ReleaseFileLocksAsIfCrashed();
         _dead.Set();
         _release.Wait(TimeSpan.FromMinutes(2));
         return new IOException("process gone");
@@ -38,7 +40,12 @@ internal sealed class SimulatedDeath : IDisposable
     /// <summary>Runs <paramref name="act"/> on another thread and waits until it died (true) or finished (false).</summary>
     public async Task<(bool Died, Task<T> Run)> RunUntilDeathAsync<T>(Func<Task<T>> act)
     {
-        var run = Task.Run(act);
+        // The run is the process that dies: its ledger lock is that process's, never the next start's (#375 shared lock).
+        var run = Task.Run(() =>
+        {
+            RHI.Platform.Linux.Deployment.LinuxDeploymentRecordStore.ProcessForTesting.Value = "simulated-death";
+            return act();
+        });
         lock (_runs) _runs.Add(run);
         var deadline = DateTime.UtcNow.AddSeconds(180); // generous: parallel mutant/suite runs slow a full-stack install down
         while (!_dead.IsSet && !run.IsCompleted && DateTime.UtcNow < deadline) await Task.Delay(10);

@@ -332,7 +332,10 @@ public sealed partial class DlssPanelViewModel : PanelViewModel
         using var op = BeginOperation("dlss-restore");
         if (op is null) return;
         // #211: the NVIDIA settings go back to Default first (no files involved; kept even if a file restore fails).
-        var nvidiaLine = Shell.Runtime.ResetNvidiaSettings(game) ? TF("Nv.RestoredToDefault", game.Name) : null;
+        // S3: a refused library save says so (the change lasts until RHI closes), never "restored".
+        var nvidiaLine = Shell.Runtime.ResetNvidiaSettings(game, out var nvidiaRefused)
+            ? nvidiaRefused ?? TF("Nv.RestoredToDefault", game.Name)
+            : null;
         if (!files)
         {
             if (nvidiaLine is not null) StatusText = nvidiaLine;

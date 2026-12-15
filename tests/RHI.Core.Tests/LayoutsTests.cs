@@ -3,6 +3,7 @@ using RHI.Core.Models;
 using RHI.Desktop.Localization;
 using RHI.Desktop.ViewModels;
 using RHI.Desktop.Views;
+using RHI.Platform.Linux.Hdr;
 using RHI.Platform.Linux.Paths;
 using RHI.Platform.Linux.Settings;
 
@@ -455,6 +456,57 @@ public sealed class LayoutsTests : IDisposable
         }
         else Assert.Equal("Override Game: overrides reset (forced API).", line);
         Assert.Equal("Override Game had no overrides.", await fx.Vm.ResetOverridesCoreAsync(game));
+    }
+
+    [Fact]
+    public async Task ResetThisGamesSettings_PutsTheHdrAndResButtons_AndReFrameworksUpdateAllChoice_Back()
+    {
+        // #346 (upstream 2.9.6.10 fe2d754 ResetGameSettingsAsync): the game ⚙'s Reset also clears the HDR and RES buttons
+        // (Linux: the game's HDR on launch mode and its resolution switch) and RE Framework's Update All choice.
+        using var fx = await ViewModelFixture.StartAsync([Game(_root, "Reset Game")]);
+        var game = Library(fx, "Reset Game");
+        fx.Vm.SelectedGame = game;
+        var key = LinuxGameLibraryStore.GameKey(game);
+        fx.Vm.Runtime.SelectedHdrMode = fx.Vm.Runtime.HdrModeOptions.ForDisplay(UiLocalizationService.Text("Ui.HdrNativeWayland"));
+        fx.Vm.Runtime.ResolutionToggle = true;
+        Assert.Equal(LinuxHdrModes.NativeWayland, ((IPanelHost)fx.Vm).LibraryState.HdrProfiles[key].Mode);
+        Assert.True(((IPanelHost)fx.Vm).LibraryState.HdrProfiles[key].ResolutionToggle);
+        var inclusion = fx.Vm.UpdatePolicy?.Inclusion;
+        inclusion?.SetExcluded(game, [ManagedComponentKind.REFramework], [ManagedComponentKind.REFramework]);
+
+        var line = await fx.Vm.ResetOverridesCoreAsync(game);
+
+        Assert.Equal(UiLocalizationService.Text("Ui.HdrOff"), fx.Vm.Runtime.SelectedHdrMode.Display);
+        Assert.False(fx.Vm.Runtime.ResolutionToggle);
+        var saved = new LinuxGameLibraryStore(Path.Combine(fx.DataDir, "game-library.json")).Load();
+        Assert.True(File.Exists(Path.Combine(fx.DataDir, "game-library.json")));
+        Assert.True(!saved.HdrProfiles.TryGetValue(key, out var profile) || (profile.Mode == LinuxHdrModes.Off && !profile.ResolutionToggle));
+        Assert.Contains(UiLocalizationService.Text("Mgmt.HdrAndResolution"), line, StringComparison.Ordinal);
+        if (inclusion is not null) Assert.Empty(inclusion.ExcludedFor(game));
+        Assert.Equal("Reset Game had no overrides.", await fx.Vm.ResetOverridesCoreAsync(game));
+    }
+
+    [Fact]
+    public async Task ResetThisGamesSettings_WhenTheHdrProfileCannotBeSaved_SaysSo_AndThatItLastsForThisSession()
+    {
+        // S3 (Sol r2): a refused library save is not reported as reset; the line says the change lasts until RHI closes.
+        using var fx = await ViewModelFixture.StartAsync([Game(_root, "Readonly Game")]);
+        var game = Library(fx, "Readonly Game");
+        fx.Vm.SelectedGame = game;
+        fx.Vm.Runtime.SelectedHdrMode = fx.Vm.Runtime.HdrModeOptions.ForDisplay(UiLocalizationService.Text("Ui.HdrNativeWayland"));
+        fx.Vm.Runtime.ResolutionToggle = true;
+
+        var mode = File.GetUnixFileMode(fx.DataDir);
+        File.SetUnixFileMode(fx.DataDir, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        string line;
+        try { line = await fx.Vm.ResetOverridesCoreAsync(game); }
+        finally { File.SetUnixFileMode(fx.DataDir, mode); }
+
+        var label = UiLocalizationService.Text("Mgmt.HdrAndResolution");
+        Assert.StartsWith("Readonly Game: overrides reset (—); could not reset: " + label + " (Could not save the HDR launch profile: ", line);
+        Assert.EndsWith("The change only lasts until RHI is closed.)", line);
+        var saved = new LinuxGameLibraryStore(Path.Combine(fx.DataDir, "game-library.json")).Load();
+        Assert.Equal(LinuxHdrModes.NativeWayland, saved.HdrProfiles[LinuxGameLibraryStore.GameKey(game)].Mode); // nothing reached the file
     }
 
     // ---- the window ------------------------------------------------------------------------------------------------

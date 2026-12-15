@@ -85,6 +85,21 @@ Not on `main` yet: wave 15 (upstream RHI 2.9.5 to 2.9.6.10).
   default, "not in Update All"); a forced Graphics API shows as the header's API tag "(override)", and a Launch args tag
   appears while launch arguments are set. Management keeps Remove from RHI and Copy Report (#331).
 
+### Fixes (upstream 2.9.5–2.9.6.10)
+
+- **Two installs at once no longer lose a record** (upstream 2.9.5): RHI's install ledger kept only what the last of two
+  simultaneous saves wrote, so RHI could forget a component it had installed and leave it un-updatable and un-removable.
+  This holds for two RHI windows on one profile too (#375).
+- **Withdrawn releases stay withdrawn** (upstream 2.9.5): when a release disappears from GitHub, RHI drops the answer it
+  saved for it, so a later GitHub rate limit never offers it again (#375).
+- **Logs and crash reports no longer name you** (upstream 2.9.6.10): `rhi.log` and `recovery.log` are written with your
+  home folder as `~`, your user name in paths as `[user]`, Steam account ids as `[userid]` / `[steamid]` and the
+  computer in a network path as `[pc]`, so they can be shared as they are (#375).
+- **Reset this game's settings turns HDR and resolution on launch off too** (upstream 2.9.6.10): the game ⚙'s Reset
+  now also puts back the HDR and RES choices; RE Framework's Update All choice was already cleared (#346).
+- **Steam games named `appid_…` show their real name** (upstream 2.9.5): a game Steam installed before it had the
+  game's details now takes its name from Steam's app cache. A manifest without any name is listed too (#346).
+
 ### ReShade, RenoDX, Luma and Extras fixes
 
 - **ReShade loads in DOOM Eternal (Vulkan)** (upstream 2.9.5): the game switched ReShade's Vulkan layer off through its

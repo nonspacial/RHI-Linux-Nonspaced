@@ -605,7 +605,8 @@ public static class LinuxDeploymentRecovery
         var created = !File.Exists(path);
         using (var stream = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read))
         {
-            var bytes = Encoding.UTF8.GetBytes(string.Concat(lines.Select(line => line + Environment.NewLine)));
+            // #375: the log is shared as it is; game paths under the home folder never name the user.
+            var bytes = Encoding.UTF8.GetBytes(string.Concat(lines.Select(line => LogPrivacy.Scrub(line) + Environment.NewLine)));
             stream.Write(bytes);
             stream.Flush(flushToDisk: true);
         }

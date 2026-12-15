@@ -440,6 +440,7 @@ internal static class SharedKeys
         ("Mfgu.SettingsTip", "MFG Unlock settings"),
         ("Mgmt.CopyReport", "Copy Report"),
         ("Mgmt.CopyReportTip", "Copy a diagnostic report for this game to the clipboard. Useful for Discord or GitHub support."),
+        ("Mgmt.HdrAndResolution", "Qs.LaunchTitle|HDR and resolution on launch"), // #346: the reset's HDR and RES step
         ("Mgmt.LaunchArguments", "LcArgs.ResetArgsPart|launch arguments"),
         ("Mgmt.RemoveDesc", "Take this game out of RHI for good; undo in Settings"),
         ("Mgmt.RemoveManualDesc", "Remove this game you added yourself"),

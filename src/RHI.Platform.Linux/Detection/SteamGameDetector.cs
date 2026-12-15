@@ -48,9 +48,11 @@ public sealed partial class SteamGameDetector : IGameDetector
                     try
                     {
                         var fields = DetectionHelpers.ParseFlatVdf(File.ReadAllText(acf));
-                        if (!fields.TryGetValue("name", out var name) || !fields.TryGetValue("installdir", out var installDir))
-                            continue;
+                        if (!fields.TryGetValue("installdir", out var installDir)) continue;
                         var appId = ExtractAppIdFromAcfFilename(Path.GetFileName(acf));
+                        fields.TryGetValue("name", out var manifestName);
+                        if (manifestName is null && appId is null) continue;
+                        var name = classifier.NameFor(appId, manifestName, installDir); // #346: appid_<id> placeholders
                         if (!SteamAppClassifier.IsFullyInstalled(fields.GetValueOrDefault("StateFlags")))
                             continue;
                         if (classifier.IsNotAGame(appId, name, installDir))

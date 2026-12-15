@@ -447,6 +447,47 @@ public sealed class NexusHandlerAndDownloadTests : IDisposable
     }
 
     [Fact]
+    public async Task Download_CutShort_IsRefused_AndLeavesNoFileToInstall()
+    {
+        // #375 (upstream 2.9.6.4 5fc55d0 NexusDownloadService): a download that ends before the size the server announced
+        // is never kept. .NET's HTTP transport reports that end as an HttpIOException ("The response ended prematurely",
+        // checked over a real socket); the staged part file goes with it, so a cut-off archive is never installed.
+        var fake = new NexusApiClientTests.FakeNexus(request => request.RequestUri!.Host == "api.nexusmods.com"
+            ? NexusApiClientTests.Json(new object[] { new { short_name = "Nexus", URI = "https://cf-files.nexus-cdn.com/9/renodx-mod.addon64" } })
+            : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new EndsPrematurely([1, 2, 3])) });
+        var http = new HttpClient(fake);
+        var service = new NexusDownloadService(http, new NexusApiClient(http), Path.Combine(_root, "cache"));
+        var link = NxmLink.TryParse("nxm://cyberpunk2077/mods/107/files/5?key=k&expires=1")!;
+
+        await Assert.ThrowsAsync<HttpIOException>(() => service.DownloadAsync("key-123456", link, null));
+
+        var folder = Path.Combine(_root, "cache", "cyberpunk2077-107-5");
+        Assert.Empty(Directory.Exists(folder) ? Directory.GetFiles(folder, "*", SearchOption.AllDirectories) : []);
+    }
+
+    /// <summary>A body that delivers some bytes and then ends as SocketsHttpHandler reports a short body.</summary>
+    private sealed class EndsPrematurely(byte[] first) : Stream
+    {
+        private bool _served;
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            if (_served) throw new HttpIOException(HttpRequestError.ResponseEnded, "The response ended prematurely.");
+            _served = true;
+            first.CopyTo(buffer, offset);
+            return first.Length;
+        }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    [Fact]
     public async Task Download_NoLinkOnNexusCdn_DownloadsNothing()
     {
         var fake = new NexusApiClientTests.FakeNexus(_ => NexusApiClientTests.Json(new object[] { new { short_name = "X", URI = "https://evil.example/f.zip" } }));

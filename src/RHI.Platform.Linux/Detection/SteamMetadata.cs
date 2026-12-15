@@ -100,13 +100,14 @@ internal sealed class SteamKeyValues
 
 /// <summary>
 /// The parts of Steam's binary <c>appcache/appinfo.vdf</c> that classify an installed app: its type
-/// (Game, Tool, Application, Config, DLC…) and the platforms it ships for. Supports format versions
+/// (Game, Tool, Application, Config, DLC…), the platforms it ships for and its name. Supports format versions
 /// 27, 28 and 29 (29 stores keys in a string table at the end of the file). Unknown versions or a
 /// damaged file yield nothing, and callers fall back to manifest-only rules.
 /// </summary>
 internal static class SteamAppInfo
 {
-    internal sealed record Entry(string? Type, string? OsList);
+    /// <param name="Name">The app's name (#346: stands in for a manifest's placeholder name).</param>
+    internal sealed record Entry(string? Type, string? OsList, string? Name = null);
 
     private const uint V27 = 0x07564427, V28 = 0x07564428, V29 = 0x07564429;
 
@@ -151,7 +152,8 @@ internal static class SteamAppInfo
                         var common = Find(root, "appinfo", "common");
                         result[(int)appId] = new Entry(
                             common?.GetValueOrDefault("type") as string,
-                            common?.GetValueOrDefault("oslist") as string);
+                            common?.GetValueOrDefault("oslist") as string,
+                            common?.GetValueOrDefault("name") as string);
                     }
                     catch (Exception ex) when (IsDamage(ex))
                     {

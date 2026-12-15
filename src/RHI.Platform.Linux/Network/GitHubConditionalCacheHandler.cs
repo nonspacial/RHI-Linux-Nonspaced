@@ -285,6 +285,14 @@ public sealed class GitHubConditionalCacheHandler : DelegatingHandler
         if (!response.IsSuccessStatusCode)
         {
             NoteRateLimit(response);
+            // Upstream 2.9.5 (GitHubETagCache): 404 / 410 means the thing is gone (a withdrawn release). Its saved answer
+            // is dropped, so a later refusal or rate limit never stands it in again.
+            if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone && _entries.TryRemove(key, out _))
+            {
+                cached = null;
+                SchedulePersist();
+                AppLog.Warn("github-cache", $"GitHub API answered {(int)response.StatusCode}; dropped the answer cached earlier for {outgoing.RequestUri}");
+            }
             // An answer GitHub confirmed this session stands in for a refusal (#35). A saved one (an earlier launch, up to
             // 30 days old) only while GitHub's advertised rate-limit window runs: a 5xx or a 403 that is no rate limit at
             // the next start reads as could not check, never as that answer.

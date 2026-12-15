@@ -109,7 +109,8 @@ public sealed class AppLog
     /// <summary>Appends one entry; false (never an exception) when it could not be written.</summary>
     public bool TryWrite(string area, string detail)
     {
-        var bytes = Encoding.UTF8.GetBytes($"{DateTimeOffset.UtcNow:O} [{area}] {detail}{Environment.NewLine}");
+        // #375: entries (exception messages and stacks name files in the user's folders) never name the user.
+        var bytes = Encoding.UTF8.GetBytes($"{DateTimeOffset.UtcNow:O} [{area}] {LogPrivacy.Scrub(detail)}{Environment.NewLine}");
         lock (_gate)
         {
             if (_holds > 0)

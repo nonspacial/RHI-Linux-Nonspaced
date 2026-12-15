@@ -46,6 +46,21 @@ public sealed class SupportBundleTests : IDisposable
     }
 
     [Fact]
+    public void Mask_HidesTheComputerInNetworkPaths_AsRhiLogIsWritten()
+    {
+        // #375 (upstream 9e155ee SanitisePath \\pc\share): an older log or a game's launch log can hold a GVFS or smb://
+        // host; Copy logs masks it as rhi.log is written (LogPrivacy), after the saved secrets.
+        var config = Directory.CreateDirectory(Path.Combine(_root, "cfg-hosts")).FullName;
+        var github = Path.Combine(config, "github_api.txt");
+        File.WriteAllText(github, "smb-secret-value-42");
+        var bundle = new DiagnosticsBundle(Logs, Out, Home, "alice", secretFiles: [github]);
+
+        var masked = bundle.Mask("smb://nas-box/games/x; /run/user/1000/gvfs/smb-share:server=nas-box,share=games/y; key smb-secret-value-42");
+
+        Assert.Equal("smb://[pc]/games/x; /run/user/1000/gvfs/smb-share:server=[pc],share=games/y; key [secret]", masked);
+    }
+
+    [Fact]
     public void Mask_HidesTheSavedSecretsAndApiKeyValues_WhateverTheirShape()
     {
         var config = Directory.CreateDirectory(Path.Combine(_root, "cfg")).FullName;

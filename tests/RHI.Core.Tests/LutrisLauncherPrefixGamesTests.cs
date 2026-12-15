@@ -158,6 +158,24 @@ public sealed class LutrisLauncherPrefixGamesTests : IDisposable
     }
 
     [Fact]
+    public void BattleNetVersionFolders_AreNeverListedAsGames()
+    {
+        // #346 (upstream 2.9.6.4 5fc55d0): the Battle.net launcher's own version folders (Battle.net.17438) showed up as
+        // games. Here the launcher keeps its client in them, beside a game in its default library.
+        var prefix = Prefix("battlenet");
+        var launcherDir = Path.Combine(prefix, "drive_c", "Program Files (x86)", "Battle.net");
+        Pe(launcherDir, "Battle.net Launcher.exe");
+        Pe(Path.Combine(launcherDir, "Battle.net.17438"), "Battle.net.exe", 8192);
+        Pe(Path.Combine(launcherDir, "Battle.net.17477"), "Battle.net.exe", 8192);
+        Pe(Path.Combine(prefix, "drive_c", "Games", "Diablo IV"), "Diablo IV.exe", 4096);
+        Config("battlenet-1763437958", $"game:\n  exe: drive_c/Program Files (x86)/Battle.net/Battle.net Launcher.exe\n  prefix: {prefix}\nname: Battle.net\n");
+
+        var names = Detect().Select(g => g.Name).Order().ToArray();
+
+        Assert.Equal(["Battle.net", "Diablo IV"], names);
+    }
+
+    [Fact]
     public void GameOutsideTheLibraries_SortingFirst_IsNotTheParent_WhenAKnownClientSharesThePrefix()
     {
         // w2-launch review, minor 7: a GOG offline install in drive_c/GOG Games sharing Galaxy's prefix sorted first,

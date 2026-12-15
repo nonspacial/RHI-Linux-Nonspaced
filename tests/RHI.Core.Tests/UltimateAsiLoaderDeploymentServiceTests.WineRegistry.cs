@@ -91,13 +91,19 @@ public sealed partial class UltimateAsiLoaderDeploymentServiceTests
         records.SaveFaultForTesting = () =>
         {
             started!.AbandonAsIfCrashed();
+            LinuxDeploymentRecordStore.ReleaseFileLocksAsIfCrashed(); // the kernel drops the dead process's flocks
             reachedRecord.Set();
             processDied.Wait(TimeSpan.FromMinutes(2));
             return new IOException("process gone");
         };
         var service = new UltimateAsiLoaderDeploymentService(http, records, overrides, Path.Combine(fixture.Root, "cache"), journal);
 
-        var install = Task.Run(() => service.InstallAsync(fixture.Game, "version.dll"));
+        var install = Task.Run(() =>
+        {
+            // The process that dies: its ledger lock is not the next start's (#375 one lock per ledger file).
+            LinuxDeploymentRecordStore.ProcessForTesting.Value = "simulated-death";
+            return service.InstallAsync(fixture.Game, "version.dll");
+        });
         try
         {
             Assert.True(reachedRecord.Wait(TimeSpan.FromSeconds(30)));

@@ -267,6 +267,7 @@ RHI.Platform.Linux.Deployment.IntelXessFiles.ChangedLeftPrefix
 RHI.Platform.Linux.Deployment.IntelXessFiles.DownloadFailedPrefix
 RHI.Platform.Linux.Deployment.IntelXessFiles.KeptUserFilesPrefix
 RHI.Platform.Linux.Deployment.IntelXessFiles.NotX64Prefix
+RHI.Platform.Linux.Deployment.LinuxDeploymentRecordStore.LedgerBusyMessage
 RHI.Platform.Linux.Deployment.LinuxDeploymentRecovery.RemovalUnmarkedPrefix
 RHI.Platform.Linux.Deployment.LinuxDlssDefaultsService.BatchDeployFailedPrefix
 RHI.Platform.Linux.Deployment.LinuxDlssDefaultsService.BatchRestoreFailedPrefix

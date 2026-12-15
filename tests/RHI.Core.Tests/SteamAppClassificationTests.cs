@@ -142,12 +142,35 @@ public sealed class SteamAppClassificationTests
     }
 
     [Fact]
+    public void PlaceholderNames_AreReplacedByTheNameInAppInfo()
+    {
+        // #346 (upstream 2.9.5 b3bc5a8): Steam writes "appid_<id>" (or no name) into a manifest when it installs a game
+        // before it has the app's details; the real name is in appinfo.vdf (this fixture writes "App <id>").
+        using var steam = new SteamFixture();
+        steam.App(244160, "appid_244160", "Homeworld");
+        steam.Tree.File("\"AppState\"\n{\n\t\"appid\"\t\t\"700\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"installdir\"\t\t\"Nameless\"\n}\n",
+            "Steam", "steamapps", "appmanifest_700.acf");
+        steam.Tree.Exe("Steam", "steamapps", "common", "Nameless", "Nameless.exe");
+        steam.App(800, "appid_800", "NotInAppInfo");
+        steam.App(900, "appid_123", "OtherId"); // not this app's placeholder: a real name, kept
+        steam.Tree.Bytes(AppInfoV29((244160, "Game", "windows"), (700, "Game", "windows"), (900, "Game", "windows")),
+            "Steam", "appcache", "appinfo.vdf");
+
+        var names = steam.Detect().ToDictionary(g => g.SteamAppId!.Value, g => g.Name);
+
+        Assert.Equal("App 244160", names[244160]);
+        Assert.Equal("App 700", names[700]);
+        Assert.Equal("appid_800", names[800]); // no name to be found: kept, as upstream
+        Assert.Equal("appid_123", names[900]);
+    }
+
+    [Fact]
     public void AppInfoReader_ReadsOnlyRequestedApps_AndToleratesGarbage()
     {
         using var tree = new DetectionTestTree();
         var path = tree.Bytes(AppInfoV29((1, "Game", "linux"), (2, "Tool", "windows")), "appinfo.vdf");
         var read = SteamAppInfo.Read(path, new HashSet<int> { 2 });
-        Assert.Equal(new SteamAppInfo.Entry("Tool", "windows"), Assert.Single(read).Value);
+        Assert.Equal(new SteamAppInfo.Entry("Tool", "windows", "App 2"), Assert.Single(read).Value);
 
         var junk = tree.Bytes([1, 2, 3, 4, 5, 6, 7, 8, 9], "junk.vdf");
         Assert.Empty(SteamAppInfo.Read(junk, new HashSet<int> { 1 }));

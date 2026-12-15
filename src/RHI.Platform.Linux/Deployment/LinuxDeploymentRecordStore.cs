@@ -12,7 +12,152 @@ namespace RHI.Platform.Linux.Deployment;
 public sealed class LinuxDeploymentRecordStore
 {
     private readonly string _path;
-    private readonly object _gate = new();
+
+    // #375 (upstream 2.9.5 RhiInstallManifest.Update: a lock around every read-modify-write of the file). Two locks, taken
+    // in this order: every store of this ledger file in the process shares one monitor (the app, Update All, DLSS
+    // defaults and the Addon Manager each make a store), and every change also holds an flock on the sidecar
+    // <see cref="LockFilePath"/>, because two RHI windows on one profile are two processes (InstanceHandoff). Under both,
+    // a change reads the file as it is now (never the cache), so no store saves over a record another one wrote.
+    private readonly string _fullPath;
+    private static readonly ConcurrentDictionary<string, LedgerGate> GatesByPath = new(StringComparer.Ordinal);
+
+    /// <summary>This ledger's gate for the current process (a test's <see cref="ProcessForTesting"/> stands for another one).</summary>
+    private LedgerGate Gate => GatesByPath.GetOrAdd(ProcessForTesting.Value is { } process ? process + "|" + _fullPath : _fullPath, _ => new LedgerGate());
+
+    /// <summary>The monitor of one ledger file in one process, and that process's hold on its flock (re-entrant).</summary>
+    private sealed class LedgerGate
+    {
+        public FileStream? Held;
+        public int Depth;
+    }
+
+    /// <summary>The sidecar a change holds an flock on (beside the ledger, so every process opening this ledger uses it).</summary>
+    internal string LockFilePath => _fullPath + ".lock";
+
+    /// <summary>How long a change waits for another process's hold on the ledger before it gives up.</summary>
+    internal TimeSpan LockTimeout { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>A change waited <see cref="LockTimeout"/> for another RHI to finish with the ledger (PT-BR presentation pair).</summary>
+    public const string LedgerBusyMessage = "Another RHI window kept RHI's install records busy for too long. Nothing was changed; try again.";
+
+    /// <summary>
+    /// Test seam: stores used in a flow with another value lock as another process's would (a crash test's parked thread
+    /// stands for the process that died; the next start's recovery must not wait for its monitor). The flock is real.
+    /// </summary>
+    internal static readonly AsyncLocal<string?> ProcessForTesting = new();
+
+    /// <summary>
+    /// Test seam: what the kernel does to a process that dies — its flock on every ledger goes. Call on the dying flow (a
+    /// crash seam); that flow's monitors stay held by its parked thread, as nothing of the dead process runs again.
+    /// </summary>
+    internal static void ReleaseFileLocksAsIfCrashed()
+    {
+        var prefix = ProcessForTesting.Value is { } process ? process + "|" : null;
+        foreach (var (key, gate) in GatesByPath)
+        {
+            if (prefix is null ? key.Contains('|') : !key.StartsWith(prefix, StringComparison.Ordinal)) continue;
+            gate.Held?.Dispose();
+            gate.Held = null;
+        }
+    }
+
+    /// <summary>Runs one read-modify-write under both locks, the ledger read fresh from the file.</summary>
+    private T Change<T>(Func<T> change)
+    {
+        var gate = Gate;
+        lock (gate)
+        {
+            TakeFileLock(gate);
+            try
+            {
+                _cached = null; // another process may have written it: the change starts from the file
+                _cachedStamp = null;
+                return change();
+            }
+            finally
+            {
+                ReleaseFileLock(gate);
+            }
+        }
+    }
+
+    private void Change(Action change) => Change(() => { change(); return 0; });
+
+    /// <summary>Both locks for a staged write (<see cref="StagedFileCommit"/>, synchronous: taken and released on one thread).</summary>
+    private IDisposable HoldForStagedWrite()
+    {
+        var gate = Gate;
+        Monitor.Enter(gate);
+        try
+        {
+            TakeFileLock(gate);
+        }
+        catch
+        {
+            Monitor.Exit(gate);
+            throw;
+        }
+        return new StagedHold(this, gate);
+    }
+
+    private sealed class StagedHold(LinuxDeploymentRecordStore store, LedgerGate gate) : IDisposable
+    {
+        private bool _released;
+
+        public void Dispose()
+        {
+            if (_released) return;
+            _released = true;
+            try { store.ReleaseFileLock(gate); }
+            finally { Monitor.Exit(gate); }
+        }
+    }
+
+    // Under the gate's monitor. The flock is per open file, so a second open fails even in this process (the other
+    // identity of a test); a nested change of this flow only counts.
+    private void TakeFileLock(LedgerGate gate)
+    {
+        if (gate.Depth++ > 0 && gate.Held is not null) return;
+        try
+        {
+            gate.Held = OpenFileLock(LockFilePath, LockTimeout);
+        }
+        catch
+        {
+            gate.Depth--;
+            throw;
+        }
+    }
+
+    private void ReleaseFileLock(LedgerGate gate)
+    {
+        if (--gate.Depth > 0) return;
+        gate.Held?.Dispose();
+        gate.Held = null;
+    }
+
+    private static FileStream OpenFileLock(string path, TimeSpan timeout)
+    {
+        AtomicFile.CreateDirectoryDurable(Path.GetDirectoryName(path)!);
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        while (true)
+        {
+            try
+            {
+                // FileShare.None is an exclusive flock on Linux (.NET), held until the stream closes or the process dies.
+                return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            }
+            catch (IOException) when (waited.Elapsed < timeout)
+            {
+                Thread.Sleep(20);
+            }
+            catch (IOException ex)
+            {
+                throw new IOException(LedgerBusyMessage, ex);
+            }
+        }
+    }
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
@@ -27,7 +172,9 @@ public sealed class LinuxDeploymentRecordStore
     // Cached instances are private: reads hand out deep copies and writes cache a copy, so a
     // caller that mutates a record and then fails to save cannot poison the next save.
     private List<LinuxDeploymentRecord>? _cached;
-    private (DateTime Mtime, long Length)? _cachedStamp;
+    // #375: with the process-wide count of landed writes (LandedWritesByPath): another store's save of the same length in
+    // the same file-time tick (the kernel's coarse clock) leaves (mtime, length) as it was.
+    private (DateTime Mtime, long Length, long Writes)? _cachedStamp;
 
     // Set when the on-disk file exists but cannot be parsed. While set, the store refuses to
     // save: silently replacing a corrupt ledger with a near-empty one orphans every game's
@@ -37,12 +184,13 @@ public sealed class LinuxDeploymentRecordStore
     public LinuxDeploymentRecordStore(string? path = null)
     {
         _path = path ?? Path.Combine(LinuxPaths.RhiData, "deployments.json");
+        _fullPath = Path.GetFullPath(_path);
     }
 
     /// <summary>Non-null when the ledger on disk is unreadable; points at the quarantined copy.</summary>
     public string? CorruptLedgerPath
     {
-        get { lock (_gate) { ReadUnsafe(); return _corruptQuarantinePath; } }
+        get { lock (Gate) { ReadUnsafe(); return _corruptQuarantinePath; } }
     }
 
     /// <summary>Test seam: number of record lookups served (Find, FindAll, All).</summary>
@@ -50,7 +198,7 @@ public sealed class LinuxDeploymentRecordStore
 
     public LinuxDeploymentRecord? Find(DetectedGame game, ManagedComponentKind component)
     {
-        lock (_gate)
+        lock (Gate)
         {
             LookupsForTesting++;
             var record = ForGame(ReadUnsafe(), game).FirstOrDefault(r => r.Component == component);
@@ -60,7 +208,7 @@ public sealed class LinuxDeploymentRecordStore
 
     public IReadOnlyList<LinuxDeploymentRecord> FindAll(DetectedGame game)
     {
-        lock (_gate)
+        lock (Gate)
         {
             LookupsForTesting++;
             return ForGame(ReadUnsafe(), game).Select(Clone).ToArray();
@@ -70,7 +218,7 @@ public sealed class LinuxDeploymentRecordStore
     /// <summary>Copies of every record in the ledger (all games): crash recovery and relocation repair.</summary>
     public IReadOnlyList<LinuxDeploymentRecord> All()
     {
-        lock (_gate)
+        lock (Gate)
         {
             LookupsForTesting++;
             return ReadUnsafe().Select(Clone).ToArray();
@@ -86,7 +234,7 @@ public sealed class LinuxDeploymentRecordStore
     public int MigrateGameKeys(IEnumerable<DetectedGame> games)
     {
         ArgumentNullException.ThrowIfNull(games);
-        lock (_gate)
+        return Change(() =>
         {
             // Copy: ReadUnsafe hands out the private cache, which must never be mutated in place.
             var records = new List<LinuxDeploymentRecord>(ReadUnsafe());
@@ -110,7 +258,7 @@ public sealed class LinuxDeploymentRecordStore
             }
             if (migrated > 0) SaveUnsafe(records);
             return migrated;
-        }
+        });
     }
 
     /// <summary>
@@ -121,7 +269,7 @@ public sealed class LinuxDeploymentRecordStore
     /// </summary>
     internal StagedFileWrite StageReplace(IReadOnlyList<LinuxDeploymentRecord> remove, IReadOnlyList<LinuxDeploymentRecord> add)
     {
-        lock (_gate)
+        return Change(() =>
         {
             var before = File.Exists(_path) ? File.ReadAllBytes(_path) : null;
             var records = new List<LinuxDeploymentRecord>(ReadUnsafe());
@@ -134,15 +282,16 @@ public sealed class LinuxDeploymentRecordStore
             records.RemoveAll(r => remove.Any(x => x.GameKey == r.GameKey && x.Component == r.Component
                                                    && string.Equals(x.BinaryDirectory, r.BinaryDirectory, StringComparison.Ordinal)));
             records.AddRange(add.Select(Clone));
-            return new StagedFileWrite(Path.GetFullPath(_path), before, JsonSerializer.SerializeToUtf8Bytes(records, JsonOptions));
-        }
+            return new StagedFileWrite(_fullPath, before, JsonSerializer.SerializeToUtf8Bytes(records, JsonOptions), HoldForStagedWrite);
+        });
     }
 
-    /// <summary>Drops the read cache (the file was rewritten outside <see cref="SaveUnsafe"/>).</summary>
+    /// <summary>Drops the read cache (the file was rewritten outside <see cref="SaveUnsafe"/>), this store's and every other's (#375).</summary>
     internal void InvalidateCache()
     {
-        lock (_gate)
+        lock (Gate)
         {
+            CountLandedWrite();
             _cached = null;
             _cachedStamp = null;
         }
@@ -161,7 +310,7 @@ public sealed class LinuxDeploymentRecordStore
 
     public void Upsert(LinuxDeploymentRecord record)
     {
-        lock (_gate)
+        Change(() =>
         {
             var records = new List<LinuxDeploymentRecord>(ReadUnsafe());
             EnsureWritable();
@@ -170,7 +319,7 @@ public sealed class LinuxDeploymentRecordStore
             copy.SavedAtUtc = DateTime.UtcNow;
             if (index >= 0) records[index] = copy; else records.Add(copy);
             SaveUnsafe(records);
-        }
+        });
     }
 
     /// <summary>
@@ -183,7 +332,7 @@ public sealed class LinuxDeploymentRecordStore
     public int StampRemoval(DetectedGame game, ManagedComponentKind component, string operationId)
     {
         ArgumentException.ThrowIfNullOrEmpty(operationId);
-        lock (_gate)
+        return Change(() =>
         {
             var records = new List<LinuxDeploymentRecord>(ReadUnsafe());
             EnsureWritable();
@@ -198,7 +347,7 @@ public sealed class LinuxDeploymentRecordStore
             }
             if (stamped > 0) SaveUnsafe(records);
             return stamped;
-        }
+        });
     }
 
     /// <summary>
@@ -209,7 +358,7 @@ public sealed class LinuxDeploymentRecordStore
     /// </summary>
     public void Commit(IEnumerable<LinuxDeploymentRecord> upserts, IEnumerable<(DetectedGame Game, ManagedComponentKind Component)>? removals = null)
     {
-        lock (_gate)
+        Change(() =>
         {
             var records = new List<LinuxDeploymentRecord>(ReadUnsafe());
             EnsureWritable();
@@ -224,7 +373,7 @@ public sealed class LinuxDeploymentRecordStore
                 if (index >= 0) records[index] = copy; else records.Add(copy);
             }
             SaveUnsafe(records);
-        }
+        });
     }
 
     /// <summary>
@@ -234,7 +383,7 @@ public sealed class LinuxDeploymentRecordStore
     internal void ReplaceComponent(ManagedComponentKind component, IEnumerable<LinuxDeploymentRecord> records)
     {
         ArgumentNullException.ThrowIfNull(records);
-        lock (_gate)
+        Change(() =>
         {
             var all = new List<LinuxDeploymentRecord>(ReadUnsafe());
             EnsureWritable();
@@ -248,18 +397,18 @@ public sealed class LinuxDeploymentRecordStore
                 all.Add(copy);
             }
             SaveUnsafe(all);
-        }
+        });
     }
 
     public void Remove(DetectedGame game, ManagedComponentKind component)
     {
-        lock (_gate)
+        Change(() =>
         {
             var records = new List<LinuxDeploymentRecord>(ReadUnsafe());
             EnsureWritable();
             records.RemoveAll(r => GameRecordIdentity.Matches(r.GameKey, game) && r.Component == component);
             SaveUnsafe(records);
-        }
+        });
     }
 
     /// <summary>Deep copy, including files, directories, Wine overrides and metadata.</summary>
@@ -300,7 +449,7 @@ public sealed class LinuxDeploymentRecordStore
         }
 
         var info = new FileInfo(_path);
-        var stamp = (info.LastWriteTimeUtc, info.Length);
+        var stamp = (info.LastWriteTimeUtc, info.Length, LandedWrites);
         if (_cached is not null && _cachedStamp == stamp)
             return _cached;
 
@@ -373,9 +522,9 @@ public sealed class LinuxDeploymentRecordStore
     /// operation began, no write of that operation can be in the file — whatever made the file unreadable (damage,
     /// permission, an I/O error): a save the store refused, or one that failed before its rename, changed nothing.
     /// </summary>
-    internal long LandedWrites => LandedWritesByPath.GetValueOrDefault(Path.GetFullPath(_path));
+    internal long LandedWrites => LandedWritesByPath.GetValueOrDefault(_fullPath);
 
-    private void CountLandedWrite() => LandedWritesByPath.AddOrUpdate(Path.GetFullPath(_path), 1, (_, n) => n + 1);
+    private void CountLandedWrite() => LandedWritesByPath.AddOrUpdate(_fullPath, 1, (_, n) => n + 1);
 
     private string? Quarantine()
     {
@@ -421,7 +570,7 @@ public sealed class LinuxDeploymentRecordStore
         if (SaveInsideWriteFaultForTesting?.Invoke() is { } inside) throw inside;
         _cached = records;
         var info = new FileInfo(_path);
-        _cachedStamp = (info.LastWriteTimeUtc, info.Length);
+        _cachedStamp = (info.LastWriteTimeUtc, info.Length, LandedWrites);
         if (SaveWrittenFaultForTesting?.Invoke() is { } written) throw written;
     }
 }
