@@ -34,7 +34,9 @@ public sealed partial class MainWindow
     private const int CoverDecodeStep = 80;
 
     private readonly HashSet<ShelfTile> _shelfTiles = [];
-    private readonly Dictionary<string, Bitmap> _coverBitmaps = new(StringComparer.Ordinal);
+    /// <summary>#327 (upstream 2.9.6.3): the shelf keeps the 120 covers it showed last, not every one.</summary>
+    internal const int CoversKept = 120;
+    private readonly RecentCache<string, Bitmap> _coverBitmaps = new(CoversKept, StringComparer.Ordinal);
     private int _coverDecodeWidth;
     private bool _spotOn;
     private MainWindowViewModel? _spotVm;
@@ -403,7 +405,7 @@ public sealed partial class MainWindow
             Dispatcher.UIThread.Post(() =>
             {
                 if (bitmap is null) return;
-                _coverBitmaps[path] = bitmap;
+                _coverBitmaps.Set(path, bitmap);
                 if (ReferenceEquals(tile.Row?.Game, game)) tile.SetCover(bitmap);
             });
         });

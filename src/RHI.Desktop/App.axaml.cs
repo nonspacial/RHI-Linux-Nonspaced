@@ -31,6 +31,28 @@ public sealed class App : Application
         UiExceptionGuard.Install();
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            // #322 S16: the loaders a restore checks a merged store with, before any restore step.
+            RHI.Desktop.Tune.TunePresetFile.RegisterRestoreCheck();
+            // #322 S3: the restore's start-up barrier, taken before any store is opened and held across the restore step below,
+            // so a second window never reads a store halfway through a restore.
+            var barrier = RHI.Platform.Linux.Backup.RestoreStartupBarrier.Enter(LinuxPaths.RhiState, RHI.Platform.Linux.Backup.RestoreStartupBarrier.DefaultWait);
+            if (barrier is null)
+            {
+                ShowStartupRefusal(desktop, UiLocalizationService.Text("Backup.StartupBusy"));
+                base.OnFrameworkInitializationCompleted();
+                return;
+            }
+            // #322 S8: an unfinished restore is put back before this RHI registers or opens anything; while it can't be, this
+            // start opens no store and starts no service (another window's registration doesn't change that), and shows the
+            // recovery window (S9).
+            var unfinished = new RHI.Platform.Linux.Backup.RhiRestore();
+            if (unfinished.StartupStep(otherRhiRunning: false) == RHI.Platform.Linux.Backup.StartupRestoreStep.Blocked)
+            {
+                barrier.Dispose();
+                desktop.MainWindow = RestoreRecoveryWindow.Create(new RestoreRecoveryPresenter(unfinished));
+                base.OnFrameworkInitializationCompleted();
+                return;
+            }
             var githubTokenPath = Path.Combine(LinuxPaths.RhiConfig, "github_api.txt");
             var githubToken = new GitHubApiTokenHandler(githubTokenPath);
             // Subscribed before any service can send; the post runs once this method returns.
@@ -48,6 +70,18 @@ public sealed class App : Application
             var recovery = RunDeploymentStartup(desktop, journal, records);
             // #321: a data move a crash cut short is undone, and old folders the user chose to delete go (first instance only).
             if (s_instanceGate?.OtherInstanceRunning() != true) RhiDataMover.FinishAtStartup(RhiDataLocation.AppFolder);
+            // #322: a restore staged from Settings is applied now, before any store is read, once the RHI that staged it has closed;
+            // a restore a crash cut short is put back first.
+            var startupRestore = ApplyStagedRestore();
+            barrier.Dispose();
+            if (startupRestore.Blocked)
+            {
+                // #322 S2/S9: a restore that couldn't be put back keeps its record; RHI opens no store, the recovery window offers
+                // the way out.
+                desktop.MainWindow = RestoreRecoveryWindow.Create(new RestoreRecoveryPresenter(new RHI.Platform.Linux.Backup.RhiRestore()));
+                base.OnFrameworkInitializationCompleted();
+                return;
+            }
             var services = AppComposition.Create(http, records, wineOverrides, journal,
                 displayModes: new RHI.Platform.Linux.Hdr.DisplayModeSwitcher()); // w5/shell-launch (#191): only the app touches the display
             var startupSettings = services.SettingsStore.Load();
@@ -84,6 +118,9 @@ public sealed class App : Application
                 return true;
             }
             vm.DataLocation.RestartInto = Restart;
+            vm.Backup.RestartInto = Restart; // #322: a staged restore reopens RHI, which applies it
+            if (vm.Backup.StartupNotice(startupRestore.Result, startupRestore.Kept) is { } restoreNotice)
+                Dispatcher.UIThread.Post(() => vm.StatusText = restoreNotice);
             vm.DataLocation.FlushBeforeCopy = gitHubCache.Flush; // #321 D5: the batched GitHub cache is on disk before it is copied
             vm.DataLocation.OwnInstance = s_instanceGate?.InstancePath; // #321 rule 3: any other live RHI refuses the move
             // #321 D7/S24: shortcuts made before wave 15 named an icon in RHI's data folder; they point at the stable folder now,
@@ -126,6 +163,8 @@ public sealed class App : Application
             };
             // #329: rhi-cli --start runs RHI --minimized (upstream RHI.exe --minimized)
             if (Program.StartMinimized) desktop.MainWindow.WindowState = Avalonia.Controls.WindowState.Minimized;
+            // #322: once the first scan has found the games, the restore review (or else the automatic backup).
+            UiExceptionGuard.Forget(((MainWindow)desktop.MainWindow).AfterFirstScanAsync(vm.Initialization, () => githubToken.HasUsableToken), "RestoreReview");
             if (services.Parity is { } windowParity) ((MainWindow)desktop.MainWindow).AttachParity(windowParity); // w3/parity hook (#99)
             if (openSettings is not null)
             {
@@ -149,6 +188,41 @@ public sealed class App : Application
         await iconsMoved;
         if (s_instanceGate?.OtherInstanceRunning() == true) return; // another RHI may still use the old place
         await Task.Run(() => RhiDataMover.CompleteAfterSuccessfulStart(RhiDataLocation.AppFolder));
+    }
+
+    // #322 (upstream BackupRestoreHelper.ApplyStagedRestoreAsync): first instance only; waits up to 20 s for the RHI that staged
+    // it to close. Kept for later while another RHI uses the same folders.
+    private static (RHI.Platform.Linux.Backup.RestoreResult? Result, bool Kept, bool Blocked) ApplyStagedRestore()
+    {
+        var restore = new RHI.Platform.Linux.Backup.RhiRestore();
+        if (s_instanceGate?.OtherInstanceRunning() == true) return (null, restore.HasPending, false);
+        try
+        {
+            if (!restore.HasPending) return (null, false, false);
+            if (restore.PendingProcess is int pid && pid != Environment.ProcessId)
+                for (var waited = 0; waited < 100 && Directory.Exists($"/proc/{pid}"); waited++) Thread.Sleep(200);
+            var result = restore.ApplyPending();
+            return (result, false, File.Exists(Path.Combine(LinuxPaths.RhiState, RHI.Platform.Linux.Backup.RhiRestore.RecordName)));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            AppLog.Warn("backup", "the staged restore was not applied", ex);
+            return (new RHI.Platform.Linux.Backup.RestoreResult(RHI.Platform.Linux.Backup.RestoreProblem.Failed), false,
+                File.Exists(Path.Combine(LinuxPaths.RhiState, RHI.Platform.Linux.Backup.RhiRestore.RecordName)));
+        }
+    }
+
+    // #322 S2/S3: a start that must not open RHI's stores says why in a small window and ends when it is closed.
+    private static void ShowStartupRefusal(IClassicDesktopStyleApplicationLifetime desktop, string text)
+    {
+        AppLog.Warn("backup", "start-up stopped: " + text);
+        var close = new Avalonia.Controls.Button { Content = UiLocalizationService.Text("Win.Close"), HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right };
+        var panel = new Avalonia.Controls.StackPanel { Spacing = 14, Margin = new Thickness(18) };
+        panel.Children.Add(new Avalonia.Controls.TextBlock { Text = text, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+        panel.Children.Add(close);
+        var window = new Avalonia.Controls.Window { Title = "RHI-Linux", Width = 520, SizeToContent = Avalonia.Controls.SizeToContent.Height, Content = panel };
+        close.Click += (_, _) => window.Close();
+        desktop.MainWindow = window;
     }
 
     /// <summary>This process's registration; held (flock) for the app's lifetime so other instances skip their sweep.</summary>

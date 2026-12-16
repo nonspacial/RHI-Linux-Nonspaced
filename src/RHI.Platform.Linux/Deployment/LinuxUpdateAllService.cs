@@ -67,6 +67,15 @@ public sealed record LinuxUpdateAllResult(IReadOnlyList<LinuxUpdateItemResult> I
     public IReadOnlyList<LinuxUpdateItemResult> FailedItems => Items.Where(item => !item.Success && !item.Deferred).ToArray();
     /// <summary>w8 final review 1: the games with an update whose save reported an error after it was written, once each.</summary>
     public IReadOnlyList<string> LandedGames => Items.Where(item => item.Landed).Select(item => item.GameName).Distinct(StringComparer.Ordinal).ToArray();
+    /// <summary>
+    /// #325 (upstream 2.9.6.10 "Some updates weren't installed"): the updates this pass knew of and did not put in: the ones
+    /// that failed (or were refused), the running games' (deferred) and the ones a layer holds. Never listed (they succeed): what
+    /// was updated or current, what the update inclusion leaves out (the user's choice) and what could not be checked (no update
+    /// is known).
+    /// </summary>
+    public IReadOnlyList<LinuxUpdateItemResult> NotUpdatedItems
+        => Items.Where(item => !item.Success || item.Deferred || item.HeldBy is not null).ToArray();
+
     /// <summary>#243: the items that could not be checked for a reason on this machine, each named in the summary.</summary>
     public IReadOnlyList<LinuxUpdateItemResult> LocalUncheckedItems => Items.Where(item => item.Unchecked && item.LocalReason).ToArray();
     /// <summary>#242: the games this pass left alone because they were running (each once): the background loop updates
@@ -91,6 +100,11 @@ public sealed record LinuxUpdateAllResult(IReadOnlyList<LinuxUpdateItemResult> I
 public sealed record LinuxUpdateCheckPassResult(IReadOnlyDictionary<DetectedGame, bool> Games, int NotChecked)
 {
     public bool CutShort => NotChecked > 0;
+
+    /// <summary>#325 (upstream 2.9.6.10 Update All's tooltip): for each game with an update, every component that has one, in
+    /// Update All's order.</summary>
+    public IReadOnlyDictionary<DetectedGame, IReadOnlyList<ManagedComponentKind>> Updates { get; init; } =
+        new Dictionary<DetectedGame, IReadOnlyList<ManagedComponentKind>>(ReferenceEqualityComparer.Instance);
 }
 
 public interface ILinuxManagedUpdateBackend
@@ -424,10 +438,11 @@ public sealed class LinuxUpdateAllService
             gated = true;
             if (InsideCheckGateForTesting is { } inside) await inside().ConfigureAwait(false);
             var found = new Dictionary<DetectedGame, bool>(ReferenceEqualityComparer.Instance);
+            var updates = new Dictionary<DetectedGame, IReadOnlyList<ManagedComponentKind>>(ReferenceEqualityComparer.Instance); // #325
             for (var i = 0; i < games.Count; i++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (stop?.Invoke() == true) return new LinuxUpdateCheckPassResult(found, games.Count - i);
+                if (stop?.Invoke() == true) return new LinuxUpdateCheckPassResult(found, games.Count - i) { Updates = updates };
                 var game = games[i];
                 var targets = _records.FindAll(game)
                     .Where(record => IsSupported(record.Component))
@@ -443,6 +458,7 @@ public sealed class LinuxUpdateAllService
                 }
                 var files = await indexedFiles(game, cancellationToken).ConfigureAwait(false);
                 bool update = false, unknown = false;
+                var withUpdate = new List<ManagedComponentKind>();
                 foreach (var component in targets)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
@@ -452,7 +468,8 @@ public sealed class LinuxUpdateAllService
                         if (check.Managed && check.UpdateAvailable && check.HeldBy is null && !check.Blocked)
                         {
                             update = true;
-                            break; // one is enough for the count
+                            withUpdate.Add(component); // #325: every one, for the tooltip's list (the count needs one)
+                            continue;
                         }
                         unknown |= check.Managed && check.CouldNotCheck;
                     }
@@ -467,8 +484,9 @@ public sealed class LinuxUpdateAllService
                     }
                 }
                 if (update || !unknown) found[game] = update;
+                if (withUpdate.Count > 0) updates[game] = withUpdate;
             }
-            return new LinuxUpdateCheckPassResult(found, 0);
+            return new LinuxUpdateCheckPassResult(found, 0) { Updates = updates };
         }
         finally
         {

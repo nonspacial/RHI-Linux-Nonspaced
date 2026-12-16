@@ -20,11 +20,14 @@ namespace RHI.Platform.Linux.Paths;
 /// </summary>
 public sealed class UpdateInclusionStore : IGameStateStore
 {
-    /// <summary>The components Settings can leave out for every game (upstream's six).</summary>
+    /// <summary>
+    /// The components Settings can leave out for every game, in upstream 2.9.6.10's two lists of four (#325: DXVK and Luma
+    /// joined; DXVK is RHI Linux's DXVK HDR build).
+    /// </summary>
     public static readonly IReadOnlyList<ManagedComponentKind> GlobalComponents =
     [
-        ManagedComponentKind.ReShade, ManagedComponentKind.RenoDX, ManagedComponentKind.ReLimiter,
-        ManagedComponentKind.DisplayCommander, ManagedComponentKind.OptiScaler, ManagedComponentKind.REFramework
+        ManagedComponentKind.ReShade, ManagedComponentKind.RenoDX, ManagedComponentKind.ReLimiter, ManagedComponentKind.DisplayCommander,
+        ManagedComponentKind.OptiScaler, ManagedComponentKind.REFramework, ManagedComponentKind.DxvkHdr, ManagedComponentKind.LumaFramework
     ];
 
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
@@ -84,6 +87,8 @@ public sealed class UpdateInclusionStore : IGameStateStore
         if (settings.GlobalSkipDisplayCommanderUpdates) skips.Add(ManagedComponentKind.DisplayCommander);
         if (settings.GlobalSkipOptiScalerUpdates) skips.Add(ManagedComponentKind.OptiScaler);
         if (settings.GlobalSkipReFrameworkUpdates) skips.Add(ManagedComponentKind.REFramework);
+        if (settings.GlobalSkipDxvkUpdates) skips.Add(ManagedComponentKind.DxvkHdr); // #325
+        if (settings.GlobalSkipLumaUpdates) skips.Add(ManagedComponentKind.LumaFramework); // #325
         return skips;
     }
 

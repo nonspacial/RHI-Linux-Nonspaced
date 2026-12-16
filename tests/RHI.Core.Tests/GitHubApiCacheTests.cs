@@ -33,6 +33,37 @@ public sealed class GitHubApiCacheTests : IDisposable
 
     private string CachePath => Path.Combine(_root, "cache", GitHubApiCacheStore.FileName);
 
+    /// <summary>#327: the cache file is gzip on disk; its JSON.</summary>
+    private async Task<string> CacheTextAsync()
+    {
+        var bytes = await File.ReadAllBytesAsync(CachePath);
+        Assert.True(bytes.Length >= 2 && bytes[0] == 0x1f && bytes[1] == 0x8b, "the cache is saved compressed");
+        using var gzip = new System.IO.Compression.GZipStream(new MemoryStream(bytes), System.IO.Compression.CompressionMode.Decompress);
+        return await new StreamReader(gzip).ReadToEndAsync();
+    }
+
+    // #327 (upstream 2.9.6.6): the cache is kept compressed on disk, a plain file an older build wrote still reads, and the
+    // next save compresses it. Mutant: the store without compressed: true writes plain JSON and fails here.
+    [Fact]
+    public async Task Cache_IsCompressedOnDisk_AndAPlainFileFromAnOlderBuildStillReads()
+    {
+        var entry = new GitHubApiCacheEntry
+        {
+            Url = ReleasesUrl, Accept = "application/vnd.github+json", ETag = "\"etag-1\"", SavedUtc = _now, Body = new string('x', 20_000),
+        };
+        var plain = System.Text.Json.JsonSerializer.Serialize(new GitHubApiCacheFile { Version = 1, Entries = [entry] });
+        Directory.CreateDirectory(Path.GetDirectoryName(CachePath)!);
+        await File.WriteAllTextAsync(CachePath, plain);
+        var store = new GitHubApiCacheStore(CachePath);
+        Assert.Equal(ReleasesUrl, Assert.Single(store.Load(_now)).Url); // an older build's plain JSON
+
+        store.Save([entry]);
+
+        Assert.Contains("etag-1", await CacheTextAsync(), StringComparison.Ordinal);
+        Assert.True(new FileInfo(CachePath).Length < plain.Length / 10, "compressed on disk");
+        Assert.Equal(entry.Body, Assert.Single(new GitHubApiCacheStore(CachePath).Load(_now)).Body);
+    }
+
     private GitHubConditionalCacheHandler Handler(HttpMessageHandler inner, bool persisted = true, TimeSpan? apiTimeout = null)
         => new(inner, () => _now, persisted ? new GitHubApiCacheStore(CachePath) : null, apiTimeout, persistDelay: TimeSpan.FromHours(1));
 
@@ -214,7 +245,7 @@ public sealed class GitHubApiCacheTests : IDisposable
         }
         cache.Flush();
 
-        using var file = JsonDocument.Parse(await File.ReadAllTextAsync(CachePath)); // the file itself, not a capped load
+        using var file = JsonDocument.Parse(await CacheTextAsync()); // the file itself, not a capped load
         var urls = file.RootElement.GetProperty("entries").EnumerateArray().Select(entry => entry.GetProperty("url").GetString()).ToList();
         Assert.Equal(512, urls.Count);
         Assert.DoesNotContain("https://api.github.com/repos/rhi-tests/r0/releases", urls);
@@ -323,7 +354,7 @@ public sealed class GitHubApiCacheTests : IDisposable
         cache.Flush();
 
         Assert.Equal(token, Assert.Single(github.Requests).Authorization?.Parameter); // the token was in play
-        var text = await File.ReadAllTextAsync(CachePath);
+        var text = await CacheTextAsync();
         Assert.Contains("etag-1", text, StringComparison.Ordinal);
         Assert.DoesNotContain(token, text, StringComparison.Ordinal);
         Assert.DoesNotContain("Bearer", text, StringComparison.OrdinalIgnoreCase);
@@ -613,7 +644,7 @@ public sealed class GitHubApiCacheTests : IDisposable
         }
 
         // Disposing the client writes the batched save.
-        using var saved = JsonDocument.Parse(await File.ReadAllTextAsync(CachePath));
+        using var saved = JsonDocument.Parse(await CacheTextAsync());
         Assert.Equal(ReleasesUrl, saved.RootElement.GetProperty("entries")[0].GetProperty("url").GetString());
     }
 

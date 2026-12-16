@@ -113,6 +113,8 @@ public sealed class UpdateCheckCouldNotCheckTests
             settings.GlobalSkipDisplayCommanderUpdates = kind == ManagedComponentKind.DisplayCommander;
             settings.GlobalSkipOptiScalerUpdates = kind == ManagedComponentKind.OptiScaler;
             settings.GlobalSkipReFrameworkUpdates = kind == ManagedComponentKind.REFramework;
+            settings.GlobalSkipDxvkUpdates = kind == ManagedComponentKind.DxvkHdr; // #325
+            settings.GlobalSkipLumaUpdates = kind == ManagedComponentKind.LumaFramework; // #325
             fx.Vm.Settings.SaveLinuxSettings(settings);
         }
 

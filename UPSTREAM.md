@@ -3260,7 +3260,7 @@ Not ported here:
 
 - **What you get.** `rhi-cli`, shipped beside RHI in the AppImage, the `.tar.gz`, the `.deb` and the `.rpm`, drives the running RHI the way upstream's `RHI.Cli.exe` does: one request, one JSON reply, the same commands, options, error codes and exit codes (0 ok, 1 error, 2 usage, 3 not running, 4 timeout, 5 busy / loading), and replies with upstream's field names, types and nesting (checked against fixtures written from upstream's code, `tests/RHI.Core.Tests/Fixtures/cli-contract`), so upstream's docs and agent skill carry over. RHI does the work through the code its buttons run (the component rows' questions, install and removal steps, Play, Remove from RHI, Edit game, Clear cache), behind the same operation gate (one change at a time; a second gets `busy`, and `ping` says what is running). `--start` starts RHI minimised (`RHI --minimized`) and waits until its game list is ready; `rhi-cli mcp --start` is the stdio MCP server with upstream's 54 tools under upstream's names and schemas; `rhi-cli skill --install` writes the agent skill (`skills/rhi-cli/SKILL.md`, stamped with the version and the command) to `~/.agents/skills` and, when they exist, Claude Code's (`$CLAUDE_CONFIG_DIR` or `~/.claude`), GitHub Copilot's (`~/.copilot`) and Cursor's (`~/.cursor`) skills folders, the same folders upstream uses (home-folder dotfolders on Linux too); `--uninstall` removes only a file whose front matter says `name: rhi-cli`. Settings › General › **RHI.Cli (scripts and agents)** (upstream's Off / On row, under Controller support) is on by default as upstream; Off stops the socket at once, and a request still waiting for RHI's window then never runs.
 - **What runs.** `ping`, `describe`, `list`, `status`, `report`; `install` / `uninstall` of upstream's components (reshade, renodx, luma, relimiter, display-commander, optiscaler, re-framework, dof-fix) and Extras (ultimate-asi-loader, hsf, rtx-encore, dlss-enabler, universal-mfg-unlocker, mfg-unlock, 20-30-fg-unlock) under upstream's names, plus RHI Linux's renodx-upgrade and dx9-hdr rows; `neural-rendering` with `--method` (gitc-uplift by default, shortfuse-dlss-tool, dlss5-tool, dlss5-feeder), one method at a time (see the deviations below); `bulk-install` / `bulk-uninstall` (a name that matches no game is one failed entry; the rest still run); `launch` (the Play button's own path: the reply says whether the game started; Play waits while rhi-cli is changing that game's files); `check-updates`, `update <game>`, `update --all` (hidden games left out, as Update All); `dlss versions | status | swap | quick-apply | restore | batch-deploy` (`latest` is the manifest's newest, Streamline's too; every version is checked before any file changes); `shaders list | select | deploy | remove`; `display-mode list | set | enable | disable | options | add | edit | rename | move | delete | custom` (2.9.6.3's "switch display modes from a script": one game or every game, `Off` included; an edit is checked whole before anything changes); `settings` and `settings set --language / --default-dlss-sr|rr|fg / --restart`; `game hide | unhide | pin | unpin | launch-args | add | size | remove | set-folder | reset-folder`; `refresh`; `cache clear staging`. As upstream, a bulk changed entry is the game, its store and the status (a component install adds its version and file). `game reset-folder` resets only the folder and patch target Edit game set (the launch command, name, wiki name and bitness stay; a game without a folder change is `changed: false`). `game remove --uninstall-components` refuses a running game, and when a removal is refused or fails the game stays in the library, the reply names what is left, and `uninstalled` lists only what was removed. Installs ask what the row asks first, for the OptiScaler version the row would install (the game's choice, else Settings › Components › OptiScaler › Default version) (manifest warnings, install notices, the DX9 HDR, F5 and Control UE confirmations, one shared step with the row): without `--force` the request replies `needs_confirmation` with RHI's question and nothing changes; with `--force` it goes ahead. No dialog opens for a request, and a click in RHI's window at the same moment still gets its own dialog (the request's answer is async-local). A component that is installed and current runs nothing (`changed: false`); one with an update is updated. Flags are `true` or `false` and nothing else (`usage`; the MCP server checks every argument against the tool's schema first and answers a wrong type with a JSON-RPC error, then carries on). Names match upstream's rule (case and anything that isn't a letter or digit ignored), and a game name must be the one RHI shows: a partial name is never acted on, the hint lists close names, and two stores need `--store`.
-- **Linux deviations.** Transport: a Unix domain socket `$XDG_RUNTIME_DIR/rhi-linux/control.sock` where upstream has a named pipe restricted to the Windows account. `$XDG_RUNTIME_DIR` must be set, ours and closed to everyone else (systemd's `/run/user/<uid>`, mode 0700), and the control folder exactly mode 0700; without such a folder RHI doesn't listen (the Settings row says why) and rhi-cli says why: no fallback to a persistent folder. The socket is mode 0600; both ends check the uid at the other end with `SO_PEERCRED`, so RHI serves only its own user and rhi-cli talks only to its own user's RHI (upstream's `PipeOptions.CurrentUserOnly`); a refused peer gets no reply at all. The listening RHI holds `control.lock` (flock) from before it binds until it has removed the socket: whoever holds it is the live listener, a socket nobody holds it for is stale and replaced, and a live RHI whose connection queue is full is `busy` (exit 5), as upstream's pipe with every instance taken. Upstream's other limits stay: a request is at most 64 KiB, read within 5 s, replies are written under their own timeout, at most 4 requests run at once (more get `busy`), and only one RHI per user listens. The reason the Settings row gives when RHI can't listen is shown in RHI's language (its phrases are `platform|` lines in the language files; the path stays as it is); rhi-cli prints it in English. Commands can't start programs (launch goes through the game's own Play path; `--start` starts only the RHI that ships with this rhi-cli: from an AppImage the image whose FUSE mount rhi-cli runs from, checked against the mount and its running runtime, otherwise the `RHI` beside rhi-cli, never an inherited path; changing rhi-cli's environment or `PATH` already takes running as this user, who can start any program anyway, so that is outside what this guards), and they only write into game folders and RHI's own data, through the same code as the buttons; `game add` and `game set-folder` take a game folder or `.exe` and refuse `$HOME`, `/` and the other roots Add game and Edit game refuse. `skill --install` writes through a randomly named temporary file created exclusively (O_EXCL), then renames it. `access_denied` means the socket isn't private (upstream: Admin Mode; RHI Linux never runs elevated). The executable is `rhi-cli` (`/usr/bin/rhi-cli` from the `.deb` / `.rpm`, `~/.local/bin/rhi-cli` from `install-user.sh`, `rhi-cli` in the `.tar.gz` folder, `RHI-Linux-….AppImage --cli` or a symlink to the AppImage named `rhi-cli`); `--start` from an AppImage starts the AppImage itself, since its mount goes away when rhi-cli exits. The skill's "finding the CLI" section and examples are Linux's (no PowerShell or registry). `report` returns RHI Linux's masked Markdown report in `report` (with `format: "markdown"`), where upstream returns its report as JSON. `dlss status` reports the game's DLSS presets from its own NVIDIA settings (RHI Linux passes them as launch variables), with `nvapiSupported: false` (no driver profile under Wine/Proton), and `dlss restore` leaves them as chosen (`presetsReset: false`). `settings` answers null for the settings RHI Linux doesn't have (beta updates, driver branch, Components to check, default render scales; ReShade's startup banner since #349); `settings` reports the language in use; `settings set --language` takes a language file's code first (so a drop-in `pt.json` is `pt`), English by any of its codes (`en`, `en-US`), then upstream's names. A language that isn't the one RHI started in needs a restart, as Settings' Restart now says (`restartRequired: true`), and `--restart` then starts RHI again once the reply is sent (`restarting: true`), but never while an operation or an rhi-cli launch is running: then `restarting: false`, `problems` says what is running, and the saved language shows at the next start; the other settings apply at once and need none. `game set-folder` moves RHI's installed mods with the game only with `--move-mods`, as Edit game asks; RHI Linux can't leave them behind, so a game with RHI components needs it. `cache clear staging` empties RHI's download cache (Settings › Folders and logs › Clear cache). RHI's messages in replies are English, whatever language RHI's window uses, as upstream's CLI output.
+- **Linux deviations.** Transport: a Unix domain socket `$XDG_RUNTIME_DIR/rhi-linux/control.sock` where upstream has a named pipe restricted to the Windows account. `$XDG_RUNTIME_DIR` must be set, ours and closed to everyone else (systemd's `/run/user/<uid>`, mode 0700), and the control folder exactly mode 0700; without such a folder RHI doesn't listen (the Settings row says why) and rhi-cli says why: no fallback to a persistent folder. The socket is mode 0600; both ends check the uid at the other end with `SO_PEERCRED`, so RHI serves only its own user and rhi-cli talks only to its own user's RHI (upstream's `PipeOptions.CurrentUserOnly`); a refused peer gets no reply at all. The listening RHI holds `control.lock` (flock) from before it binds until it has removed the socket: whoever holds it is the live listener, a socket nobody holds it for is stale and replaced, and a live RHI whose connection queue is full is `busy` (exit 5), as upstream's pipe with every instance taken. Upstream's other limits stay: a request is at most 64 KiB, read within 5 s, replies are written under their own timeout, at most 4 requests run at once (more get `busy`), and only one RHI per user listens. The reason the Settings row gives when RHI can't listen is shown in RHI's language (its phrases are `platform|` lines in the language files; the path stays as it is); rhi-cli prints it in English. Commands can't start programs (launch goes through the game's own Play path; `--start` starts only the RHI that ships with this rhi-cli: from an AppImage the image whose FUSE mount rhi-cli runs from, checked against the mount and its running runtime, otherwise the `RHI` beside rhi-cli, never an inherited path; changing rhi-cli's environment or `PATH` already takes running as this user, who can start any program anyway, so that is outside what this guards), and they only write into game folders and RHI's own data, through the same code as the buttons; `game add` and `game set-folder` take a game folder or `.exe` and refuse `$HOME`, `/` and the other roots Add game and Edit game refuse. `skill --install` writes through a randomly named temporary file created exclusively (O_EXCL), then renames it. `access_denied` means the socket isn't private (upstream: Admin Mode; RHI Linux never runs elevated). The executable is `rhi-cli` (`/usr/bin/rhi-cli` from the `.deb` / `.rpm`, `~/.local/bin/rhi-cli` from `install-user.sh`, `rhi-cli` in the `.tar.gz` folder, `RHI-Linux-….AppImage --cli` or a symlink to the AppImage named `rhi-cli`); `--start` from an AppImage starts the AppImage itself, since its mount goes away when rhi-cli exits. The skill's "finding the CLI" section and examples are Linux's (no PowerShell or registry). `report` returns RHI Linux's masked Markdown report in `report` (with `format: "markdown"`), where upstream returns its report as JSON. `dlss status` reports the game's DLSS presets from its own NVIDIA settings (RHI Linux passes them as launch variables), with `nvapiSupported: false` (no driver profile under Wine/Proton), and `dlss restore` leaves them as chosen (`presetsReset: false`). `settings` answers null for the settings RHI Linux doesn't have (beta updates, driver branch, default render scales; ReShade's startup banner answers since #349, Components to check's DXVK and Luma since #325); `settings` reports the language in use; `settings set --language` takes a language file's code first (so a drop-in `pt.json` is `pt`), English by any of its codes (`en`, `en-US`), then upstream's names. A language that isn't the one RHI started in needs a restart, as Settings' Restart now says (`restartRequired: true`), and `--restart` then starts RHI again once the reply is sent (`restarting: true`), but never while an operation or an rhi-cli launch is running: then `restarting: false`, `problems` says what is running, and the saved language shows at the next start; the other settings apply at once and need none. `game set-folder` moves RHI's installed mods with the game only with `--move-mods`, as Edit game asks; RHI Linux can't leave them behind, so a game with RHI components needs it. `cache clear staging` empties RHI's download cache (Settings › Folders and logs › Clear cache). RHI's messages in replies are English, whatever language RHI's window uses, as upstream's CLI output.
 - **Linux deviations in what a request does** (review round 4: simpler and safe where upstream's behaviour needs undo RHI Linux can't give).
   - *An Extra already installed.* Upstream's `install <extra>` reinstalls an Extra that is already in the game (`reinstalled: true`), and `bulk-install --reinstall` does too. RHI Linux leaves an Extra its record says it installed exactly as it is and answers `changed: false` (bulk: `unchanged`); `update` updates it. Why: RHI Linux's Extras (HSF, RenoDX Upgrade, Ultimate ASI Loader, DLSS Enabler, RTX Encore, Universal MFG Unlocker and the others) have no in-place reinstall that is safe for every one of them, and a remove-then-install loses the Extra and its settings when the download then fails.
   - *Switching Neural Rendering method.* Upstream's `install neural-rendering --method X` removes the installed method and installs X. RHI Linux answers `usage` while another method is installed (a DX11 Bridge installed on its own counts), names it and says to run `uninstall neural-rendering` first, and changes nothing; `uninstall neural-rendering` removes the method and what came with it (the DLSS5 Tool's DX11 Bridge). Why: the switch needs a removal that can't be undone if the new method's install then fails. The window's Neural Rendering section is unchanged.
@@ -3292,7 +3292,7 @@ Linux deviations:
 
 Not ported (Windows-only, or a later lane):
 
-- Upstream's Windows HDR / Change resolution / Minimise while a game runs / Display layout rows of When a game starts (Windows display APIs; Minimise is the platform lane's), Driver updates and Profiles (NVIDIA's Windows driver installer and NVAPI profiles), the RHI overlay card (no RHI overlay on Linux), Backup and restore, ZeroHook (a Windows PowerShell tool) and Data location (the platform lane, #321–#326). Each has its place in the table below.
+- Upstream's Windows HDR / Change resolution / Minimise while a game runs / Display layout rows of When a game starts (Windows display APIs; Minimise is the platform lane's), Driver updates and Profiles (NVIDIA's Windows driver installer and NVAPI profiles), the RHI overlay card (no RHI overlay on Linux), ZeroHook (a Windows PowerShell tool) and Data location (the platform lane, #321–#326). Each has its place in the table below.
 
 Where cards from other lanes go (so they slot in when they merge):
 
@@ -3302,7 +3302,8 @@ Where cards from other lanes go (so they slot in when they merge):
 | Update rows (Get beta updates, Back to stable, Update Now, install note) | platform (#323) | General › Updates, left column, in the RHI-Linux updates block — merged |
 | Minimise while a game runs | platform | Launch & presets › When a game starts, right column (upstream: "RHI's window") |
 | Data location | platform (#321) | Tools & Maintenance, after Game library, before Tools, in two columns as upstream — merged |
-| Backup and restore / ZeroHook | — | Tools & Maintenance, after Game library (Backup, then ZeroHook) |
+| Backup and restore | platform-rest (#322) | Tools & Maintenance, after Game library, before Data location — merged |
+| ZeroHook | — | Tools & Maintenance, after Backup and restore |
 | Monitors / Colour / DLDSR / RTX Video | platform | Displays, in that order (the section then shows) |
 | Tune presets | tune (#347) | Launch & presets, after Display modes — merged |
 | Custom DLLs (opens the custom DLL folder) | tune (#348) | Tools & Maintenance › Tools, after Open data — merged |
@@ -4257,6 +4258,178 @@ Linux deviations:
   - *DLSS Enabler shown as OptiScaler*: lane fixes-components (#366).
   - *Install failing when a newer release couldn't be downloaded*: Linux deviation, kept. Upstream installs the build it staged before; RHI Linux installs only the release it just resolved and verified, and changes nothing when GitHub can't be reached (`SwitchVersion_WithGitHubUnreachable_RemovesNothing`).
 - **Does not apply, Refresh deleting RHI's backups in OptiScaler games** (2.9.6.10). Refresh rescans; a `.original` backup is removed only by its component's own removal.
+
+## Parity notes (upstream 2.9.5–2.9.6.10, lane platform-rest)
+
+### #322 — Backup and restore (2.9.5)
+
+What you get, as upstream:
+
+- Settings › Tools & Maintenance › **Backup and restore**, after Game library and before Data location, in two columns:
+  Backup folder with Choose folder…, Automatic backups (Off / On) and the last backup's line on the left; Back up now,
+  Restore from a backup… and Open folder, and what they did, on the right. Upstream's words and tips.
+- Choosing the first folder turns automatic backups on and makes a backup. Automatic backups run after the first scan
+  of a start, at most once a day and only when something changed (a fingerprint of the stores' sizes and times, the
+  games, what is installed in them and their settings files), and keep the newest 5 `RHI-backup-*.rhibackup`.
+- A backup (a zip: `backup.json`, `rhi/<config|data|state>/…`, `games/<n>/…`) holds RHI's settings, every per-game
+  choice, presets, custom builds, chosen artwork, notes and play time, what RHI installed in each game, and the
+  games' own settings files (ReShade.ini and the preset it names, ReShade2.ini, relimiter.ini, DisplayCommander.ini,
+  OptiScaler.ini, HSF.ini, dxvk.conf; Linux adds Luma.toml). It is written beside its name and renamed into place.
+- Restore from a backup… checks the file, says when it was made and what is in it, and on Restore and restart RHI
+  restarts and applies it before reading any setting. After the first scan the review lists each game in the backup
+  with what was installed (ticked when the game is here and it isn't installed now), its settings files, and the games
+  not found; Restore installs the ticked ones game by game in upstream's order, then puts the settings files back,
+  keeping the ones already in the folder; Don't restore keeps the settings; Later asks at the next start. Extras are
+  not installed again, as upstream.
+
+Linux deviations:
+
+- **Every RHI store is listed** (`BackupStores`): included, or excluded with its reason (secrets, `backup.json`, caches,
+  logs, this PC's launcher and Steam file changes, journal, instances, install records). `BackupRestoreTests`
+  reads every store path the source builds from RHI's config, data and state folders and fails on one in neither list,
+  so a store another lane adds (Tune presets, ReShade's files, extras-fg, Spotlight's layout and notes: Spotlight's are in)
+  is put in one of them, one line, before it ships.
+- **Never in a backup:** a Wine prefix or any game file (a game's settings files only, by name, at most 1 MB, never
+  through a link; tested on a library with prefixes, DLLs, exes and paks), downloads and caches (`RhiCache`), and install
+  records. Upstream never restores install records either: the review installs again through the normal install code, so
+  a record only ever stands for files RHI placed and finds (start-up recovery's and Shift + Refresh's rule, #345).
+- **A restore is one recorded transaction** (`RhiRestore`), and a backup is untrusted input: every entry is checked and
+  staged first (a planted token, install record or path outside RHI's folders is ignored), the files it replaces are
+  copied to `state/before-restore/<time>` (the newest 3 kept; upstream: `Backups\before-restore-<time>`), a record names
+  each target with the hash of what the restore writes and of its copy before anything changes, each file is replaced
+  atomically by a rename (never written through a link; a folder this PC doesn't have yet, such as `data/` on a new PC,
+  is made one level at a time and synced, after the root and every level already there are checked, and each new level
+  is looked at again before the next), and a failure or a crash halfway puts every target back (the next start does it
+  before reading any store). Threat model: a backup file is untrusted; another process of the same user racing these
+  checks is not defended against, since it could rewrite `~/.config/rhi-linux` directly (no descriptor-relative writes).
+- **Links:** the whole target path is checked, the leaf included, at staging, right before each write and in the
+  rollback. A folder link inside RHI's folders refuses the restore; a store that is a link here (a settings.json kept in a
+  dotfiles repository) is left as it is, never written through, and the review lists it.
+- **A rollback that can't finish keeps its record and its copies**, with what is left, and RHI then opens no store
+  (what it staged is dropped: nothing days old is ever applied). Every start checks for the record before it registers
+  as RHI's instance or opens its control socket, so a second launch (or rhi-cli's) stops at the same place. It shows a
+  small window that names the problem (a folder it can't write, a copy that's gone, a record it can't read) and offers
+  **Try again** and **Keep things as they are now** (asked once more; the record goes, checked, and the copies stay in
+  `before-restore`); for the backup's state the user restores the backup file again, which checks it afresh. Each choice
+  takes the start-up barrier and reads the record again under it: one another window changed or settled meanwhile is
+  shown, not acted on, and no start reads a store while a choice runs. Each choice is logged. A target is put back only
+  while it still holds what the restore wrote, so a file the user changed since (to fix the folder, say) is kept.
+- **A start-up barrier** (`state/restore-startup.lock`, a flock) is taken by every starting RHI before it opens any store
+  and held across the restore's recovery and apply, so a second window never reads a store halfway through a restore. A
+  start that can't take it within 3 minutes doesn't start and says why.
+- **Another PC's folders:** the stores that name folders (settings.json, game-library.json, xbox-folders.json,
+  screenshot_folders.json) keep only the folders that exist here. Existence is not identity: a hand-added game and a
+  game's Edit game folders (root, binaries, executable) come back only when this PC's library has the same ones; one
+  whose folder is missing, or is here but this PC's library doesn't have it for that game (it may hold another game), is
+  left out (its name, bitness and the rest stay) and the review lists it to set again. A hand-added game counts as this
+  PC's only when this PC has one with the same name, folder and executable: two games in one folder stay two games.
+  Games are matched by their store's id first (a Steam AppID or Heroic app name is the same on every PC), then by name
+  and store, then by a name only one game has; never by folder.
+- **Refusals:** while a game runs (any game in the library, safe mode included: wider than upstream, as the data move,
+  #321), while RHI is busy (the operation gate), asked again after the confirmation. From the moment it takes the gate,
+  before it copies the backup, until the restart RHI starts no game (Play, rhi-cli launch, shortcuts, safe mode say why);
+  a staging that fails gives the gate and launches back. With another RHI window open the
+  start keeps the restore for later and says so.
+- A game's settings files are only the named ones (at the depth they live, OptiScaler.ini in its `OptiScaler` folder,
+  Gyro4All's in `Gyro4All`; w15/extras-fg adds dlss-enabler.ini and Gyro4All's ini), and the preset a backed-up
+  ReShade.ini names, inside the game's folder; any other `.ini` in a backup is ignored.
+- The review installs through rhi-cli's install path (#329), finding each game again by its library key, and never answers a question for the user: an install that
+  would ask (a manifest warning, a notice) is listed as not installed, with the question. DXVK in a backup is RHI
+  Linux's DXVK HDR build.
+- The backup folder, automatic backups and the last backup are in `backup.json` (not settings.json, which the Settings
+  page rebuilds), and never in a backup: a new PC chooses its own folder. Upstream warns about a folder on the Windows
+  drive; RHI Linux warns about one inside RHI's own data.
+- Tune (#347): `tune-presets.json` is backed up, and a restore brings its presets back but keeps this PC's tuned games
+  (`KeepFromThisPc`): a tuned game names pre-Tune copies of this PC's game files (`data/tune-backups`, never in a backup),
+  so a tuned game from a backup would send Untune and Uninstall game looking for copies that aren't there. On a new PC no
+  game is tuned; on the same PC the games tuned now stay tuned, with their copies. The merge runs under Tune's own lock
+  (`tune-presets.json.lock`), so Tune can't write between the read and the restore. A damaged Tune file, in the backup or
+  here (`[]`, cut-off JSON, or anything Tune's own loader refuses, such as `"Presets":42`), or a lock Tune keeps, leaves
+  this PC's file as it is, and the review lists it. The backup's file, this PC's and the merge are each loaded through
+  Tune's loader (`TunePresetFile.CanLoad`, registered with `RestoreLoadChecks` at start); a merged store with no loader
+  registered is refused. The Extras view (extras-view.json) and
+  RTX Encore presets are backed up, and so are your own ReShade.ini files (`data/inis/reshade-inis`, #349); the No
+  Addons pass's per-game marks (`state/no-addon-reshade.json`) stay this PC's; HSF's keys are in each game's HSF.ini; Spotlight's notes (game_notes.json) and layout,
+  the collections (game-library.json) and the sort order (settings.json) were already in.
+
+Not ported:
+
+- Restore from a backup on the welcome screen: RHI Linux has no first-run welcome yet (#335); it calls the same
+  `BackupPresenter.RestoreAsync`.
+- NVIDIA driver settings: there is no NVIDIA driver profile under Wine/Proton; each game's NVIDIA settings are RHI's own
+  launch-variable settings (#211, #373), in the library and settings, so they come back with the per-game choices.
+
+### #325 — Update All: what it will update, what it didn't, DXVK and Luma, Defer while gaming (2.9.6.7, 2.9.6.10)
+
+- As upstream, pointing at Update All lists each game and its updates ("Lies of P: ReShade, RenoDX", by name, 20 games
+  then "…and N more") under the count. The library check pass now checks every component of a game (it stopped at the
+  first update), and a game's own analysis fills its line too.
+- After a manual Update All, "Some updates weren't installed" lists each update that failed, was deferred because the
+  game runs, or is held by another mod, with the reason. What the update inclusion leaves out and what could not be
+  checked are not in it (no update is known for those); rhi-cli's `update` already lists `notUpdated`.
+- Settings › General › Updates › **Components to check** is upstream's two lists of four, with **DXVK** and **Luma**.
+  Off: never checked or updated in any game; the DXVK HDR and Luma ⚙s have the per-game Update All row (#331).
+  rhi-cli: `settings set --check-dxvk` / `--check-luma`, and `settings get` answers `checkDxvkUpdates` /
+  `checkLumaUpdates`. Linux deviation: RHI Linux's DXVK is its DXVK HDR build (Wine and Proton run Direct3D through their
+  own DXVK). `game overrides --exclude-updates` stays not_available with the rest of `game overrides` (#331).
+- **Defer while gaming** (Automatic updates, off by default): the background component pass (with Follow newest and the
+  Launchpad order) and the library check loop wait while a game RHI launched runs, and run once it closes, or at once when
+  the setting is turned off; a held pass doesn't move "Last checked". Checks the user asks for (Update All, Refresh) are
+  never held. Linux deviation: RHI Linux often hands a launch to Steam, Heroic or Lutris, so "a game launched through
+  RHI" is watched with the running probe Update All uses (the executable on a process's command line), from the launch
+  until it closes, or until it hasn't shown up within three minutes (`LaunchedGameWatch`, as Play activity; a relaunch
+  while it looks keeps its own start). A hold lasts at most 6 hours a game session: a game RHI never sees close never
+  stops updates for ever. After the cap RHI keeps watching until that session ends, so the next game session is held
+  again. RHI Linux's
+  own update check and the NVIDIA driver check run at start only, so there is nothing periodic of theirs to hold.
+
+### #327 — Speed-ups (2.9.6.3, 2.9.6.4, 2.9.6.6)
+
+Measured on the nested virtual KWin (Mesa llvmpipe, isolated HOME, 120 Steam games with covers), the build before these
+items and after, the same steps (`.scratch/w15/platform-rest/proof/measure.sh`):
+
+| | Before | After |
+| --- | --- | --- |
+| Start to game list (log line) | 5407, 5510 ms | 5079 ms |
+| Game switch (5 games) | 1027–1064 ms | 1023–1060 ms |
+| RSS after 10 minutes (Classic) | 537 MB | 529 MB |
+| GitHub cache on disk | 3,891,289 bytes | 297,937 bytes |
+
+The switch is almost all one wait: those test games have no PE imports, so each waits the PCGamingWiki fallback's
+1 s selection budget (#102; the log's stage timings: probe 1002 ms, everything else under 70 ms). Real games whose
+executable says its API don't take that path. Start and memory are within run-to-run noise.
+
+Ported:
+
+- **GitHub cache compressed on disk** (upstream 2.9.6.6): `github-api-cache.json` is gzip (JsonFileStore's compressed
+  option); a plain file an older build wrote still reads, and the next save compresses it.
+- **120 covers kept** (upstream 2.9.6.3): Spotlight's shelf keeps the covers it showed last, at most 120, instead of every
+  cover it decoded (they already load off the UI thread).
+- **Timings in the log:** "library listed N ms after start" at every start, and with verbose logging each analysis's
+  time by stage (index, probe, prepare, derive), so these can be measured again.
+
+Already so on Linux (checked): the game list appears without reading any game's component files (DLSS files, ReLimiter,
+DOF Fix, config folders: read for the selected game only, off the UI thread, by its analysis); the catalogues load once
+(the upstream manifest fetched once per run, pcgw_data.json one shared background load, the RenoDX databases cached); the game list's search waits for a pause in typing; covers decode in the background;
+DLL identity checks stream the file (#34); a game's file index is built once per selection and shared by every
+consumer;
+the component rows are rebuilt once per published analysis; the GitHub API answers are batched to disk (#244) and
+asked compressed (#324).
+
+Not ported:
+
+- DLSS scans skipping asset folders: upstream prunes them in its own DLSS walk. RHI Linux has no separate DLSS walk: one
+  file index serves every detector, and some read those folders (ReShade's `reshade-shaders`, `Saved` configs), so
+  pruning it would change detection.
+- Update checks several at a time: #324 keeps one update check at a time on Linux, and a pass checks its components in
+  order through backends that share the GitHub cache and the pulled-release holds; running them together needs those
+  made safe for it first. A later ticket.
+- Upstream's packaging (ReadyToRun without single-file extraction), NVAPI profile lookups, WMI, the Task Scheduler and
+  Windows registry items: Windows-only. Settings › Displays reading the monitors in the background is the driver-displays
+  lane's (#371).
+- Hidden Tabs / Spotlight sections built when opened: on Linux each section is a part of the window, shown or hidden, and
+  its content comes from the selected game's analysis, which every layout shares. A switch measured above spends under
+  70 ms outside the wiki wait, so building sections later wouldn't make it faster; not changed.
 
 ## Parity notes (upstream 2.9.5–2.9.6.10, lane reshade)
 

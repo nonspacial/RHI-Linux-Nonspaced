@@ -103,6 +103,7 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
         NotifyUxSettings();
         Runtime?.NotifyLaunchButtonsShown(); // #312: Settings › Display & HDR › HDR / Resolution button
         if (restartLoop) Updates.RestartBackgroundUpdateLoop(runImmediate);
+        if (!_settings.DeferUpdatesWhileGaming) UiExceptionGuard.Forget(Updates.ResumeHeldChecks(), "defer-while-gaming-off"); // #325
         NotifyDlssDefaults();
         AdoptTheme(); // #301
         _driverDisplays?.RaiseChanged(); // w15/driver-displays: a game's "Follow Settings" shows Settings' new layout / background FPS
@@ -110,6 +111,9 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
         ControlSocketSettingChanged?.Invoke(); // #329: Reset settings or a dialog save can turn RHI.Cli on or off
         OnPropertyChanged(nameof(ControlSocketEnabled));
     }
+
+    /// <summary>#325: the games RHI launched, watched until they close (Defer while gaming).</summary>
+    internal RHI.Platform.Linux.Launch.LaunchedGameWatch LaunchedGames { get; }
 
     /// <summary>The library cards shown (unit 3 of the split; filtered in place, Refs #75, #85).</summary>
     public ObservableCollection<GameRowViewModel> Games => _library.Games;
@@ -578,6 +582,10 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
         NrPanel = new NeuralRenderingPanelViewModel(this, _managedComponents); // #369
         Runtime = new RuntimePanelViewModel(this, _managedComponents, _apiOverrideStore, _optiScalerVariantStore, _hdrProfiles);
         Updates = new UpdatesViewModel(this, _updateAll);
+        // #325 (upstream 2.9.6.7 Defer while gaming): background update checks wait while a game RHI launched runs.
+        LaunchedGames = new RHI.Platform.Linux.Launch.LaunchedGameWatch(LinuxGameLibraryStore.SessionKey);
+        GameLaunched += LaunchedGames.Launched;
+        Updates.GamingNow = () => _settings?.DeferUpdatesWhileGaming == true && LaunchedGames.AnyRunning(); // _settings is read below
         ManualGames = new ManualGamesViewModel(this);
         Settings = new SettingsViewModel(this, _settingsStore);
         ReShadeProfile = new ReShadeProfileViewModel(this, _managedComponents);
@@ -664,6 +672,13 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
     void IStartupSteps.LibraryScanned()
     {
         if (_disposed) return;
+        // #327: one line for how long the list took to appear (the start-up speed-ups are measured against it).
+        try
+        {
+            using var self = System.Diagnostics.Process.GetCurrentProcess();
+            AppLog.Current?.Write("startup", $"library listed {(DateTime.Now - self.StartTime).TotalMilliseconds:0} ms after start ({_library.AllGames.Count} games)");
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException) { }
         var cancel = _shaderPackPrefetchCancel.Token; // read here, not in the task: Dispose disposes the source
         var downloadAll = _settings.CacheAllShaders;
         ShaderPackPrefetch = StartShaderPackPrefetch(() => PrefetchShaderPacksAsync(downloadAll, cancel));
@@ -1057,6 +1072,8 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
     private void OnAnalysisCompleted(AnalysisOutcome outcome)
     {
         var game = outcome.Game;
+        if (_settings.VerboseLogging) AppLog.Current?.Write("timing", $"{outcome.Kind} analysis of {game.Name}: {outcome.ElapsedMilliseconds} ms"
+                                                                  + (outcome.Stages is { } st ? $" (index {st.Index} ms, probe {st.Probe} ms, prepare {st.Prepare} ms, derive {st.Derive} ms)" : "")); // #327
         StatusText = outcome.Kind switch
         {
             AnalysisOutcomeKind.Cached => TF("Vm.ReadyCached", game.Name),
@@ -1292,9 +1309,9 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
     internal async Task<PlayOutcome> PlaySelectedAsync(CancellationToken cancellationToken = default)
     {
         if (SelectedGame is null) return new(PlayOutcomeKind.Refused, T("Vm.SelectGameFirst"));
-        if (_dataLocation is { IsMoving: true }) // #321: not while RHI's data moves (Play and shortcut hand-offs alike)
+        if (LaunchPausedReason is { } paused) // #321: not while RHI's data moves; #322: nor while RHI restarts to restore a backup
         {
-            StatusText = T("Data.NoLaunchWhileMoving");
+            StatusText = paused;
             return new(PlayOutcomeKind.Refused, StatusText);
         }
         if (ControlWritingTo(SelectedGame))
@@ -1309,11 +1326,11 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
         async Task<PlayOutcome?> StoppedMeanwhile(DetectedGame target, bool switched, bool layoutSwitched = false)
         {
             if (PlayPreparedForTesting is { } prepared) await prepared();
-            if (_dataLocation is { IsMoving: true }) // #321: a data move that started while the display was prepared
+            if (LaunchPausedReason is { } pausedNow) // #321/#322: a data move or a restore that started while the display was prepared
             {
                 if (switched) await Resolution.RestoreAsync();
                 if (layoutSwitched) await DriverDisplays.RestoreAsync(); // #372: the layout after the resolution
-                StatusText = T("Data.NoLaunchWhileMoving");
+                StatusText = pausedNow;
                 return new(PlayOutcomeKind.Refused, StatusText);
             }
             var writing = ControlWritingTo(target);

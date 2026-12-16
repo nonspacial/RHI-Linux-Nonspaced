@@ -34,18 +34,23 @@ internal sealed class UpdatePolicySettingsRows
         FollowControl = follow;
 
         var skips = UpdateInclusionStore.GlobalSkipsFrom(settings);
-        var boxes = new WrapPanel { Orientation = Avalonia.Layout.Orientation.Horizontal };
-        foreach (var kind in UpdateInclusionStore.GlobalComponents)
+        // #325 (upstream 2.9.6.10): two lists of four, side by side (ReShade … Display Commander | OptiScaler … Luma).
+        var boxes = new Avalonia.Controls.Primitives.UniformGrid { Columns = 2, ColumnSpacing = 16, Name = "ComponentsToCheck" };
+        var columns = new[] { new StackPanel { Spacing = 4 }, new StackPanel { Spacing = 4 } };
+        boxes.Children.Add(columns[0]);
+        boxes.Children.Add(columns[1]);
+        var half = (UpdateInclusionStore.GlobalComponents.Count + 1) / 2;
+        for (var i = 0; i < UpdateInclusionStore.GlobalComponents.Count; i++)
         {
+            var kind = UpdateInclusionStore.GlobalComponents[i];
             var box = new CheckBox
             {
                 Name = "UpdateAllIncludes" + kind,
-                Content = LinuxManagedComponentService.DisplayDependencyName(kind),
+                Content = CheckLabel(kind),
                 IsChecked = !skips.Contains(kind),
-                Margin = new Thickness(0, 0, 16, 4)
             };
             _included[kind] = box;
-            boxes.Children.Add(box);
+            columns[i < half ? 0 : 1].Children.Add(box);
         }
         // #296: upstream's "Components to check" (its Global Update Inclusion).
         var inclusion = new StackPanel { Spacing = 6 };
@@ -75,6 +80,14 @@ internal sealed class UpdatePolicySettingsRows
         var skips = UpdateInclusionStore.GlobalSkipsFrom(defaults);
         foreach (var (kind, box) in _included) box.IsChecked = !skips.Contains(kind);
     }
+
+    /// <summary>The box's name: upstream's "DXVK" for RHI Linux's DXVK HDR build (its only DXVK), "Luma" for Luma Framework.</summary>
+    internal static string CheckLabel(ManagedComponentKind kind) => kind switch
+    {
+        ManagedComponentKind.DxvkHdr => "DXVK",
+        ManagedComponentKind.LumaFramework => "Luma",
+        _ => LinuxManagedComponentService.DisplayDependencyName(kind),
+    };
 
     private ComboBox Combo(string name, bool value)
     {

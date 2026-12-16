@@ -10,6 +10,9 @@ using RHI.Platform.Linux.Settings;
 
 namespace RHI.Desktop.ViewModels;
 
+/// <summary>#325: one update Update All did not put in: the game, the component and why (in the UI language).</summary>
+public sealed record UpdateLeftItem(string Game, string Component, string Reason);
+
 /// <summary>
 /// Update All and the background update pass (epic #89 unit 7): the toolbar's Update All (cancellable from the busy
 /// overlay, Refs #68), the per-game file indexes it needs, and the background loop that Settings starts and stops.
@@ -130,6 +133,7 @@ public sealed partial class UpdatesViewModel : PanelViewModel
             // action on "wait for analysis" (Refs #72).
             await InvalidateAllAndReprobeSelectedAsync();
             StatusText = UiLocalizationService.UpdateAllSummary(result) + Shell.F5Driver.UpdateAllNote(games, result); // w11/nr-gpu hook (#231)
+            if (NotUpdated(result) is { Count: > 0 } left) UpdatesLeft?.Invoke(left); // #325: the window lists them, with why
             // #292 (upstream: a manual check restarts the countdown): the next automatic pass is a whole interval away.
             RecordPass();
             UpdateAllFinished(); // w14/layouts-a (#303): the top bar's count starts again
@@ -152,6 +156,17 @@ public sealed partial class UpdatesViewModel : PanelViewModel
             UpdateAllCommand.NotifyCanExecuteChanged();
         }
     }
+
+    /// <summary>#325 (upstream 2.9.6.10): raised after a manual Update All that left updates out, with each one and why.</summary>
+    internal event Action<IReadOnlyList<UpdateLeftItem>>? UpdatesLeft;
+
+    /// <summary>#325: the updates a pass did not put in, by game name then component, each with its reason in the UI language.</summary>
+    internal static IReadOnlyList<UpdateLeftItem> NotUpdated(LinuxUpdateAllResult result)
+        => result.NotUpdatedItems
+            .Select(item => new UpdateLeftItem(item.GameName, LinuxManagedComponentService.DisplayDependencyName(item.Component),
+                item.Blocked ? T("Ui.UpdateAllBlocked") : UiLocalizationService.Present(item.Message).Trim()))
+            .OrderBy(item => item.Game, StringComparer.CurrentCultureIgnoreCase).ThenBy(item => item.Component, StringComparer.Ordinal)
+            .ToList();
 
     private async Task<Dictionary<string, IReadOnlyList<string>>> PrepareUpdateIndexesAsync(
         IReadOnlyList<DetectedGame> games,
@@ -198,11 +213,17 @@ public sealed partial class UpdatesViewModel : PanelViewModel
     private Task BackgroundUpdateLoopAsync(CancellationToken cancellationToken, TimeSpan firstDelay)
         => BackgroundUpdateLoop.RunAsync(RunBackgroundUpdatePassAsync, Interval, runImmediate: false,
             (ex, retry) => { NextPass = Now() + retry; StatusText = BackgroundUpdateLoop.FailedStatus(ex, retry); }, cancellationToken,
-            delay: LoopDelay, firstDelay: firstDelay, currentInterval: () => Interval, passSucceeded: RecordPass);
+            delay: LoopDelay, firstDelay: firstDelay, currentInterval: () => Interval,
+            passSucceeded: () => { if (Interlocked.Exchange(ref _passHeldBack, 0) == 0) RecordPass(); }); // #325: a held-back pass did not check
 
     // One pass: the component updates (when that setting is on), then, with the gate released, Follow newest (#177).
     private async Task RunBackgroundUpdatePassAsync(CancellationToken cancellationToken)
     {
+        if (HoldWhileGaming(HeldPass.Background, cancellationToken)) // #325: Defer while gaming
+        {
+            Interlocked.Exchange(ref _passHeldBack, 1);
+            return;
+        }
         // #324: the pass says what it downloads (it waits for a running check inside Update All's own gate).
         using (var activity = Shell.Activity.BeginUpdatable(UpdateCheckProgress.IdleText)) // #298
         using (ReportDownloadsTo(activity))
@@ -450,10 +471,14 @@ public sealed partial class UpdatesViewModel : PanelViewModel
         StopCheckLoop();
         if (!CheckLoopEnabled) return;
         _checkCts = new CancellationTokenSource();
-        UiExceptionGuard.Forget(BackgroundUpdateLoop.RunAsync(RunCheckOnlyPassAsync, Interval, runImmediate: true,
+        UiExceptionGuard.Forget(BackgroundUpdateLoop.RunAsync(RunLoopCheckPassAsync, Interval, runImmediate: true,
             (_, _) => { /* logged by the loop; a check that failed only leaves the count as it was */ }, _checkCts.Token,
             delay: LoopDelay, currentInterval: () => Interval), "update-check-loop");
     }
+
+    // #325: the check loop's own pass waits while a game RHI launched runs (Defer while gaming); asked-for passes never do.
+    private Task RunLoopCheckPassAsync(CancellationToken cancellationToken)
+        => HoldWhileGaming(HeldPass.Check, cancellationToken) ? Task.CompletedTask : RunCheckOnlyPassAsync(cancellationToken);
 
     private void StopCheckLoop()
     {
@@ -512,7 +537,11 @@ public sealed partial class UpdatesViewModel : PanelViewModel
         }
         LastCheckPass = Now();
         Shell.TopBar.NoteCheckPass(result.Games.ToDictionary(pair => LinuxGameLibraryStore.GameKey(pair.Key), pair => pair.Value, StringComparer.OrdinalIgnoreCase),
-            result.NotChecked);
+            result.NotChecked,
+            // #325: the tooltip's lines, "Game: ReShade, RenoDX"
+            result.Updates.ToDictionary(pair => LinuxGameLibraryStore.GameKey(pair.Key),
+                pair => (pair.Key.DisplayName(), (IReadOnlyList<string>)pair.Value.Select(LinuxManagedComponentService.DisplayDependencyName).ToList()),
+                StringComparer.OrdinalIgnoreCase));
         Shell.TopBar.Tick();
         if (result.CutShort) StatusText = TF("Top.CheckCutShortStatus", result.NotChecked);
     }
@@ -538,5 +567,141 @@ public sealed partial class UpdatesViewModel : PanelViewModel
         if (cachedIndexes.TryGetValue(Key(game), out var cached)) return cached;
         if (string.IsNullOrWhiteSpace(game.InstallPath) || !Directory.Exists(game.InstallPath)) return Array.Empty<string>();
         return await Task.Run(() => GameFileIndexer.Build(game.InstallPath, 8, cancellationToken), cancellationToken);
+    }
+
+    // ---- #325 (upstream 2.9.6.7): Defer while gaming ---------------------------------------------------------------------
+
+    [Flags]
+    internal enum HeldPass { None = 0, Background = 1, Check = 2 }
+
+    private int _held; // HeldPass bits waiting for the game to close
+    private int _passHeldBack; // the loop's last pass was held back: it did not check, so no "last checked" stamp
+    private Task? _heldWatch;
+
+    /// <summary>
+    /// #325: whether background update checks wait now: Settings › General › Updates › Defer while gaming is on and a game
+    /// RHI launched is running (the shell: the launched-game watch). Read off the UI thread.
+    /// </summary>
+    internal Func<bool> GamingNow { get; set; } = () => false;
+
+    /// <summary>Time between two looks at whether the game closed (a test shortens it).</summary>
+    internal TimeSpan GamingPollInterval { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>Test seam: the wait between those looks.</summary>
+    internal Func<TimeSpan, CancellationToken, Task>? GamingPollDelay { get; set; }
+
+    /// <summary>
+    /// The longest Defer while gaming holds the checks for one game session: past it they run (and the loop's passes are no
+    /// longer held) even if the game still seems to run, so a game RHI never sees close (a process that keeps the
+    /// executable on its command line, a probe that misreads) never stops updates for ever.
+    /// </summary>
+    internal TimeSpan MaxGamingHold { get; set; } = TimeSpan.FromHours(6);
+
+    private DateTimeOffset? _gamingSince;
+    private bool _holdCapLogged;
+
+    // Whether a check waits now: gaming, and the hold hasn't lasted MaxGamingHold yet. Gaming ending starts the count again.
+    private bool GamingHolds()
+    {
+        bool gaming;
+        try { gaming = GamingNow(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { gaming = false; }
+        if (!gaming)
+        {
+            _gamingSince = null;
+            _holdCapLogged = false;
+            return false;
+        }
+        var now = Now();
+        _gamingSince ??= now;
+        if (now - _gamingSince.Value < MaxGamingHold) return true;
+        if (!_holdCapLogged)
+        {
+            _holdCapLogged = true;
+            AppLog.Warn("update", $"Defer while gaming: a game has seemed to run for {MaxGamingHold.TotalHours:0} h; the background checks run again");
+        }
+        return false;
+    }
+
+    /// <summary>The background checks held back now (tests).</summary>
+    internal HeldPass HeldPasses => (HeldPass)Volatile.Read(ref _held);
+
+    /// <summary>The wait for the game to close and the held-back checks after it (tests wait on it).</summary>
+    internal Task? HeldWatch => _heldWatch;
+
+    /// <summary>
+    /// True when <paramref name="pass"/> is held back for a running game: it is noted, and runs once no game RHI launched runs
+    /// (or Defer while gaming is turned off).
+    /// </summary>
+    private bool HoldWhileGaming(HeldPass pass, CancellationToken loopToken)
+    {
+        if (!GamingHolds()) return false;
+        var before = Interlocked.Or(ref _held, (int)pass);
+        AppLog.Current?.Write("update", $"background update check held back ({pass}): a game launched through RHI is running (Defer while gaming)");
+        if (before == 0 || _heldWatch is null || _heldWatch.IsCompleted)
+        {
+            _heldWatch = WatchHeldAsync(loopToken);
+            UiExceptionGuard.Forget(_heldWatch, "defer-while-gaming");
+        }
+        return true;
+    }
+
+    // Polls until no game RHI launched runs, then runs what was held back: the background pass (with its own gate) and a
+    // check pass. A loop cancelled meanwhile (Settings saved, RHI closing) drops them: the restarted loop checks on schedule.
+    private async Task WatchHeldAsync(CancellationToken loopToken)
+    {
+        var delay = GamingPollDelay ?? Task.Delay;
+        try
+        {
+            while (true)
+            {
+                await delay(GamingPollInterval, loopToken);
+                if (!GamingHolds()) break;
+            }
+        }
+        catch (OperationCanceledException) when (loopToken.IsCancellationRequested)
+        {
+            Interlocked.Exchange(ref _held, 0);
+            return;
+        }
+        await RunHeldAsync(loopToken);
+        // S11: released at the cap while the game still seems to run: watch on until that session ends, so a session that
+        // starts later counts its cap from its own start, not this one's.
+        try
+        {
+            while (_gamingSince is not null && !loopToken.IsCancellationRequested)
+            {
+                await delay(GamingPollInterval, loopToken);
+                GamingHolds();
+            }
+        }
+        catch (OperationCanceledException) when (loopToken.IsCancellationRequested) { }
+    }
+
+    /// <summary>Tests: whether a background check would wait now (Defer while gaming and its cap).</summary>
+    internal bool GamingHoldsForTesting() => GamingHolds();
+
+    /// <summary>#325 (upstream TriggerDeferredPeriodicCheckIfPending): Defer while gaming was turned off: what it held back runs now.</summary>
+    internal Task ResumeHeldChecks() => Volatile.Read(ref _held) == 0 ? Task.CompletedTask : RunHeldAsync(_backgroundUpdateCts?.Token ?? CancellationToken.None);
+
+    private async Task RunHeldAsync(CancellationToken loopToken)
+    {
+        var held = (HeldPass)Interlocked.Exchange(ref _held, 0);
+        if (held == HeldPass.None) return;
+        AppLog.Current?.Write("update", $"running the background update checks held back while gaming ({held})");
+        if (held.HasFlag(HeldPass.Background) && !loopToken.IsCancellationRequested)
+        {
+            try
+            {
+                await RunBackgroundUpdatePassAsync(loopToken);
+                if (Interlocked.Exchange(ref _passHeldBack, 0) == 0) RecordPass();
+            }
+            catch (OperationCanceledException) when (loopToken.IsCancellationRequested) { return; }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                AppLog.Warn("update", "the background update pass held back while gaming failed; the loop tries again on schedule", ex);
+            }
+        }
+        if (held.HasFlag(HeldPass.Check)) await RequestCheckPass();
     }
 }

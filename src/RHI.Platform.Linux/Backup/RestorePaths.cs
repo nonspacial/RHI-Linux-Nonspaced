@@ -1,0 +1,181 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace RHI.Platform.Linux.Backup;
+
+/// <summary>
+/// #322: a restore never points RHI at a folder that isn't on this PC. The stores that name folders
+/// (<see cref="BackupStore.HasPaths"/>) keep only the folders that exist here; the rest of each store comes back as it was.
+/// A backup made on another PC (another user name, a games drive mounted elsewhere) so brings back every choice, and no
+/// record or setting names a missing folder. Games are found again by their store and name (<see cref="BackupMatching"/>).
+/// <list type="bullet">
+/// <item>settings.json: the screenshot folder and the add-on watch folder go back to none.</item>
+/// <item>game-library.json: a game added by hand, and a game's Edit game folders (root, executable, binaries), come back
+/// only when this PC's library has the same ones (S5: a folder that exists here may hold another game); otherwise they are
+/// left out (its names, bitness, launch command and the rest stay) and the review lists them. Custom game folders and
+/// ignored folders that are missing are left out.</item>
+/// <item>xbox-folders.json and screenshot_folders.json: missing folders are left out.</item>
+/// </list>
+/// Unknown fields are kept as they are (a newer RHI's).
+/// </summary>
+public static class RestorePaths
+{
+    private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
+
+    /// <summary>The store's content with the folders <paramref name="exists"/> doesn't find left out; the folders left out are added
+    /// to <paramref name="missing"/>. Content that isn't JSON is returned unchanged (the store itself copes, as at any start).</summary>
+    /// <param name="current">This PC's file now (null when there is none).</param>
+    /// <param name="unverified">S5: game folders that exist here but that this PC's library doesn't have for that game, as
+    /// "what: folder" lines for the review.</param>
+    public static byte[] Keep(BackupStore store, byte[] content, Func<string, bool> exists, ICollection<string> missing,
+        byte[]? current = null, ICollection<string>? unverified = null)
+    {
+        unverified ??= new List<string>();
+        if (!store.HasPaths) return content;
+        JsonNode? root;
+        try { root = JsonNode.Parse(content); }
+        catch (JsonException) { return content; }
+        if (root is not JsonObject obj) return content;
+        var changed = store.Path switch
+        {
+            "settings.json" => Settings(obj, exists, missing),
+            "game-library.json" => Library(obj, exists, missing, Parse(current), unverified),
+            "xbox-folders.json" => FolderList(obj, "Folders", exists, missing),
+            "screenshot_folders.json" => FolderMap(obj, exists, missing),
+            _ => false,
+        };
+        return changed ? Encoding.UTF8.GetBytes(obj.ToJsonString(Indented)) : content;
+    }
+
+    /// <summary>
+    /// The backup's content with each of <paramref name="store"/>'s <see cref="BackupStore.KeepFromThisPc"/> fields taken from
+    /// this PC's file (<paramref name="current"/>, null when there is none): Tune's tuned games describe this PC's game files
+    /// and the pre-Tune copies Untune puts back, which a backup never carries. A current file that can't be read gives none
+    /// (no tuned game), never the backup's. Content that isn't a JSON object is returned unchanged.
+    /// </summary>
+    /// <param name="canLoad">The store's own loader (<see cref="RestoreLoadChecks"/>); null refuses the store.</param>
+    public static byte[]? KeepThisPcs(BackupStore store, byte[] content, byte[]? current, Func<byte[], bool>? canLoad)
+    {
+        if (store.KeepFromThisPc is not { Length: > 0 } fields) return content;
+        // S10/S16: a payload the store's own loader doesn't take is refused (null: the store is left as it is), and so is a
+        // file here it doesn't take, and a merge of the two it doesn't take: every accepted replacement holds this PC's own
+        // value of each field, and loads.
+        if (canLoad is null || !Loads(canLoad, content) || Parse(content) is not { } obj) return null;
+        JsonObject? mine = null;
+        if (current is not null && (!Loads(canLoad, current) || (mine = Parse(current)) is null)) return null;
+        foreach (var field in fields)
+        {
+            if (mine?[field] is { } value) obj[field] = value.DeepClone();
+            else obj.Remove(field);
+        }
+        var merged = Encoding.UTF8.GetBytes(obj.ToJsonString(Indented));
+        return Loads(canLoad, merged) ? merged : null;
+    }
+
+    private static bool Loads(Func<byte[], bool> canLoad, byte[] bytes)
+    {
+        try { return canLoad(bytes); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { return false; }
+    }
+
+    private static bool Missing(string? folder, Func<string, bool> exists)
+        => !string.IsNullOrWhiteSpace(folder) && !exists(folder);
+
+    private static bool Settings(JsonObject obj, Func<string, bool> exists, ICollection<string> missing)
+    {
+        var changed = false;
+        foreach (var name in new[] { "ScreenshotPath", "AddonWatchFolder" })
+        {
+            if (obj[name] is JsonValue value && value.TryGetValue<string>(out var folder) && Missing(folder, exists))
+            {
+                missing.Add(folder);
+                obj[name] = "";
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    private static JsonObject? Parse(byte[]? bytes)
+    {
+        if (bytes is null) return null;
+        try { return JsonNode.Parse(bytes) as JsonObject; }
+        catch (JsonException) { return null; }
+    }
+
+    private static string? Text(JsonNode? node) => node is JsonValue v && v.TryGetValue<string>(out var text) ? text : null;
+
+    // S5: existence is not identity. A game added by hand, or a game's Edit game folders (root, binaries, executable), come
+    // back only when this PC's library has the same ones (the same PC); a folder that isn't here is a missing one, and one that
+    // is here but this PC's library doesn't have is not taken as that game: left out and listed for the review.
+    private static bool Library(JsonObject obj, Func<string, bool> exists, ICollection<string> missing, JsonObject? mine, ICollection<string> unverified)
+    {
+        var changed = false;
+        // S5: a hand-added game is this PC's when this PC's library has one with the same name, folder and executable (two
+        // games can share a folder).
+        static string Identity(JsonObject m) => $"{Text(m["Name"])?.Trim().ToLowerInvariant()}\n{Text(m["InstallPath"])}\n{Text(m["ExecutablePath"])}";
+        var mineManual = (mine?["ManualGames"] as JsonArray)?.OfType<JsonObject>().Select(Identity).ToHashSet(StringComparer.Ordinal) ?? [];
+        if (obj["ManualGames"] is JsonArray manual)
+        {
+            foreach (var entry in manual.OfType<JsonObject>().ToList())
+            {
+                var folder = Text(entry["InstallPath"]);
+                if (folder is not null && mineManual.Contains(Identity(entry)) && exists(folder)) continue;
+                if (folder is not null && exists(folder)) unverified.Add($"{Text(entry["Name"]) ?? "?"}: {folder}");
+                else missing.Add(folder ?? "");
+                manual.Remove(entry);
+                changed = true;
+            }
+        }
+        if (obj["GameEdits"] is JsonObject edits)
+        {
+            var mineEdits = mine?["GameEdits"] as JsonObject;
+            foreach (var (key, node) in edits.ToList())
+            {
+                if (node is not JsonObject edit || Text(edit["GameRootPath"]) is not { } folder) continue;
+                var same = mineEdits?[key] is JsonObject m && new[] { "GameRootPath", "BinaryDirectory", "PatchExecutablePath" }
+                    .All(field => Text(m[field]) == Text(edit[field]));
+                if (same && exists(folder)) continue;
+                if (exists(folder)) unverified.Add($"{key}: {folder}");
+                else missing.Add(folder);
+                foreach (var name in new[] { "GameRootPath", "BinaryDirectory", "PatchExecutablePath" }) edit[name] = null;
+                changed = true;
+            }
+        }
+        changed |= FolderList(obj, "CustomGameFolders", exists, missing);
+        changed |= FolderList(obj, "IgnoredCustomGameFolders", exists, missing);
+        return changed;
+    }
+
+    private static bool FolderList(JsonObject obj, string name, Func<string, bool> exists, ICollection<string> missing)
+    {
+        if (obj[name] is not JsonArray list) return false;
+        var changed = false;
+        foreach (var node in list.ToList())
+        {
+            if (node is JsonValue v && v.TryGetValue<string>(out var folder) && Missing(folder, exists))
+            {
+                missing.Add(folder);
+                list.Remove(node);
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    private static bool FolderMap(JsonObject obj, Func<string, bool> exists, ICollection<string> missing)
+    {
+        var changed = false;
+        foreach (var (key, node) in obj.ToList())
+        {
+            if (node is JsonValue v && v.TryGetValue<string>(out var folder) && Missing(folder, exists))
+            {
+                missing.Add(folder);
+                obj.Remove(key);
+                changed = true;
+            }
+        }
+        return changed;
+    }
+}

@@ -59,7 +59,7 @@ public sealed class SettingsUi29610Tests : IDisposable
     [
         // w15/driver-displays: Monitors (KDE Plasma's kscreen-doctor) and Driver updates (a notice) are on Linux now.
         "Luma", "Colour", "DLDSR", "RTX Video", "Profiles", "RHI overlay", // w15/tune: Tune presets is on Linux now (#347)
-        "Backup and restore", "ZeroHook",
+        "ZeroHook", // w15/platform-rest (#322): Backup and restore is on Linux now
     ];
 
     /// <summary>Linux cards named after what they hold where upstream's name says more than Linux has.</summary>

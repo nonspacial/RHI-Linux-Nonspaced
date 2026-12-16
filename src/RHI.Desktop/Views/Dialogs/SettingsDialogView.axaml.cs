@@ -145,6 +145,8 @@ public sealed partial class SettingsDialogView : UserControl
             current.GlobalSkipDisplayCommanderUpdates = updatePolicyRows.Skips(ManagedComponentKind.DisplayCommander);
             current.GlobalSkipOptiScalerUpdates = updatePolicyRows.Skips(ManagedComponentKind.OptiScaler);
             current.GlobalSkipReFrameworkUpdates = updatePolicyRows.Skips(ManagedComponentKind.REFramework);
+            current.GlobalSkipDxvkUpdates = updatePolicyRows.Skips(ManagedComponentKind.DxvkHdr); // #325
+            current.GlobalSkipLumaUpdates = updatePolicyRows.Skips(ManagedComponentKind.LumaFramework); // #325
         }, updatePolicyRows.Reset));
         var iniRows = new ReShadeIniSettingsRows(settings, vm.IniPresets, current => // #181: effect list, apply to all, INI templates
         {
@@ -222,6 +224,11 @@ public sealed partial class SettingsDialogView : UserControl
                 SettingsLayout.SubHeading(T("Set.AutomaticUpdates")),
                 SettingsLayout.Row(T("Set.AutoComponents"), SettingsLayout.OnOff(() => model.AutoUpdateComponents, v => model.AutoUpdateComponents = v, model,
                     nameof(model.AutoUpdateComponents), "AutoUpdateComponents"), T("Set.AutoComponentsHelp"), T("Win.DisabledByDefaultWhenEnabledRHI")),
+                // #325 (upstream 2.9.6.7 SettingsHandler.DeferUpdates): Defer while gaming, after the components row.
+                SettingsLayout.Row(Localization.Language.L("Defer while gaming"), SettingsLayout.OnOff(() => model.DeferUpdatesWhileGaming,
+                        v => model.DeferUpdatesWhileGaming = v, model, nameof(model.DeferUpdatesWhileGaming), "DeferUpdatesWhileGaming"),
+                    Localization.Language.L("Pause background update checks while a game launched through RHI is running, and run them once it closes."),
+                    Localization.Language.L("When On, RHI pauses all background update checks while a game launched through RHI is running and runs them once it closes.")),
                 // Upstream MainWindow.xaml (Updates card, under Components): where the DLSS / Streamline updates went, then RHI's own.
                 SettingsLayout.Help(T("Set.DlssUpdatesWhere")),
                 SettingsLayout.Help(T("Set.OwnUpdatesNote")),
@@ -449,6 +456,8 @@ public sealed partial class SettingsDialogView : UserControl
                 xbox,
             ],
             [SettingsLayout.SubHeading(T("Removed.Tab")), Unwrap(RemovedGamesSettingsTab.Create(vm, Show))])); // #293 Removed games
+        // #322 (upstream 2.9.5 SettingsHandler.Backup: after the Game library card): Backup and restore.
+        cards[SettingsSections.Tools].Add(BackupSettingsCard.Create(vm.Backup, model.PickFolder, model.OpenFolder, Show));
         // #321 (upstream 2.9.6.6 SettingsHandler.DataLocation: after Backup and restore, else after the Game library card): Data
         // location, before Tools.
         cards[SettingsSections.Tools].Add(DataLocationSettingsCard.Create(vm.DataLocation, model.OpenFolder, Show));

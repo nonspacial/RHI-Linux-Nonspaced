@@ -372,6 +372,24 @@ public sealed class TunePresetFile(string path)
         }
     }
 
+    // #322 S16: the same parse as this file's own load (JsonFileStore, these options), never on a real path.
+    private static readonly JsonFileStore<TuneData> Probe = new(Path.Combine(Path.GetTempPath(), "rhi-tune-probe.json"), JsonOptions);
+
+    /// <summary>
+    /// #322 S16: whether Tune's own load takes <paramref name="bytes"/> as tune-presets.json: the file's parse, then the store's
+    /// load. A restore merges a backed-up Tune file only when this takes the backup's, this PC's and the merged one.
+    /// </summary>
+    public static bool CanLoad(byte[] bytes)
+    {
+        if (Probe.Parse(bytes) is not { } data) return false;
+        new TunePresetStore().Load(data);
+        return true;
+    }
+
+    /// <summary>Registers <see cref="CanLoad"/> as tune-presets.json's loader for a restore (before any restore step).</summary>
+    public static void RegisterRestoreCheck()
+        => RHI.Platform.Linux.Backup.RestoreLoadChecks.Register(RHI.Platform.Linux.Backup.BackupRoot.Config, "tune-presets.json", CanLoad);
+
     public TuneData? Load(out bool unreadable)
     {
         var load = _file.Load();

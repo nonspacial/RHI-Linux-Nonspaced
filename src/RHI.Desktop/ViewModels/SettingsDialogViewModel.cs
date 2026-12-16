@@ -53,6 +53,7 @@ public sealed partial class SettingsDialogViewModel : ObservableObject
         cacheAllShaders = settings.CacheAllShaders;
         verboseLogging = settings.VerboseLogging;
         autoUpdateComponents = settings.AutoUpdateComponents;
+        deferUpdatesWhileGaming = settings.DeferUpdatesWhileGaming; // #325
         addonWatcherEnabled = settings.AddonWatcherEnabled;
         viewMode = OptionLists.ViewMode.Display(settings.ViewMode);
         trayIconEnabled = settings.TrayIconEnabled;
@@ -98,7 +99,7 @@ public sealed partial class SettingsDialogViewModel : ObservableObject
     private static readonly HashSet<string> AutoSaved =
     [
         nameof(SelectedLanguage), nameof(ReShadeChannel), nameof(ManageIni), nameof(ScreenshotPath), nameof(PerGameScreenshots),
-        nameof(AddonWatchFolder), nameof(CacheAllShaders), nameof(VerboseLogging), nameof(AutoUpdateComponents),
+        nameof(AddonWatchFolder), nameof(CacheAllShaders), nameof(VerboseLogging), nameof(AutoUpdateComponents), nameof(DeferUpdatesWhileGaming),
         nameof(AddonWatcherEnabled), nameof(ViewMode), nameof(TrayIconEnabled), nameof(CloseToTray), nameof(ShowMotdOnStartup),
         nameof(ShowHdrLaunchButton), nameof(ShowResLaunchButton), nameof(Tabbed),
     ];
@@ -223,6 +224,8 @@ public sealed partial class SettingsDialogViewModel : ObservableObject
     [ObservableProperty] private bool cacheAllShaders;
     [ObservableProperty] private bool verboseLogging;
     [ObservableProperty] private bool autoUpdateComponents;
+    /// <summary>#325 (upstream 2.9.6.7): Automatic updates › Defer while gaming.</summary>
+    [ObservableProperty] private bool deferUpdatesWhileGaming;
     [ObservableProperty] private bool addonWatcherEnabled;
     [ObservableProperty] private string? viewMode;
     [ObservableProperty] private bool trayIconEnabled;
@@ -329,6 +332,7 @@ public sealed partial class SettingsDialogViewModel : ObservableObject
             CacheAllShaders = CacheAllShaders,
             VerboseLogging = VerboseLogging,
             AutoUpdateComponents = AutoUpdateComponents,
+            DeferUpdatesWhileGaming = DeferUpdatesWhileGaming, // #325
             UpdateCheckIntervalHours = Settings.UpdateCheckIntervalHours, // unused since the cadence follows the GitHub token (#298); kept as saved
             DefaultDlssVersion = DefaultDlss.Value,
             DefaultDlssdVersion = DefaultDlssd.Value,
@@ -412,6 +416,7 @@ public sealed partial class SettingsDialogViewModel : ObservableObject
         CacheAllShaders = defaults.CacheAllShaders;
         VerboseLogging = defaults.VerboseLogging;
         AutoUpdateComponents = defaults.AutoUpdateComponents;
+        DeferUpdatesWhileGaming = defaults.DeferUpdatesWhileGaming;
         DefaultDlss.Clear();
         DefaultDlssd.Clear();
         DefaultDlssg.Clear();

@@ -572,8 +572,8 @@ public partial class MainWindowViewModel
             },
             ["selectedShaderPackCount"] = (_managedComponents.ShaderSets?.GlobalShaderPackIds ?? []).Count,
             ["reshadeStartupBanner"] = _settings.ReShadeStartupBannerHidden ? "hidden" : "shown", // #349
-            ["checkDxvkUpdates"] = null,
-            ["checkLumaUpdates"] = null,
+            ["checkDxvkUpdates"] = !_settings.GlobalSkipDxvkUpdates, // #325: RHI Linux's DXVK is its DXVK HDR build (dx9-hdr)
+            ["checkLumaUpdates"] = !_settings.GlobalSkipLumaUpdates,
             ["globalBackgroundFpsLimit"] = _settings.GlobalBackgroundFpsLimit, // #373: gamescope's unfocused rate on Linux
             // RHI Linux additions (UPSTREAM.md #329)
             ["languages"] = JsonNames(Language.Available().Select(l => l.Code)), // #328: English and every language file RHI has
@@ -586,10 +586,10 @@ public partial class MainWindowViewModel
     private ControlReply ControlSettingsSet(ControlRequest request)
     {
         var options = request.Options ?? [];
-        if (options.Count == 0) return ControlErrors.Usage("Specify at least one setting: --language, --default-dlss-sr, --default-dlss-rr, --default-dlss-fg, --global-bg-fps, --reshade-banner, --restart.");
+        if (options.Count == 0) return ControlErrors.Usage("Specify at least one setting: --language, --default-dlss-sr, --default-dlss-rr, --default-dlss-fg, --global-bg-fps, --reshade-banner, --check-dxvk, --check-luma, --restart.");
         if (options.ContainsKey("driver-branch"))
             return ControlErrors.NotOnLinux("settings set --driver-branch", "the NVIDIA driver comes from the distribution's packages, not from NVIDIA's Game Ready / Studio downloads");
-        var supported = new[] { "language", "default-dlss-sr", "default-dlss-rr", "default-dlss-fg", "restart", "global-bg-fps", "reshade-banner" };
+        var supported = new[] { "language", "default-dlss-sr", "default-dlss-rr", "default-dlss-fg", "restart", "global-bg-fps", "reshade-banner", "check-dxvk", "check-luma" };
         if (options.Keys.FirstOrDefault(k => !supported.Contains(k, StringComparer.OrdinalIgnoreCase)) is { } other)
             return ControlErrors.NotYet($"settings set --{other}");
         var saved = _settingsStore.Load();
@@ -646,6 +646,19 @@ public partial class MainWindowViewModel
                 return ControlErrors.Usage($"Invalid --global-bg-fps '{bg}'. Use 0 / 'off', or 5-1000.");
             saved.GlobalBackgroundFpsLimit = cap ?? 0;
             updated["globalBackgroundFpsLimit"] = saved.GlobalBackgroundFpsLimit;
+        }
+        // #325 (upstream 2.9.6.10 settings set --check-dxvk / --check-luma): Components to check, for every game.
+        foreach (var (key, reply, set) in new (string, string, Action<bool>)[]
+                 {
+                     ("check-dxvk", "checkDxvkUpdates", on => saved.GlobalSkipDxvkUpdates = !on),
+                     ("check-luma", "checkLumaUpdates", on => saved.GlobalSkipLumaUpdates = !on),
+                 })
+        {
+            if (ControlOption(request, key) is not { } raw) continue;
+            bool? on = raw.Trim().ToLowerInvariant() switch { "on" or "true" or "1" or "yes" => true, "off" or "false" or "0" or "no" => false, _ => null };
+            if (on is null) return ControlErrors.Usage($"Invalid --{key} '{raw}'. Use 'on' or 'off'.");
+            set(on.Value);
+            updated[reply] = on.Value;
         }
         if (TryPersist(() => _settingsStore.Save(saved), "Ui.WhatSettings", sessionOnly: false, reportStatus: false) is { } refused)
             return ControlErrors.Failed("The settings weren't saved: " + En(refused));

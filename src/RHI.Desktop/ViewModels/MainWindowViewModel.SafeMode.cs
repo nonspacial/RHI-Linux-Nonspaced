@@ -144,7 +144,7 @@ public partial class MainWindowViewModel
     private string? SafeModeRefusal(DetectedGame game, bool holdingGate = false)
     {
         if (SafeMode is null) return T("Safe.Unavailable");
-        if (_dataLocation is { IsMoving: true }) return T("Data.NoLaunchWhileMoving");
+        if (LaunchPausedReason is { } paused) return paused; // #321 data move, #322 restore restart
         if (ControlWritingTo(game) || (IsBusy && !holdingGate)) return T("Safe.Busy");
         if (Updates.UpdateAll.IsRunning(game)) return T("Safe.Running");
         if (SafeModeFor(game) is not null) return T("Safe.AlreadyAside");

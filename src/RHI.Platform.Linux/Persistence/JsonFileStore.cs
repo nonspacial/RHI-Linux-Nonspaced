@@ -263,23 +263,69 @@ public sealed class JsonFileStore<T> where T : class
     private JsonFileVersion? _cachedVersion;
     private byte[]? _cachedBytes;
 
+    /// <param name="compressed">#327 (upstream 2.9.6.6, "compressed RHI's GitHub cache on disk"): saves gzip; reads gzip, or
+    /// the plain JSON an older build wrote (the next save compresses it).</param>
     public JsonFileStore(
         string path,
         JsonSerializerOptions? options = null,
         JsonStoreKind kind = JsonStoreKind.UserData,
-        Func<string, T?>? parse = null)
+        Func<string, T?>? parse = null,
+        bool compressed = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         FilePath = path;
         _kind = kind;
         var serializerOptions = options ?? new JsonSerializerOptions { WriteIndented = true };
-        _parse = parse is null
+        Func<byte[], T?> parsePlain = parse is null
             ? bytes => JsonSerializer.Deserialize<T>(WithoutBom(bytes), serializerOptions)
             : bytes => parse(Encoding.UTF8.GetString(WithoutBom(bytes)));
-        _serialize = value => JsonSerializer.SerializeToUtf8Bytes(value, serializerOptions);
+        Func<T, byte[]> serializePlain = value => JsonSerializer.SerializeToUtf8Bytes(value, serializerOptions);
+        _parse = compressed ? bytes => parsePlain(Gzip.IsGzip(bytes) ? Gzip.Decompress(bytes) : bytes) : parsePlain;
+        _serialize = compressed ? value => Gzip.Compress(serializePlain(value)) : serializePlain;
+    }
+
+    /// <summary>gzip for <see cref="JsonFileStore{T}"/>'s compressed stores (a decompressed size over 256 MB is unreadable).</summary>
+    internal static class Gzip
+    {
+        private const long MaxDecompressed = 256L * 1024 * 1024;
+
+        public static bool IsGzip(byte[] bytes) => bytes.Length >= 2 && bytes[0] == 0x1f && bytes[1] == 0x8b;
+
+        public static byte[] Compress(byte[] plain)
+        {
+            using var output = new MemoryStream();
+            using (var gzip = new System.IO.Compression.GZipStream(output, System.IO.Compression.CompressionLevel.SmallestSize, leaveOpen: true))
+                gzip.Write(plain);
+            return output.ToArray();
+        }
+
+        public static byte[] Decompress(byte[] compressed)
+        {
+            using var gzip = new System.IO.Compression.GZipStream(new MemoryStream(compressed), System.IO.Compression.CompressionMode.Decompress);
+            using var output = new MemoryStream();
+            var buffer = new byte[81920];
+            int read;
+            while ((read = gzip.Read(buffer)) > 0)
+            {
+                if (output.Length + read > MaxDecompressed) throw new InvalidDataException("compressed store too large");
+                output.Write(buffer, 0, read);
+            }
+            return output.ToArray();
+        }
     }
 
     public string FilePath { get; }
+
+    /// <summary>
+    /// #322 S16: <paramref name="bytes"/> parsed exactly as <see cref="Load"/> parses this file (null where Load would call it
+    /// unreadable or blank), without reading, quarantining or caching anything.
+    /// </summary>
+    public T? Parse(byte[] bytes)
+    {
+        if (IsBlank(WithoutBom(bytes))) return null;
+        try { return _parse(bytes); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { return null; }
+    }
 
     public JsonStoreLoad<T> Load() => Read(out _);
 

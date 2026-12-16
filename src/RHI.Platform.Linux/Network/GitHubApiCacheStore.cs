@@ -12,7 +12,8 @@ namespace RHI.Platform.Linux.Network;
 /// conditional too. One JSON file under the cache folder (<see cref="JsonStoreKind.Cache"/>: an unreadable file is copied
 /// aside and rebuilt). Each entry is the request URL and Accept value, the validators GitHub sent, the body and the time
 /// GitHub last confirmed it; never a request header, so never a token. Entries GitHub has not confirmed for 30 days, and
-/// entries that do not read as a valid answer, are dropped on load.
+/// entries that do not read as a valid answer, are dropped on load. #327 (upstream 2.9.6.6): kept gzip-compressed on disk
+/// (a 3.9 MB cache is about 0.3 MB); a plain file an older build wrote still reads, and the next save compresses it.
 /// </summary>
 public sealed class GitHubApiCacheStore
 {
@@ -30,7 +31,7 @@ public sealed class GitHubApiCacheStore
 
     /// <param name="path">The file (default <c>~/.cache/rhi-linux/github-api-cache.json</c>).</param>
     public GitHubApiCacheStore(string? path = null)
-        => _store = new JsonFileStore<GitHubApiCacheFile>(path ?? DefaultPath, Options, JsonStoreKind.Cache, parse: Parse);
+        => _store = new JsonFileStore<GitHubApiCacheFile>(path ?? DefaultPath, Options, JsonStoreKind.Cache, parse: Parse, compressed: true); // #327
 
     public static string DefaultPath => System.IO.Path.Combine(LinuxPaths.RhiCache, FileName);
 

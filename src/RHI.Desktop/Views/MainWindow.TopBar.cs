@@ -63,6 +63,7 @@ public sealed partial class MainWindow
             old.Layout.Changed -= OnGameLayoutChanged;
             old.SizesChanged -= ApplySizes;
             old.NewMods.PropertyChanged -= OnNewModsChanged;
+            old.Updates.UpdatesLeft -= OnUpdatesLeft;
         }
         _layoutsVm = vm;
         if (vm is null) return;
@@ -70,10 +71,15 @@ public sealed partial class MainWindow
         vm.Layout.Changed += OnGameLayoutChanged;
         vm.SizesChanged += ApplySizes;
         vm.NewMods.PropertyChanged += OnNewModsChanged;
+        vm.Updates.UpdatesLeft += OnUpdatesLeft; // #325
         RefreshSwitches();
         ApplySizes();
         ApplyGameLayout();
     }
+
+    // #325 (upstream 2.9.6.10): after Update All, the updates it didn't install and why.
+    private void OnUpdatesLeft(IReadOnlyList<UpdateLeftItem> items)
+        => Dispatcher.UIThread.Post(() => RHI.Desktop.Diagnostics.UiExceptionGuard.Forget(UpdatesLeftDialog.ShowAsync(this, items), "updates-left"));
 
     private void OnNewModsChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {

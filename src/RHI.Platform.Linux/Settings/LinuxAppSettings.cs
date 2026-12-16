@@ -55,6 +55,12 @@ public sealed partial class LinuxAppSettings
     public bool GlobalSkipDisplayCommanderUpdates { get; set; }
     public bool GlobalSkipOptiScalerUpdates { get; set; }
     public bool GlobalSkipReFrameworkUpdates { get; set; }
+    // #325 (upstream 2.9.6.10 Components to check, two lists of four): DXVK (on Linux RHI's DXVK HDR build, DX9 HDR) and Luma.
+    public bool GlobalSkipDxvkUpdates { get; set; }
+    public bool GlobalSkipLumaUpdates { get; set; }
+    // #325 (upstream 2.9.6.7 Defer while gaming, off by default): no background update check while a game RHI launched runs;
+    // the checks it held back run once the game closes.
+    public bool DeferUpdatesWhileGaming { get; set; }
     // w5/catalogue-info rows
     // w5/ini-presets rows
     // #181: ReShade's effect list as Tabs (true, upstream default) or a Tree ([OVERLAY] VariableListUseTabs).

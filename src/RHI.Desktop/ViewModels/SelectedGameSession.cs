@@ -108,7 +108,11 @@ public sealed record AnalysisOutcome(
     int FileCount = 0,
     long ElapsedMilliseconds = 0,
     bool Truncated = false,
-    Exception? Error = null);
+    Exception? Error = null,
+    AnalysisStages? Stages = null);
+
+/// <summary>#327: where an analysis spent its time, in milliseconds (verbose logging writes it).</summary>
+public sealed record AnalysisStages(long Index, long Probe, long Prepare, long Derive);
 
 /// <summary>
 /// Unit 1 of the view-model split (epic #89): the selected game's analysis. Owns the selection generation, the
@@ -296,6 +300,7 @@ public sealed class SelectedGameSession
         IsProbeBusy = true;
         Changed?.Invoke();
         var timer = Stopwatch.StartNew();
+        AnalysisStages? stages = null;
         // The probe works on a copy: the shared instance is only written below, on this (UI) thread, in one step.
         var working = game.ShallowClone();
         var userApiOverride = game.UserGraphicsApiOverride;
@@ -314,10 +319,15 @@ public sealed class SelectedGameSession
             else
             {
                 files = await Task.Run(() => GameFileIndexer.Build(working.InstallPath, 8, cancellationToken), cancellationToken);
+                var indexed = timer.ElapsedMilliseconds;
                 await _probe.ProbeAsync(working, files, cancellationToken);
+                var probed = timer.ElapsedMilliseconds;
                 await _managed.PrepareGameAsync(working, files, cancellationToken);
+                var prepared = timer.ElapsedMilliseconds;
                 analysis = await Task.Run(() => Derive(working, files, skipDlss: working.DlssScanSkippedByManifest, cancellationToken), cancellationToken);
                 kind = AnalysisOutcomeKind.Ready;
+                // #327: where a game switch spends its time (verbose logging writes it)
+                stages = new AnalysisStages(indexed, probed - indexed, prepared - probed, timer.ElapsedMilliseconds - prepared);
             }
 
             cancellationToken.ThrowIfCancellationRequested();
@@ -335,7 +345,7 @@ public sealed class SelectedGameSession
             Publish(game, analysis);
             timer.Stop();
             Completed?.Invoke(new AnalysisOutcome(game, kind, files.Count, timer.ElapsedMilliseconds,
-                kind == AnalysisOutcomeKind.Ready && GameFileIndexer.IsTruncated(files)));
+                kind == AnalysisOutcomeKind.Ready && GameFileIndexer.IsTruncated(files), Stages: stages));
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

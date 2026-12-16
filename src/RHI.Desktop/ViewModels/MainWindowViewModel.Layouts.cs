@@ -117,7 +117,8 @@ public partial class MainWindowViewModel
     /// <summary>A game's analysis was published: whether it has an update Update All would make (the top bar's count),
     /// by the check pass's rules.</summary>
     private void NoteAnalysisUpdates(DetectedGame game, GameAnalysis analysis)
-        => TopBar.NoteGame(LinuxGameLibraryStore.GameKey(game), TopBarPresenter.AnalysisFindsUpdate(game, analysis.Components));
+        => TopBar.NoteGame(LinuxGameLibraryStore.GameKey(game), TopBarPresenter.AnalysisFindsUpdate(game, analysis.Components),
+            game.DisplayName(), TopBarPresenter.AnalysisUpdates(game, analysis.Components)); // #325: the tooltip's line
 
     // ---- #304 Management (each look's order and colours: ManagementActions) -------------------------------------------
 

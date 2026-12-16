@@ -129,6 +129,25 @@ Not on `main` yet: wave 15 (upstream RHI 2.9.5 to 2.9.6.10).
 - **A component's own settings show in brackets after its version** (its DLL name, a ReShade channel other than the
   default, "not in Update All"); a forced Graphics API shows as the header's API tag "(override)", and a Launch args tag
   appears while launch arguments are set. Management keeps Remove from RHI and Copy Report (#331).
+- **Backup and restore** (upstream 2.9.5): Settings › Tools & Maintenance › **Backup and restore** keeps a copy of
+  your settings, per-game choices, presets, custom builds, chosen artwork, notes, what RHI installed in each game and
+  the games' own settings files (ReShade, ReLimiter, OptiScaler and others) in a folder you choose. Choosing it turns
+  on **Automatic backups**: at most once a day, only when something changed, the newest 5 kept (#322).
+- **Restore from a backup…** restarts RHI and brings it all back; once your games are found it lists what was installed
+  in each one, ticked, and installs it again. Your current data is kept beside it, a restore that fails or is cut short
+  puts it back as it was, and folders that aren't on this PC are left out. If RHI can't put it back, it opens a window
+  instead (Try again, or Keep things as they are now). Never in a backup: Wine prefixes, game
+  files, your GitHub token and API keys (#322).
+- **Point at Update All to see each game and its updates** (upstream 2.9.6.10); afterwards RHI lists the updates it
+  didn't install and why (failed, game running, held by another mod) (#325).
+- **Components to check lists DXVK and Luma** (upstream 2.9.6.10): two lists of four in Settings › General › Updates;
+  turn one off and RHI stops checking and updating it in every game. rhi-cli: `settings set --check-dxvk` /
+  `--check-luma`. RHI Linux's DXVK is its DXVK HDR build (#325).
+- **Defer while gaming** (upstream 2.9.6.7, off by default): Automatic updates wait while a game RHI launched is
+  running and run once it closes, or at once when you turn it off; at most 6 hours a game session (#325).
+- **A smaller GitHub cache** (upstream 2.9.6.6): RHI's saved GitHub answers are kept compressed (3.9 MB became 0.3 MB
+  on a real cache); Spotlight keeps the 120 covers it showed last instead of every one. The log says how long the game
+  list took to appear (#327).
 
 ### Frame generation, Extras and the controller
 

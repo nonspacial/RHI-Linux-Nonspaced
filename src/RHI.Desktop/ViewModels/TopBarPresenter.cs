@@ -32,6 +32,8 @@ public sealed partial class TopBarPresenter : ObservableObject
     private readonly Func<DateTimeOffset?> _lastCheck;
     private readonly Func<IReadOnlyCollection<string>> _unattendedKeys;
     private readonly HashSet<string> _withUpdates = new(StringComparer.OrdinalIgnoreCase);
+    // #325 (upstream 2.9.6.10 UpdateAllList.Describe): the game's name and the components with an update, for the tooltip.
+    private readonly Dictionary<string, (string Name, IReadOnlyList<string> Components)> _updateLines = new(StringComparer.OrdinalIgnoreCase);
     // w14/layouts-c: the games whose updates are known (checked by the pass or their own analysis since the last Update All).
     private readonly HashSet<string> _checked = new(StringComparer.OrdinalIgnoreCase);
     private int _notChecked;
@@ -91,7 +93,34 @@ public sealed partial class TopBarPresenter : ObservableObject
         get
         {
             var tip = UpdateCount > 0 ? TF("Top.UpdateAllFoundTip", UpdateCount) : AllUpToDate ? T("Top.AllUpToDateTip") : T("Top.UpdateAllTip");
+            // #325 (upstream 2.9.6.10): point at the button to see each game and its updates.
+            if (UpdateCount > 0 && UpdateList is { Length: > 0 } list) tip += "\n\n" + Language.L("Updates for:") + "\n" + list;
             return _notChecked > 0 ? tip + "\n\n" + TF("Top.CheckCutShort", _notChecked) : tip;
+        }
+    }
+
+    /// <summary>How many games the tooltip names before "…and N more" (upstream's 20).</summary>
+    public const int ListedGames = 20;
+
+    /// <summary>
+    /// #325 (upstream 2.9.6.10 <c>UpdateAllList.Describe</c>): one line per game with an update, "Lies of P: ReShade, RenoDX", by
+    /// name, at most <see cref="ListedGames"/>, then "…and 3 more"; games whose components are not known (counted only) are left
+    /// out of the lines. Empty when none is known.
+    /// </summary>
+    public string UpdateList
+    {
+        get
+        {
+            var covered = _unattendedKeys();
+            var lines = _withUpdates.Where(covered.Contains)
+                .Select(key => _updateLines.TryGetValue(key, out var line) ? line : default)
+                .Where(line => line.Name is { Length: > 0 } && line.Components is { Count: > 0 })
+                .OrderBy(line => line.Name, StringComparer.CurrentCultureIgnoreCase)
+                .Select(line => $"{line.Name}: {string.Join(", ", line.Components)}")
+                .ToList();
+            if (lines.Count > ListedGames)
+                lines = [.. lines.Take(ListedGames), Language.L("…and {0} more", lines.Count - ListedGames)];
+            return string.Join("\n", lines);
         }
     }
 
@@ -109,16 +138,23 @@ public sealed partial class TopBarPresenter : ObservableObject
     /// Addons build) is the check pass's to say.
     /// </summary>
     public static bool AnalysisFindsUpdate(RHI.Core.Models.DetectedGame game, IEnumerable<RHI.Core.Models.ManagedComponent> rows)
-        => game.HasConfirmedPatchTarget && rows.Any(row =>
-            row.Availability == RHI.Core.Models.ComponentAvailability.UpdateAvailable
-            && row.ManagedByRhi
-            && RHI.Platform.Linux.Deployment.LinuxUpdateAllService.IsSupported(row.Kind)
-            && row.UpdateExclusion == RHI.Core.Models.UpdateExclusion.None);
+        => AnalysisUpdates(game, rows).Count > 0;
 
-    /// <summary>A game's analysis says whether any of its components has an update (<see cref="AnalysisFindsUpdate"/>).</summary>
-    public void NoteGame(string key, bool hasUpdate)
+    /// <summary>#325: the names of the components a game's analysis finds an update for, by <see cref="AnalysisFindsUpdate"/>'s rules.</summary>
+    public static IReadOnlyList<string> AnalysisUpdates(RHI.Core.Models.DetectedGame game, IEnumerable<RHI.Core.Models.ManagedComponent> rows)
+        => !game.HasConfirmedPatchTarget ? [] : rows.Where(row =>
+                row.Availability == RHI.Core.Models.ComponentAvailability.UpdateAvailable
+                && row.ManagedByRhi
+                && RHI.Platform.Linux.Deployment.LinuxUpdateAllService.IsSupported(row.Kind)
+                && row.UpdateExclusion == RHI.Core.Models.UpdateExclusion.None)
+            .Select(row => RHI.Platform.Linux.Deployment.LinuxManagedComponentService.DisplayDependencyName(row.Kind)).Distinct().ToList();
+
+    /// <summary>A game's analysis says whether any of its components has an update (<see cref="AnalysisFindsUpdate"/>), and
+    /// (#325) which, for the tooltip.</summary>
+    public void NoteGame(string key, bool hasUpdate, string? name = null, IReadOnlyList<string>? components = null)
     {
-        var changed = hasUpdate ? _withUpdates.Add(key) : _withUpdates.Remove(key);
+        var changed = NoteLine(key, hasUpdate, name, components);
+        changed |= hasUpdate ? _withUpdates.Add(key) : _withUpdates.Remove(key);
         changed |= _checked.Add(key);
         if (changed) NotifyCount();
     }
@@ -127,10 +163,14 @@ public sealed partial class TopBarPresenter : ObservableObject
     /// w14/layouts-c: the library-wide check-only pass's findings (library key → has an update) and how many games it did not
     /// reach (GitHub's request limit). A game it could not check keeps what was known.
     /// </summary>
-    public void NoteCheckPass(IReadOnlyDictionary<string, bool> games, int notChecked)
+    /// <param name="lines">#325: for each game with an update, its name and the components that have one (the tooltip's lines).</param>
+    public void NoteCheckPass(IReadOnlyDictionary<string, bool> games, int notChecked,
+        IReadOnlyDictionary<string, (string Name, IReadOnlyList<string> Components)>? lines = null)
     {
         foreach (var (key, hasUpdate) in games)
         {
+            var line = lines is not null && lines.TryGetValue(key, out var known) ? known : default;
+            NoteLine(key, hasUpdate, line.Name, line.Components);
             if (hasUpdate) _withUpdates.Add(key);
             else _withUpdates.Remove(key);
             _checked.Add(key);
@@ -145,9 +185,20 @@ public sealed partial class TopBarPresenter : ObservableObject
     {
         if (_withUpdates.Count == 0 && _checked.Count == 0 && !_passCovered) return;
         _withUpdates.Clear();
+        _updateLines.Clear();
         _checked.Clear();
         _passCovered = false;
         NotifyCount();
+    }
+
+    // #325: a game's tooltip line follows what was last learnt of it; true when it changed.
+    private bool NoteLine(string key, bool hasUpdate, string? name, IReadOnlyList<string>? components)
+    {
+        if (!hasUpdate) return _updateLines.Remove(key);
+        if (name is not { Length: > 0 } || components is not { Count: > 0 }) return false; // counted only: an earlier line stays
+        if (_updateLines.TryGetValue(key, out var old) && old.Name == name && old.Components.SequenceEqual(components)) return false;
+        _updateLines[key] = (name, components);
+        return true;
     }
 
     /// <summary>The library changed (games hidden, shown or removed): the count follows.</summary>
@@ -162,6 +213,7 @@ public sealed partial class TopBarPresenter : ObservableObject
         OnPropertyChanged(nameof(HasUpdateCount));
         OnPropertyChanged(nameof(UpdateCountText));
         OnPropertyChanged(nameof(UpdateAllTip));
+        OnPropertyChanged(nameof(UpdateList));
         OnPropertyChanged(nameof(AllUpToDate));
         OnPropertyChanged(nameof(UpdateAllText));
         UpdatesChanged?.Invoke();

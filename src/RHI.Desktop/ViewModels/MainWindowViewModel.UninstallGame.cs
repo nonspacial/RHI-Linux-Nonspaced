@@ -61,7 +61,7 @@ public partial class MainWindowViewModel
         if (IsBusy || ControlWritingTo(game)) return TF("Unin.Busy", game.DisplayName());
         if (Updates.UpdateAll.IsRunning(game)) return TF("Unin.Running", game.DisplayName());
         if (SafeModeFor(game) is not null) return TF("Unin.SafeMode", game.DisplayName());
-        if (_dataLocation is { IsMoving: true }) return T("Data.NoLaunchWhileMoving");
+        if (LaunchPausedReason is { } paused) return paused; // #321 data move, #322 restore restart
         return null;
     }
 
