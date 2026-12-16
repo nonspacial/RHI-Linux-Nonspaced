@@ -59,7 +59,10 @@ public partial class MainWindowViewModel
         if (ConfirmGameRefreshAsync is { } confirm
             && !await confirm(new GameRefreshPrompt(TF("Lib.RefreshTitle", game.DisplayName()), T("Lib.RefreshBody"), T("Lib.RefreshGo"))))
             return;
-        StatusText = (await FullRefreshGameAsync(game)).Line;
+        // A done refresh selects the game again, and its page's "Ready — …" line follows: that line carries the result
+        // instead of replacing it (as Folder move's does).
+        var (done, line) = await FullRefreshGameAsync(game);
+        StatusText = done ? _statusNotice.Raise(line) : line;
     }
 
     /// <summary>

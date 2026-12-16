@@ -71,7 +71,12 @@ public sealed class FullGameRefreshTests : IDisposable
         await fx.Vm.RefreshSelectedGameCommand.ExecuteAsync(null);
 
         Assert.Equal("Fully refresh Hades?", asked);
-        Assert.StartsWith("Hades refreshed. No longer installed: ReLimiter.", fx.Vm.StatusText);
+        // The game is selected again, so its page's "Ready — …" line can land after the refresh line, sooner or later:
+        // either way the refresh result stays on the line (it was overwritten under load, w15 experimental gate).
+        const string refreshed = "Hades refreshed. No longer installed: ReLimiter.";
+        Assert.Contains(refreshed, fx.Vm.StatusText);
+        fx.Vm.StatusText = "Ready — Hades: 1 files indexed in 2 ms"; // the page's line arriving late
+        Assert.Contains(refreshed, fx.Vm.StatusText);
         Assert.Equal(steamBefore + 1, steam.Scans); // its own store's scan, once
         Assert.Equal(lutrisBefore, lutris.Scans); // the other stores are not scanned again
         var fresh = fx.Vm.AllLibraryGames.Single(g => g.Name == "Hades");
