@@ -171,6 +171,61 @@ public sealed class FrameRateLimitTests : IDisposable
         Assert.Equal(0u, fx.Library.Load().FpsLimits![LinuxGameLibraryStore.GameKey(game)]);
     }
 
+    // #359 (upstream 2.9.6.3): Driver FPS limit on install › Leave alone: a game with ReLimiter keeps the global cap.
+    [Fact]
+    public async Task LeaveAlone_KeepsTheGlobalLimit_InAGameWithReLimiter()
+    {
+        var launcher = new RecordingLauncher();
+        using var fx = await ViewModelFixture.StartAsync([Game("Direct Quest", "Manual", "umu-run DirectQuest.exe")], launcher: launcher, hdrProfiles: Service());
+        var game = fx.Vm.Games.Single().Game;
+        fx.Vm.SelectedGame = game;
+        fx.Records.Upsert(new LinuxDeploymentRecord
+        {
+            GameKey = LinuxDeploymentRecordStore.GameKey(game), GameName = game.Name, Component = ManagedComponentKind.ReLimiter,
+            BinaryDirectory = game.BinaryDirectory!, Version = "4.1.15"
+        });
+        var settings = fx.Settings.Load();
+        settings.GlobalFpsLimit = 138;
+        settings.LimiterTurnsOffDriverFps = false;
+        fx.Vm.Settings.SaveLinuxSettings(settings);
+
+        Assert.Equal("138", fx.Vm.Runtime.SelectedHdrPlan.Environment["DXVK_FRAME_RATE"]);
+        var fps = fx.Vm.Dlss.FrameRateLimit;
+        fps.Load();
+        Assert.DoesNotContain("ReLimiter or Display Commander is installed for this game", fps.Tip, StringComparison.Ordinal);
+
+        settings.LimiterTurnsOffDriverFps = true; // Turn off: upstream's rule again
+        fx.Vm.Settings.SaveLinuxSettings(settings);
+        Assert.False(fx.Vm.Runtime.SelectedHdrPlan.FrameRate.HasVariables);
+    }
+
+    // #359 r1 R4 (deviation, #310's owner decision): Turn off never overwrites the game's own FPS limit. Upstream writes the
+    // driver limit Off on install and clears it on removal; here the cap the user chose for the game keeps applying.
+    [Fact]
+    public async Task TurnOff_KeepsTheGamesOwnLimit_WithReLimiterInstalled()
+    {
+        var launcher = new RecordingLauncher();
+        using var fx = await ViewModelFixture.StartAsync([Game("Direct Quest", "Manual", "umu-run DirectQuest.exe")], launcher: launcher, hdrProfiles: Service());
+        var game = fx.Vm.Games.Single().Game;
+        fx.Vm.SelectedGame = game;
+        var settings = fx.Settings.Load();
+        settings.GlobalFpsLimit = 138;
+        settings.LimiterTurnsOffDriverFps = true;
+        fx.Vm.Settings.SaveLinuxSettings(settings);
+        var fps = fx.Vm.Dlss.FrameRateLimit;
+        fps.Load();
+        fps.Selected = fps.Choices.Single(c => c.Value == 116);
+
+        fx.Records.Upsert(new LinuxDeploymentRecord
+        {
+            GameKey = LinuxDeploymentRecordStore.GameKey(game), GameName = game.Name, Component = ManagedComponentKind.ReLimiter,
+            BinaryDirectory = game.BinaryDirectory!, Version = "4.1.15"
+        });
+
+        Assert.Equal("116", fx.Vm.Runtime.SelectedHdrPlan.Environment["DXVK_FRAME_RATE"]);
+        Assert.Equal(116u, fx.Library.Load().FpsLimits![LinuxGameLibraryStore.GameKey(game)]);
+    }
+
     [Fact]
     public async Task SteamHandoff_SaysWhereToPasteTheLine()
     {

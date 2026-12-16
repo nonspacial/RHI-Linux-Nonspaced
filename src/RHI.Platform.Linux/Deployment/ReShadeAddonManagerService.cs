@@ -66,6 +66,12 @@ public sealed partial class ReShadeAddonManagerService : IGameStateStore
         "dlss5-neural-sliders",
     };
 
+    /// <summary>
+    /// #360 (upstream AddonPackService's picker-hidden "bfi-presenter"): add-ons installed per game from their own row and
+    /// never offered for every game. A game whose list already has one keeps it (upstream: games that had it keep it).
+    /// </summary>
+    public static readonly IReadOnlySet<string> PickerHiddenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "bfi-presenter" };
+
     private readonly HttpClient _http;
     private readonly UpstreamRhiManifestService _manifest;
     private readonly string _cacheDir;
@@ -189,7 +195,8 @@ public sealed partial class ReShadeAddonManagerService : IGameStateStore
                value.Contains("renodx-upgrade") ||
                value.Contains("renodx-dlss5") || value.Contains("renodx-dlss-sf") ||
                value.Contains("renodx-dlss.") ||
-               value.Contains("renodx-devkit") || value.Contains("renodx-dlssfix");
+               value.Contains("renodx-devkit") || value.Contains("renodx-dlssfix") ||
+               value.Contains("bfipresenter"); // #360: Extras › Motion Clarity's row
     }
 
     public async Task<ReShadeAddonManagerSnapshot> GetSnapshotAsync(

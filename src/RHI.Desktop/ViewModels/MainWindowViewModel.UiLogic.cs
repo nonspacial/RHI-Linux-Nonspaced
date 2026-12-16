@@ -20,13 +20,21 @@ public partial class MainWindowViewModel
     /// <summary>#310: Settings' FPS limit (0 = Off).</summary>
     internal uint GlobalFpsLimit => _settings.GlobalFpsLimit;
 
+    /// <summary>#359: Settings' Driver FPS limit on install (true = Turn off, upstream's default).</summary>
+    internal bool LimiterTurnsOffDriverFps => _settings.LimiterTurnsOffDriverFps;
+
     /// <summary>#310: ReLimiter or Display Commander is installed in the game by RHI (upstream's rule turns the cap off there).</summary>
     internal bool FrameLimiterInstalled(DetectedGame game)
         => _deploymentRecords.FindAll(game).Any(record => record.Component is ManagedComponentKind.ReLimiter or ManagedComponentKind.DisplayCommander);
 
-    /// <summary>#310: the FPS cap a launch of <paramref name="game"/> gets (null = none).</summary>
+    /// <summary>
+    /// #310: the FPS cap a launch of <paramref name="game"/> gets (null = none). #359 (upstream 2.9.6.3): Settings ›
+    /// Components › ReLimiter › Driver FPS limit on install: Turn off keeps upstream's rule (a game with ReLimiter or
+    /// Display Commander gets no global cap); Leave alone gives it the global cap like any other game.
+    /// </summary>
     internal uint? FrameRateLimitFor(DetectedGame game)
-        => RHI.Platform.Linux.Hdr.FrameRateLimit.Effective(FrameRateLimit.Saved(game), _settings.GlobalFpsLimit, FrameLimiterInstalled(game));
+        => RHI.Platform.Linux.Hdr.FrameRateLimit.Effective(FrameRateLimit.Saved(game), _settings.GlobalFpsLimit,
+            _settings.LimiterTurnsOffDriverFps && FrameLimiterInstalled(game));
 
     /// <summary>#301: Settings › Colour theme (applied live and saved at once, as upstream).</summary>
     public ThemeSettingsPresenter Theme => _theme ??= new ThemeSettingsPresenter(() => _settings, SaveThemeSettings, ThemeResources.ApplyToApp);

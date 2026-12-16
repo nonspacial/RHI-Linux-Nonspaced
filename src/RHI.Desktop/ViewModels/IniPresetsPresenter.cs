@@ -307,6 +307,35 @@ public sealed class IniPresetsPresenter(MainWindowViewModel vm, LinuxManagedComp
         }
     }
 
+    /// <summary>
+    /// #359 (upstream <c>UlSaveTemplate_Click</c>): Save to global relimiter.ini — the settings go into RHI's global
+    /// relimiter.ini only (the file new ReLimiter installs are set up from); games' relimiter.ini files stay as they are.
+    /// </summary>
+    public string SaveReLimiterToTemplate(LinuxAppSettings settings)
+    {
+        try
+        {
+            Service.ApplyReLimiterSettingsToTemplate(ReLimiterGlobals.From(settings));
+            return Report(UiLocalizationService.Format("Rl.SavedGlobal", DateTime.Now));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            RHI.Core.Services.AppLog.Warn("relimiter", "the global relimiter.ini could not be saved", ex);
+            return Report(UiLocalizationService.Format("Rl.SaveGlobalFailed", UiLocalizationService.Present(ex.Message)));
+        }
+    }
+
+    /// <summary>
+    /// #359 (upstream <c>SyncUlSettingsFromTemplate</c>): before the ReLimiter rows are filled, every value the global
+    /// relimiter.ini holds is copied into <paramref name="settings"/> (and saved), so the rows show what that file holds.
+    /// </summary>
+    public LinuxAppSettings SyncReLimiterFromTemplate(LinuxAppSettings settings)
+    {
+        Service.SyncReLimiterSettingsFromTemplate(settings, out var changed);
+        if (changed) Save(settings);
+        return settings;
+    }
+
     private async Task<string> RunBatchAsync(string kind, string what,
         Func<UserIniService, IReadOnlyList<DetectedGame>, CancellationToken, Task<IniBatchResult>> run)
         => (await RunBatchCoreAsync(kind, what, run)).Line;

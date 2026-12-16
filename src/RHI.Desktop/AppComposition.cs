@@ -326,6 +326,10 @@ internal sealed class AppComposition
         reshade.NoAddonDefaults = new NoAddonReShadeDefaults(); // #350: manifest noAddonReShadeGames, once per game
         reshade.IniDefaults = (game, vulkan) => ReShadeGlobalSettingsApplier.InstallDefaults(settingsStore.Load(), game, userIniTemplates, vulkan);
         relimiter.IniTemplates = userIniTemplates;
+        // #359: a new ReLimiter install (and a v3 ↔ v4 change) gets the template without the other version's keys, plus
+        // Settings' ReLimiter values (upstream UlIniTextFor); the old file is kept beside it as relimiter.ini.v<N>-backup.
+        relimiter.AuxiliaryContent = (template, version) => ReLimiterIniSeed.Bytes(template, version, settingsStore.Load());
+        relimiter.ResetAuxiliaryOnMajorChange = true;
         displayCommander.IniTemplates = userIniTemplates;
         renodx.PeakNits = () => PeakNitsSettings.From(settingsStore.Load()); // #182: peak brightness into RenoDX presets at install
         // w5/shell-launch rows
@@ -427,6 +431,9 @@ internal sealed class AppComposition
         managedComponents.Dlss5Tool = new Dlss5ToolDeploymentService(http, records, dlss, journal: journal);
         // w15/nr-optiscaler (#369): DLSS 5 Neural Sliders, a GitHub ReShade add-on beside the Neural Rendering method.
         managedComponents.NeuralSliders = new GitHubReShadeAddonDeploymentService(http, records, LinuxManagedComponentService.NeuralSlidersDefinition,
+            journal: journal);
+        // w15/relimiter (#360): BFI Presenter's DX add-on, per game from Extras › Motion Clarity.
+        managedComponents.BfiPresenter = new GitHubReShadeAddonDeploymentService(http, records, LinuxManagedComponentService.BfiPresenterDefinition,
             journal: journal);
         // w3/sync rows
         var renodxUnityDatabase = new RenoDxUnityDatabaseService(http);

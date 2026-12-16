@@ -381,7 +381,7 @@ public partial class MainWindowViewModel
     /// <summary>A component's state in a game: its row in the analysis, or RHI's record for the rows the panel shows elsewhere.</summary>
     private (bool Installed, bool UpdateAvailable, string? Version, string? File, ManagedComponent? Row) ControlState(DetectedGame game, GameAnalysis analysis, ManagedComponentKind kind)
     {
-        if (kind is ManagedComponentKind.UltimateAsiLoader or ManagedComponentKind.Hsf)
+        if (IsRecordOnlyExtra(kind))
         {
             var record = _deploymentRecords.Find(game, kind);
             return (record is not null, false, null, record?.Files.Select(f => Path.GetFileName(f.Path)).FirstOrDefault(), null);
@@ -417,10 +417,18 @@ public partial class MainWindowViewModel
     }
 
     /// <summary>Why RHI won't install <paramref name="kind"/> into the game (its row's note), or null.</summary>
-    private static string? ControlBlocked(DetectedGame game, ManagedComponentKind kind, ManagedComponent? row)
+    /// <summary>
+    /// Extras with no component row in the game's analysis: their state is RHI's record (the ASI Loader, HSF and, #360,
+    /// BFI Presenter, whose own row is in Extras › Motion Clarity).
+    /// </summary>
+    internal static bool IsRecordOnlyExtra(ManagedComponentKind kind)
+        => kind is ManagedComponentKind.UltimateAsiLoader or ManagedComponentKind.Hsf or ManagedComponentKind.BfiPresenter;
+
+    private string? ControlBlocked(DetectedGame game, ManagedComponentKind kind, ManagedComponent? row)
     {
         if (IsNativeLinux(game)) return "It runs natively on Linux: RHI installs Windows components only into Wine / Proton games.";
-        if (kind is ManagedComponentKind.UltimateAsiLoader or ManagedComponentKind.Hsf) return null;
+        if (kind == ManagedComponentKind.BfiPresenter) return _managedComponents.BfiPresenterRefusal(game); // #360: the row's reason
+        if (IsRecordOnlyExtra(kind)) return null;
         if (row is null) return "RHI doesn't offer it for this game.";
         if (row.Availability == ComponentAvailability.Unsupported || !row.ActionAllowed)
             return NullIfBlank(EnOrNull(row.Note)) ?? "RHI doesn't offer it for this game.";
@@ -580,7 +588,7 @@ public partial class MainWindowViewModel
         if (ControlBlocked(game, kind, row) is { } blocked) return (ControlErrors.Refused($"{name} can't be installed here: {blocked}"), null);
         var files = ControlFiles(game, analysis);
         if (installed && !update && !reinstall) return (null, null);
-        if (installed && update && !reinstall && kind is not (ManagedComponentKind.UltimateAsiLoader or ManagedComponentKind.Hsf))
+        if (installed && update && !reinstall && !IsRecordOnlyExtra(kind))
             return (null, new ControlInstallPlan(kind, installed, Update: true, files, null, ControlOptiScalerVariant(game)));
 
         using var prompts = ControlPromptScope.Begin(force);

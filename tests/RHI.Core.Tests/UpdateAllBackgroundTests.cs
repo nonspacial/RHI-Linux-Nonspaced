@@ -10,10 +10,11 @@ public sealed class UpdateAllBackgroundTests
     [Fact]
     public void SupportedComponents_MirrorsLinuxNativeFamilies()
     {
-        Assert.Equal(27, LinuxUpdateAllService.SupportedComponents.Count); // wave 15: + Gyro4All (#365), + Neural Sliders (#369), + URTI and CRCGI (#367)
+        Assert.Equal(28, LinuxUpdateAllService.SupportedComponents.Count); // wave 15: + Gyro4All (#365), + Neural Sliders (#369), + BFI Presenter (#360), + URTI and CRCGI (#367)
         Assert.Contains(ManagedComponentKind.Urti, LinuxUpdateAllService.SupportedComponents); // w15/experimental (#367)
         Assert.Contains(ManagedComponentKind.Crcgi, LinuxUpdateAllService.SupportedComponents);
         Assert.Contains(ManagedComponentKind.Gyro4All, LinuxUpdateAllService.SupportedComponents); // w15/extras-fg (#365)
+        Assert.Contains(ManagedComponentKind.BfiPresenter, LinuxUpdateAllService.SupportedComponents); // w15 (#360)
         Assert.Contains(ManagedComponentKind.NeuralSliders, LinuxUpdateAllService.SupportedComponents); // w15 (#369)
         Assert.Contains(ManagedComponentKind.Dlss5Tool, LinuxUpdateAllService.SupportedComponents); // w14/nr-2 (#317)
         Assert.Contains(ManagedComponentKind.Hsf, LinuxUpdateAllService.SupportedComponents); // w14/extras-addons (#277)

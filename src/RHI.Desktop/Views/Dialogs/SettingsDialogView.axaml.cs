@@ -220,14 +220,12 @@ public sealed partial class SettingsDialogView : UserControl
             current.ScreenshotHotkey = screenshotHotkey.Value;
         }, model.OpenFolder, Show);
         model.Host(new(iniRows.WriteLook, iniRows.Reset));
-        var relimiterRows = new ReLimiterSettingsRows(settings, vm.IniPresets, Show); // #188
-        model.Host(new(current =>
-        {
-            current.ReLimiterOsdHotkey = relimiterRows.OsdHotkey;
-            current.ReLimiterSharedPresets = relimiterRows.SharedPresets;
-            current.ReLimiterDlssHooks = relimiterRows.DlssHooks;
-            current.ReLimiterTargetFps = relimiterRows.TargetFps;
-        }, relimiterRows.Reset));
+        // #359: the global relimiter.ini is the rows' source (upstream SyncUlSettingsFromTemplate); the VRR caps follow the
+        // displays' exact refresh rates.
+        vm.IniPresets.SyncReLimiterFromTemplate(settings);
+        var relimiterRows = new ReLimiterSettingsRows(settings, vm.IniPresets, Show, vm.DriverDisplays.ActiveRefreshRates); // #188
+        relimiterRows.Changed += model.SaveSoon; // #359: keys, pacing and the driver FPS limit save at once, as upstream
+        model.Host(new(relimiterRows.ReadInto, relimiterRows.Reset));
         var peakRows = new PeakBrightnessSettingsRows(settings, vm.IniPresets, Show); // #182
         model.Host(new(current =>
         {

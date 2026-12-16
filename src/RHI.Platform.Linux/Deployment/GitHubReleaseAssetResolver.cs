@@ -21,6 +21,9 @@ public sealed record GitHubReleaseVersion(
     string Version,
     bool Prerelease);
 
+/// <summary>#359: one release of a list with the names of its assets (which bitness a ReLimiter release ships).</summary>
+public sealed record GitHubReleaseAssets(string Tag, bool Prerelease, IReadOnlyList<string> AssetNames);
+
 /// <summary>
 /// Resolves a downloadable asset from either a single GitHub release object or a release-list response.
 /// Asset matching can use an exact name or a regular expression, which is required for upstream RHI
@@ -101,6 +104,42 @@ public sealed class GitHubReleaseAssetResolver
     }
 
     /// <summary>
+    /// #359: the releases of a list (drafts left out, newest version first) with their asset names; up to 100, one request
+    /// (the app's ETag cache revalidates it for the session).
+    /// </summary>
+    public async Task<IReadOnlyList<GitHubReleaseAssets>> ListReleaseAssetsAsync(string releaseApiUrl, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(releaseApiUrl))
+            throw new ArgumentException("GitHub release API URL is required.", nameof(releaseApiUrl));
+        using var doc = await GetJsonAsync(BuildReleaseListApiUrl(releaseApiUrl), cancellationToken).ConfigureAwait(false);
+        return ParseReleaseAssets(doc.RootElement);
+    }
+
+    internal static IReadOnlyList<GitHubReleaseAssets> ParseReleaseAssets(JsonElement root)
+    {
+        if (root.ValueKind != JsonValueKind.Array)
+            throw new InvalidOperationException("GitHub releases endpoint did not return a release list.");
+        var found = new List<GitHubReleaseAssets>();
+        foreach (var release in root.EnumerateArray())
+        {
+            if (release.ValueKind != JsonValueKind.Object) continue;
+            if (release.TryGetProperty("draft", out var draft) && draft.ValueKind == JsonValueKind.True) continue;
+            var tag = release.TryGetProperty("tag_name", out var tagEl) && tagEl.ValueKind == JsonValueKind.String ? tagEl.GetString() : null;
+            if (string.IsNullOrWhiteSpace(tag)) continue;
+            var names = new List<string>();
+            if (release.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
+                foreach (var asset in assets.EnumerateArray())
+                    if (asset.ValueKind == JsonValueKind.Object && asset.TryGetProperty("name", out var nameEl) && nameEl.ValueKind == JsonValueKind.String
+                        && nameEl.GetString() is { Length: > 0 } name)
+                        names.Add(name);
+            var prerelease = release.TryGetProperty("prerelease", out var pre) && pre.ValueKind == JsonValueKind.True;
+            found.Add(new GitHubReleaseAssets(tag, prerelease, names));
+        }
+        var order = ReleaseVersionOrdering.NewestFirst(found.Select(r => new GitHubReleaseVersion(r.Tag, r.Tag.TrimStart('v', 'V'), r.Prerelease)).ToList());
+        return order.Select(v => found.First(r => r.Tag == v.Tag)).ToList();
+    }
+
+    /// <summary>
     /// Release metadata from api.github.com only (the GitHub API host policy, checked on redirects too, size cap). The
     /// app's HttpClient revalidates these with ETags for the session, so repeated lookups cost no rate limit (#35).
     /// </summary>
@@ -144,6 +183,13 @@ public sealed class GitHubReleaseAssetResolver
         return builder.Uri.AbsoluteUri;
     }
 
+    /// <summary>
+    /// A tag's version: the tag without its leading <c>v</c>. #360 r1 R8: BFI Presenter's tags are <c>v.1.0.71</c>, so a
+    /// <c>v.</c> prefix goes whole, and only that prefix (a tag that merely starts with '.' is left as it was).
+    /// </summary>
+    internal static string ReleaseTagVersion(string tag)
+        => tag.Length > 2 && (tag[0] is 'v' or 'V') && tag[1] == '.' ? tag[2..] : tag.TrimStart('v', 'V');
+
     internal static string ReadVersion(JsonElement release, string? bodyVersionPattern)
     {
         if (!string.IsNullOrWhiteSpace(bodyVersionPattern) && release.TryGetProperty("body", out var bodyEl))
@@ -156,7 +202,7 @@ public sealed class GitHubReleaseAssetResolver
 
         var tag = release.TryGetProperty("tag_name", out var tagEl) ? tagEl.GetString() : null;
         if (!string.IsNullOrWhiteSpace(tag) && !tag.Equals("latest", StringComparison.OrdinalIgnoreCase))
-            return tag.TrimStart('v', 'V');
+            return ReleaseTagVersion(tag);
         var name = release.TryGetProperty("name", out var nameEl) ? nameEl.GetString() : null;
         return string.IsNullOrWhiteSpace(name) ? "latest" : name!;
     }

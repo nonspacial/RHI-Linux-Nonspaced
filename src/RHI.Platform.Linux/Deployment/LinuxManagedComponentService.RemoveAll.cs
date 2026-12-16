@@ -25,6 +25,7 @@ public sealed partial class LinuxManagedComponentService
     [
         ManagedComponentKind.NrCostScaler, // a layer over the Neural Rendering owner
         ManagedComponentKind.NeuralSliders, // #369: an add-on beside the Neural Rendering method
+        ManagedComponentKind.BfiPresenter, // #360: a ReShade add-on (before ReShade, with the other add-ons)
         ManagedComponentKind.Dlss5Tool, ManagedComponentKind.ShortFuse, ManagedComponentKind.Dlss5Dx11Bridge, ManagedComponentKind.Dlss5Feeder,
         ManagedComponentKind.GitcUplift, ManagedComponentKind.Hsf, ManagedComponentKind.Gyro4All,
         ManagedComponentKind.Urti, ManagedComponentKind.Crcgi, ManagedComponentKind.FrameWarp, // #367: ReShade add-ons (before ReShade)

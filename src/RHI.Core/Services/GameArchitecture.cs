@@ -18,6 +18,9 @@ namespace RHI.Core.Services;
 /// </summary>
 public static class GameArchitecture
 {
+    /// <summary>#359 r1 R7: the game is a 32-bit (x86) game, by <see cref="Of"/>.</summary>
+    public static bool Is32Bit(DetectedGame game) => Of(game) == PeArchitecture.X86;
+
     public static PeArchitecture Of(DetectedGame game)
     {
         ArgumentNullException.ThrowIfNull(game);

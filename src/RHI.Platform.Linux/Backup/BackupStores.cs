@@ -100,6 +100,7 @@ public static class BackupStores
         ["config/steam-update-blocks.json"] = "the Steam files RHI changed on this PC (the change itself is not in a backup)",
         ["config/launcher-options.json"] = "the launcher files RHI changed on this PC; the launch arguments themselves are in the library",
         ["data/deployments.json"] = "install records: a backup lists what was installed and the restore installs it again",
+        ["data/game-locks"] = "the per-game holds RHI windows on this PC take while one switches ReLimiter (#359; empty lock files)",
         ["data/tune-backups"] = "Tune's copies of this PC's game files from before a Tune; a restore keeps this PC's tuned games, so Untune finds them",
         ["data/journal"] = "RHI's unfinished operations on this PC",
         ["data/instances"] = "the RHI windows running now",

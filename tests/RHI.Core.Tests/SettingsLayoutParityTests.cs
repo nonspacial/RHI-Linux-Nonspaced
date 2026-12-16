@@ -523,6 +523,8 @@ public sealed class SettingsLayoutParityTests
         nameof(LinuxAppSettings.OptiScalerDefaultVersion) => "Nightly",
         nameof(LinuxAppSettings.ReLimiterOsdHotkey) => "Ctrl+F11",
         nameof(LinuxAppSettings.ReLimiterTargetFps) => 141,
+        nameof(LinuxAppSettings.ReLimiterPacingPreference) => "smooth", // #359
+        nameof(LinuxAppSettings.ReLimiterPresetKeys) => new Dictionary<string, string> { ["blackout_key"] = "Ctrl+F3" }, // #359
         nameof(LinuxAppSettings.PeakNits) => 800,
         nameof(LinuxAppSettings.PeakNitsPresets) => new List<int> { 2 },
         nameof(LinuxAppSettings.OptiScalerMenuKey) => "0x2D",

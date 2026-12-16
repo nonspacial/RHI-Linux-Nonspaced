@@ -17,6 +17,12 @@ public sealed class DeferredRunningGameTests : IDisposable
 {
     private static readonly TimeSpan HangGuard = TimeSpan.FromSeconds(60);
     private const string ReLimiterLatest = "https://api.github.com/repos/RankFTW/ReLimiter/releases/latest";
+
+    // ReLimiter's release check (#359): the latest release where the game takes v4 (an NVIDIA card), else the release
+    // list, to find the last v3 (this fixture's machine has no NVIDIA card). Either is the one request the pass makes.
+    private static bool IsReLimiterReleaseCheck(HttpRequestMessage request)
+        => request.RequestUri!.AbsoluteUri is var url
+           && (url == ReLimiterLatest || url.StartsWith(LinuxManagedComponentService.ReLimiterReleaseListUrl + "?", StringComparison.Ordinal));
     private readonly string _root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "rhi-deferred-" + Guid.NewGuid().ToString("N"))).FullName;
     private readonly Clock _clock = new();
 
@@ -419,7 +425,7 @@ public sealed class DeferredRunningGameTests : IDisposable
         var asked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         fx.HangWhen = request =>
         {
-            if (request.RequestUri!.AbsoluteUri != ReLimiterLatest) return false;
+            if (!IsReLimiterReleaseCheck(request)) return false;
             asked.TrySetResult();
             return true; // the release check stalls until cancelled
         };
@@ -555,7 +561,7 @@ public sealed class DeferredRunningGameTests : IDisposable
 
         public HttpResponseMessage? Answer(HttpRequestMessage request)
         {
-            if (request.RequestUri!.AbsoluteUri != ReLimiterLatest) return null;
+            if (!IsReLimiterReleaseCheck(request)) return null;
             WhileTestHeldTheGate.Enqueue(Gate?.CurrentKind == "test");
             Kinds.Enqueue(Gate?.CurrentKind);
             Interlocked.Increment(ref _count);

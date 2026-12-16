@@ -67,7 +67,7 @@ public sealed class DeploymentRecordStoreConcurrencyTests : IDisposable
         Assert.Equal(80, new LinuxDeploymentRecordStore(path).All().Select(record => record.GameKey).Distinct().Count());
     }
 
-    private static Process HoldLock(string lockPath, string seconds)
+    internal static Process HoldLock(string lockPath, string seconds)
     {
         var held = Process.Start(new ProcessStartInfo("flock", ["-x", lockPath, "sleep", seconds]) { UseShellExecute = false })!;
         // The child holds it once an exclusive open of ours fails.

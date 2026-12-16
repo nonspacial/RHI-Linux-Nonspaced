@@ -465,6 +465,33 @@ public sealed class LinuxDeploymentRecordStore
     /// <summary>The game's relocation-tolerant key (<see cref="GameRecordIdentity.Key"/>).</summary>
     public static string GameKey(DetectedGame game) => GameRecordIdentity.Key(game);
 
+    /// <summary>The sidecar <see cref="TryHoldGame"/> locks for one game (a short hash of its key).</summary>
+    internal string GameLockPath(DetectedGame game, string purpose)
+    {
+        var key = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(GameKey(game))));
+        return Path.Combine(Path.GetDirectoryName(_fullPath)!, "game-locks", $"{purpose}-{key[..20].ToLowerInvariant()}.lock");
+    }
+
+    /// <summary>
+    /// r2 S5: an exclusive hold on one game's <paramref name="purpose"/> across RHI windows and the CLI: an flock on a
+    /// sidecar in <c>game-locks</c> beside this ledger (every process using these records opens the same file), held until
+    /// disposed or the process dies. Null when another holder has it now; never waits. Other I/O failures throw.
+    /// </summary>
+    public IDisposable? TryHoldGame(DetectedGame game, string purpose)
+    {
+        var path = GameLockPath(game, purpose);
+        AtomicFile.CreateDirectoryDurable(Path.GetDirectoryName(path)!);
+        try
+        {
+            // FileShare.None is an exclusive flock (LOCK_NB) on Linux (.NET); a second open fails in this process too.
+            return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        }
+        catch (IOException ex) when (ex.HResult == (OperatingSystem.IsWindows() ? unchecked((int)0x80070020) : 11)) // EWOULDBLOCK
+        {
+            return null;
+        }
+    }
+
     private void EnsureWritable()
     {
         if (_corruptQuarantinePath is not null)

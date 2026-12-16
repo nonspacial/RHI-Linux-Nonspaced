@@ -547,6 +547,8 @@ internal sealed class ViewModelFixture : IDisposable
         managed.Crcgi = new CrcgiDeploymentService(http, records, Path.Combine(cacheDir, "crcgi")); // #367
         managed.NeuralSliders = new GitHubReShadeAddonDeploymentService(http, records, LinuxManagedComponentService.NeuralSlidersDefinition,
             Path.Combine(cacheDir, "neural-sliders")); // w15/nr-optiscaler (#369)
+        managed.BfiPresenter = new GitHubReShadeAddonDeploymentService(http, records, LinuxManagedComponentService.BfiPresenterDefinition,
+            Path.Combine(cacheDir, "bfi-presenter")); // w15/relimiter (#360)
         built(managed);
         return new MainWindowViewModel(scanner, launcher ?? new LinuxGameLauncher(), probe ?? new NoProbe(), dlss, managed,
             new GraphicsApiOverrideStore(Path.Combine(prefs, "api.json")), new OptiScalerVariantPreferenceStore(Path.Combine(prefs, "opti.json")),

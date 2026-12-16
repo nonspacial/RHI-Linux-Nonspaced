@@ -11,7 +11,9 @@ namespace RHI.Desktop.ViewModels;
 /// A notice with Accept / Cancel and "Don't show this again" (#285): <paramref name="Key"/> is what a tick remembers,
 /// <paramref name="LinkUrl"/> an optional http(s) page shown as a link button under the text.
 /// </summary>
-public sealed record DismissibleNotice(string Key, string Title, IReadOnlyList<string> Paragraphs, string AcceptText, string? LinkUrl = null)
+/// <para>#359: <paramref name="Dismissible"/> false shows it without the box, every time (upstream's DMFG warning).</para>
+public sealed record DismissibleNotice(string Key, string Title, IReadOnlyList<string> Paragraphs, string AcceptText, string? LinkUrl = null,
+    bool Dismissible = true)
 {
     /// <summary>#353: the "Don't show this again" text (upstream's VAC notice says "for this game"); null: the usual one.</summary>
     public string? DontShowText { get; init; }
@@ -137,6 +139,44 @@ public sealed class InstallNoticePresenter
     public static bool AsksVac(DetectedGame game) => game.Vac is GameVacStatus.Yes or GameVacStatus.Unknown;
 
     /// <summary>
+    /// #360 r1 R5 (upstream <c>ShowBfiInstallDialogAsync</c>, the DX route): shown before every install, never dismissed:
+    /// flicker and Ctrl+Shift+B, anti-cheat, where it goes (and borderless or windowed for DirectX 11 and 9), and what
+    /// every game needs. Upstream's NVIDIA profile ticks have no Wine/Proton equivalent (the ⚙'s Setup has the FPS limit).
+    /// </summary>
+    public static DismissibleNotice BfiPresenterInstall(DetectedGame game)
+    {
+        var addon = RHI.Core.Services.GameArchitecture.Is32Bit(game) ? "BFIPresenter.addon32" : "BFIPresenter.addon64";
+        var where = TF("Bfi.NoticeWhere", addon);
+        if (game.EffectiveGraphicsApi is GraphicsApi.DirectX11 or GraphicsApi.DirectX9) where += " " + T("Bfi.NoticeBorderless");
+        return new DismissibleNotice("BfiPresenterInstall", T("Bfi.NoticeTitle"),
+            [T("Bfi.NoticeFlicker"), T("Bfi.NoticeAntiCheat"), where, T("Bfi.NoticeNeeded")], T("Vm.Install"), Dismissible: false);
+    }
+
+    /// <summary>#359: the key of the notice about ReLimiter v4 and the Extras frame generation mods (upstream's setting name).</summary>
+    public const string ReLimiterMfgModsKey = "UlMfgModsNoticeDismissed";
+
+    /// <summary>#359 (upstream <c>UlDmfgWarning</c>): ReLimiter v4 with Dynamic MFG on; shown every time, Install anyway / Cancel.</summary>
+    public static DismissibleNotice ReLimiterDmfg()
+        => new("UlDmfgWarning", T("Rl.DmfgTitle"), [T("Rl.VerDmfg")], T("Rl.InstallAnyway"), Dismissible: false);
+
+    /// <summary>#359 (upstream <c>UlMfgModsNotice</c>): one notice for ReLimiter v4 with the Extras frame generation mods.</summary>
+    public static DismissibleNotice ReLimiterMfgMods()
+        => new(ReLimiterMfgModsKey, T("Rl.MfgModsTitle"), [T("Rl.MfgModsNotice")], T("Vm.Continue"));
+
+    /// <summary>
+    /// #359 (upstream <c>ConfirmUlV4WarningsAsync</c>): before an install that puts ReLimiter v4 in the game, the DMFG
+    /// warning when the game's Multi Frame Gen is Dynamic, then one notice when Universal MFG Unlocker, MFG Ada Unlock,
+    /// 20/30 FG Unlock or DLSS Enabler is installed (until "Don't show this again"). A v3 install asks nothing.
+    /// </summary>
+    private async Task<bool> ConfirmReLimiterV4Async(DetectedGame game)
+    {
+        var dmfg = ReLimiterVersionPresenter.DmfgOn(_shell, game);
+        var mods = !SkipsDismissed(ReLimiterMfgModsKey) && _managed.ReLimiterV4MfgMods(game).Count > 0;
+        if (!dmfg && !mods) return true;
+        if (!await Task.Run(() => _managed.ReLimiterInstallWillBeV4Async(game))) return true;
+        if (dmfg && !await ConfirmAsync(ReLimiterDmfg())) return false;
+        return !mods || await ConfirmAsync(ReLimiterMfgMods());
+    }
     /// #364 (upstream 2.9.5 <c>ConfirmAntiCheatAsync</c>): the key of the anti-cheat warning of a frame generation unlock
     /// (one per mod, as upstream's <c>AntiCheatNoticesDismissed</c>), or null for a component that has none.
     /// </summary>
@@ -187,9 +227,9 @@ public sealed class InstallNoticePresenter
     public async Task<bool> ConfirmAsync(DismissibleNotice notice)
     {
         ArgumentNullException.ThrowIfNull(notice);
-        if (_shell.ConfirmDismissibleAsync is not { } ask || SkipsDismissed(notice.Key)) return true;
+        if (_shell.ConfirmDismissibleAsync is not { } ask || (notice.Dismissible && SkipsDismissed(notice.Key))) return true;
         var answer = await ask(notice);
-        if (answer.DontShowAgain && (answer.Accepted || !notice.RememberOnlyWhenAccepted))
+        if (answer.DontShowAgain && notice.Dismissible && (answer.Accepted || !notice.RememberOnlyWhenAccepted))
         {
             try { _store.Dismiss(notice.Key); }
             catch (JsonStoreUnavailableException ex) { _shell.StatusText = TF("Notice.DismissNotSaved", UiLocalizationService.Present(ex.Message)); }
@@ -234,6 +274,8 @@ public sealed class InstallNoticePresenter
             ManagedComponentKind.Dlssg2030Unlock => await ConfirmClosedSourceAsync(ClosedSourceMod.Dlssg2030),
             ManagedComponentKind.Rtx40MfgStandalone when !SkipsDismissed(UniversalMfgReShadeKey)
                 && await Task.Run(() => _managed.UniversalMfgNeedsReShadeWarning(game, alsoInstalled)) => await ConfirmAsync(UniversalMfgReShade()),
+            ManagedComponentKind.ReLimiter => await ConfirmReLimiterV4Async(game), // #359
+            ManagedComponentKind.BfiPresenter => await ConfirmAsync(BfiPresenterInstall(game)), // #360 r1 R5
             // #357 (upstream 2.9.5 77fba310): Arkham City's RenoDX mod says what RHI adds and what to do in the game.
             ManagedComponentKind.RenoDX when catalogueMod && BatmanArkhamCitySetup.IsArkhamCity(game) && _shell.ConfirmAsync is { } confirm
                 => await confirm(T("Batman: Arkham City — RenoDX Mod"), MainWindowViewModel.BatmanInstallMessage(), T("Install")),

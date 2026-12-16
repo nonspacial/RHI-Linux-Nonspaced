@@ -228,6 +228,7 @@ public sealed class LinuxUpdateAllService
         ManagedComponentKind.Dlssg2030Unlock, // #238 (upstream bb9b2fd: DLSSG 20/30 deployed at start)
         ManagedComponentKind.UltimateAsiLoader, // #238 (upstream a1a4e48: ASI Loader updates reach games); x86 and x64 each from their own asset
         ManagedComponentKind.Hsf, // w14/extras-addons (#277: RHI keeps HSF up to date in the games it installed it in)
+        ManagedComponentKind.BfiPresenter, // #360 (upstream UpdateBfiPresenterInstallsAsync: the DX add-on where RHI installed it)
         ManagedComponentKind.Gyro4All, // #365 (upstream 2.9.6.6: its settings are kept across updates, Update All included)
         // w12/shaders rows
         // w12/update-all rows
@@ -592,6 +593,7 @@ public sealed class LinuxUpdateAllService
         ManagedComponentKind.GitcUplift => 18, // w14/nr (#274): after the other Neural Rendering methods
         ManagedComponentKind.Dlss5Tool => 11, // w14/nr-2 (#317): with the DX11 Bridge it works with
         ManagedComponentKind.NeuralSliders => 19, // #369: after every Neural Rendering method
+        ManagedComponentKind.BfiPresenter => 20, // #360: after the other add-ons
         _ => 99
     };
 }

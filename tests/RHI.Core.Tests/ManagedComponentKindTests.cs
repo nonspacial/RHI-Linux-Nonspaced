@@ -22,7 +22,7 @@ public sealed class ManagedComponentKindTests
     /// <summary>
     /// w14/nr-2 (wave 14 check): the numbers users' records already hold, pinned. Wave 14 added GITC Uplift (24, nr lane),
     /// HSF (30, extras-addons lane: a deliberate gap) and DLSS5 Tool (25, nr-2). Wave 15 allocates 26 NeuralSliders
-    /// (nr-optiscaler), 27 Gyro4All (extras-fg) and 31 CustomDll (tune); 28 is the next free value.
+    /// (nr-optiscaler), 27 Gyro4All (extras-fg), 28 BfiPresenter (relimiter) and 31 CustomDll (tune); 29 is the next free value.
     /// </summary>
     [Fact]
     public void PersistedValues_StayAsReleasedAndAsWave14Saved()
@@ -41,6 +41,7 @@ public sealed class ManagedComponentKindTests
             [ManagedComponentKind.Gyro4All] = 27, // w15/extras-fg (#365); wave 15: 26 NeuralSliders, 31 CustomDll
             [ManagedComponentKind.NeuralSliders] = 26, // w15/nr-optiscaler (#369)
             [ManagedComponentKind.CustomDll] = 31, // w15/tune (#348)
+            [ManagedComponentKind.BfiPresenter] = 28, // w15/relimiter (#360)
             // w15/experimental (#367): URTI 29, CRCGI 32, FrameWarp 33 (28 is BFI Presenter on w15/relimiter)
             [ManagedComponentKind.Urti] = 29, [ManagedComponentKind.Crcgi] = 32, [ManagedComponentKind.FrameWarp] = 33,
         };

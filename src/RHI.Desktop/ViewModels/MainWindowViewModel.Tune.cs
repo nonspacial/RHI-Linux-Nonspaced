@@ -298,7 +298,7 @@ public partial class MainWindowViewModel
         {
             if (TuneComponentIds.Kind(id) is not { } kind) continue;
             var (installed, _, _, _, row) = ControlState(game, analysis, kind);
-            if (row is null && kind is not (ManagedComponentKind.UltimateAsiLoader or ManagedComponentKind.Hsf) && !installed) continue; // not offered
+            if (row is null && !IsRecordOnlyExtra(kind) && !installed) continue; // not offered
             components[id] = new TuneComponentFacts(installed, installed ? null : ControlBlocked(game, kind, row));
         }
 

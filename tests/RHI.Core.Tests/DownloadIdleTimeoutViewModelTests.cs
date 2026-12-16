@@ -78,7 +78,8 @@ public sealed class DownloadIdleTimeoutViewModelTests : IDisposable
     {
         TrustedDownload.IdleLimitForTesting = ShortLimit;
         var (stalledCheck, stalledUpdate, after) = (PeGame("Check Stalls"), PeGame("Update Stalls"), PeGame("After"));
-        using var fx = await ViewModelFixture.StartAsync([stalledCheck, stalledUpdate, after], httpResponse: Route, gitHubCache: true);
+        using var fx = await ViewModelFixture.StartAsync([stalledCheck, stalledUpdate, after], httpResponse: Route, gitHubCache: true,
+            nvidiaGpu: () => new RHI.Platform.Linux.Hdr.NvidiaGpuFacts(true, false, "NVIDIA GeForce RTX 4080")); // #359: Automatic = the latest ReLimiter
         var games = new[] { stalledCheck, stalledUpdate, after }.Select(game => fx.Vm.AllLibraryGames.Single(listed => listed.Name == game.Name)).ToArray();
         SeedRecords(fx, games);
 
@@ -104,7 +105,8 @@ public sealed class DownloadIdleTimeoutViewModelTests : IDisposable
     {
         TrustedDownload.IdleLimitForTesting = ShortLimit;
         var (stalledCheck, stalledUpdate, after) = (PeGame("Check Stalls"), PeGame("Update Stalls"), PeGame("After"));
-        using var fx = await ViewModelFixture.StartAsync([stalledCheck, stalledUpdate, after], httpResponse: Route, gitHubCache: true);
+        using var fx = await ViewModelFixture.StartAsync([stalledCheck, stalledUpdate, after], httpResponse: Route, gitHubCache: true,
+            nvidiaGpu: () => new RHI.Platform.Linux.Hdr.NvidiaGpuFacts(true, false, "NVIDIA GeForce RTX 4080")); // #359: Automatic = the latest ReLimiter
         SeedRecords(fx, new[] { stalledCheck, stalledUpdate, after }.Select(game => fx.Vm.AllLibraryGames.Single(listed => listed.Name == game.Name)).ToArray());
         fx.Vm.Updates.SetLibraryHasManagedTargets(true);
 

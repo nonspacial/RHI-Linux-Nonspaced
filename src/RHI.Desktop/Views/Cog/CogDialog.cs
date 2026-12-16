@@ -30,6 +30,9 @@ public sealed class CogDialog
 
     /// <summary>Something was added (a section, text or a row).</summary>
     public bool HasContent => _hasContent;
+
+    /// <summary>#359: work a section started while it was built (a list filling in the background); tests await it.</summary>
+    internal List<Task> Pending { get; } = [];
     private bool _prepared;
 
     /// <param name="componentName">Display name, e.g. "ReShade"; the title becomes "ReShade Settings".</param>

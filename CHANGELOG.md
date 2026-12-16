@@ -275,6 +275,32 @@ Not on `main` yet: wave 15 (upstream RHI 2.9.5 to 2.9.6.10).
 - **rhi-cli** runs `tune`, `untune`, `tune list | options | preset` and `custom-dll list | install | uninstall`
   (#347 #348).
 
+### ReLimiter v4 and BFI Presenter
+
+- **ReLimiter v4 on NVIDIA** (#359, upstream 2.9.5–2.9.6.2): Automatic gives every game on an NVIDIA card v4 and
+  other cards the last v3. The ReLimiter ⚙ starts with **Version**: Automatic, v4 (latest), v3 (final) or any release
+  for the game's bitness; a picked release is left out of updates. It notes setups v4 is untested in and warns when a
+  v4 game has no NVIDIA card (**Switch to v3**) or Multi Frame Gen is Dynamic.
+- **relimiter.ini follows the version** (#359): new installs and moves between v3 and v4 get your relimiter.ini
+  template without the other version's keys, plus Settings' values; the old file stays as `relimiter.ini.v3-backup`
+  (a later switch takes `-2`, `-3`: no backup is overwritten). Deploy relimiter.ini also leaves out the other's keys.
+  Only one RHI window switches a game at a time; a second one is told to wait, and a failed switch leaves no backup.
+  What RHI installs is always the build it checked, even when another window downloads a newer one meanwhile.
+- **Settings › Components › ReLimiter** (#359): Previous / Next OSD preset, Move OSD, Blackout other monitors and OLED
+  Care keys; **Auto VRR** in place of Off; VRR caps from your display's exact refresh rate (239.96 Hz gives 223);
+  **Pacing preference (v4)**; **Driver FPS limit on install** (Turn off / Leave alone, over `DXVK_FRAME_RATE`); **Save
+  to global relimiter.ini**. The rows show what the global file holds. Write to all also writes the keys and pacing.
+- **ReLimiter key names** (#359): numpad, arrow and punctuation keys are written the way ReLimiter reads them
+  (`Keypad2`, `UpArrow`, `Semicolon`); keys saved with the old names still work.
+- **One notice for ReLimiter v4 with frame generation mods** (#359): installing v4 beside Universal MFG Unlocker, MFG
+  Unlock, 20/30 FG Unlock or DLSS Enabler shows one notice (Don't show this again); Dynamic MFG warns every time.
+- **BFI Presenter** (#360, upstream 2.9.5): Extras › Motion Clarity installs it per game as the ReShade add-on for
+  Direct3D 12, 11, 9 and OpenGL games (ReShade first if needed), after upstream's notes (flicker, Ctrl+Shift+B,
+  anti-cheat). Its ⚙ checks the game's FPS limit (Fix sets it Off), a frame limiter and KDE's Adaptive Sync per monitor
+  (read again each time the ⚙ opens).
+  Vulkan games aren't covered: its Vulkan layer is a Windows DLL Proton doesn't load.
+  rhi-cli: `install "<game>" bfi-presenter`; Tune presets can hold it.
+
 ### Fixes (upstream 2.9.5–2.9.6.10)
 
 - **Two installs at once no longer lose a record** (upstream 2.9.5): RHI's install ledger kept only what the last of two

@@ -153,7 +153,9 @@ public sealed partial class ShaderAddonsDialogViewModel : ObservableObject
         ShaderItems = shaderItems;
 
         var selectedAddons = snapshot.SelectedAddonIds.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        Addons = snapshot.Addons.OrderBy(x => x.ManagedByComponent).ThenBy(x => x.DisplayName, StringComparer.OrdinalIgnoreCase)
+        // #360: BFI Presenter is installed per game from Extras › Motion Clarity, never from this list (kept where chosen before).
+        Addons = snapshot.Addons.Where(x => !ReShadeAddonManagerService.PickerHiddenIds.Contains(x.Id) || selectedAddons.Contains(x.Id))
+            .OrderBy(x => x.ManagedByComponent).ThenBy(x => x.DisplayName, StringComparer.OrdinalIgnoreCase)
             .Select(addon =>
             {
                 var arch = $"{(addon.Supports32Bit ? "x86" : "")}{(addon.Supports32Bit && addon.Supports64Bit ? "/" : "")}{(addon.Supports64Bit ? "x64" : "")}";

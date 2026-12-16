@@ -261,6 +261,7 @@ public sealed partial class LinuxManagedComponentService
         ManagedComponentKind.Rtx40MfgStandalone => Rtx40MfgStandaloneDeploymentService.DisplayName, // #278
         ManagedComponentKind.NrCostScaler => NrCostScalerService.DisplayName, // w3/parity (#96)
         ManagedComponentKind.NeuralSliders => NeuralSlidersDisplayName, // #369
+        ManagedComponentKind.BfiPresenter => BfiPresenterDisplayName, // #360
         ManagedComponentKind.RtxEncore => RtxEncoreDeploymentService.DisplayName, // w4/encore (#158)
         ManagedComponentKind.ReShadeAddonManager => ReShadeAddonManagerService.DisplayName, // #194
         ManagedComponentKind.CustomDll => CustomDllDeploymentService.DisplayName, // #348

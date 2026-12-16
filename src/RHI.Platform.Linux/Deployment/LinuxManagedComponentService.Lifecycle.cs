@@ -43,7 +43,7 @@ public sealed partial class LinuxManagedComponentService
         {
             ManagedComponentKind.ReShade => await CheckReShadeManagedUpdateAsync(game, cancellationToken).ConfigureAwait(false),
             ManagedComponentKind.RenoDX => await _renodx.CheckUpdateAsync(game, indexedFiles, cancellationToken).ConfigureAwait(false),
-            ManagedComponentKind.ReLimiter => await _relimiter.CheckUpdateAsync(game, cancellationToken).ConfigureAwait(false),
+            ManagedComponentKind.ReLimiter => await CheckReLimiterUpdateAsync(game, cancellationToken).ConfigureAwait(false), // #359: pins, v3 hold
             ManagedComponentKind.DisplayCommander => await _displayCommander.CheckUpdateAsync(game, cancellationToken).ConfigureAwait(false),
             ManagedComponentKind.OptiScaler => await _optiscaler.CheckUpdateAsync(game, cancellationToken).ConfigureAwait(false),
             ManagedComponentKind.REFramework => await _reFramework.CheckUpdateAsync(game, cancellationToken).ConfigureAwait(false),
@@ -63,6 +63,7 @@ public sealed partial class LinuxManagedComponentService
             // w7/smalls rows
             ManagedComponentKind.NrCostScaler when _nrCostScaler is not null => await _nrCostScaler.CheckUpdateAsync(game, cancellationToken).ConfigureAwait(false), // #199
             ManagedComponentKind.NeuralSliders when NeuralSliders is not null => await NeuralSliders.CheckUpdateAsync(game, cancellationToken).ConfigureAwait(false), // #369
+            ManagedComponentKind.BfiPresenter when BfiPresenter is not null => await CheckBfiPresenterUpdateAsync(game, cancellationToken).ConfigureAwait(false), // #360
             // w7/reshade rows
             // w7/shader-sets rows
             // w7/nvapi-launch rows
@@ -137,7 +138,7 @@ public sealed partial class LinuxManagedComponentService
         {
             ManagedComponentKind.ReShade => InstallReShadeForShaderSetAsync(game, _reshade.GetInstalledOptions(game), update: true, cancellationToken), // w7/shader-sets hook (#179 review major 2)
             ManagedComponentKind.RenoDX => _renodx.UpdateAsync(game, indexedFiles, cancellationToken),
-            ManagedComponentKind.ReLimiter => _relimiter.UpdateAsync(game, cancellationToken),
+            ManagedComponentKind.ReLimiter => InstallReLimiterAsync(game, update: true, cancellationToken), // #359
             ManagedComponentKind.DisplayCommander => _displayCommander.UpdateAsync(game, cancellationToken),
             ManagedComponentKind.OptiScaler => _optiscaler.UpdateAsync(game, cancellationToken),
             ManagedComponentKind.REFramework => _reFramework.UpdateAsync(game, cancellationToken),
@@ -154,6 +155,7 @@ public sealed partial class LinuxManagedComponentService
             // w7/smalls rows
             ManagedComponentKind.NrCostScaler when _nrCostScaler is not null => _nrCostScaler.UpdateAsync(game, cancellationToken), // #199
             ManagedComponentKind.NeuralSliders when NeuralSliders is not null => NeuralSliders.UpdateAsync(game, cancellationToken), // #369
+            ManagedComponentKind.BfiPresenter when BfiPresenter is not null => UpdateBfiPresenterAsync(game, cancellationToken), // #360
             // w7/reshade rows
             // w7/shader-sets rows
             // w7/nvapi-launch rows
@@ -202,7 +204,10 @@ public sealed partial class LinuxManagedComponentService
         var guard = InstallGuard(game) ?? LayerGuard(game, component) ?? AddonOffGuard(game, component) // w3/parity (#96), #170
                     ?? VulkanLayerConflict(game, component) // w5/reshade-core (#92)
                     ?? ConflictGuard(game, component) // #364: extras that can't go together
-                    ?? MfgUnlockBitnessGuard(game, component); // #362: MFG Unlock 1.10 is 64-bit only
+                    ?? MfgUnlockBitnessGuard(game, component) // #362: MFG Unlock 1.10 is 64-bit only
+                    ?? (component == ManagedComponentKind.BfiPresenter && BfiPresenterRefusal(game) is { } bfi
+                        ? ComponentOperationResult.Fail(bfi) : null); // #360: before ReShade is installed for it
+
         if (guard is not null) return guard;
         if (component == ManagedComponentKind.ReShade) game = ReShadeViewForDxvkHdr(game); // w7/dxvk-hdr hook (#200): ReShade beside DX9 HDR takes the Vulkan layer
 
@@ -234,7 +239,7 @@ public sealed partial class LinuxManagedComponentService
             ManagedComponentKind.RenoDX => _renodx.InstallAsync(game, indexedFiles, cancellationToken),
             ManagedComponentKind.RenoDXUpgrade => _renodxUpgrade.InstallAsync(game, cancellationToken),
             ManagedComponentKind.OptiScaler => InstallOptiScalerUnderChosenNameAsync(game, OptiScalerVariant.Stable, null, cancellationToken), // #172
-            ManagedComponentKind.ReLimiter => _relimiter.InstallAsync(game, cancellationToken),
+            ManagedComponentKind.ReLimiter => InstallReLimiterAsync(game, update: false, cancellationToken), // #359
             ManagedComponentKind.DisplayCommander => _displayCommander.InstallAsync(game, cancellationToken),
             ManagedComponentKind.MfgAdaUnlock => InstallMfgAdaUnlockAsync(game, cancellationToken),
             ManagedComponentKind.Dlssg2030Unlock => _dlssg2030.InstallAsync(game, cancellationToken: cancellationToken),
@@ -245,6 +250,7 @@ public sealed partial class LinuxManagedComponentService
             // w15 (#369, upstream 2.9.6.4 dd763b40): the DX11 Bridge is retired; an installed one can still be removed.
             ManagedComponentKind.Dlss5Dx11Bridge => Task.FromResult(ComponentOperationResult.Fail(BridgeRetiredMessage)),
             ManagedComponentKind.NeuralSliders => SetNeuralSlidersAsync(game, true, cancellationToken), // #369
+            ManagedComponentKind.BfiPresenter => InstallBfiPresenterAsync(game, cancellationToken), // #360
             ManagedComponentKind.ShortFuse => InstallNeuralRenderingManagedAsync(game, ManagedComponentKind.ShortFuse, cancellationToken),
             ManagedComponentKind.DofFix => _dofFix.InstallAsync(game, cancellationToken),
             ManagedComponentKind.REFramework => _reFramework.InstallAsync(game, cancellationToken),
@@ -344,6 +350,7 @@ public sealed partial class LinuxManagedComponentService
         {
             ManagedComponentKind.ReShade => _reshade.RemoveAsync(game, cancellationToken),
             ManagedComponentKind.NeuralSliders when NeuralSliders is not null => NeuralSliders.RemoveAsync(game, cancellationToken), // #369
+            ManagedComponentKind.BfiPresenter when BfiPresenter is not null => BfiPresenter.RemoveAsync(game, cancellationToken), // #360
             ManagedComponentKind.RenoDX => _renodx.RemoveAsync(game, cancellationToken),
             ManagedComponentKind.RenoDXUpgrade => _renodxUpgrade.RemoveAsync(game, cancellationToken),
             ManagedComponentKind.OptiScaler => RemoveOptiScalerForgettingIniChoicesAsync(game, cancellationToken), // #272

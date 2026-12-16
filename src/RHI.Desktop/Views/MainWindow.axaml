@@ -1474,6 +1474,7 @@
                   <ItemsControl x:Name="ExtrasFrameGenAnyGame" ItemsSource="{Binding List.FrameGenAnyGameRows}" ItemTemplate="{StaticResource ComponentRowTemplate}"/>
                   <TextBlock Text="{DynamicResource Exs.GamesWithDlssFg}" Classes="extrasGroup" IsVisible="{Binding List.HasGamesWithDlssFrameGen}"/>
                   <ItemsControl x:Name="ExtrasGamesWithDlssFg" ItemsSource="{Binding List.GamesWithDlssFrameGenRows}" ItemTemplate="{StaticResource ComponentRowTemplate}"/>
+                  <views:BfiPresenterRow/> <!-- w15/relimiter (#360): upstream Extras › Motion Clarity, after the frame generation groups -->
                   <TextBlock Text="{DynamicResource Exs.EverythingHidden}" Classes="muted" IsVisible="{Binding List.EverythingHidden}"/>
                   <views:CustomDllsRow/> <!-- w15/tune (#348): the user's own DLLs (upstream Extras › Custom DLLs, last) -->
                   <TextBlock Text="{DynamicResource Ui.LinuxPolicyNote}" Classes="muted" TextWrapping="Wrap"/>

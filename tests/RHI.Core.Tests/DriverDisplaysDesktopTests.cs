@@ -6,6 +6,7 @@ using RHI.Core.Models;
 using RHI.Core.Services;
 using RHI.Desktop.Localization;
 using RHI.Desktop.ViewModels;
+using RHI.Desktop.Views;
 using RHI.Platform.Linux.Deployment;
 using RHI.Platform.Linux.Displays;
 using RHI.Platform.Linux.Hdr;
@@ -416,5 +417,62 @@ public sealed class DriverDisplaysDesktopTests : IDisposable
             check.Result["latestVersion"]!.GetValue<string>(), check.Result["updateAvailable"]!.GetValue<bool>()));
         Assert.Equal("https://download.nvidia.com/XFree86/Linux-x86_64/620.73.04/README/index.html",
             (await fx.Vm.RunControlRequestAsync(R("driver-status"), CancellationToken.None)).Result!["detailsUrl"]!.GetValue<string>());
+    }
+
+    private static string WithVrr(string json, VrrPolicy policy)
+        => System.Text.RegularExpressions.Regex.Replace(json, "\"vrrPolicy\": \\d", "\"vrrPolicy\": " + (int)policy);
+
+    // w15/relimiter r2 S6 (#360): BFI Presenter's ⚙ reads Adaptive Sync again when it opens; the outputs read at start-up are
+    // never its verdict. Until the fresh read is in, the line says to check it yourself.
+    [Theory]
+    [InlineData(VrrPolicy.Never, VrrPolicy.Automatic, "Adaptive Sync is on for HDMI-A-1.", false)]
+    [InlineData(VrrPolicy.Automatic, VrrPolicy.Never, "Adaptive Sync is off on every monitor", true)]
+    public async Task BfiCog_AdaptiveSync_FollowsAFreshRead_NotTheOutputsReadAtStartUp(VrrPolicy cached, VrrPolicy now, string verdict, bool ok)
+    {
+        var (fx, screen, _) = await StartAsync();
+        using var __ = fx;
+        lock (screen.Calls) screen.Json = WithVrr(screen.Json, cached);
+        await fx.Vm.DriverDisplays.ReadOutputsAsync();
+        Assert.Equal(cached, fx.Vm.DriverDisplays.Outputs.Single(o => o.Name == "HDMI-A-1").Vrr);
+        lock (screen.Calls) screen.Json = WithVrr(screen.Json, now); // changed in KDE since
+
+        using var ui = new UiThreadStandIn();
+        await ui.RunAsync(async () =>
+        {
+            var cog = BfiPresenterSettingsDialog.Build(fx.Vm, fx.Vm.Bfi.StateFor(fx.Vm));
+            var line = cog.Prepare().GetLogicalDescendants().OfType<TextBlock>().Single(t => t.Name == "BfiCheckVrr");
+            Assert.StartsWith("Reading Adaptive Sync from KDE Plasma", line.Text); // check it yourself, never the cached verdict
+            Assert.Contains("cogWarning", line.Classes);
+
+            await Task.WhenAll(cog.Pending);
+
+            Assert.StartsWith(verdict, line.Text);
+            Assert.Equal(ok, line.Classes.Contains("cogNote"));
+            Assert.Equal(!ok, line.Classes.Contains("cogWarning"));
+            return true;
+        });
+    }
+
+    // r2 S6: a fresh read that fails leaves "check it yourself", never the verdict from the outputs read at start-up.
+    [Fact]
+    public async Task BfiCog_AdaptiveSync_WhenTheFreshReadFails_SaysToCheckIt()
+    {
+        var (fx, screen, _) = await StartAsync();
+        using var __ = fx;
+        lock (screen.Calls) screen.Json = WithVrr(screen.Json, VrrPolicy.Never);
+        await fx.Vm.DriverDisplays.ReadOutputsAsync();
+        lock (screen.Calls) screen.Json = "kscreen-doctor: no backend";
+
+        using var ui = new UiThreadStandIn();
+        await ui.RunAsync(async () =>
+        {
+            var cog = BfiPresenterSettingsDialog.Build(fx.Vm, fx.Vm.Bfi.StateFor(fx.Vm));
+            var line = cog.Prepare().GetLogicalDescendants().OfType<TextBlock>().Single(t => t.Name == "BfiCheckVrr");
+            await Task.WhenAll(cog.Pending);
+
+            Assert.StartsWith("RHI can't read Adaptive Sync here", line.Text);
+            Assert.Contains("cogWarning", line.Classes);
+            return true;
+        });
     }
 }

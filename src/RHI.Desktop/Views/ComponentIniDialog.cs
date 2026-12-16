@@ -49,6 +49,9 @@ public static class ComponentIniDialog
 
         if (kind == ManagedComponentKind.DisplayCommander && presenter.DisplayCommanderSettings() is { } dc)
             DisplayCommanderSection(cog, presenter, dc); // #282, above the Files card as upstream
+        if (kind == ManagedComponentKind.ReLimiter && vm.SelectedGame is { } game) // #359: upstream's Version section comes first
+            cog.Pending.Add(ReLimiterVersionSection.Add(cog, vm.ReLimiterVersion,
+                RHI.Core.Services.GameArchitecture.Is32Bit(game)));
         UpdateAllCogRow.AddSection(cog, vm, kind); // #331: upstream 2.9.6's Update All row
         FilesSection(cog, presenter, kind, openFolder);
         return cog;

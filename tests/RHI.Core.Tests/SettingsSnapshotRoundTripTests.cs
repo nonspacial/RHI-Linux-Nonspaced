@@ -22,6 +22,7 @@ public sealed class SettingsSnapshotRoundTripTests
         "Tabs", "Compact", "Nightly", "AMD", "0x2D", "45,0,0,0", "/tmp/rhi-shots", "F11", "Kiro", "Custom", "nightly", "overview",
         "310.2.1", "display", "#112233", "Extend", "620.73.04", // w15/driver-displays: a display layout, an NVIDIA driver version
         "Right", // w15/reshade #349 (ReShade menu position) and w15/spotlight #339 (SpotlightPageAlign): Default/Center, Left or Right
+        "smooth", // w15/relimiter (#359): ReLimiterPacingPreference keeps only latency, balanced or smooth
         "Footer=120" // w15/settings-ui-rest (#332): SectionScales keeps only key=percent pairs
     ];
 
@@ -58,6 +59,7 @@ public sealed class SettingsSnapshotRoundTripTests
     {
         if (type == typeof(bool)) return [!(bool)current!];
         if (type == typeof(List<int>)) return [new List<int> { 2 }, new List<int> { 1, 3 }];
+        if (type == typeof(Dictionary<string, string>)) return [new Dictionary<string, string> { ["blackout_key"] = "Ctrl+F3" }]; // #359
         if (type == typeof(Dictionary<string, int>)) return [new Dictionary<string, int> { ["OsdCornerKey"] = 0x75 }]; // #361 HsfKeys
         if (type == typeof(List<RHI.Core.Services.SavedTheme>)) return [new List<RHI.Core.Services.SavedTheme> { new() { Name = "Dusk", Colors = "Background=#101010" } }]; // #332
         var underlying = Nullable.GetUnderlyingType(type) ?? type;

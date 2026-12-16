@@ -265,6 +265,18 @@ public sealed class UserIniService(UserIniTemplates templates, LinuxDeploymentRe
     private static UserIniTemplate TemplateOf(ManagedComponentKind kind)
         => kind == ManagedComponentKind.ReLimiter ? UserIniTemplate.ReLimiter : UserIniTemplate.DisplayCommander;
 
+    /// <summary>
+    /// What Deploy writes: the user's template; for ReLimiter (#359 r1 R3, upstream <c>CopyUlIni(path, major)</c>) without
+    /// the keys only the other major version reads, for the version RHI installed in the game.
+    /// </summary>
+    private List<string> DeployLines(DetectedGame game, ManagedComponentKind kind)
+    {
+        var lines = IniLines.FromBytes(templates.Read(TemplateOf(kind), out _));
+        return kind == ManagedComponentKind.ReLimiter && ReLimiterV4Rules.MajorOf(records.Find(game, kind)?.Version) is { } major
+            ? ReLimiterV4Rules.StripOtherVersionKeys(lines, major)
+            : lines;
+    }
+
     /// <summary>The add-on INI's path in the game (the existing file in any case, else the template's name).</summary>
     public static string AddonIniPath(DetectedGame game, ManagedComponentKind kind)
     {
@@ -279,7 +291,7 @@ public sealed class UserIniService(UserIniTemplates templates, LinuxDeploymentRe
         if (string.IsNullOrWhiteSpace(game.BinaryDirectory) || !Directory.Exists(game.BinaryDirectory)) return AddonIniState.Absent;
         var target = AddonIniPath(game, kind);
         if (!File.Exists(target)) return AddonIniState.Absent;
-        if (IniLines.Read(target).SequenceEqual(IniLines.FromBytes(templates.Read(TemplateOf(kind), out _)), StringComparer.Ordinal))
+        if (IniLines.Read(target).SequenceEqual(DeployLines(game, kind), StringComparer.Ordinal))
             return AddonIniState.Template;
         var written = records.Find(game, kind)?.Metadata.GetValueOrDefault(WrittenSha256Key);
         return !string.IsNullOrWhiteSpace(written) && FileHash.HexEquals(FileHash.Sha256Hex(target), written)
@@ -301,7 +313,7 @@ public sealed class UserIniService(UserIniTemplates templates, LinuxDeploymentRe
         if (Refusal(game) is { } refused) return ComponentOperationResult.Fail(refused);
         // Find hands out a copy: the ledger changes only through the stamped Upsert below.
         if (records.Find(game, kind) is not { } record) return ComponentOperationResult.Fail(NotManagedPrefix + game.Name);
-        var lines = IniLines.FromBytes(templates.Read(TemplateOf(kind), out _));
+        var lines = DeployLines(game, kind);
         var target = AddonIniPath(game, kind);
         var roots = ReShadeGlobalSettingsApplier.GameRoots(game, game.BinaryDirectory!);
         XboxWriteGate.ThrowIfRefused(target);
@@ -523,10 +535,12 @@ public sealed class UserIniService(UserIniTemplates templates, LinuxDeploymentRe
                 var roots = ReShadeGlobalSettingsApplier.GameRoots(game, game.BinaryDirectory!);
                 foreach (var ini in inis) XboxWriteGate.ThrowIfRefused(ini);
                 var writes = new List<IniFileWrite>();
+                // #359: the pacing preference only where the game has ReLimiter v4 (v3 doesn't read it).
+                var v4 = ReLimiterV4Rules.MajorOf(records.Find(game, ManagedComponentKind.ReLimiter)?.Version) >= ReLimiterV4Rules.V4Major;
                 foreach (var ini in inis)
                 {
                     var lines = IniLines.Read(ini);
-                    if (ReLimiterIniEditor.Apply(lines, globals)) writes.Add(IniLines.PlannedWrite(ini, lines, roots));
+                    if (ReLimiterIniEditor.Apply(lines, globals, v4)) writes.Add(IniLines.PlannedWrite(ini, lines, roots));
                 }
                 foreach (var write in writes) IniLines.CheckLinks(write.Path, roots); // refused before anything is written
                 _ = OperationCancellation.BeginWrites(token);
@@ -544,8 +558,65 @@ public sealed class UserIniService(UserIniTemplates templates, LinuxDeploymentRe
     {
         var path = templates.EnsureSeeded(UserIniTemplate.ReLimiter);
         var lines = IniLines.Read(path);
-        if (ReLimiterIniEditor.Apply(lines, globals)) IniLines.Write(path, lines, [templates.Directory]);
+        // #359: the template carries the pacing preference too (seeding leaves it out of v3 games).
+        if (ReLimiterIniEditor.Apply(lines, globals, v4: true)) IniLines.Write(path, lines, [templates.Directory]);
         return path;
+    }
+
+    /// <summary>
+    /// #359 (upstream <c>SyncUlSettingsFromTemplate</c>): the global relimiter.ini is the source of the Settings boxes.
+    /// Returns <paramref name="settings"/> with every value the template holds (OSD key, shared presets, DLSS hooks, frame
+    /// rate cap, pacing preference and the five OSD keys) copied in; a key the template lacks, or can't be read, leaves the
+    /// setting as it is. True in <paramref name="changed"/> when a value differed. A missing or unreadable template changes
+    /// nothing.
+    /// </summary>
+    public LinuxAppSettings SyncReLimiterSettingsFromTemplate(LinuxAppSettings settings, out bool changed)
+    {
+        changed = false;
+        List<string> lines;
+        try
+        {
+            var path = Path.Combine(templates.Directory, UserIniTemplates.FileName(UserIniTemplate.ReLimiter));
+            if (!File.Exists(path)) return settings;
+            lines = IniLines.Read(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            AppLog.Warn("relimiter", "could not read the global relimiter.ini", ex);
+            return settings;
+        }
+        const string S = ReLimiterIniEditor.Section;
+        if (IniLines.Get(lines, S, "osd_toggle_key") is { Length: > 0 } osd && ReLimiterIniEditor.TryParseHotkey(osd, out var key)
+            && ReLimiterIniEditor.HotkeyName(key) is var osdName && osdName != settings.ReLimiterOsdHotkey)
+        { settings.ReLimiterOsdHotkey = osdName; changed = true; }
+        if (Bool(IniLines.Get(lines, S, "shared_presets")) is { } shared && shared != settings.ReLimiterSharedPresets)
+        { settings.ReLimiterSharedPresets = shared; changed = true; }
+        if (Bool(IniLines.Get(lines, S, "dlss_info_hooks")) is { } hooks && hooks != settings.ReLimiterDlssHooks)
+        { settings.ReLimiterDlssHooks = hooks; changed = true; }
+        var fpsText = IniLines.Get(lines, S, "target_fps");
+        var fps = fpsText is null ? (int?)null
+            : int.TryParse(fpsText, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var parsed) && parsed >= 0
+                ? ReLimiterIniEditor.NormalizeTargetFps(parsed) : null;
+        if (fps is { } cap && cap != settings.ReLimiterTargetFps) { settings.ReLimiterTargetFps = cap; changed = true; }
+        if (ReLimiterV4Rules.NormalizePacing(IniLines.Get(lines, S, ReLimiterV4Rules.PacingKey)) is { } pacing && pacing != settings.ReLimiterPacingPreference)
+        { settings.ReLimiterPacingPreference = pacing; changed = true; }
+        var keys = ReLimiterPresetKeys.Normalize(settings.ReLimiterPresetKeys);
+        foreach (var (name, value) in ReLimiterPresetKeys.ReadFromGameIni(lines))
+        {
+            var normalized = ReLimiterPresetKeys.Normalize(new Dictionary<string, string> { [name] = value })[name];
+            if (keys[name] == normalized) continue;
+            keys[name] = normalized;
+            changed = true;
+        }
+        settings.ReLimiterPresetKeys = keys;
+        return settings;
+
+        static bool? Bool(string? value) => value?.Trim().ToLowerInvariant() switch
+        {
+            "true" or "1" => true,
+            "false" or "0" => false,
+            _ => null
+        };
     }
 
     /// <summary>The games "Apply to all games" writes ReShade settings into: RHI's ReShade, a ReShade.ini there.</summary>

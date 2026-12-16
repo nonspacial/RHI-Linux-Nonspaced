@@ -151,7 +151,7 @@ public sealed partial class FrameRateLimitPresenter : ObservableObject
     private string TipFor(DetectedGame? game)
     {
         var tip = UiLocalizationService.Text("Fps.Tip");
-        return game is not null && _shell.FrameLimiterInstalled(game) ? tip + "\n\n" + UiLocalizationService.Text("Fps.TipFrameLimiter") : tip;
+        return game is not null && _shell.LimiterTurnsOffDriverFps && _shell.FrameLimiterInstalled(game) ? tip + "\n\n" + UiLocalizationService.Text("Fps.TipFrameLimiter") : tip;
     }
 }
 

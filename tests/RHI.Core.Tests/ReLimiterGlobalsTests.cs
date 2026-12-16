@@ -43,8 +43,8 @@ public sealed class ReLimiterGlobalsTests : IDisposable
     [InlineData(123, false, false, false, "F12")]
     [InlineData(123, true, true, true, "Ctrl+Alt+Shift+F12")]
     [InlineData(33, true, false, false, "Ctrl+PageUp")]
-    [InlineData(107, true, false, false, "Ctrl+Num+")]
-    [InlineData(96, false, false, true, "Alt+Num0")]
+    [InlineData(107, true, false, false, "Ctrl+0x6B")]
+    [InlineData(96, false, false, true, "Alt+Keypad0")]
     [InlineData(44, false, true, false, "Shift+PrintScreen")]
     public void Hotkey_RoundTripsBetweenTheEditorAndReLimitersNames(int vk, bool ctrl, bool shift, bool alt, string name)
     {

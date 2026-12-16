@@ -3320,6 +3320,10 @@ Where cards from other lanes go (so they slot in when they merge):
 | Runner, Wine DLL overrides, launch variables | per game | the game's ⚙ › Launching (#331), never Settings |
 | Steam / Heroic / Lutris library folders, Xbox folders | — | Tools & Maintenance › Game library, left column |
 | Artwork Sources (Use my Steam library artwork, Fill in missing artwork from SteamGridDB) | spotlight (#340) | Accounts & Data › Artwork, left column (upstream `SettingsHandler.SteamGridDb`: Sources, then the SteamGridDB key on the right) |
+| ReLimiter: Previous / Next OSD preset, Move OSD, Blackout other monitors, OLED Care | relimiter (#359) | Components › ReLimiter and OptiScaler, left column, under Overlay key (upstream `SettingsHandler.ReLimiterKeys`) |
+| ReLimiter: Pacing preference (v4), Driver FPS limit on install | relimiter (#359) | Components › ReLimiter and OptiScaler, left column, under DLSS hooks, in that order (upstream `ReLimiterPacing`, `LimiterDriverFps`) |
+| ReLimiter: Save to global relimiter.ini | relimiter (#359) | Components › ReLimiter and OptiScaler, beside Write to all ReLimiter games (upstream `ReLimiterTemplate`) |
+| BFI Presenter row (per game) | relimiter (#360) | the game's Extras › Motion Clarity, after the frame generation rows, before Custom DLLs (upstream `DetailPanelBuilder.Extras`), never Settings |
 
 ### #331 — Game Overrides removed: every setting lives in the game's ⚙ or its component's ⚙ (2.9.6, 2.9.6.3)
 
@@ -4265,6 +4269,144 @@ Linux deviations:
   - *DLSS Enabler shown as OptiScaler*: lane fixes-components (#366).
   - *Install failing when a newer release couldn't be downloaded*: Linux deviation, kept. Upstream installs the build it staged before; RHI Linux installs only the release it just resolved and verified, and changes nothing when GitHub can't be reached (`SwitchVersion_WithGitHubUnreachable_RemovesNothing`).
 - **Does not apply, Refresh deleting RHI's backups in OptiScaler games** (2.9.6.10). Refresh rescans; a `.original` backup is removed only by its component's own removal.
+
+## Parity notes (upstream 2.9.5–2.9.6.10, lane relimiter)
+
+### #359 — ReLimiter v4: default on NVIDIA, Version picker, template ini, Pacing, Save to global, Auto VRR, OSD keys (2.9.5–2.9.6.2)
+
+- **Which ReLimiter a game gets** (upstream `UlV4Rules`, `MainViewModel.ReLimiterV4`). A picked release (the ⚙'s pin)
+  wins; else v4 (the latest release) where the game wants it, else the newest v3 release with a build for the game's
+  bitness. v4 is Automatic on an NVIDIA card in every API; v3 is the only choice without one. Notes as upstream: untested
+  in 32-bit, Vulkan, DXVK, OpenGL; built for DirectX 12. Upstream's "couldn't detect your graphics card" note is left
+  out: RHI's probe always answers NVIDIA or not. A pinned game is offered no update (check, Update All, the
+  background pass). A game that needs v3 while GitHub's release list can't be read is refused with upstream's sentence.
+  - The GPU comes from RHI's one probe (`NvidiaGpuProbe`, through `LinuxManagedComponentService.NvidiaGpu`); no second
+    probe. It answers NVIDIA or not, so upstream's "couldn't detect your graphics card" state doesn't occur.
+  - DirectX 12 is read as upstream: the user's API choice, the manifest's override, RHI's scan, then the API in the
+    game's `ReShade.log` (ReLimiter's own `api=` line first). Linux deviation: no PCGamingWiki step (RHI Linux has no
+    PCGW API data). Upstream's "DXVK" (a DXVK the user put in the game) is DX9 HDR's d3d9.dll here.
+  - The installed version is the record's (RHI's install), where upstream reads the add-on's FileVersion.
+- **⚙ › Version** first in the ReLimiter ⚙, as upstream: Automatic, v4 (latest), v3 (final) (once a v4 release
+  exists; Latest before), then every release with a build for the game's bitness (32-bit from v3.3.1). Picking one in a
+  game with RHI's ReLimiter installs it at once (journaled, under the operation gate); a failed install puts the choice
+  back. A v4 game without an NVIDIA card shows upstream's warning and **Switch to v3**; DMFG shows its warning. Stored in
+  `neural-addon-version-pins.json` (`|ReLimiter` pin, `|ReLimiterMajor` choice), which follows the game's key.
+  Deviation: a pick for a game without ReLimiter is saved and downloaded at install (upstream downloads it at once).
+- **relimiter.ini per major version** (upstream `BuildSeededIni`, `ResetUlIniForMajorChange`). A new install writes the
+  user's template without the other version's keys (upstream's lists), adding the OSD key when the template has none,
+  shared presets, DLSS hooks and the cap when on, and v4's pacing preference. A move between majors (decided from the
+  installed and the new major) copies every existing relimiter.ini, beside the add-on and RE Framework's `_storage_`
+  copy (also when the one beside the add-on is gone), to a backup and writes a fresh one; all writes are in the install's
+  journal, so a failed install puts them back. A file, or a `_storage_` folder, that is a link is left alone.
+  - Deviation: the backup is `relimiter.ini.v<old>-backup` as upstream, but never overwritten. A later switch takes
+    `…-backup-2`, `-3` and so on, so the user's first edits survive any number of switches (upstream overwrites).
+  - r2 S5, r3 S7: one switch per game at a time across RHI windows and rhi-cli, an flock on a sidecar in `game-locks/`
+    beside the install records. It is taken once the payload is downloaded (another window is never refused for a
+    download) and held to the commit; under it the record is read again and the file guards and the backup-name check
+    run again, so a switch another window made meanwhile is planned from (v4 already: no second reset) and a refusal
+    keeps the payload cached. A second one while the hold is taken is refused before it changes anything
+    (`SwitchBusyMessage`), also when its early checks saw that switch half done. Each backup is written new-file-only and tracked only after, so a rollback never removes a
+    file another writer put under that name; a failed switch removes its own backups while they hold its bytes. The
+    names stop at `-100`; with none left the switch is refused before any change (`BackupNamesUsedUpMessage`). Tests:
+    `ReLimiter_SwitchRollingBack_AfterABackupNameCollision_LeavesTheOtherBackupAlone`, `…_RemovesOnlyTheBackupItWrote`,
+    `ReLimiter_SecondSwitchWhileOneRuns_IsRefused_AndChangesNothing`, `ReLimiter_Switch_WhileAnotherProcessHoldsTheGame_IsRefused`
+    (flock(1)), `ReLimiter_Switch_WithEveryBackupNameTaken_IsRefused_BeforeAnyFileChanges`, `BackupNames_AreBounded_…`.
+    r3 S7: `ReLimiter_SecondWindowSwitching_WhileTheFirstDownloads_GoesAhead_AndTheFirstReplans`,
+    `ReLimiter_AddOnChangedWhileDownloading_IsRefusedUnderTheHold_AndThePayloadStaysCached`,
+    `ReLimiter_BackupNamesFillingWhileDownloading_IsRefusedUnderTheHold`.
+  - r4 S8: the add-on placed is held to the bytes this install verified. The download cache is shared with other
+    windows, so `DownloadAsync` hands back the payload's digest (the asset's for a direct add-on, the extracted file's
+    for an archive, the stamp re-verified on reuse) and the copy is staged, checked against it, then renamed in; a
+    mismatch (the asset republished under the same name and downloaded again meanwhile) refuses with
+    `PayloadChangedMessage` and the rollback leaves the game as it was. Tests:
+    `ReLimiter_CachedPayloadReplacedBeforeTheHold_IsRefused_AndTheGameIsUnchanged`,
+    `BfiPresenter_ExtractedPayloadReplacedBeforeInstalling_IsRefused_AndTheGameIsUnchanged`,
+    `BfiPresenter_ReinstallFromTheExtractedCache_PlacesThePayload_AndASwapThereIsRefused`.
+- **Deploy relimiter.ini** (upstream `CopyUlIni(path, major)`): the template without the other version's keys, for the
+  version RHI installed in that game; the "is this the template?" check behind the ⚙'s question compares with the same.
+- **Settings › Components › ReLimiter** in upstream's order: Overlay key, the five keys (Previous / Next OSD preset,
+  Move OSD, Blackout other monitors, OLED Care), Target FPS, Shared presets, DLSS hooks, Pacing preference (v4), Driver
+  FPS limit on install, then Write to all ReLimiter games | Save to global relimiter.ini. Each time Settings opens the
+  rows take every value the global relimiter.ini holds (upstream `SyncUlSettingsFromTemplate`). Write to all writes the
+  pacing preference into v4 games only, and the keys into every game.
+  - **Auto VRR** replaces Off (ReLimiter 4.0.4: target_fps absent = its VRR cap). The VRR presets are ReLimiter's own
+    formula on the displays' exact refresh rates (`VrrCaps`; the rates from KScreen or the read-only monitor list, #371).
+    The driver FPS limit's presets are unchanged.
+  - Key names are ReLimiter's (`Keypad2`, `UpArrow`, `Semicolon`, hex where it has no name), upstream's fix; the names
+    RHI Linux wrote before still read back.
+  - **Linux deviation, the keys' storage.** Upstream shows and saves the five keys in ReLimiter's shared presets file
+    (`%LocalAppData%\RHI\ReLimiter_Presets\presets.ini`, checked in ReLimiter's `config.cpp`: `SHGetFolderPathA
+    (CSIDL_LOCAL_APPDATA)`). Under Wine that path is in each game's prefix, so there is no one file. RHI keeps them in its
+    settings and the global relimiter.ini, and Write to all puts them in each game's relimiter.ini. A game with Shared
+    presets on reads them from its prefix's presets.ini, which RHI doesn't write (the tooltip says so).
+  - **Driver FPS limit on install** (upstream 2.9.6.3): Linux's FPS limit is `DXVK_FRAME_RATE` / `VKD3D_FRAME_RATE` at
+    launch (#310). Turn off (default) keeps the rule that a game with ReLimiter or Display Commander gets no global cap;
+    Leave alone gives it the global cap. A per-game value applies either way.
+  - **Deviation (#310's owner decision of 2026-11-16):** upstream's Turn off also writes the game's own driver FPS
+    limit Off on install and clears it on removal. RHI Linux never overwrites a cap the user chose for the game, so
+    there is nothing to put back on removal (`FrameRateLimitTests.TurnOff_KeepsTheGamesOwnLimit_WithReLimiterInstalled`).
+- **Install notices** (upstream `ConfirmUlV4WarningsAsync`): before an install that puts v4 in the game, the DMFG warning
+  (Install anyway / Cancel, every time) when its Multi Frame Gen is Dynamic (Linux: the game's DXVK-NVAPI FG mode), then
+  one notice (Don't show this again) when RHI installed Universal MFG Unlocker, MFG Unlock, 20/30 FG Unlock or DLSS
+  Enabler there. A v3 install asks nothing. The same step serves the row, rhi-cli, Tune and the ⚙'s Version change
+  (r1 S3: a pick that moves the game to v4 asks them first; Cancel keeps the previous choice and changes nothing;
+  through the one install confirmation, w15/reshade S2: Valve Anti-Cheat, then the v4 notices, each once; no ReLimiter
+  manifest warning, as upstream's binaryOnly `SwitchUlVersionAsync`).
+- **Not ported.**
+  - **PC Latency (PCL)**: the permission button and native_pcl_enabled. ReLimiter v4 reads PCL through an ETW session
+    (`native_pcl_etw_session.cpp`: StartTraceW, OpenTraceW, ProcessTrace on NVIDIA's display-driver provider) after
+    Windows' Performance Log Users right. Wine has no such group, and its ETW functions are stubs.
+  - **Turning NVIDIA Low Latency off on install**: there is no per-game low-latency setting under Wine/Proton (lane
+    driver-displays: `--low-latency` is `not_available`).
+  - The ⚙'s per-game Frame Limiter and Compatibility rows (Target FPS, DLSS hooks) stay not ported, as in #188.
+
+### #360 — BFI Presenter per game, Extras › Motion Clarity (2.9.5, 2.9.6.2)
+
+- **What you get.** Extras › Motion Clarity has BFI Presenter's row (Install / Check / Update / ⚙ / Remove) for the
+  selected game. It installs the DX route: `BFIPresenter.addon64` / `.addon32` (the game's bitness) from the release's
+  `BFIPresenter-DX-v<version>.zip`, beside ReShade in its add-on folder. It goes through the shared install step (the
+  row, rhi-cli `install "<game>" bfi-presenter` and Tune presets), which installs ReShade first where RHI has none.
+  Update All and the background pass keep it current. A copy RHI didn't place is never overwritten.
+  - Kind 28 (`ManagedComponentKind.BfiPresenter`), in the removal order with the add-ons before ReShade; Uninstall
+    game's dry run stops a changed add-on before anything is removed (`GameUninstallBfiPresenterTests`).
+  - rhi-cli and Tune read its state from RHI's record (as HSF and the ASI Loader: it has no component row), and a game
+    it can't go into is refused with the row's reason before ReShade is installed for it.
+  - The add-on writes `BFIPresenter.ini` on its first start. The record lists only the add-on, so removal keeps the
+    user's ini (upstream deletes it and its shader cache).
+  - The Shaders and add-ons list no longer offers `bfi-presenter` (upstream hides it from the picker); a game whose list
+    already has it keeps it.
+  - The ⚙: Setup (the game's FPS limit, with **Fix** setting it Off for the selected game; ReLimiter or Display
+    Commander installed; KWin's Adaptive Sync policy of the monitors that are on, from kscreen-doctor: the ones not on
+    Never are named, and off KDE Plasma or before the outputs were read it says to check it, never that it's fine;
+    r2 S6: read again when the ⚙ opens, "check it yourself" until that read is in or when it fails, never the outputs
+    read at start-up: `BfiCog_AdaptiveSync_FollowsAFreshRead_NotTheOutputsReadAtStartUp`, `…_WhenTheFreshReadFails_…`),
+    Update All, Files (Open BFIPresenter.ini, the project page). BFI Presenter's own settings are in the ReShade overlay.
+  - Before every install, upstream's notes (never dismissed): flicker and Ctrl+Shift+B, anti-cheat, where it goes,
+    borderless or windowed for DirectX 11 and 9, and what every game needs. Upstream's NVIDIA profile ticks have no
+    Wine/Proton equivalent; its brightness and LCD ticks are the strobe settings not ported yet.
+  - A game that no longer qualifies (now DirectX 10 or Vulkan, DX9 HDR added) is neither checked nor updated: the check
+    gives the reason as a local reason, so Update All and the background pass leave the game alone.
+  - The release tag `v.1.0.71` reads as 1.0.71; only a `v.` prefix is new, every other component's tags read as before.
+  - Placement with extras-fg's Extras list (#364): the row sits after "Games With DLSS Frame Gen", before Custom DLLs,
+    under its own "Motion Clarity" heading. Not yet: Hide this component and Compact view for this row (it isn't one of
+    the list's component rows).
+- **Not ported: the Vulkan layer** (upstream's route for Vulkan games and DXVK installs). Checked on this machine:
+  `BFIPresenterVK.dll` (v1.0.71) is a PE32+ DLL whose manifest points at `.\BFIPresenterVK.dll`. Proton Experimental's
+  and Wine 11.23's `vulkan-1.dll` import only kernel32 and user32 and forward every call to winevulkan, which calls the
+  host loader. That loader loads only Linux `.so` layers, so no implicit layer manifest (`VK_ADD_LAYER_PATH` /
+  `VK_INSTANCE_LAYERS`, per-game or not) can load it. Vulkan games, DX9 HDR games (DXVK) and DirectX 10 (upstream: the
+  layer through DXVK) are refused with the reason. DirectX 8 and OpenGL without an NVIDIA card keep upstream's refusals.
+  Nothing is installed system- or user-wide.
+- **Not ported:** realtime GPU priority (2.9.6.2): a Windows account right (SeIncreaseBasePriorityPrivilege), no
+  Wine equivalent. The NVIDIA profile fixes (G-SYNC off per game, VSync Force on, maximum performance) have no Wine/
+  Proton equivalent (lane driver-displays); G-SYNC is KWin's per-monitor Adaptive Sync. The tested-games notes and the
+  ⚙'s strobe settings aren't ported yet. DirectX 9 needs ReShade 6.8 or newer; RHI installs the current ReShade, so that
+  check isn't repeated.
+- **Not proven:** BFI Presenter running under Proton. No game was started (no GPU work on this machine). What was
+  checked: the DX add-on imports d3d12, dxgi, kernel32, user32, advapi32 and version, and looks up
+  `D3DKMTOpenAdapterFromLuid` and `D3DKMTQueryVideoMemoryInfo`, which Proton Experimental's gdi32 exports (forwarded to
+  win32u). Whether its vblank-clocked strobe holds under Wine's display timing is open.
+
 
 ## Parity notes (upstream 2.9.5–2.9.6.10, lane settings-ui-rest)
 

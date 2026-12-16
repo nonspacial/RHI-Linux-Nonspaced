@@ -77,6 +77,14 @@ public sealed partial class LinuxAppSettings
     public bool ReLimiterSharedPresets { get; set; }
     public bool ReLimiterDlssHooks { get; set; }
     public int ReLimiterTargetFps { get; set; }
+    // #359 (upstream 2.9.6.10 UlPacingPreference): ReLimiter v4's pacing preference (latency | balanced | smooth).
+    public string ReLimiterPacingPreference { get; set; } = RHI.Platform.Linux.Deployment.ReLimiterV4Rules.DefaultPacingPreference;
+    // #359 (upstream ReLimiterPresetKeys): Previous / Next OSD preset, Move OSD, Blackout other monitors and OLED Care keys,
+    // in ReLimiter's key-name form ("" = no key), by their presets.ini name.
+    public Dictionary<string, string> ReLimiterPresetKeys { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    // #359 (upstream 2.9.6.3 LimiterTurnsOffDriverFps): a game with ReLimiter or Display Commander gets no global FPS
+    // limit (Turn off, upstream's default); false = Leave alone.
+    public bool LimiterTurnsOffDriverFps { get; set; } = true;
     // #182: peak brightness written into RenoDX presets (upstream "HDR & Peak Brightness"; 0 = not set; on; presets 1-3).
     public int PeakNits { get; set; }
     public bool PeakNitsEnabled { get; set; } = true;
@@ -247,6 +255,9 @@ public sealed partial class LinuxAppSettings
         // w5/ini-presets rows
         ReLimiterOsdHotkey = RHI.Platform.Linux.Deployment.ReLimiterIniEditor.NormalizeHotkey(ReLimiterOsdHotkey); // #188
         ReLimiterTargetFps = RHI.Platform.Linux.Deployment.ReLimiterIniEditor.NormalizeTargetFps(ReLimiterTargetFps); // #188
+        ReLimiterPacingPreference = RHI.Platform.Linux.Deployment.ReLimiterV4Rules.NormalizePacing(ReLimiterPacingPreference)
+                                    ?? RHI.Platform.Linux.Deployment.ReLimiterV4Rules.DefaultPacingPreference; // #359
+        ReLimiterPresetKeys = RHI.Platform.Linux.Deployment.ReLimiterPresetKeys.Normalize(ReLimiterPresetKeys); // #359
         if (PeakNits is < 1 or > RHI.Platform.Linux.Deployment.RenoDxPeakNits.MaxNits) PeakNits = 0; // #182
         if (LumaMenuKey is < 0 or > 254) LumaMenuKey = 0; // #355
         PeakNitsPresets = (PeakNitsPresets ?? [1, 2, 3]).Where(n => n is >= 1 and <= 3).Distinct().Order().ToList(); // #182

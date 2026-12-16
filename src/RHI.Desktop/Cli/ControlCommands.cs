@@ -50,7 +50,7 @@ public static class ControlTargets
         new("UniversalMfg", "Universal MFG Unlocker", Kind.Extra, ManagedComponentKind.Rtx40MfgStandalone),
         new("MfgUnlock", "MFG Unlock", Kind.Extra, ManagedComponentKind.MfgAdaUnlock),
         new("Dlssg2030", "20/30 FG Unlock", Kind.Extra, ManagedComponentKind.Dlssg2030Unlock),
-        new("BfiPresenter", "BFI Presenter", Kind.Extra, null, NotYet + " (BFI Presenter, #360)"),
+        new("BfiPresenter", "BFI Presenter", Kind.Extra, ManagedComponentKind.BfiPresenter), // #360
         new("DXVK", "DXVK", Kind.Extra, null,
             "not available on Linux: Wine and Proton already run Direct3D 8–11 through DXVK; RHI Linux's DXVK HDR build is dx9-hdr"),
         new("dgVoodoo2", "dgVoodoo2", Kind.Extra, null, NotYet + " (dgVoodoo2)"),

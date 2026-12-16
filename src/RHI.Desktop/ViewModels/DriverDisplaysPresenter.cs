@@ -85,6 +85,22 @@ public sealed class DriverDisplaysPresenter
     /// <summary>The monitors read last (empty before the first read).</summary>
     public IReadOnlyList<KScreenOutput> Outputs => _outputs;
 
+    /// <summary>
+    /// #359: the exact refresh rates of the monitors that are on (KScreen's current modes, else the read-only list), for
+    /// the VRR caps worked out as ReLimiter does (<see cref="RHI.Platform.Linux.Deployment.VrrCaps"/>); empty before a read.
+    /// </summary>
+    public IReadOnlyList<double> ActiveRefreshRates
+    {
+        get
+        {
+            var rates = _outputs.Where(output => output.Enabled)
+                .Select(output => output.Modes.FirstOrDefault(mode => mode.Id == output.CurrentModeId)?.RefreshHz ?? 0)
+                .Where(rate => rate >= 1).ToList();
+            if (rates.Count == 0 && ReadOnly is { } list) rates.AddRange(list.Monitors.Select(monitor => monitor.RefreshHz).Where(rate => rate >= 1));
+            return rates;
+        }
+    }
+
     /// <summary>Reads the monitors again (off the UI thread); null when they can't be read.</summary>
     public async Task<IReadOnlyList<KScreenOutput>?> ReadOutputsAsync()
     {

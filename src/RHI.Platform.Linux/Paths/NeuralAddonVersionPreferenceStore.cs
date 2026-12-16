@@ -152,6 +152,28 @@ public sealed class NeuralAddonVersionPreferenceStore : IGameStateStore
         }
     }
 
+    // #359: the game's ReLimiter major choice ("3" / "4"; absent = Automatic), upstream's UlMajorChoice.
+    private const string ReLimiterMajorSuffix = "|ReLimiterMajor";
+
+    public string? GetReLimiterMajorChoice(DetectedGame game)
+    {
+        lock (_gate)
+            return GameRecordIdentity.TryGet(LoadUnsafe(), game, out var value, ReLimiterMajorSuffix)
+                ? ReLimiterV4Rules.NormalizeChoice(value) : null;
+    }
+
+    public void SetReLimiterMajorChoice(DetectedGame game, string? choice)
+    {
+        var normalized = ReLimiterV4Rules.NormalizeChoice(choice);
+        lock (_gate)
+        {
+            var entries = LoadUnsafe();
+            if (normalized is null) GameRecordIdentity.Remove(entries, game, ReLimiterMajorSuffix);
+            else GameRecordIdentity.Set(entries, game, normalized, ReLimiterMajorSuffix);
+            SaveUnsafe(entries);
+        }
+    }
+
     // Manifest labels carry spaces and brackets, e.g. "310.8.2 (20/30/40/50)"; only control characters are refused.
     private static bool IsSafeDllVersion(string value)
         => value.Length is > 0 and <= 128 && !value.Any(char.IsControl);
@@ -163,7 +185,8 @@ public sealed class NeuralAddonVersionPreferenceStore : IGameStateStore
         // OptiScaler: the Nightly build pin (#156), stored under its own "|OptiScaler" suffix.
         if (kind is not (ManagedComponentKind.Dlss5Feeder or ManagedComponentKind.Dlss5Dx11Bridge or ManagedComponentKind.ShortFuse or ManagedComponentKind.OptiScaler
             or ManagedComponentKind.GitcUplift // w14/nr (#274): Uplift Version
-            or ManagedComponentKind.Dlss5Tool)) // w14/nr-2 (#317): DLSS5 Tool Version (stock or Foveated)
+            or ManagedComponentKind.Dlss5Tool // w14/nr-2 (#317): DLSS5 Tool Version (stock or Foveated)
+            or ManagedComponentKind.ReLimiter)) // #359: ReLimiter ⚙ › Version (a picked release)
             throw new ArgumentOutOfRangeException(nameof(kind), kind, "Version pins are supported only for Neural Rendering add-ons.");
     }
 

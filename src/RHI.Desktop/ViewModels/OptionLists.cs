@@ -296,10 +296,24 @@ public static class OptionLists
         new(true, "Ini.On"));
     /// <summary>#188: the Custom entry of <see cref="ReLimiterTargetFps"/> (its value comes from the box beside it).</summary>
     public const int CustomTargetFps = -1;
-    /// <summary>#188: ReLimiter's global FPS cap: Off, upstream's VRR presets, Custom.</summary>
-    public static readonly OptionList<int> ReLimiterTargetFps = new(0, null,
-        [new OptionEntry<int>(0, "Ini.Off"),
-         .. ReLimiterIniEditor.TargetFpsPresets.Select(p => new OptionEntry<int>(p.Fps, null, $"{p.Fps} FPS · {p.Hz} Hz VRR")),
+    /// <summary>
+    /// #188: ReLimiter's global FPS cap: Auto VRR (#359, upstream 2.9.6.10: 0 leaves the cap to ReLimiter, which follows
+    /// the display's VRR range since 4.0.4), upstream's VRR presets for the nominal rates, Custom.
+    /// </summary>
+    public static readonly OptionList<int> ReLimiterTargetFps = ReLimiterTargetFpsFor([]);
+
+    /// <summary>#359 (upstream UlV4Rules.PacingLabels): ReLimiter v4's pacing preference.</summary>
+    public static readonly OptionList<string> ReLimiterPacing = new(ReLimiterV4Rules.DefaultPacingPreference, StringComparer.OrdinalIgnoreCase,
+        new("latency", "Rl.PacingLatency"), new("balanced", "Rl.PacingBalanced"), new("smooth", "Rl.PacingSmooth"));
+
+    /// <summary>#359 (upstream 2.9.6.3): Driver FPS limit on install: Turn off (true, the default) or Leave alone.</summary>
+    public static readonly OptionList<bool> LimiterDriverFps = new(true, null,
+        new(true, "Rl.DriverFpsTurnOff"), new(false, "Rl.DriverFpsLeaveAlone"));
+
+    /// <summary>#359: <see cref="ReLimiterTargetFps"/> with the VRR caps worked out from the displays' exact refresh rates.</summary>
+    public static OptionList<int> ReLimiterTargetFpsFor(IEnumerable<double> displayRates) => new(0, null,
+        [new OptionEntry<int>(0, "Ini.ReLimiterAutoVrr"),
+         .. VrrCaps.Presets(displayRates).Select(p => new OptionEntry<int>(p.Fps, null, $"{p.Fps} FPS · {p.Hz} Hz VRR")),
          new OptionEntry<int>(CustomTargetFps, "Win.Custom")]);
     // w5/shell-launch rows
     /// <summary>Edit game's bitness (Refs #190): null is "Automatic" (the manifest's override, else the exe header).</summary>

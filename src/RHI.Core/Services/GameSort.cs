@@ -92,6 +92,7 @@ public static class InstalledComponentTags
         ManagedComponentKind.RtxEncore => ["RTX Encore"],
         ManagedComponentKind.DxvkHdr => ["DXVK", "DXVK HDR"],
         ManagedComponentKind.Hsf => ["HSF"],
+        ManagedComponentKind.BfiPresenter => ["BFI", "BFI Presenter"], // #360 (upstream's search by installed extra)
         ManagedComponentKind.Dlss => ["DLSS"],
         ManagedComponentKind.Streamline => ["Streamline"],
         _ => []
