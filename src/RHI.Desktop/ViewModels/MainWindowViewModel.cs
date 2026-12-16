@@ -1580,7 +1580,19 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
         var game = SelectedGame;
         using var op = BeginOperation("component-update", linkedToken: cancellationToken);
         if (op is null) return (ComponentOperationResult.Fail(T("Vm.AnotherRHIOperationAlreadyRunning")), T("Vm.AnotherRHIOperationAlreadyRunning"));
-        var result = await update(game, op.Token).ConfigureAwait(true);
+        ComponentOperationResult result;
+        try
+        {
+            result = await update(game, op.Token).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException) when (op.Token.IsCancellationRequested)
+        {
+            // Cancelled mid-step (a hash or download that throws rather than returning a refusal): the dialog says
+            // "cancelled", as when the step returns its own refusal, instead of the exception escaping the command.
+            var cancelled = OperationCancelledText();
+            StatusText = cancelled;
+            return (ComponentOperationResult.Fail(cancelled), cancelled);
+        }
         var shown = OutcomeText(op, result.Success, result.Message);
         StatusText = shown;
         if (result.Success) await ReprobeGameAsync(game);

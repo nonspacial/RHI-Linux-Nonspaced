@@ -99,6 +99,27 @@ public sealed class ProxyComponentDialogTests
     }
 
     [Fact]
+    public async Task AnUpdateCancelledWhileAStepThrows_SaysCancelled_AndFreesTheGate()
+    {
+        // The gate run's timing of the test below: Cancel lands while the update hashes a file, which throws instead of
+        // returning a refusal. The command must not fault.
+        using var fx = await ViewModelFixture.StartAsync([]);
+        await AddAsync(fx, "Alpha Quest");
+        using var cancel = new CancellationTokenSource();
+
+        var (result, shown) = await fx.Vm.RunComponentUpdateAsync((_, token) =>
+        {
+            cancel.Cancel();
+            token.ThrowIfCancellationRequested();
+            return Task.FromResult(ComponentOperationResult.Ok("unreachable"));
+        }, cancel.Token);
+
+        Assert.False(result.Success);
+        Assert.Equal(UiLocalizationService.Text("Vm.OperationCancelled"), shown);
+        Assert.False(fx.Vm.IsBusy);
+    }
+
+    [Fact]
     public async Task AnInstalledComponent_UpdatesUnderTheGate_AndTheDialogsOwnCancelStopsIt()
     {
         using var fx = await ViewModelFixture.StartAsync([]);
