@@ -55,6 +55,27 @@ Not on `main` yet: wave 15 (upstream RHI 2.9.5 to 2.9.6.10).
   game from scratch (its store, engine, graphics API, DLSS files, its components against the disk) and leaves its
   settings and your other games alone. rhi-cli: `refresh "<game>" --full`.
 
+### Spotlight
+
+- **Arrange Spotlight's page your way** (#337, upstream 2.9.6.10): the games list's ⚙ › **Edit layout**, then drag the
+  banner, What's installed, Tune this game and any card above, below, beside another or into a column of its own (a
+  line or an area shows where it goes). Drag the lines between sections to resize them (double-click: automatic), hide
+  what you don't need, bring it back with **Add section**; **Undo** takes back one change, **Reset layout** starts over.
+  The keyboard (Enter picks up, arrows place, Delete hides, Ctrl+Z) and the controller (A, D-pad, X, B) work too. One
+  layout for every game, saved as you change it.
+- **Cards on the game page** (#338, upstream 2.9.6.10), turned on in the games list's ⚙ › **Cards**: **Time to beat**
+  (IGDB players' averages from upstream's database beside your playtime), **Play activity** (per day or month and your
+  last sessions; RHI notes games it starts and Steam games it sees running, while it's open or in the tray),
+  **Screenshots** (ReShade's and Steam's, or **Choose folder…** per game), **News** and **About the game** (Steam's
+  public pages, also for other stores' copies that are on Steam), **Notes** (saved as you type), **Recent changes**
+  (mods and the game's Steam build installed, updated or removed) and **Achievements** (the pin on the banner).
+- **Games list on any side** (#339): above, below, left or right of the page (on a side, drag its edge for more or
+  fewer covers side by side), **Cover size** Small / Medium / Large, the **Slide-out panel** from the left or the right
+  with previous / next arrows and a drag edge, **Filters** in a pop-up, and the Last played order split under headings.
+- **Your Steam library's artwork** (#340, upstream 2.9.5): the covers and banners you set in Steam (also for non-Steam
+  shortcuts) show in Spotlight; art you pick in RHI still comes first. With a SteamGridDB key, games Steam has no art
+  for get SteamGridDB's top-rated one. Both switch off in Settings › Accounts & Data › Artwork.
+
 ### RHI updates and data
 
 - **RHI updates itself** (upstream 2.9.6.3): Settings › General › Updates › Update Now downloads the new release, checks

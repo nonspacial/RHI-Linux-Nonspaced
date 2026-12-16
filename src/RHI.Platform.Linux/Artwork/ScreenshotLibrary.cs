@@ -4,8 +4,14 @@ using RHI.Platform.Linux.Detection.Launchers;
 
 namespace RHI.Platform.Linux.Artwork;
 
-/// <summary>Where a game's screenshots are and which ones are its own (newest first).</summary>
-public sealed record ScreenshotListing(string? Folder, IReadOnlyList<FileInfo> Shots);
+/// <summary>
+/// Where a game's screenshots are and which ones are its own (newest first). <c>Folders</c>: every folder they came from (the
+/// ReShade folder and Steam's, #338); <c>Chosen</c>: the user picked the folder with Choose folder….
+/// </summary>
+public sealed record ScreenshotListing(string? Folder, IReadOnlyList<FileInfo> Shots, IReadOnlyList<string>? Folders = null, bool Chosen = false)
+{
+    public IReadOnlyList<string> AllFolders => Folders ?? (Folder is null ? [] : [Folder]);
+}
 
 /// <summary>
 /// w14/layouts-b (#305, upstream 2.9.3 <c>ScreenshotLibraryService</c>): a game's ReShade screenshots for Spotlight's
@@ -28,6 +34,28 @@ public static class ScreenshotLibrary
         if (folder is null) return new ScreenshotListing(null, []);
         var own = (perGameFolders && SameFolder(folder, rhiFolder)) || SameFolder(folder, gameDir) || SameFolder(folder, game.InstallPath);
         return new ScreenshotListing(folder, List(folder, game.ExecutablePath ?? game.LaunchExecutablePath, own));
+    }
+
+    /// <summary>
+    /// #338 (upstream 2.9.6.2 Choose folder…, Linux: Steam's screenshots too): with a folder the user chose for the game, only
+    /// that folder (every picture in it). Otherwise the ReShade folder (<see cref="Find(DetectedGame, string?, bool)"/>) and
+    /// Steam's own screenshot folder for the game (<c>userdata/&lt;account&gt;/760/remote/&lt;appid&gt;/screenshots</c>, every picture
+    /// in it), newest first. A chosen folder that is gone falls back to the default folders.
+    /// </summary>
+    public static ScreenshotListing Find(DetectedGame game, string? rhiFolder, bool perGameFolders, string? chosenFolder, string? steamFolder)
+    {
+        if (!string.IsNullOrWhiteSpace(chosenFolder) && Directory.Exists(chosenFolder))
+        {
+            var full = Path.GetFullPath(chosenFolder);
+            return new ScreenshotListing(full, List(full, null, folderIsGamesOwn: true), [full], Chosen: true);
+        }
+        var reshade = Find(game, rhiFolder, perGameFolders);
+        if (string.IsNullOrWhiteSpace(steamFolder) || !Directory.Exists(steamFolder) || SameFolder(steamFolder, reshade.Folder)) return reshade;
+        var steam = Path.GetFullPath(steamFolder);
+        var shots = reshade.Shots.Concat(List(steam, null, folderIsGamesOwn: true))
+            .OrderByDescending(f => f.LastWriteTimeUtc).ThenBy(f => f.Name, StringComparer.Ordinal).ToList();
+        var folders = reshade.Folder is null ? new[] { steam } : [reshade.Folder, steam];
+        return new ScreenshotListing(reshade.Folder ?? steam, shots, folders);
     }
 
     /// <summary>The folder the game's screenshots go to, or null when none exists.</summary>

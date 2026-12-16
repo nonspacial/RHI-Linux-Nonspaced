@@ -118,8 +118,7 @@ public partial class MainWindowViewModel
     }
 
     /// <summary>The selected game's screenshots (Screenshots panel): the folder and the files, newest first.</summary>
-    public ScreenshotListing FindScreenshots(DetectedGame game)
-        => ScreenshotLibrary.Find(game, ReShadeGlobalSettingsApplier.ResolveScreenshotPath(_settings, game), _settings.PerGameScreenshotFolders);
+    public ScreenshotListing FindScreenshots(DetectedGame game) => SpotlightCards.Screenshots(game, _settings); // #338: + Steam's, Choose folder…
 
     /// <summary>Screenshots › Set as banner: the screenshot becomes the game's custom banner (Use Steam banner undoes it).</summary>
     public void SetBannerFromScreenshot(DetectedGame game, string file)

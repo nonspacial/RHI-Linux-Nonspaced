@@ -1,4 +1,5 @@
 using RHI.Core.Models;
+using RHI.Core.Services.Spotlight;
 using RHI.Desktop.Localization;
 using RHI.Platform.Linux.Settings;
 
@@ -191,4 +192,75 @@ public sealed class SpotlightPresenter
 
     /// <summary>The "Tune this game" tiles: one per section after Overview, in the Tabs strip's order (upstream).</summary>
     public static IReadOnlyList<string> TuneSections => GamePageSections.GlanceSections;
+
+    // ---- w15/spotlight (#339): the list's sides, cover sizes, the panel's arrows and width -------------------------------
+
+    /// <summary>The games list's cog › Cover size (upstream CoverScaleSmall / Large).</summary>
+    public const double CoverSmall = 0.75, CoverMedium = 1.0, CoverLarge = 1.5;
+
+    /// <summary>Where the games list sits (upstream SpotlightListPosition; older settings only have Covers below the game page).</summary>
+    public SpotlightListPosition ListPosition => SpotlightListLayout.ParsePosition(_settings().SpotlightListPosition, ShelfAtBottom);
+
+    public bool ListAtSide => ListPosition is SpotlightListPosition.Left or SpotlightListPosition.Right;
+
+    /// <summary>Games list › Above / Below / Left / Right of the game page. The refusal, or null.</summary>
+    public string? SetListPosition(SpotlightListPosition position)
+    {
+        var text = position.ToString();
+        var bottom = position == SpotlightListPosition.Bottom;
+        return Save(s => { s.SpotlightListPosition = text; s.SpotlightShelfAtBottom = bottom; },
+            _settings().SpotlightListPosition == text && ShelfAtBottom == bottom);
+    }
+
+    /// <summary>With the list at the side: Game page › Centred / On the left / On the right.</summary>
+    public SpotlightPageAlign PageAlign => SpotlightListLayout.ParseAlign(_settings().SpotlightPageAlign);
+
+    public string? SetPageAlign(SpotlightPageAlign align)
+    {
+        var text = align.ToString();
+        return Save(s => s.SpotlightPageAlign = text, _settings().SpotlightPageAlign == text);
+    }
+
+    /// <summary>Covers side by side in a list at the side (dragging its edge).</summary>
+    public int ListColumns => Math.Clamp(_settings().SpotlightListColumns, 1, SpotlightListLayout.MaxColumns);
+
+    public string? SetListColumns(int columns)
+    {
+        var value = Math.Clamp(columns, 1, SpotlightListLayout.MaxColumns);
+        return Save(s => s.SpotlightListColumns = value, ListColumns == value);
+    }
+
+    /// <summary>Slide-out panel › From the left / From the right.</summary>
+    public bool PanelLeft => _settings().SpotlightPanelLeft;
+
+    public string? SetPanelLeft(bool left) => Save(s => s.SpotlightPanelLeft = left, PanelLeft == left);
+
+    /// <summary>The side panel's width: dragged (420–1600), else 62 % of the room between 560 and 980 (upstream).</summary>
+    public double PanelWidth(double room)
+    {
+        if (!double.IsFinite(room) || room <= 0) return 560;
+        var dragged = _settings().SpotlightPanelWidth;
+        var width = dragged > 0 ? Math.Clamp(dragged, LinuxAppSettings.SpotlightPanelMinWidth, LinuxAppSettings.SpotlightPanelMaxWidth)
+            : Math.Clamp(room * 0.62, 560, 980);
+        return Math.Min(room, width);
+    }
+
+    /// <summary>Saves the panel's dragged width (0 = automatic). The refusal, or null.</summary>
+    public string? SetPanelWidth(double width)
+    {
+        var value = width > 0 ? Math.Round(Math.Clamp(width, LinuxAppSettings.SpotlightPanelMinWidth, LinuxAppSettings.SpotlightPanelMaxWidth)) : 0;
+        return Save(s => s.SpotlightPanelWidth = value, _settings().SpotlightPanelWidth == value);
+    }
+
+    /// <summary>The sections the panel's arrows step through: Components, then the Tune this game sections (upstream PanelStepKeys).</summary>
+    public static IReadOnlyList<string> PanelSteps => [GamePageSections.Overview, .. TuneSections];
+
+    /// <summary>The section the panel's previous (-1) or next (+1) arrow opens from <paramref name="key"/>, or null (not a section).</summary>
+    public static string? PanelNeighbour(string? key, int step)
+    {
+        var steps = PanelSteps;
+        if (key == GamePageSections.Components) key = GamePageSections.Overview;
+        var index = key is null ? -1 : steps.ToList().IndexOf(key);
+        return index < 0 ? null : steps[((index + step) % steps.Count + steps.Count) % steps.Count];
+    }
 }

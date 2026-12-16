@@ -3276,7 +3276,7 @@ Not ported here:
 What you get:
 
 - Settings has upstream 2.9.6.10's sections in its order and with its names: General, Accounts & Data, **ReShade, RenoDX & Luma**, **Displays**, **Launch & presets** (new), DLSS / Streamline, Driver Settings, Components, **Overlay & Achievements**, Tools & Maintenance. The keys are upstream's (`Launch`, `RhiOverlay`), so a saved last section opens the same place; the old `Tune` and `Achievements` keys open Launch & presets and Overlay & Achievements, as upstream's `FindSection` does.
-- Cards in upstream's order (source: `MainWindow.xaml` plus the order `SettingsHandler.Navigation.OnSettingsPageOpened` inserts the C# cards, as `.kiro/steering/rhi-ui.md` "Settings Page Layout" writes it down; `SettingsUi29610Tests` holds the list): General › Updates, Windows, Language and appearance (Language and the colour theme on the left, Interface / Top bar / Game list size on the right); Accounts & Data › Accounts and mod data (GitHub token | Nexus Mods), Artwork (the SteamGridDB key); ReShade, RenoDX & Luma › Keys, screenshots and brightness, Shaders and addons; Launch & presets › When a game starts (the HDR and Resolution Show / Hide rows), Display modes; DLSS / Streamline › Defaults, **Updates and options** (Batch deploy; Follow newest DLSS / Streamline moved here from General › Updates, as upstream 2.9.6.4); Driver Settings › Driver defaults; Components › ReLimiter and OptiScaler (OptiScaler's **Custom builds** now under its defaults, upstream 2.9.6.4), GITC Uplift; Overlay & Achievements › Achievements; Tools & Maintenance › **Game library** (Custom game folders and the Xbox app folders | Removed games, out of Troubleshooting), Tools, Troubleshooting.
+- Cards in upstream's order (source: `MainWindow.xaml` plus the order `SettingsHandler.Navigation.OnSettingsPageOpened` inserts the C# cards, as `.kiro/steering/rhi-ui.md` "Settings Page Layout" writes it down; `SettingsUi29610Tests` holds the list): General › Updates, Windows, Language and appearance (Language and the colour theme on the left, Interface / Top bar / Game list size on the right); Accounts & Data › Accounts and mod data (GitHub token | Nexus Mods), Artwork (Sources: Use my Steam library artwork, Fill in missing artwork from SteamGridDB | the SteamGridDB key); ReShade, RenoDX & Luma › Keys, screenshots and brightness, Shaders and addons; Launch & presets › When a game starts (the HDR and Resolution Show / Hide rows), Display modes; DLSS / Streamline › Defaults, **Updates and options** (Batch deploy; Follow newest DLSS / Streamline moved here from General › Updates, as upstream 2.9.6.4); Driver Settings › Driver defaults; Components › ReLimiter and OptiScaler (OptiScaler's **Custom builds** now under its defaults, upstream 2.9.6.4), GITC Uplift; Overlay & Achievements › Achievements; Tools & Maintenance › **Game library** (Custom game folders and the Xbox app folders | Removed games, out of Troubleshooting), Tools, Troubleshooting.
 - Long explanations fold behind **More** under a card's short line (upstream's `MakeCardHead`): the Display modes card and the Driver defaults note so far. The folded text is its card's description for Find a setting, so search still finds it; Less folds it again.
 - Cards use upstream's two columns with a divider (`SettingsColumns`); below 640 px of card width they stack.
 - Display modes rows show **Edit…** and a **⋯** menu (Rename, Move up, Move down, then a red Delete after a separator) instead of five buttons; OptiScaler custom builds show their DLSS NR DLL box and a ⋯ menu (Replace from the link box / a file / a folder, Rename, red Remove). The menu runs through the card's own busy guard and status line.
@@ -3310,6 +3310,7 @@ Where cards from other lanes go (so they slot in when they merge):
 | Luma (Install ReShade with Luma, menu key) | — | ReShade, RenoDX & Luma, last (after ReShade defaults (Linux)) |
 | Runner, Wine DLL overrides, launch variables | per game | the game's ⚙ › Launching (#331), never Settings |
 | Steam / Heroic / Lutris library folders, Xbox folders | — | Tools & Maintenance › Game library, left column |
+| Artwork Sources (Use my Steam library artwork, Fill in missing artwork from SteamGridDB) | spotlight (#340) | Accounts & Data › Artwork, left column (upstream `SettingsHandler.SteamGridDb`: Sources, then the SteamGridDB key on the right) |
 
 ### #331 — Game Overrides removed: every setting lives in the game's ⚙ or its component's ⚙ (2.9.6, 2.9.6.3)
 
@@ -3787,6 +3788,146 @@ Upstream's ReShade, RenoDX/Luma and Extras bug fixes from 2.9.5 to 2.9.6.10, eac
 - **Does not apply, uninstall leaving mods from older RHI versions** (2.9.5). A record without its proxy name is removed with every file it owns (`ProxylessRecordRemoval`, w12; `RecordWithoutProxyName_Remove_AlsoTakesThePackageFiles`).
 - **Does not apply, RTX Encore replacing the game's XeSS files at every start** (2.9.6.3 `2d253edc`). RHI Linux places Intel's files only at install and update, and never overwrites a backup it already holds, so a game file put back is left alone. Not ported in this lane: the RTX Encore ⚙'s new **Game's Intel files** (Replace / Keep) choice and Wuthering Waves' Keep default, a feature that came with the fix; #363 ports it.
 - **Does not apply, DLSS Fix removing other early-load add-ons** (2.9.5 `eda3607f`). RHI Linux has no DLSS Fix installer, and its `LoadFromDllMain` editor (`ReShadeIniTokenEditor`) adds and removes only its own entry.
+
+## Parity notes (upstream 2.9.5–2.9.6.10, lane spotlight)
+
+### #337 — Spotlight: Edit layout (2.9.6.10)
+
+What you get:
+
+- The games list's ⚙ › **Edit layout** (with a game selected): every section — the banner, What's installed, Tune this
+  game and each card — gets a cover with its name. Drag a cover to move the section: above or below another, beside
+  just that one (left / right part), a column of its own from top to bottom, or free space; a line or an area shows
+  where it goes. Drag the lines beside and under sections to resize them (Shift: only that part of a line); a scrolling
+  card's or the banner's height line and the page's edges reset to automatic on a double-click. ✕ hides a section
+  (a card is turned off; the banner can't be hidden, it has Launch); **Add section** brings it back ("(turned off in
+  Settings)" when it can't show). **Undo** takes back one change, **Reset layout** puts every section back at automatic
+  sizes (the cards on show stay), **Done** ends editing. Opening the side panel ends editing too.
+- Keyboard: Enter / Space picks a section up and puts it down at the shown place, the arrows choose the place (or the
+  next section, then the bar), Delete hides, Ctrl+Z undoes, Esc puts a picked-up section back or ends editing.
+  Controller: A, the D-pad, X (hide), View (Undo), B.
+- One layout for every game, saved in RHI's settings file (`~/.config/rhi-linux/settings.json`, upstream's keys
+  `SpotlightPageLayout`, `SpotlightPageWidth`, `SpotlightHeroHeight`) as each change is made; RHI's own layout is saved
+  as "" so a later default applies. Layouts are upstream's text, so the same string reads the same in both.
+- Upstream's sums are ported as they are: `SpotlightPageLayout` and `SpotlightBlockMath` live in RHI.Core
+  (`Services/Spotlight`), upstream's tests with them (`SpotlightPageLayoutTests`, its FsCheck properties as 200 seeded
+  runs). The page is `SpotlightPagePanel` (upstream's BlockPanel): 96 steps wide, sections stacked as upstream, long
+  lists use the room down to the window's bottom, cards reach down to the section below. The page is 1600 wide, all
+  the room with cards on it, or its dragged width.
+
+Linux deviations:
+
+- The covers, grips and drop line are an Avalonia canvas over the page, not WinUI's. The edit bar sits over the bottom
+  of the page, with room left under the page so it can scroll clear of the last section; drag it off what it covers
+  (upstream's MakeBarMovable: kept 8 px inside the sides and under the top).
+- Upstream 2.9.6.10 Beta 4's older layout text (`page=` / `side=`) is read by the ported `FromOld`, but RHI Linux never
+  wrote it, so nothing converts it.
+
+### #338 — Spotlight cards (2.9.6.10)
+
+What you get: the games list's ⚙ › **Cards** (upstream's order and names), each with ✕ to turn it off:
+
+- **Time to beat**: Main story, Main + extras and 100% (IGDB players' averages), "You've played …" with a bar to the
+  next one, "Average of N players on IGDB" (the IGDB page) and Look up on HowLongToBeat. The times are upstream's
+  `database/time_to_beat.json`, matched by Steam AppID, then by name (letters and digits; store suffixes, editions and
+  demos dropped; a same-named game with another AppID is not used: Prey 2006 / 2017). Downloaded as `pcgw_data.json`
+  is (`TimeToBeatService`): the copy in `~/.cache/rhi-linux/time_to_beat.json` is used at once, revalidated with its
+  ETag once a day, a failure tried again after 30 minutes (docs/download-trust.md, `TimeToBeatData`).
+- **Play activity**: Last played, In total, Last 30 days, a 30 days | 12 months chart and the last sessions; Steam's
+  totals fill in time played while RHI wasn't running ("From Steam"). Sessions are saved in
+  `~/.local/share/rhi-linux/play_sessions.json` (user data: an unreadable file is kept, never written over).
+- **Screenshots**: the newest twelve (open, right-click: copy, set as banner, show in folder, delete to the Trash), More
+  opens the side panel; **Choose folder…** per game, Use default in the panel.
+- **News** (the game's Steam announcements, patch notes marked, All news on Steam) and **About the game** (description,
+  release date, developer, publisher, genres, Steam reviews, Metacritic, Steam page, website), also for a game from
+  another store that's on Steam (AppID from what RHI knows, else Steam's store search by name, remembered).
+- **Notes**: saved as you type (0.8 s after the last key), on leaving the box, on another game and when RHI closes
+  (`~/.local/share/rhi-linux/game_notes.json`). What waits is kept per game: a save that fails is tried again every 5 s
+  for the game it was typed for, and a card built again (hidden and added back, Spotlight left and shown again) shows the
+  note, never an empty box to save over it. A notes file that can't be read (also two keys that differ only by case) is
+  kept as it is: the card says so and is read-only.
+- **Recent changes**: RHI's own installs, updates and removals (its update history) with what RHI noticed otherwise
+  (a component that appeared, changed or went, the game's own update), by day; a change in both is shown once.
+- **Achievements**: the side panel's list on the page, with its search; the pin beside the banner's achievements turns
+  it on and off; the strip then goes to the card.
+
+Linux deviations:
+
+- **Play activity records games RHI starts (any store) and Steam games it sees running.** A game started from RHI is
+  watched with the running probe until it closes (three minutes to show up); a Steam game counts while Steam's reaper
+  runs it: `…/ubuntu12_32/reaper SteamLaunch AppId=<id> --` in `/proc/<pid>/cmdline` (checked in Steam's own
+  `logs/console_log.txt` on this PC, which logs that command for every launch; only the first three arguments are
+  compared, so a shell whose text mentions it never counts). One game gets each minute, as upstream counts
+  one a tick: upstream picks the game in front (the Windows foreground window), but Wayland tells no app which window has
+  the focus, so **the game started last among those running** gets it (RHI's launch time, or the reaper's start from
+  `/proc/<pid>/stat` and `/proc/stat`'s `btime`). Games started from Heroic or Lutris outside RHI aren't seen. Steam's
+  totals are written only when they change.
+- Steam's playtime and last played come from `userdata/<account>/config/localconfig.vdf` (native or Flatpak Steam).
+- **Screenshots**: ReShade's folder (as #305) **and Steam's Linux screenshot folder**
+  `userdata/<account>/760/remote/<appid>/screenshots` for a Steam game, together; a folder picked with Choose folder…
+  replaces both for that game (saved in `~/.config/rhi-linux/screenshot_folders.json`).
+- **News and About** are anonymous: Steam's public pages, no key, no account, their own HTTP client without cookies;
+  what's sent is the AppID, or the game's title for the search, and RHI's language. One request at a time per page,
+  news kept an hour and details a week (older copies offline), nothing asked for 5 minutes after Steam answers 429
+  (docs/download-trust.md, `SteamWebApi`, `SteamStoreInfo`). The news posts' pictures are not shown (text only).
+- **Recent changes**: the game's own update is read as upstream does from the game's files: Steam's
+  `appmanifest_<id>.acf` build id, else from the install folder up GOG's `goggame-<id>.info` / `.id` (`buildId`; Heroic's
+  GOG installs have it too) and an Xbox package's `appxmanifest.xml` / `MicrosoftGame.config`. Epic's builds are not
+  read: upstream reads them from the Epic launcher's ProgramData manifests, which only exist on Windows.
+- Recent changes looks at every game once a minute, as upstream, in the background with Play activity's minute: what RHI
+  installed comes from its deployment records (one cached file), the games' builds are read every tenth minute (they
+  list folders), and only games that changed are written. The shown game's DLSS / Streamline files are noted when it is
+  shown. The same look is used both ways, so they never disagree.
+- Notes are RHI Linux's own store: the RHI overlay, which shares them upstream, is parked (#315).
+
+### #339 — Spotlight list on any side, cover size, Last played headings, the side panel, Filters (2.9.6 / 2.9.6.10)
+
+What you get:
+
+- The games list's ⚙ in upstream's order: **Games list** (Above / Below / Left / Right of the game page; the older
+  "Covers below the game page" reads as Below), **Game page** (Centred / On the left / On the right, with the list at a
+  side), **Cover size** (Small 0.75, Medium (default), Large 1.5), **Slide-out panel** (From the left / From the right),
+  **Cards**, **Edit layout**, then No background. Saved as upstream's `SpotlightListPosition`, `SpotlightPageAlign`,
+  `SpotlightListColumns`, `SpotlightPanelLeft`.
+- A list at the side is a whole number of columns (upstream's `SpotlightListLayout`, ported with its tests); drag its
+  edge facing the page for more or fewer covers side by side (double-click: 3). The search row stacks to the list's
+  width there.
+- **Last played headings** (Played today / this week / this month / earlier / Never played): the library lane's sort
+  button and last-played source (#343, `GameLastPlayed`, merged into this lane); Spotlight's strip makes room for the
+  heading line and a side list starts each heading's games on a new row.
+- The side panel: **previous / next arrows** (their tooltips name the section: Components, then Tune this game's
+  sections, round), **drag its page-side edge** to resize it (420–1600, double-click: automatic, upstream's 62 % between
+  560 and 980; `SpotlightPanelWidth`), and it slides in from its own side.
+- **Filters** opens the engine, mod and saved-search filters in a pop-up beside the button (the window's layout no
+  longer changes).
+- What's installed and Tune this game tiles (#305) now have names for screen readers (they read as "Grid" before).
+
+Linux deviations:
+
+- A list at the side isn't virtualised (an Avalonia wrap of the covers: every shown cover loads at once); upstream's
+  grid ListView is.
+- "What's installed in green" and Tune this game's six tiles, three a row (2.9.6 / 2.9.6.3) were already the case from
+  #305 / #330 (the tiles fall to two a row on a narrow page, as AutoFitPanel does).
+
+### #340 — Artwork: Steam library art and SteamGridDB fill-in (2.9.5 / 2.9.6)
+
+What you get:
+
+- Spotlight shows the covers and banners set in the user's Steam library, also for non-Steam shortcuts (matched by the
+  shortcut's executable inside the game's folder, else by name); art picked in RHI still comes first. With a
+  SteamGridDB key, a game Steam has no art for gets SteamGridDB's top-rated one (a miss is asked again after a week).
+- Settings › Accounts & Data › **Artwork**: Sources (**Use my Steam library artwork**, **Fill in missing artwork from
+  SteamGridDB**, both on, saved at once) beside the SteamGridDB API key (#305).
+- The order (`ArtworkResolver`, upstream's `TryResolveNow` / `ResolveAsync`): RHI's pick, the Steam library's, Steam's
+  store art, then SteamGridDB's only where Steam has none.
+
+Linux deviations:
+
+- Steam's library art is read from `~/.local/share/Steam/userdata/<account>/config/grid/` (or Flatpak Steam's), the
+  account from `registry.vdf` / `loginusers.vdf` as #307; `shortcuts.vdf` (binary KeyValues) for non-Steam shortcuts,
+  whose `Exe` is a Linux path here. Read only, again only when the folder or the file changes.
+- The SteamGridDB key is still only sent to www.steamgriddb.com (#305); the fill-in images are kept in RHI's cache
+  folder (`artwork/sgdb/auto`).
 
 ## Parity notes (upstream 2.9.5–2.9.6.10, lane nr-optiscaler)
 

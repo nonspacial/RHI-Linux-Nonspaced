@@ -135,6 +135,8 @@ internal sealed class AppComposition
         vm.SafeMode = SafeMode; // w15/library hook (#342)
         vm.OptiScalerCustomBuilds.Http = Http; // w14/optiscaler-2 hook (#271): custom builds added from a link
         vm.UseSpotlightServices(Http, PcgwData); // w14/layouts-b hook (#305): Spotlight's artwork and SteamGridDB
+        // w15/spotlight hook (#338): Time to beat over the app's client; Steam's public pages over a client without cookies.
+        vm.UseSpotlightCards(Http, new HttpClient(new SocketsHttpHandler { UseCookies = false }) { Timeout = TimeSpan.FromSeconds(30) }, UpdateLog);
         // w14/optiscaler-2 hook (#271): the manifest's OptiScaler forks replace the built-in four once it is read.
         RHI.Desktop.Diagnostics.UiExceptionGuard.Forget(Task.Run(() => UpstreamManifest.RefreshOsForksAsync()), "optiscaler-forks");
         return vm;

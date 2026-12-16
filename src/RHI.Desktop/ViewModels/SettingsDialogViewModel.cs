@@ -339,6 +339,7 @@ public sealed partial class SettingsDialogViewModel : ObservableObject
             DefaultRrPreset = DefaultRrPreset.Value ?? DlssPresetCatalogue.Default,
             DefaultFgPreset = DefaultFgPreset.Value ?? DlssPresetCatalogue.Default,
         };
+        _shell.SpotlightSettings.CopySpotlightLayoutTo(settings); // w15/spotlight (#337–#340): saved as they change, kept as in use
         foreach (var rows in _hosted) rows.WriteTo(settings);
         return settings;
     }

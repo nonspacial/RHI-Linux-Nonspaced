@@ -207,6 +207,7 @@ public sealed partial class MainWindow
             if (key != Key.None) SendKey(focused, key);
             return;
         }
+        if (DoEditPad(action)) return; // w15/spotlight (#337): Edit layout takes the controller while it's on
         switch (action)
         {
             case PadAction.Left or PadAction.Right when focused is ListBoxItem { Parent: not null } cover

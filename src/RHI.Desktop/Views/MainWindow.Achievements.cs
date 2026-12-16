@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -41,6 +42,7 @@ public sealed partial class MainWindow
             _achAppId = null;
             _achSet = null;
             SetVisible("SpotlightAchievementsStrip", false);
+            SetVisible("AchPin", false);
             return;
         }
         _achTimer ??= NewAchievementTimer();
@@ -85,6 +87,8 @@ public sealed partial class MainWindow
         _achSet = set;
         _achStamp = stamp;
         SetVisible("SpotlightAchievementsStrip", set is not null);
+        SetVisible("AchPin", set is not null); // #338
+        if (this.FindControl<ToggleButton>("AchPin") is { } pin && _spotVm is { } pinVm) pin.IsChecked = pinVm.SpotlightLayout.HasCard(RHI.Core.Services.Spotlight.SpotlightPageLayout.Achievements);
         _achPanelRefresh?.Invoke();
         if (set is null) return;
         var strip = AchievementsPresenter.Strip(set, DateTime.UtcNow);
@@ -129,7 +133,23 @@ public sealed partial class MainWindow
         return border;
     }
 
-    private void AchievementsStrip_Click(object? sender, RoutedEventArgs e) => _spotVm?.Layout.OpenPanel(SpotlightPresenter.AchievementsKey);
+    private void AchievementsStrip_Click(object? sender, RoutedEventArgs e)
+    {
+        // w15/spotlight (#338): with the Achievements card on the page, the strip goes to the card instead of the panel.
+        if (_cards.TryGetValue(RHI.Core.Services.Spotlight.SpotlightPageLayout.Achievements, out var card)) { card.Root.BringIntoView(); return; }
+        _spotVm?.Layout.OpenPanel(SpotlightPresenter.AchievementsKey);
+    }
+
+    /// <summary>w15/spotlight (#338, upstream 2.9.6.10): the pin on the banner's achievements turns the Achievements card on or off.</summary>
+    private void AchPin_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_spotVm is not { } vm) return;
+        var key = RHI.Core.Services.Spotlight.SpotlightPageLayout.Achievements;
+        var on = !vm.SpotlightLayout.HasCard(key);
+        if (on && vm.Layout.PanelKey == SpotlightPresenter.AchievementsKey) vm.Layout.ClosePanel();
+        if (vm.SpotlightLayout.SetCard(key, on) is { } refused) vm.StatusText = refused;
+        if (sender is ToggleButton pin) pin.IsChecked = vm.SpotlightLayout.HasCard(key);
+    }
 
     /// <summary>The side panel's full list: the strip's summary, search, Show hidden, one row per achievement.</summary>
     private Control BuildAchievementsPanelCore(MainWindowViewModel vm)

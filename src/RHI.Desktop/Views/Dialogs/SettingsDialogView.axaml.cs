@@ -284,9 +284,16 @@ public sealed partial class SettingsDialogView : UserControl
             cards[SettingsSections.Accounts].Add(SettingsLayout.Card(T("Set.CardAccounts"), null, null,
                 [SettingsLayout.Block(ParitySettingsTab.GitHubTokenSection(parity.GitHubToken))],
                 [SettingsLayout.Block(ParitySettingsTab.NexusSection(parity.NexusAccount))]));
-        // w14/layouts-b (#305, upstream 2.9.5): the SteamGridDB API key, in upstream 2.9.6's Artwork card.
+        // w14/layouts-b (#305, upstream 2.9.5): the SteamGridDB API key, in upstream 2.9.6's Artwork card. w15/spotlight (#340,
+        // upstream 2.9.6): Sources on the left (the Steam library's art, SteamGridDB filling in what Steam lacks), saved at once.
         if (vm.SteamGridDbKey is { } sgdbKey)
-            cards[SettingsSections.Accounts].Add(SettingsLayout.Card(T("Artwork"), T("Sgdb.KeyTitle"), null,
+            cards[SettingsSections.Accounts].Add(SettingsLayout.Card(T("Artwork"), T("Art.CardShort"), T("Art.CardMore"),
+                [
+                    SettingsLayout.Row(T("Art.UseLibrary"), SettingsLayout.OnOff(() => vm.SpotlightSettings.UseSteamLibraryArt, v => Saved(vm.SetUseSteamLibraryArt(v)),
+                        vm, nameof(vm.SpotlightSettings), "UseSteamLibraryArt"), tip: T("Art.UseLibraryTip")),
+                    SettingsLayout.Row(T("Art.AutoSgdb"), SettingsLayout.OnOff(() => vm.SpotlightSettings.AutoSteamGridDbArt, v => Saved(vm.SetAutoSteamGridDbArt(v)),
+                        vm, nameof(vm.SpotlightSettings), "AutoSteamGridDbArt"), tip: T("Art.AutoSgdbTip")),
+                ],
                 [SettingsLayout.Block(SteamGridDbKeySection.Create(sgdbKey))]));
 
         // ── ReShade, RenoDX & Luma ── (upstream: Keys, screenshots and brightness; Shaders and addons; Luma once Luma's builds are out)

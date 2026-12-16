@@ -92,6 +92,13 @@ public sealed class SteamArtworkService
 
     private string MissPath(int appId, ArtworkKind kind) => LocalPath(appId, kind) + ".miss";
 
+    /// <summary>#340: Steam answered that it has no such art for the app (a miss remembered this week).</summary>
+    public bool IsKnownMiss(int appId, ArtworkKind kind)
+    {
+        try { return File.Exists(MissPath(appId, kind)) && _utcNow() - File.GetLastWriteTimeUtc(MissPath(appId, kind)) < MissRetry; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
     // ---- custom artwork (Artwork › Set custom cover / banner; SteamGridDB; Screenshots › Set as banner) ----------------
 
     private string CustomDir(string gameKey)

@@ -30,6 +30,26 @@ public static class SteamLocalConfig
         return new(true, app.Value(ValueKey) is { } value ? ByteText.Utf8(value.Decoded) : null);
     }
 
+    /// <summary>
+    /// w15/spotlight (#338/#339): the named values of every app in the apps block (Steam's <c>Playtime</c> minutes and
+    /// <c>LastPlayed</c> Unix time), by AppID. Apps without any of them are left out. Throws <see cref="FormatException"/> for a
+    /// file without the apps block.
+    /// </summary>
+    public static IReadOnlyDictionary<int, IReadOnlyDictionary<string, string>> ReadApps(byte[] file, params string[] keys)
+    {
+        var apps = Find(Parse(ByteText.From(file)), AppsPath) ?? throw new FormatException("localconfig.vdf has no Software › Valve › Steam › apps block.");
+        var result = new Dictionary<int, IReadOnlyDictionary<string, string>>();
+        foreach (var (key, node) in apps.Children)
+        {
+            if (!int.TryParse(key, NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id <= 0) continue;
+            var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var name in keys)
+                if (node.Value(name) is { } pair) values[name] = ByteText.Utf8(pair.Decoded);
+            if (values.Count > 0) result[id] = values;
+        }
+        return result;
+    }
+
     /// <summary>The file's bytes with the app's launch options set to <paramref name="value"/> (null: the key is taken out).</summary>
     public static byte[] Write(byte[] file, int appId, string? value)
     {

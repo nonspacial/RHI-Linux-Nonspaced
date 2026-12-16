@@ -113,6 +113,113 @@
       <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="Foreground" Value="{DynamicResource RhiNavyTextBrush}"/>
     </Style>
+    <!-- w15/spotlight (#337 #338): the page's cards, Edit layout's covers, grips, drop line and bar (upstream TabsTheme). -->
+    <Style Selector="Border.pageCard">
+      <Setter Property="Background" Value="{DynamicResource RhiNavyPanelBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource RhiNavyCardBorderBrush}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="16"/>
+      <Setter Property="ClipToBounds" Value="True"/>
+    </Style>
+    <Style Selector="TextBlock.cardHeading">
+      <Setter Property="FontSize" Value="18"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Foreground" Value="{DynamicResource RhiNavyTextBrush}"/>
+      <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="TextBlock.figureLabel">
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Foreground" Value="{DynamicResource RhiNavySecondaryTextBrush}"/>
+      <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+    </Style>
+    <Style Selector="TextBlock.figureValue">
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Foreground" Value="{DynamicResource RhiNavyTextBrush}"/>
+      <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+    </Style>
+    <Style Selector="TextBlock.figureValue.none">
+      <Setter Property="Foreground" Value="{DynamicResource RhiNavyMutedTextBrush}"/>
+    </Style>
+    <Style Selector="TextBlock.cardBody">
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Foreground" Value="{DynamicResource RhiNavyTextBrush}"/>
+      <Setter Property="TextWrapping" Value="Wrap"/>
+    </Style>
+    <Style Selector="Border.chartBar">
+      <Setter Property="Background" Value="{DynamicResource RhiNavyAccentBrush}"/>
+      <Setter Property="CornerRadius" Value="3,3,0,0"/>
+    </Style>
+    <Style Selector="Border.chartBase">
+      <Setter Property="BorderBrush" Value="{DynamicResource RhiNavyCardBorderBrush}"/>
+      <Setter Property="BorderThickness" Value="0,0,0,1"/>
+    </Style>
+    <Style Selector="Border.editCover">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource RhiNavyAccentBrush}"/>
+      <Setter Property="BorderThickness" Value="2"/>
+      <Setter Property="CornerRadius" Value="16"/>
+      <Setter Property="Cursor" Value="SizeAll"/>
+    </Style>
+    <Style Selector="Border.editCover:focus-within, Border.editCover.focused">
+      <Setter Property="BorderThickness" Value="4"/>
+    </Style>
+    <Style Selector="Border.editCover.moving">
+      <Setter Property="Opacity" Value="0.45"/>
+    </Style>
+    <Style Selector="Border.editName">
+      <Setter Property="Background" Value="{DynamicResource RhiNavyPanelBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource RhiNavyAccentBrush}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="Padding" Value="12,5,12,6"/>
+    </Style>
+    <Style Selector="Border.editName TextBlock">
+      <Setter Property="FontSize" Value="14"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Foreground" Value="{DynamicResource RhiNavyTextBrush}"/>
+    </Style>
+    <Style Selector="Border.editGrip">
+      <Setter Property="Background" Value="Transparent"/>
+    </Style>
+    <Style Selector="Border.editGrip:pointerover">
+      <Setter Property="Background" Value="{DynamicResource RhiNavyAccentBrush}"/>
+      <Setter Property="Opacity" Value="0.6"/>
+    </Style>
+    <Style Selector="Border.dropLine">
+      <Setter Property="Background" Value="{DynamicResource RhiNavyAccentBrush}"/>
+      <Setter Property="CornerRadius" Value="2"/>
+    </Style>
+    <Style Selector="Border.editTint">
+      <Setter Property="Background" Value="{DynamicResource RhiEditCoverBrush}"/>
+      <Setter Property="Opacity" Value="0.25"/>
+      <Setter Property="CornerRadius" Value="16"/>
+      <Setter Property="IsHitTestVisible" Value="False"/>
+    </Style>
+    <Style Selector="Border.dropFill">
+      <Setter Property="Background" Value="{DynamicResource RhiDropAreaBrush}"/>
+      <Setter Property="Opacity" Value="0.25"/>
+      <Setter Property="CornerRadius" Value="14"/>
+      <Setter Property="IsHitTestVisible" Value="False"/>
+    </Style>
+    <Style Selector="Border.dropArea">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource RhiNavyAccentBrush}"/>
+      <Setter Property="BorderThickness" Value="2"/>
+      <Setter Property="CornerRadius" Value="16"/>
+    </Style>
+    <Style Selector="Border.editBar">
+      <Setter Property="Background" Value="{DynamicResource RhiNavyPanelBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource RhiNavyAccentBrush}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="12"/>
+      <Setter Property="Padding" Value="18,12,12,12"/>
+    </Style>
+    <Style Selector="TextBlock.groupHeading">
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Foreground" Value="{DynamicResource RhiNavySecondaryTextBrush}"/>
+    </Style>
     <Style Selector="Border.spotCard">
       <Setter Property="Background" Value="{DynamicResource RhiNavyCardBrush}"/>
       <Setter Property="BorderBrush" Value="{DynamicResource RhiNavyCardBorderBrush}"/>
@@ -396,8 +503,12 @@
             <Button x:Name="SpotlightShelfOptions" Grid.Column="2" Classes="rhi topIcon" Content="⚙" Click="SpotlightShelfOptions_Click"
                     ToolTip.Tip="{DynamicResource Spot.ShelfOptionsTip}" AutomationProperties.Name="{DynamicResource Spot.ShelfOptionsTip}"/>
           </Grid>
-          <Border x:Name="SpotlightFilterBar" Grid.Row="1" Padding="24,0,24,6" IsVisible="False">
-            <StackPanel Spacing="4">
+          <!-- w15/spotlight (#339, upstream 2.9.6): the engine, mod and saved-search filters open in a pop-up beside Filters, so the
+               window's layout doesn't change. -->
+          <Popup x:Name="SpotlightFiltersPopup" Grid.Row="1" PlacementTarget="{Binding #SpotlightFiltersButton}" Placement="BottomEdgeAlignedLeft"
+                 IsLightDismissEnabled="True" Closed="SpotlightFiltersPopup_Closed">
+            <Border x:Name="SpotlightFilterBar" Classes="spotCard" Padding="14,12" MaxWidth="560">
+              <StackPanel Spacing="4">
               <WrapPanel Orientation="Horizontal">
                 <Button Classes="chip" Classes.active="{Binding LibraryFilterIsUnreal}" Content="Unreal" Margin="0,0,4,4" Command="{Binding SetLibraryFilterCommand}" CommandParameter="Unreal"/>
                 <Button Classes="chip" Classes.active="{Binding LibraryFilterIsUnity}" Content="Unity" Margin="0,0,4,4" Command="{Binding SetLibraryFilterCommand}" CommandParameter="Unity"/>
@@ -408,7 +519,8 @@
               <!-- #193 saved searches: behind Filters in Spotlight, as upstream keeps them. -->
               <views:CustomFilterRow/>
             </StackPanel>
-          </Border>
+            </Border>
+          </Popup>
           <ListBox x:Name="SpotlightShelf" Grid.Row="2" Classes="shelf" ItemsSource="{Binding Games}" SelectedItem="{Binding SelectedGameRow}"
                    ContextRequested="GameLibrary_ContextRequested" KeyUp="GameLibrary_KeyUp"
                    ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Disabled"
@@ -518,7 +630,10 @@
                Steam art (or its own banner) with dark fades so the text stays readable; a plain banner for games not on Steam. Its
                bottom edge drags its height (double-click: automatic again); right-click opens the game menu (Artwork). In Tabs
                the banner's layers are hidden and the header shows as before. -->
-          <Border x:Name="SpotlightHero" Grid.Row="0" Classes="spotHero" IsVisible="False" ContextRequested="SpotlightHero_ContextRequested">
+          <!-- w15/spotlight (#337, upstream 2.9.6.10 BlockPanel): the game page's sections where the layout puts them (Spotlight), or
+               stacked (Tabs: only the header shows). Edit layout lays its covers and grips over it (MainWindow.SpotlightLayout.cs). -->
+          <views:SpotlightPagePanel x:Name="SpotlightPage" Grid.Row="0">
+          <Border x:Name="SpotlightHero" Tag="Hero" Classes="spotHero" IsVisible="False" ContextRequested="SpotlightHero_ContextRequested">
             <Grid x:Name="SpotlightHeroLayers">
               <Border x:Name="SpotlightHeroArt" IsVisible="False" IsHitTestVisible="False" Opacity="0"/>
               <Border x:Name="SpotlightHeroFadeBottom" IsVisible="False" IsHitTestVisible="False"/>
@@ -599,17 +714,24 @@
                 </StackPanel>
                 <!-- w14/layouts-b (#307, upstream 2.9.2 Spotlight): the Steam achievements strip under Launch — progress, the latest
                      unlock and the recent ones; a click opens the full list in the side panel (Settings › Achievements › Steam). -->
+                <StackPanel Orientation="Horizontal" Spacing="6">
                 <Button x:Name="SpotlightAchievementsStrip" Classes="achStrip" IsVisible="False" Click="AchievementsStrip_Click"
-                        HorizontalAlignment="Left" ToolTip.Tip="{DynamicResource Ach.StripTip}" AutomationProperties.Name="{DynamicResource Ach.StripTip}">
-                  <StackPanel Orientation="Horizontal" Spacing="16">
-                    <StackPanel Spacing="6" VerticalAlignment="Center">
-                      <TextBlock x:Name="AchProgressText" Classes="glanceTitle"/>
-                      <ProgressBar x:Name="AchProgressBar" Classes="achBar" Width="170" Height="4" MinHeight="4" Minimum="0" Maximum="100"/>
+                          HorizontalAlignment="Left" ToolTip.Tip="{DynamicResource Ach.StripTip}" AutomationProperties.Name="{DynamicResource Ach.StripTip}">
+                    <StackPanel Orientation="Horizontal" Spacing="16">
+                      <StackPanel Spacing="6" VerticalAlignment="Center">
+                        <TextBlock x:Name="AchProgressText" Classes="glanceTitle"/>
+                        <ProgressBar x:Name="AchProgressBar" Classes="achBar" Width="170" Height="4" MinHeight="4" Minimum="0" Maximum="100"/>
+                      </StackPanel>
+                      <StackPanel x:Name="AchRecentIcons" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"/>
+                      <TextBlock x:Name="AchLatestText" Classes="statusLine" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="420"/>
                     </StackPanel>
-                    <StackPanel x:Name="AchRecentIcons" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"/>
-                    <TextBlock x:Name="AchLatestText" Classes="statusLine" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="420"/>
-                  </StackPanel>
-                </Button>
+                  </Button>
+                  <!-- w15/spotlight (#338, upstream 2.9.6.10): the pin keeps the achievements on the page as a card. -->
+                  <ToggleButton x:Name="AchPin" Classes="filters" IsVisible="False" VerticalAlignment="Center" Click="AchPin_Click"
+                                ToolTip.Tip="{DynamicResource Ach.PinTip}" AutomationProperties.Name="{DynamicResource Ach.PinTip}">
+                    <PathIcon Width="14" Height="14" Data="M14,2 L22,10 L19,11 L15,15 L16,20 L14,22 L9,17 L3,23 L1,21 L7,15 L2,10 L4,8 L9,9 L13,5 Z"/>
+                  </ToggleButton>
+                </StackPanel>
               </StackPanel>
             </views:HeaderColumnsPanel>
           </StackPanel>
@@ -618,24 +740,23 @@
                       Background="Transparent" Cursor="SizeNorthSouth" ToolTip.Tip="{DynamicResource Spot.HeroGripTip}"/>
             </Grid>
           </Border>
+          <!-- w14/layouts-b (#305, mockup D): What's installed (a tile per component, like the Overview cards; a click opens the
+               component cards in the side panel) and Tune this game (the At a glance tiles; a click opens that section there).
+               w15/spotlight (#337): two sections of their own, placed by the layout; the cards are added in code. -->
+          <StackPanel x:Name="SpotlightInstalledBlock" Tag="Installed" Spacing="10" IsVisible="False">
+            <TextBlock Text="{DynamicResource Spot.WhatsInstalled}" Classes="glanceHeading"/>
+            <views:AutoFitPanel x:Name="SpotlightStatusTiles" MinColumnWidth="200" Spacing="10"/>
+          </StackPanel>
+          <StackPanel x:Name="SpotlightTuneBlock" Tag="Tune" Spacing="10" IsVisible="False">
+            <TextBlock Text="{DynamicResource Spot.TuneThisGame}" Classes="glanceHeading"/>
+            <views:AutoFitPanel x:Name="SpotlightTuneTiles" MinColumnWidth="260" MaxColumns="3" Spacing="10"/>
+          </StackPanel>
+          </views:SpotlightPagePanel>
 
           <!-- w14/layouts-a (#304): the Tabs layout's tab strip, upstream's fixed order (MainWindow.GameLayout.cs fills it). -->
           <Border x:Name="GameTabStripHost" Grid.Row="1" Classes="tabStrip" IsVisible="False">
             <WrapPanel x:Name="GameTabStrip" Orientation="Horizontal" ItemSpacing="24"/>
           </Border>
-
-          <!-- w14/layouts-b (#305, mockup D): What's installed (a tile per component, like the Overview cards; a click opens the
-               component cards in the side panel) and Tune this game (the At a glance tiles; a click opens that section there). -->
-          <StackPanel x:Name="SpotlightBody" Grid.Row="1" Spacing="18" IsVisible="False">
-            <StackPanel Spacing="10">
-              <TextBlock Text="{DynamicResource Spot.WhatsInstalled}" Classes="glanceHeading"/>
-              <views:AutoFitPanel x:Name="SpotlightStatusTiles" MinColumnWidth="200" Spacing="10"/>
-            </StackPanel>
-            <StackPanel Spacing="10">
-              <TextBlock Text="{DynamicResource Spot.TuneThisGame}" Classes="glanceHeading"/>
-              <views:AutoFitPanel x:Name="SpotlightTuneTiles" MinColumnWidth="260" MaxColumns="3" Spacing="10"/>
-            </StackPanel>
-          </StackPanel>
 
           <!-- Detail sections are collapsible and drag-reorderable; Linux stores state in XDG_CONFIG_HOME. -->
           <StackPanel x:Name="DetailSectionsPanel" Grid.Row="2" Spacing="14">
@@ -1295,10 +1416,13 @@
         <Border x:Name="SpotlightPanelScrim" Classes="spotScrim" PointerPressed="SpotlightScrim_PointerPressed"/>
         <Border x:Name="SpotlightPanelSheet" Classes="spotSheet" HorizontalAlignment="Right">
           <Grid RowDefinitions="Auto,*">
-            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" Margin="24,20,20,12">
+            <!-- w15/spotlight (#339, upstream 2.9.6): previous / next section arrows (their tooltips name the section). -->
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="12" Margin="24,20,20,12">
               <Button x:Name="SpotlightPanelBack" Classes="rhi" IsVisible="False" Click="SpotlightPanelBack_Click" Padding="8,4,12,4"/>
               <TextBlock x:Name="SpotlightPanelTitle" Grid.Column="1" Classes="spotPanelTitle" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-              <Button x:Name="SpotlightPanelClose" Grid.Column="2" Classes="rhi topIcon" Content="✕" Click="SpotlightPanelClose_Click"
+              <Button x:Name="SpotlightPanelPrev" Grid.Column="2" Classes="rhi topIcon" Content="‹" Click="SpotlightPanelPrev_Click" IsVisible="False"/>
+              <Button x:Name="SpotlightPanelNext" Grid.Column="3" Classes="rhi topIcon" Content="›" Click="SpotlightPanelNext_Click" IsVisible="False"/>
+              <Button x:Name="SpotlightPanelClose" Grid.Column="4" Classes="rhi topIcon" Content="✕" Click="SpotlightPanelClose_Click"
                       ToolTip.Tip="{DynamicResource Win.Close}" AutomationProperties.Name="{DynamicResource Win.Close}"/>
             </Grid>
             <ScrollViewer x:Name="SpotlightPanelScroll" Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
@@ -1307,9 +1431,26 @@
             <ScrollViewer x:Name="SpotlightPanelCogScroll" Grid.Row="1" IsVisible="False" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
               <Border x:Name="SpotlightPanelCogHost" Margin="24,4,24,32"/>
             </ScrollViewer>
+            <!-- w15/spotlight (#339, upstream 2.9.6): drag the edge facing the page to resize the panel; double-click: automatic. -->
+            <Border x:Name="SpotlightPanelGrip" Grid.RowSpan="2" Classes="resizeGrip" Width="10" HorizontalAlignment="Left" Margin="-5,0,0,0"
+                    Background="Transparent" Cursor="SizeWestEast" ToolTip.Tip="{DynamicResource Spot.PanelGripTip}"/>
           </Grid>
         </Border>
       </Grid>
+
+      <!-- w15/spotlight (#337, upstream 2.9.6.10 LayoutEditor bar): Edit layout's bar over the bottom of the page. -->
+      <Border x:Name="SpotlightEditBar" Grid.Row="1" Grid.Column="1" Classes="editBar" ZIndex="14" IsVisible="False"
+              HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="16,0,16,18">
+        <WrapPanel Orientation="Horizontal" ItemSpacing="18" LineSpacing="8">
+          <TextBlock Text="{DynamicResource Edit.Hint}" Classes="spotMuted" VerticalAlignment="Center"/>
+          <StackPanel x:Name="SpotlightEditButtons" Orientation="Horizontal" Spacing="8">
+            <Button x:Name="SpotlightEditAdd" Classes="rhi" Content="{DynamicResource Edit.AddSection}" Click="SpotlightEditAdd_Click"/>
+            <Button x:Name="SpotlightEditUndo" Classes="rhi" Content="{DynamicResource Edit.Undo}" Click="SpotlightEditUndo_Click"/>
+            <Button x:Name="SpotlightEditReset" Classes="rhi" Content="{DynamicResource Edit.Reset}" Click="SpotlightEditReset_Click"/>
+            <Button x:Name="SpotlightEditDone" Classes="rhi" Content="{DynamicResource Edit.Done}" Click="SpotlightEditDone_Click"/>
+          </StackPanel>
+        </WrapPanel>
+      </Border>
     </Grid>
 
     <!-- The overlay backdrop continues over the status bar (same dim); a click there closes the overlay too. -->

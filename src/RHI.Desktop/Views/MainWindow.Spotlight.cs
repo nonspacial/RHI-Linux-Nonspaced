@@ -14,6 +14,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using RHI.Core.Models;
 using RHI.Core.Services;
+using RHI.Core.Services.Spotlight;
 using RHI.Desktop.Theming;
 using RHI.Desktop.ViewModels;
 using RHI.Platform.Linux.Artwork;
@@ -78,8 +79,8 @@ public sealed partial class MainWindow
         if (this.FindControl<Grid>("SpotlightPanelOverlay") is { } overlay)
             overlay.SizeChanged += (_, e) =>
             {
-                if (this.FindControl<Border>("SpotlightPanelSheet") is { } sheet)
-                    sheet.Width = Math.Min(e.NewSize.Width, Math.Clamp(e.NewSize.Width * 0.62, 560, 980));
+                if (this.FindControl<Border>("SpotlightPanelSheet") is { } sheet && _spotVm is { } panelVm)
+                    sheet.Width = panelVm.Spotlight.PanelWidth(e.NewSize.Width); // #339: dragged, else upstream's automatic width
             };
         AddHandler(KeyDownEvent, (_, e) =>
         {
@@ -89,6 +90,8 @@ public sealed partial class MainWindow
             e.Handled = true;
         }, RoutingStrategies.Tunnel);
         ThemeResources.Changed += ApplyHeroFades;
+        HookPanelGrip(); // w15/spotlight (#339)
+        Closing += (_, _) => FlushNotes(); // #338: notes typed just before closing are saved
     }
 
     private void AttachSpotlight(MainWindowViewModel? vm)
@@ -104,6 +107,10 @@ public sealed partial class MainWindow
             old.ArtworkChanged -= OnArtworkChanged;
             old.Achievements.Changed -= OnAchievementsSettingChanged;
             old.PickCustomArt = null;
+            old.SpotlightLayout.Changed -= OnSpotlightLayoutChanged;
+            old.PlayActivityCounted -= OnPlayActivityCounted;
+            old.RecentChangesFound -= OnRecentChangesFound;
+            old.ArtworkSourcesChanged -= OnArtworkSourcesChanged;
             old.BrowseArt = null;
         }
         _spotVm = vm;
@@ -116,6 +123,7 @@ public sealed partial class MainWindow
         vm.ArtworkChanged += OnArtworkChanged;
         vm.Achievements.Changed += OnAchievementsSettingChanged;
         vm.PickCustomArt = PickCustomArtAsync;
+        InitializeSpotlightPage(vm); // w15/spotlight (#337–#340)
         vm.BrowseArt = (game, kind) =>
         {
             _pickKind = kind;
@@ -134,12 +142,17 @@ public sealed partial class MainWindow
                 RefreshHero();
                 RefreshAchievements(); // #307
                 RefreshSpotlightTiles();
+                ApplySpotlightPage(vm, gameChanged: true); // w15/spotlight (#337 #338): the cards follow the game
                 if (_panelCog is not null) CloseSpotlightCog();
                 if (vm.Layout.PanelKey is { } key && IsBuiltPanel(key)) ShowSpotlightPanel(key, rebuild: true);
                 break;
             case nameof(MainWindowViewModel.LibraryMainFilterIndex):
             case nameof(MainWindowViewModel.GameCountText):
                 RefreshSpotlightSwitch();
+                RefreshShelfHeadings(); // #339
+                break;
+            case nameof(MainWindowViewModel.SpotlightSettings):
+                ArrangeSpotlightPage(); // Settings › Achievements › Steam: the Achievements card can show
                 break;
         }
     }
@@ -155,18 +168,41 @@ public sealed partial class MainWindow
     {
         if (!_spotOn) return;
         ApplyHeroHeight();
-        ApplyShelfPlacement();
+        _libraryLayoutKey = null;
+        ApplyLibraryLayout(); // #339: the list above, below or at a side
         ApplyCoverSize(redecode: true);
+        ApplyPanelSide();
+        ArrangeSpotlightPage();
     }
 
     private void OnSpotlightComponentsChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
         if (_spotOn) Dispatcher.UIThread.Post(RefreshSpotlightTiles, DispatcherPriority.Background);
+        if (_spotOn) Dispatcher.UIThread.Post(LookForChanges, DispatcherPriority.Background); // #338 Recent changes
+    }
+
+    /// <summary>#338: notes what the selected game has now; a change shows on the Recent changes card.</summary>
+    private void LookForChanges()
+    {
+        if (_spotVm is not { SelectedGame: { } game } vm || vm.Components.Count == 0) return;
+        var rows = vm.Components.ToList();
+        _ = Task.Run(() =>
+        {
+            IReadOnlyList<string> changed;
+            try { changed = vm.SpotlightCards.Look(game, rows); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return; }
+            if (changed.Count == 0) return;
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (_cards.TryGetValue(SpotlightPageLayout.Changes, out var card) && ReferenceEquals(vm.SelectedGame, game)) RefreshCard(vm, card, force: true, gameChanged: false);
+            });
+        });
     }
 
     private void OnSpotlightGamesChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
         if (_spotOn) Dispatcher.UIThread.Post(UpdateShelfCentering, DispatcherPriority.Background);
+        if (_spotOn) Dispatcher.UIThread.Post(RefreshShelfHeadings, DispatcherPriority.Background); // #339
     }
 
     private void OnSpotlightUpdatesChanged(object? sender, PropertyChangedEventArgs e)
@@ -236,7 +272,6 @@ public sealed partial class MainWindow
         _spotOn = on;
         var tabsChrome = vm.Layout.UsesTabsChrome;
         SetVisible("SpotlightHero", tabsChrome);
-        SetVisible("SpotlightBody", on);
         SetVisible("SpotlightScreenshots", on);
         foreach (var name in new[] { "SpotlightHeroArt", "SpotlightHeroFadeBottom", "SpotlightHeroFadeSide", "SpotlightHeroGrip" }) SetVisible(name, on);
         if (this.FindControl<Border>("SpotlightHero") is { } hero) hero.Classes.Set("spot", on);
@@ -246,6 +281,7 @@ public sealed partial class MainWindow
             ApplyLibraryLayout();
             if (!on)
             {
+                ApplySpotlightPage(vm, gameChanged: false); // the page stacks again, the cards go
                 _spotLoads?.Cancel();
                 _spotLoads = null;
                 _heroGame = null;
@@ -269,6 +305,8 @@ public sealed partial class MainWindow
         RefreshSpotlightTiles();
         foreach (var tile in _shelfTiles.ToList()) { tile.Refresh(); ApplyTileUpdate(tile); if (!tile.HasCover) LoadShelfCover(tile); }
         SyncSpotlightPanel(vm);
+        ApplySpotlightPage(vm, gameChanged: changed); // w15/spotlight (#337 #338)
+        ApplyPanelSide();
     }
 
     private void RefreshSpotlightSwitch()
@@ -283,7 +321,17 @@ public sealed partial class MainWindow
     private void ApplyShelfPlacement()
     {
         if (_spotVm is not { Layout.IsSpotlight: true } vm) return;
-        var bottom = vm.Spotlight.ShelfAtBottom;
+        ApplyListSide(vm); // w15/spotlight (#339): the list on a side
+        if (vm.Spotlight.ListAtSide)
+        {
+            if (this.FindControl<Border>("SpotlightStrip") is { } sideStrip) sideStrip.Classes.Set("plain", vm.Spotlight.ShelfPlain);
+            return;
+        }
+        if (this.FindControl<Grid>("SpotlightStripGrid") is { } stripGrid) stripGrid.RowDefinitions = new RowDefinitions("Auto,Auto,Auto");
+        if (this.FindControl<Grid>("MainContentGrid") is { } mainGrid) mainGrid.ColumnDefinitions = new ColumnDefinitions("0,*");
+        if (this.FindControl<Border>("SpotlightStrip") is { } topStrip) { Grid.SetColumn(topStrip, 0); Grid.SetColumnSpan(topStrip, 2); }
+        if (this.FindControl<Border>("SpotlightEditBar") is { } editBar) Grid.SetColumn(editBar, 1);
+        var bottom = vm.Spotlight.ListPosition == SpotlightListPosition.Bottom;
         var strip = this.FindControl<Border>("SpotlightStrip");
         var scroller = this.FindControl<ScrollViewer>("DetailScroller");
         var main = this.FindControl<Grid>("MainContentGrid");
@@ -293,10 +341,10 @@ public sealed partial class MainWindow
         Grid.SetRow(scroller, bottom ? 0 : 1);
         Grid.SetRowSpan(scroller, 1);
         Grid.SetColumn(scroller, 1);
+        if (this.FindControl<Border>("SpotlightEditBar") is { } bar) Grid.SetRow(bar, bottom ? 0 : 1);
         strip.Classes.Set("bottom", bottom);
         strip.Classes.Set("plain", vm.Spotlight.ShelfPlain);
         if (this.FindControl<Grid>("SpotlightSearchRow") is { } search) Grid.SetRow(search, bottom ? 1 : 0);
-        if (this.FindControl<Border>("SpotlightFilterBar") is { } filters) Grid.SetRow(filters, bottom ? 2 : 1);
         foreach (var name in new[] { "SpotlightShelf", "SpotlightEmptyText", "SpotlightCoverGrip" })
             if (this.FindControl<Control>(name) is { } control) Grid.SetRow(control, bottom ? 0 : 2);
         if (this.FindControl<Border>("SpotlightCoverGrip") is { } grip)
@@ -310,35 +358,6 @@ public sealed partial class MainWindow
     }
 
     // ---- the strip's ⚙ and Filters -----------------------------------------------------------------------------------
-
-    private void SpotlightShelfOptions_Click(object? sender, RoutedEventArgs e)
-    {
-        if (sender is not Control anchor || _spotVm is not { } vm) return;
-        var menu = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedRight, FlyoutPresenterClasses = { "navy" } };
-        menu.Items.Add(ToggleItem("SpotlightCoversBelow", T("Spot.CoversBelow"), T("Spot.CoversBelowTip"), vm.Spotlight.ShelfAtBottom,
-            on => vm.Spotlight.SetShelfAtBottom(on)));
-        menu.Items.Add(ToggleItem("SpotlightNoBackground", T("Spot.NoBackground"), T("Spot.NoBackgroundTip"), vm.Spotlight.ShelfPlain,
-            on => vm.Spotlight.SetShelfPlain(on)));
-        menu.ShowAt(anchor);
-
-        MenuItem ToggleItem(string name, string header, string tip, bool on, Func<bool, string?> set)
-        {
-            var item = new MenuItem { Name = name, Header = header, ToggleType = MenuItemToggleType.CheckBox, IsChecked = on };
-            ToolTip.SetTip(item, tip);
-            item.Click += (_, _) =>
-            {
-                if (set(!on) is { } refused) vm.StatusText = refused;
-                // Keep the ⚙ focused (it may have moved) so a keyboard or controller user stays on it.
-                Dispatcher.UIThread.Post(() => anchor.Focus(), DispatcherPriority.Loaded);
-            };
-            return item;
-        }
-    }
-
-    private void SpotlightFilters_Changed(object? sender, RoutedEventArgs e)
-    {
-        if (sender is Avalonia.Controls.Primitives.ToggleButton toggle) SetVisible("SpotlightFilterBar", toggle.IsChecked == true);
-    }
 
     // ---- covers ----------------------------------------------------------------------------------------------------
 
@@ -357,14 +376,16 @@ public sealed partial class MainWindow
         ApplyTileUpdate(tile);
         if (!_spotOn || _spotVm is not { Artwork: { } artwork } vm || tile.Row is not { } row) { tile.SetCover(null); return; }
         var game = row.Game;
-        if (artwork.TryGetCustom(MainWindowViewModel.ArtKey(game), ArtworkKind.Cover) is { } custom) { ShowCover(tile, game, custom); return; }
-        if (vm.ArtworkAppId(game) is not int appId) { tile.SetCover(null); return; }
-        if (artwork.TryGetCached(appId, ArtworkKind.Cover) is { } cached) { ShowCover(tile, game, cached); return; }
+        // #340: RHI's pick, the Steam library's, Steam's, then SteamGridDB's (ArtworkResolver)
+        if (vm.ArtResolver is not { } resolver) { tile.SetCover(null); return; }
+        var source = vm.ArtSourceFor(game);
+        if (resolver.TryResolveNow(source, ArtworkKind.Cover) is { } now) { ShowCover(tile, game, now); return; }
+        if (source.AppId is null && !source.AutoSteamGridDb) { tile.SetCover(null); return; }
         tile.SetCover(null);
         var token = SpotlightLoads();
         _ = Task.Run(async () =>
         {
-            var path = await artwork.GetAsync(appId, ArtworkKind.Cover, token).ConfigureAwait(false);
+            var path = await resolver.ResolveAsync(source, ArtworkKind.Cover, token).ConfigureAwait(false);
             if (path is null || token.IsCancellationRequested) return;
             Dispatcher.UIThread.Post(() => { if (ReferenceEquals(tile.Row?.Game, game)) ShowCover(tile, game, path); });
         }, CancellationToken.None);
@@ -498,14 +519,14 @@ public sealed partial class MainWindow
         if (ReferenceEquals(game, _heroGame)) return;
         _heroGame = game;
         SetHero(null);
-        if (game is null || vm.Artwork is not { } artwork) return;
-        if (artwork.TryGetCustom(MainWindowViewModel.ArtKey(game), ArtworkKind.Hero) is { } custom) { ShowHero(game, custom); return; }
-        if (vm.ArtworkAppId(game) is not int appId) return;
-        if (artwork.TryGetCached(appId, ArtworkKind.Hero) is { } cached) { ShowHero(game, cached); return; }
+        if (game is null || vm.ArtResolver is not { } resolver) return;
+        var source = vm.ArtSourceFor(game); // #340
+        if (resolver.TryResolveNow(source, ArtworkKind.Hero) is { } now) { ShowHero(game, now); return; }
+        if (source.AppId is null && !source.AutoSteamGridDb) return;
         var token = SpotlightLoads();
         _ = Task.Run(async () =>
         {
-            var path = await artwork.GetAsync(appId, ArtworkKind.Hero, token).ConfigureAwait(false);
+            var path = await resolver.ResolveAsync(source, ArtworkKind.Hero, token).ConfigureAwait(false);
             if (path is null || token.IsCancellationRequested) return;
             Dispatcher.UIThread.Post(() => { if (ReferenceEquals(_heroGame, game)) ShowHero(game, path); });
         }, CancellationToken.None);
@@ -641,6 +662,7 @@ public sealed partial class MainWindow
                 ((TextBlock)parts[0]).Text = GamePageSections.Title(sections[i]);
                 ((TextBlock)parts[1]).Text = vm.GlanceText(sections[i]);
                 ToolTip.SetTip(tile, TF("Spot.OpenSectionTip", GamePageSections.Title(sections[i])));
+                Avalonia.Automation.AutomationProperties.SetName(tile, GamePageSections.Title(sections[i])); // w15: screen readers and AT-SPI
             }
         }
     }
@@ -674,6 +696,7 @@ public sealed partial class MainWindow
         ((TextBlock)text[1]).Text = state.Status;
         foreach (var tone in Enum.GetValues<StatusTone>()) dot.Classes.Set(tone.ToString().ToLowerInvariant(), tone == state.Tone);
         tile.Tag = state.Name;
+        Avalonia.Automation.AutomationProperties.SetName(tile, $"{state.Name}: {state.Status}"); // w15: screen readers and AT-SPI
     }
 
     // ---- the side panel ----------------------------------------------------------------------------------------------
@@ -700,6 +723,7 @@ public sealed partial class MainWindow
             SetVisible("SpotlightPanelOverlay", false);
             return;
         }
+        if (vm.SpotlightLayout.IsEditing) vm.SpotlightLayout.SetEditing(false); // upstream: a panel ends editing
         Control? content = key switch
         {
             SpotlightPresenter.ScreenshotsKey => BuildScreenshotsPanel(vm),
@@ -720,6 +744,7 @@ public sealed partial class MainWindow
         _panelShown = key;
         _panelContent = content;
         if (this.FindControl<TextBlock>("SpotlightPanelTitle") is { } title) title.Text = SpotlightPresenter.PanelTitle(key);
+        RefreshPanelArrows(); // #339
         if (this.FindControl<ScrollViewer>("SpotlightPanelScroll") is { } scroll) scroll.Offset = default;
         SetVisible("SpotlightPanelOverlay", true);
         if (!wasOpen && !rebuild) SlideInSheet();
@@ -729,7 +754,7 @@ public sealed partial class MainWindow
     {
         if (this.FindControl<Border>("SpotlightPanelSheet") is not { } sheet) return;
         sheet.Transitions = null;
-        sheet.RenderTransform = TransformOperations.Parse("translateX(80px)");
+        sheet.RenderTransform = TransformOperations.Parse(SlideFrom); // #339: from the panel's own side
         sheet.Opacity = 0.4;
         sheet.Transitions =
         [

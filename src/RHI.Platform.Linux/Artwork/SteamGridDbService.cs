@@ -346,6 +346,82 @@ public sealed class SteamGridDbService
         }
     }
 
+    // ---- automatic art for games Steam has none for (#340, upstream 2.9.5) ------------------------------------------
+    // The top image SteamGridDB lists for the game, saved as sgdb/auto/{hash of the game key}_{cover|hero}.{ext}. A game
+    // SteamGridDB has nothing for is asked again after a week; a network error leaves no marker.
+
+    private static readonly TimeSpan AutoMissRetry = TimeSpan.FromDays(7);
+    private readonly SemaphoreSlim _autoGate = new(2);
+    private readonly ConcurrentDictionary<string, Task<string?>> _autoInFlight = new(StringComparer.Ordinal);
+
+    private string AutoStem(string gameKey, ArtworkKind kind) =>
+        Path.Combine(_root, "auto", $"{Hash(gameKey)}_{(kind == ArtworkKind.Cover ? "cover" : "hero")}");
+
+    /// <summary>The automatically picked image already on disk, or null. Cheap (file checks only).</summary>
+    public string? TryGetAuto(string gameKey, ArtworkKind kind)
+    {
+        var stem = AutoStem(gameKey, kind);
+        foreach (var ext in new[] { ".png", ".jpg", ".jpeg", ".webp" })
+            if (File.Exists(stem + ext)) return stem + ext;
+        return null;
+    }
+
+    /// <summary>
+    /// Picks and downloads SteamGridDB's top cover or banner for the game. Null without a key, when SteamGridDB has none, or
+    /// when it can't be reached (asked again next time; only "none" is remembered).
+    /// </summary>
+    public Task<string?> GetAutoAsync(string gameKey, int? appId, string gameName, ArtworkKind kind, CancellationToken cancellationToken)
+    {
+        if (!HasKey) return Task.FromResult<string?>(null);
+        if (TryGetAuto(gameKey, kind) is { } done) return Task.FromResult<string?>(done);
+        var stem = AutoStem(gameKey, kind);
+        return _autoInFlight.GetOrAdd(stem, _ => Task.Run(async () =>
+        {
+            try { return await PickAutoAsync(stem, appId, gameName, kind, cancellationToken).ConfigureAwait(false); }
+            catch (OperationCanceledException) { return null; }
+            finally { _autoInFlight.TryRemove(stem, out Task<string?>? _); }
+        }, CancellationToken.None));
+    }
+
+    private async Task<string?> PickAutoAsync(string stem, int? appId, string gameName, ArtworkKind kind, CancellationToken cancellationToken)
+    {
+        var miss = stem + ".miss";
+        try
+        {
+            if (File.Exists(miss) && _utcNow() - File.GetLastWriteTimeUtc(miss) < AutoMissRetry) return null;
+        }
+        catch (IOException ex) { AppLog.Warn("steamgriddb", "Auto art marker unreadable", ex); }
+        await _autoGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var page = await GetArtAsync(appId, gameName, kind, 0, cancellationToken).ConfigureAwait(false);
+            if (page.Status == SteamGridDbStatus.NotFound || page.Status == SteamGridDbStatus.Ok && page.Items.Count == 0)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(miss)!);
+                AtomicFile.WriteStoreFile(miss, Encoding.UTF8.GetBytes(_utcNow().ToString("O", System.Globalization.CultureInfo.InvariantCulture)));
+                File.SetLastWriteTimeUtc(miss, _utcNow());
+                return null;
+            }
+            if (page.Status != SteamGridDbStatus.Ok) return null;
+            foreach (var art in page.Items.Take(3)) // the next one if the top image can't be used
+            {
+                var (file, _) = await DownloadFullAsync(art, cancellationToken).ConfigureAwait(false);
+                if (file is null) continue;
+                var dest = stem + Path.GetExtension(file).ToLowerInvariant();
+                Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                File.Copy(file, dest, overwrite: true);
+                return dest;
+            }
+            return null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            AppLog.Warn("steamgriddb", $"Auto art for {gameName} not kept", ex);
+            return null;
+        }
+        finally { _autoGate.Release(); }
+    }
+
     // ---- which SteamGridDB image a game uses (the picker's highlight) --------------------------------------------------
 
     private string ChosenPath => Path.Combine(_root, "chosen.json");

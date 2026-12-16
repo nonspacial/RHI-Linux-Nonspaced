@@ -275,6 +275,7 @@ public sealed partial class LinuxAppSettings
         // w14/layouts-b rows
         SpotlightHeroHeight = double.IsFinite(SpotlightHeroHeight) && SpotlightHeroHeight > 0 ? Math.Clamp(Math.Round(SpotlightHeroHeight), 200, 900) : 0; // #305
         SpotlightCoverScale = double.IsFinite(SpotlightCoverScale) && SpotlightCoverScale > 0 ? Math.Clamp(Math.Round(SpotlightCoverScale, 3), 0.6, 2.0) : 1.0;
+        NormalizeSpotlight(); // w15/spotlight (#337–#340), LinuxAppSettings.Spotlight.cs
         return this;
     }
 

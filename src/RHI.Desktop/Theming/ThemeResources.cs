@@ -127,6 +127,10 @@ public static class ThemeResources
         // w14/layouts-b (#305): Spotlight's plain banner (games without art) and the fade over its art (upstream #10161F, #0B0F17)
         ("RhiSpotlightHeroBrush", "#10161F"),
         ("RhiSpotlightFadeBrush", "#0B0F17"),
+        // w15/spotlight (#337, upstream LayoutEditor #400B0F17 / #407AACDD): Edit layout's tint over a section and the area a
+        // section drops into; theme colours are opaque, so the views draw them at a quarter opacity (EditTintOpacity)
+        ("RhiEditCoverBrush", "#0B0F17"),
+        ("RhiDropAreaBrush", "#7AACDD"),
     ];
 
     /// <summary>The palette applied last (Default until a theme is applied).</summary>

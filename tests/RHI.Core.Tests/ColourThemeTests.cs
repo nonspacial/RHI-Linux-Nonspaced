@@ -40,6 +40,25 @@ public sealed class ColourThemeTests : IDisposable
     }
 
     [Fact]
+    public void EditLayoutsCoverAndDropArea_AreThemeBrushes_ThatReadInEveryTheme()
+    {
+        // w15/spotlight (#337): Edit layout's section cover (a dark tint over the section) and the area a section drops into
+        static double Luma(Color c) => (0.2126 * c.R + 0.7152 * c.G + 0.0722 * c.B) / 255;
+        var custom = ThemePalette.ParseCustom("Background=#202830;Panel=#2A3440;Text=#FFFFFF;Accent=#FF66CC", ThemePalette.Default);
+        foreach (var palette in ThemePresets.All.Select(p => p.Palette).Append(custom))
+        {
+            var resources = new ResourceDictionary();
+            ThemeResources.Apply(resources, palette);
+            var cover = Brush(resources, "RhiEditCoverBrush");
+            var drop = Brush(resources, "RhiDropAreaBrush");
+            var page = Brush(resources, "RhiNavyPanelBrush");
+            Assert.True(Luma(cover) <= Luma(page) + 0.02, $"the cover should darken the page: {cover} over {page}");
+            Assert.True(Math.Abs(Luma(drop) - Luma(page)) > 0.2, $"the drop area should stand out from the page: {drop} over {page}");
+        }
+        ThemeResources.Apply(new ResourceDictionary(), ThemePalette.Default);
+    }
+
+    [Fact]
     public void ATheme_ReplacesTheBrushes_WithItsVersion()
     {
         var resources = new ResourceDictionary();

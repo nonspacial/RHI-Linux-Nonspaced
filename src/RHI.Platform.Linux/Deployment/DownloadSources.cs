@@ -278,6 +278,21 @@ public static class DownloadSources
     public static readonly TrustedDownloadPolicy SteamGridDbImages = new(
         "SteamGridDB image", "SteamGridDB's image servers", ["cdn2.steamgriddb.com", "cdn.steamgriddb.com"], maxBytes: 32L * 1024 * 1024);
 
+    /// <summary>
+    /// w15/spotlight (#338, upstream 2.9.6.10 TimeToBeatService): upstream's <c>database/time_to_beat.json</c> (IGDB averages):
+    /// raw.githubusercontent.com only, 8 MiB (the file is about 650 KB). Data, parsed before use; never run or placed in a game.
+    /// </summary>
+    public static readonly TrustedDownloadPolicy TimeToBeatData = new(
+        "Time to beat data", "raw.githubusercontent.com", ["raw.githubusercontent.com"], maxBytes: 8L * 1024 * 1024);
+
+    /// <summary>
+    /// w15/spotlight (#338, upstream 2.9.6.10 SteamGameInfoService): Steam's public store pages for a game's details, reviews and
+    /// the AppID search (store.steampowered.com, no key, no cookies), 4 MiB. The news (GetNewsForApp) uses <see cref="SteamWebApi"/>.
+    /// </summary>
+    public static readonly TrustedDownloadPolicy SteamStoreInfo = new(
+        "Steam store details", "store.steampowered.com", ["store.steampowered.com"], maxBytes: 4L * 1024 * 1024);
+
+
     /// <summary>Every policy above plus the core ones, for the localisation contract test.</summary>
     public static IReadOnlyList<TrustedDownloadPolicy> All { get; } =
     [
@@ -326,5 +341,7 @@ public static class DownloadSources
         SteamArtwork, SteamWebApi, SteamGridDbApi, SteamGridDbImages,
         // w14 last fixes
         ShaderPackPatreon,
+        // w15/spotlight rows
+        TimeToBeatData, SteamStoreInfo,
     ];
 }

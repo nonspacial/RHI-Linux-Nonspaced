@@ -61,16 +61,29 @@ public sealed partial class MainWindow
         var shots = listing.Shots;
         var head = new StackPanel { Spacing = 8 };
         head.Children.Add(PanelText(shots.Count == 0 ? T("Shots.None") : shots.Count == 1 ? T("Shots.One") : TF("Shots.Many", shots.Count), "spotStrong"));
+        foreach (var shown in listing.AllFolders) head.Children.Add(PanelText(shown)); // #338: the ReShade folder and Steam's
+        var buttons = new WrapPanel { ItemSpacing = 8, LineSpacing = 6 };
         if (listing.Folder is { } folder)
         {
-            head.Children.Add(PanelText(folder));
             var open = new Button { Classes = { "rhi" }, Content = T("Ui.OpenFolder"), HorizontalAlignment = HorizontalAlignment.Left };
             open.Click += (_, _) =>
             {
                 if (!LinuxDesktopOpener.TryOpenDirectory(folder, out var error)) vm.StatusText = UiLocalizationService.Present(error ?? "");
             };
-            head.Children.Add(open);
+            buttons.Children.Add(open);
         }
+        // #338 (upstream 2.9.6.2): screenshots from Steam or another tool: Choose folder…; Use default goes back to ReShade's.
+        var choose = new Button { Name = "ShotsChooseFolder", Classes = { "rhi" }, Content = T("Shots.ChooseFolder") };
+        ToolTip.SetTip(choose, T("Shots.ChooseFolderTip"));
+        choose.Click += (_, _) => RunUiSafe(() => ChooseScreenshotFolderAsync(vm));
+        buttons.Children.Add(choose);
+        if (listing.Chosen)
+        {
+            var useDefault = new Button { Name = "ShotsUseDefault", Classes = { "rhi" }, Content = T("Shots.UseDefault") };
+            useDefault.Click += (_, _) => SetScreenshotFolder(vm, game, null);
+            buttons.Children.Add(useDefault);
+        }
+        head.Children.Add(buttons);
         head.Children.Add(PanelText(shots.Count > 0 ? T("Shots.Hint") : listing.Folder is null ? T("Shots.HowNoFolder") : T("Shots.How")));
         root.Children.Add(PanelCard(head));
         if (shots.Count == 0) return;
