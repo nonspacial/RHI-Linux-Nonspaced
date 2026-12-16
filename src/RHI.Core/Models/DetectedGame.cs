@@ -161,6 +161,14 @@ public sealed class DetectedGame
     public string? OptiScalerDllNameOverride { get; set; }
     public string? PdUpscalerArtifact { get; set; }
     public string? ManifestLaunchExecutable { get; set; }
+    /// <summary>#286: the game is in RenoDX's Source engine database (upstream <c>RenoDXdb-source.json</c>); ReShade goes in as d3d9.dll.</summary>
+    public bool SourceEngineByDatabase { get; set; }
+    /// <summary>
+    /// #286 (upstream <c>ApplySourceEngineFolders</c>): the folder RHI installs into, relative to the install path, when a
+    /// Source game's engine is not beside its executable ("bin" for a 32-bit game, "bin/win64" for Garry's Mod); null for
+    /// the executable's folder. Applies while the patch target is automatic; a manifest install folder wins.
+    /// </summary>
+    public string? SourceEngineFolder { get; set; }
     public string? ExternalModUrl { get; set; }
     public string? ExternalModLabel { get; set; }
     public string? NexusUrlOverride { get; set; }

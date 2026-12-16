@@ -202,6 +202,15 @@ public sealed partial class LinuxManagedComponentService
         if (guard is not null) return guard;
         if (component == ManagedComponentKind.ReShade) game = ReShadeViewForDxvkHdr(game); // w7/dxvk-hdr hook (#200): ReShade beside DX9 HDR takes the Vulkan layer
 
+        // #355 (upstream 2.9.6.4): with Install ReShade with Luma off, a standalone Luma build goes in alone; an add-on build
+        // still gets ReShade first (the normal path below, after Luma said it needs it; the download is reused).
+        if (component == ManagedComponentKind.LumaFramework && LumaWithoutReShade(game))
+        {
+            var alone = await Track(game, component, ComponentUpdateAction.Install,
+                () => _lumaFramework.InstallWithoutReShadeAsync(game, cancellationToken)).ConfigureAwait(false);
+            if (alone.Message != LumaFrameworkDeploymentService.NeedsReShadeMessage) return alone;
+        }
+
         return await Track(game, component, ComponentUpdateAction.Install, () => InstallWithManagedDependenciesAsync(
             game,
             component,
@@ -307,7 +316,9 @@ public sealed partial class LinuxManagedComponentService
             var dependent = Enum.GetValues<ManagedComponentKind>()
                 .Where(kind =>
                     LinuxComponentDependencyPolicy.ManagedDependenciesFor(game, kind).Contains(ManagedComponentKind.ReShade) &&
-                    _records.Find(game, kind) is not null)
+                    _records.Find(game, kind) is { } dependentRecord
+                    // #355: standalone Luma runs without ReShade (ReShade is only its guest), so it does not hold ReShade's removal.
+                    && !(kind == ManagedComponentKind.LumaFramework && LumaFrameworkDeploymentService.IsStandalone(dependentRecord)))
                 .Select(kind => (ManagedComponentKind?)kind)
                 .FirstOrDefault();
             if (dependent is { } dependentKind)

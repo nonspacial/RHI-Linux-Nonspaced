@@ -35,6 +35,22 @@ public sealed record HdrModEntry(
     /// </summary>
     public string? RenoDxLink => RenoDx == HdrModAvailability.None ? null : RenoDxUrl ?? AvailableHdrModsCatalog.RenoDxWikiModsUrl;
 
+    /// <summary>
+    /// #356 (upstream 2.9.6.10 <c>0bc6a3b4</c>): a tick whose link is a file (an add-on, a .zip or .7z, a GitHub release
+    /// download) downloads it; any other link is a page. The tooltip says which.
+    /// </summary>
+    public static bool IsDirectDownload(string? url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return false;
+        var path = uri.AbsolutePath;
+        return path.EndsWith(".addon64", StringComparison.OrdinalIgnoreCase)
+               || path.EndsWith(".addon32", StringComparison.OrdinalIgnoreCase)
+               || path.EndsWith(".addon", StringComparison.OrdinalIgnoreCase)
+               || path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
+               || path.EndsWith(".7z", StringComparison.OrdinalIgnoreCase)
+               || path.Contains("/releases/download/", StringComparison.OrdinalIgnoreCase);
+    }
+
     public bool HasRenoDx => RenoDx != HdrModAvailability.None;
     public bool HasLuma => Luma != HdrModAvailability.None;
     public bool HasUltraPlus => UltraPlusUrl is not null;
@@ -61,10 +77,17 @@ public sealed record AvailableHdrModsSnapshot(
 /// </summary>
 public sealed class AvailableHdrModsCatalog(RenoDxCatalogService renoDx, LumaCatalogService luma, RenoDxUnityDatabaseService? unity = null,
     RenoDxUnrealDatabaseService? unreal = null, RenoDxSourceDatabaseService? source = null,
-    Func<CancellationToken, Task<IReadOnlyList<GameLinkEntry>?>>? ultraPlus = null)
+    Func<CancellationToken, Task<IReadOnlyList<GameLinkEntry>?>>? ultraPlus = null,
+    Func<CancellationToken, Task<AvailableModsManifestNames>>? manifestNames = null)
 {
-    /// <summary>Upstream 2.8.8: where RenoDX's tick goes for a game covered only by a generic add-on.</summary>
+    /// <summary>The RenoDX Mods wiki: the RenoDX count's page (#356) and the tick of a RenoDX row with no link of its own.</summary>
     public const string RenoDxWikiModsUrl = "https://github.com/clshortfuse/renodx/wiki/Mods";
+
+    /// <summary>#356 (upstream 2.9.6.10 <c>0bc6a3b4</c>): the Luma count's page.</summary>
+    public const string LumaWikiUrl = "https://github.com/Filoppi/Luma-Framework/wiki";
+
+    /// <summary>#356 (upstream 2.9.6.10 <c>0bc6a3b4</c>): the Ultra+ count's page.</summary>
+    public const string UltraPlusGamesUrl = "https://theultraplace.com/games/";
 
     /// <summary>#197: the UE-Extended database the list reads (the app passes its one instance).</summary>
     internal RenoDxUnrealDatabaseService? UeExtendedDatabase => unreal;
@@ -78,6 +101,7 @@ public sealed class AvailableHdrModsCatalog(RenoDxCatalogService renoDx, LumaCat
         var unrealTask = unreal is null ? Task.FromResult<IReadOnlyList<RenoDxUnrealDbEntry>>([]) : unreal.GetAsync();
         var sourceTask = source is null ? Task.FromResult<RenoDxSourceDatabase?>(null) : source.GetAsync(cancellationToken);
         var ultraPlusTask = ultraPlus is null ? Task.FromResult<IReadOnlyList<GameLinkEntry>?>([]) : ultraPlus(cancellationToken);
+        var namesTask = manifestNames is null ? Task.FromResult(AvailableModsManifestNames.None) : manifestNames(cancellationToken);
 
         var renoDxEntries = await LoadOrEmptyAsync(renoDxTask, "RenoDX catalogue", [], cancellationToken).ConfigureAwait(false);
         var lumaEntries = await LoadOrEmptyAsync(lumaTask, "Luma catalogue", [], cancellationToken).ConfigureAwait(false);
@@ -85,9 +109,11 @@ public sealed class AvailableHdrModsCatalog(RenoDxCatalogService renoDx, LumaCat
         var unrealEntries = await LoadOrEmptyAsync(unrealTask, "RenoDX UE-Extended database", [], cancellationToken).ConfigureAwait(false);
         var sourceDatabase = await LoadOrEmptyAsync(sourceTask, "RenoDX Source database", null, cancellationToken).ConfigureAwait(false);
         var ultraPlusGames = await LoadOrEmptyAsync(ultraPlusTask, "Ultra+ games list", null, cancellationToken).ConfigureAwait(false);
+        var names = await LoadOrEmptyAsync(namesTask, "manifest's name lists", AvailableModsManifestNames.None, cancellationToken).ConfigureAwait(false);
 
         return new AvailableHdrModsSnapshot(
-            Merge(renoDxEntries, lumaEntries, unityDatabase?.Entries, unrealEntries, sourceDatabase?.Entries, ultraPlusGames),
+            Merge(renoDxEntries, lumaEntries, unityDatabase?.Entries, unrealEntries, sourceDatabase?.Entries, ultraPlusGames,
+                names.UnityUrls, names.WikiNameOverrides, names.LumaNameOverrides),
             renoDxEntries.Count == 0,
             lumaEntries.Count == 0,
             ultraPlus is not null && ultraPlusGames is not { Count: > 0 },
@@ -108,13 +134,17 @@ public sealed class AvailableHdrModsCatalog(RenoDxCatalogService renoDx, LumaCat
 
     /// <summary>
     /// Merges the catalogues by normalised game name (the identity both catalogues already use); the RenoDX spelling
-    /// wins, as upstream keeps the RenoDX entry and adds Luma to it. A named RenoDX mod links its download, else its Nexus
-    /// Mods page, else its Discord (upstream <c>SnapshotUrl ?? NexusUrl ?? DiscordUrl</c>; #197). Games of the RHI
-    /// UE-Extended database (#197), then of the Unity database, then of the Source database (#257) that no named RenoDX mod
-    /// covers join the RenoDX column (upstream 2.8.8 <c>GetAllHdrMods</c>, in that order: UE-Extended and the generic Unity
-    /// and Source add-ons are RenoDX mods), ✓ or 🔨 by their <c>Status</c>, with no link of their own (the tick opens the
-    /// RenoDX wiki's mod list); Luma then merges into them by name, then Ultra+ (#256): a game on the Ultra+ list gets its
-    /// page in the Ultra+ column, and an Ultra+-only game gets a row of its own.
+    /// wins, as upstream keeps the RenoDX entry and adds Luma to it. A named RenoDX mod links its download (64-bit, else
+    /// 32-bit), else its Nexus Mods page, else its Discord (upstream <c>SnapshotUrl ?? SnapshotUrl32 ?? NexusUrl ??
+    /// DiscordUrl</c>; #197, #356). Games of the RHI UE-Extended database (#197), then of the Unity database, then of the
+    /// Source database (#257) that no named RenoDX mod covers join the RenoDX column (upstream 2.8.8 <c>GetAllHdrMods</c>, in
+    /// that order: UE-Extended and the generic Unity and Source add-ons are RenoDX mods), ✓ or 🔨 by their <c>Status</c>,
+    /// and since #356 (upstream 2.9.6.10 <c>0bc6a3b4</c>) their tick downloads the add-on: UE-Extended, the current generic
+    /// Unity link (<paramref name="unityUrls"/>, the manifest's when it moves it), the Source add-on. Luma then merges into
+    /// them by name (its download, else its Nexus Mods page), then Ultra+ (#256): a game on the Ultra+ list gets its page in
+    /// the Ultra+ column, and an Ultra+-only game gets a row of its own. #356 (upstream 2.9.6.10 <c>5c774325</c>): a mod the
+    /// wiki lists under one name for several games (the manifest maps two or more games to it: <paramref
+    /// name="wikiNameOverrides"/> for RenoDX, <paramref name="lumaNameOverrides"/> for Luma) shows under each game instead.
     /// </summary>
     public static IReadOnlyList<HdrModEntry> Merge(
         IEnumerable<RenoDxModEntry> renoDxEntries,
@@ -122,20 +152,29 @@ public sealed class AvailableHdrModsCatalog(RenoDxCatalogService renoDx, LumaCat
         IEnumerable<RenoDxUnityDbEntry>? unityEntries = null,
         IEnumerable<RenoDxUnrealDbEntry>? unrealEntries = null,
         IEnumerable<RenoDxSourceDbEntry>? sourceEntries = null,
-        IEnumerable<GameLinkEntry>? ultraPlusGames = null)
+        IEnumerable<GameLinkEntry>? ultraPlusGames = null,
+        GenericUnityAddonUrls? unityUrls = null,
+        IReadOnlyDictionary<string, string>? wikiNameOverrides = null,
+        IReadOnlyDictionary<string, string>? lumaNameOverrides = null)
     {
         var merged = new Dictionary<string, HdrModEntry>(StringComparer.Ordinal);
+        var renoDxExpansions = CombinedNameExpansions(wikiNameOverrides);
+        var lumaExpansions = CombinedNameExpansions(lumaNameOverrides);
         foreach (var mod in renoDxEntries)
         {
             if (mod.IsGeneric || string.IsNullOrWhiteSpace(mod.Name)) continue;
-            var key = RenoDxCatalogService.NormalizeName(mod.Name);
-            if (key.Length == 0 || merged.ContainsKey(key)) continue;
-            merged[key] = new HdrModEntry(
-                mod.Name.Trim(),
-                mod.IsWorkInProgress ? HdrModAvailability.WorkInProgress : HdrModAvailability.Available,
-                SafeLink(RenoDxCatalogService.ResolveAddonUrl(mod.SnapshotUrl64 ?? mod.SnapshotUrl32)) ?? SafeLink(mod.NexusUrl) ?? SafeLink(mod.DiscordUrl),
-                HdrModAvailability.None,
-                null);
+            var link = SafeLink(RenoDxCatalogService.ResolveAddonUrl(mod.SnapshotUrl64 ?? mod.SnapshotUrl32, unityUrls)) ?? SafeLink(mod.NexusUrl) ?? SafeLink(mod.DiscordUrl);
+            foreach (var name in NamesOf(mod.Name, renoDxExpansions))
+            {
+                var key = RenoDxCatalogService.NormalizeName(name);
+                if (key.Length == 0 || merged.ContainsKey(key)) continue;
+                merged[key] = new HdrModEntry(
+                    name.Trim(),
+                    mod.IsWorkInProgress ? HdrModAvailability.WorkInProgress : HdrModAvailability.Available,
+                    link,
+                    HdrModAvailability.None,
+                    null);
+            }
         }
 
         // #197: UE-Extended database games, before the Unity ones (upstream's order).
@@ -147,9 +186,10 @@ public sealed class AvailableHdrModsCatalog(RenoDxCatalogService renoDx, LumaCat
             var status = string.Equals(game.Status?.Trim(), "WIP", StringComparison.OrdinalIgnoreCase)
                 ? HdrModAvailability.WorkInProgress
                 : HdrModAvailability.Available;
-            merged[key] = new HdrModEntry(game.Name.Trim(), status, null, HdrModAvailability.None, null);
+            merged[key] = new HdrModEntry(game.Name.Trim(), status, RenoDxDeploymentService.DefaultUeExtendedUrl, HdrModAvailability.None, null);
         }
 
+        var unityLink = (unityUrls ?? GenericUnityAddonUrls.Default).Url64;
         foreach (var game in unityEntries ?? [])
         {
             if (string.IsNullOrWhiteSpace(game.Name)) continue;
@@ -158,7 +198,7 @@ public sealed class AvailableHdrModsCatalog(RenoDxCatalogService renoDx, LumaCat
             var status = string.Equals(game.Status?.Trim(), "WIP", StringComparison.OrdinalIgnoreCase)
                 ? HdrModAvailability.WorkInProgress
                 : HdrModAvailability.Available;
-            merged[key] = new HdrModEntry(game.Name.Trim(), status, null, HdrModAvailability.None, null);
+            merged[key] = new HdrModEntry(game.Name.Trim(), status, unityLink, HdrModAvailability.None, null);
         }
 
         // #257: Source engine database games, after the Unity ones (upstream's order).
@@ -167,19 +207,23 @@ public sealed class AvailableHdrModsCatalog(RenoDxCatalogService renoDx, LumaCat
             if (string.IsNullOrWhiteSpace(game.Name)) continue;
             var key = RenoDxCatalogService.NormalizeName(game.Name);
             if (key.Length == 0 || merged.ContainsKey(key)) continue; // a named mod already covers it
-            merged[key] = new HdrModEntry(game.Name.Trim(), StatusOf(game.Status), null, HdrModAvailability.None, null);
+            merged[key] = new HdrModEntry(game.Name.Trim(), StatusOf(game.Status), RenoDxSourceEngine.AddonUrl64, HdrModAvailability.None, null);
         }
 
         foreach (var mod in lumaEntries)
         {
             if (string.IsNullOrWhiteSpace(mod.Name)) continue;
-            var key = LumaCatalogService.NormalizeName(mod.Name);
-            if (key.Length == 0) continue;
             var status = mod.Status.Contains("🚧", StringComparison.Ordinal) ? HdrModAvailability.WorkInProgress : HdrModAvailability.Available;
-            var url = SafeLink(mod.DownloadUrl);
-            merged[key] = merged.TryGetValue(key, out var existing)
-                ? existing.Luma == HdrModAvailability.None ? existing with { Luma = status, LumaUrl = url } : existing
-                : new HdrModEntry(mod.Name.Trim(), HdrModAvailability.None, null, status, url);
+            // #356: upstream's DownloadUrl ?? NexusUrl (the Nexus page only on Nexus Mods' own site).
+            var url = SafeLink(mod.DownloadUrl) ?? GameLinkCatalogue.SafePage(mod.NexusUrl, LinkHosts.NexusMod);
+            foreach (var name in NamesOf(mod.Name, lumaExpansions))
+            {
+                var key = LumaCatalogService.NormalizeName(name);
+                if (key.Length == 0) continue;
+                merged[key] = merged.TryGetValue(key, out var existing)
+                    ? existing.Luma == HdrModAvailability.None ? existing with { Luma = status, LumaUrl = url } : existing
+                    : new HdrModEntry(name.Trim(), HdrModAvailability.None, null, status, url);
+            }
         }
 
         // #256: Ultra+ (upstream 2.8.8 matches by normalised name, as RHI joins the other columns). Only pages on the Ultra+
@@ -198,6 +242,45 @@ public sealed class AvailableHdrModsCatalog(RenoDxCatalogService renoDx, LumaCat
         return merged.Values
             .OrderBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase)
             .ToArray();
+    }
+
+    private static IEnumerable<string> NamesOf(string name, IReadOnlyDictionary<string, IReadOnlyList<string>> expansions)
+        => expansions.TryGetValue(RenoDxCatalogService.NormalizeName(name), out var games) ? games : [name];
+
+    /// <summary>
+    /// #356 (upstream 2.9.6.10 <c>BuildCombinedWikiExpansions</c>): the wiki names the manifest maps two or more different
+    /// games to (keyed by the normalised wiki name), with those games. Spellings of one game (trademark signs, punctuation)
+    /// count once, the cleaner spelling kept; an edition alias pair, where one game's name starts the other's ("Sekiro:
+    /// Shadows Die Twice" and "… - GOTY Edition"), is not a combined entry.
+    /// </summary>
+    internal static IReadOnlyDictionary<string, IReadOnlyList<string>> CombinedNameExpansions(IReadOnlyDictionary<string, string>? overrides)
+    {
+        var result = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        if (overrides is null || overrides.Count == 0) return result;
+        var byTarget = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        foreach (var (game, wikiName) in overrides)
+        {
+            if (string.IsNullOrWhiteSpace(game) || string.IsNullOrWhiteSpace(wikiName)) continue;
+            var target = RenoDxCatalogService.NormalizeName(wikiName);
+            if (target.Length == 0) continue;
+            if (!byTarget.TryGetValue(target, out var list)) byTarget[target] = list = [];
+            list.Add(game.Trim());
+        }
+        foreach (var (target, games) in byTarget)
+        {
+            if (games.Count < 2) continue;
+            var byName = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var game in games.OrderBy(g => g.Contains('®') || g.Contains('™') ? 1 : 0).ThenBy(g => g.Length).ThenBy(g => g, StringComparer.Ordinal))
+            {
+                var normalized = RenoDxCatalogService.NormalizeName(game);
+                if (normalized.Length > 0) byName.TryAdd(normalized, game);
+            }
+            if (byName.Count < 2) continue;
+            var names = byName.Keys.OrderBy(k => k.Length).ToList();
+            if (names.Skip(1).All(n => n.StartsWith(names[0], StringComparison.Ordinal))) continue;
+            result[target] = byName.Values.ToList();
+        }
+        return result;
     }
 
     private static HdrModAvailability StatusOf(string? status)
@@ -242,4 +325,17 @@ public sealed class AvailableHdrModsCatalog(RenoDxCatalogService renoDx, LumaCat
            && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp)
             ? uri.AbsoluteUri
             : null;
+}
+
+/// <summary>
+/// #356: what Available Mods reads from the manifest: the generic Unity add-on links (#268) and the name lists that map
+/// several games to one wiki entry (<c>wikiNameOverrides</c> for RenoDX, <c>lumaNameOverrides</c> for Luma).
+/// </summary>
+public sealed record AvailableModsManifestNames(
+    GenericUnityAddonUrls UnityUrls,
+    IReadOnlyDictionary<string, string> WikiNameOverrides,
+    IReadOnlyDictionary<string, string> LumaNameOverrides)
+{
+    public static AvailableModsManifestNames None { get; } = new(GenericUnityAddonUrls.Default,
+        new Dictionary<string, string>(), new Dictionary<string, string>());
 }

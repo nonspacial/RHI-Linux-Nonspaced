@@ -51,6 +51,11 @@ public sealed partial class LinuxManagedComponentService
     public const string FolderMoveMissingPrefix = "Nothing was moved: a file RHI installed is missing: ";
     public const string FolderMoveChangedPrefix = "Nothing was moved: a file RHI installed changed since it was installed: ";
     public const string FolderMoveTakenPrefix = "Nothing was moved: the new folder already has this file and its .original copy: ";
+    /// <summary>
+    /// Sol r2 S9: the automatic move of a Source game's installs to its engine folder (#286) found a file RHI did not place
+    /// where one of them goes; nothing was moved and both stay (PT-BR pair).
+    /// </summary>
+    public const string FolderMoveUnownedTargetPrefix = "Nothing was moved to the game's engine folder: a file RHI did not place is where one of RHI's files goes, and RHI does not replace it on its own. Move it away, then start RHI again, or keep your files where they are: ";
     public const string FolderMoveHeldPrefix = "Nothing was moved: another component RHI installed already uses this file in the new folder: ";
     public const string FolderMoveWineOverridePrefix = "Nothing was moved: this component's Wine override names another executable; remove it and install it again in the new folder: ";
     public const string FolderMoveNestedPrefix = "Nothing was moved: a file RHI installed is already inside the new folder: ";
@@ -92,7 +97,8 @@ public sealed partial class LinuxManagedComponentService
     /// further files written in the same commit (Edit game's library entry).
     /// </summary>
     public async Task<InstallFolderMoveResult> MoveInstallFolderAsync(DetectedGame oldGame, DetectedGame newGame, string oldDir, string newDir,
-        IReadOnlyList<IGameStateStore>? stores = null, Func<StagedFileWrite?>? alongside = null, CancellationToken cancellationToken = default)
+        IReadOnlyList<IGameStateStore>? stores = null, Func<StagedFileWrite?>? alongside = null, CancellationToken cancellationToken = default,
+        bool keepUnownedTargets = false)
     {
         ArgumentNullException.ThrowIfNull(oldGame);
         ArgumentNullException.ThrowIfNull(newGame);
@@ -106,6 +112,9 @@ public sealed partial class LinuxManagedComponentService
             return InstallFolderMoveResult.Refused(FolderMoveRunningMessage);
         var plan = PlanFolderMove(oldGame, newGame, oldDir, newDir, out var refusal);
         if (plan is null) return InstallFolderMoveResult.Refused(refusal!);
+        // Sol r2 S9: a move RHI starts on its own never keeps a game or user file as .original to take its place.
+        if (keepUnownedTargets && plan.Moves.FirstOrDefault(move => move.TargetTaken) is { } taken)
+            return InstallFolderMoveResult.Refused(FolderMoveUnownedTargetPrefix + taken.Target);
 
         var (opened, journalRefusal) = await DeploymentScope.BeginAsync(
             FolderMoveJournal, "Install folder move: " + newGame.Name, newGame, plan.New[0].Component, cancellationToken).ConfigureAwait(false);

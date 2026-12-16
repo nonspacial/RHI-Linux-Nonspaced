@@ -1501,6 +1501,11 @@ link). Each fallback link passes the same policy. A copy downloaded from a fallb
 for the catalogue's link, so it is downloaded again while that link stays unreachable. Not ported from `a593a09`: the
 Built-in add-ons setting (Generic Depth / Effect Runtime Sync), which belongs to the ReShade settings lanes.
 
+Wave 15 (lane renodx-luma): upstream 2.9.6.10's manifest (`5c64d61d`) moves the 32-bit add-on to Voosh's Pages too; RHI
+Linux takes it through `componentUrls.unity32` (built-in link unchanged, as upstream). Checked 2026-12-16: the Pages
+`addon32` serves the 10 Dec build (155 MB, under the 256 MiB add-on cap); the old release link still serves the 14 Oct
+build. Pinned with the 2.9.6.10 `componentUrls` fixture.
+
 ### #267 / #265 — Shader packs you downloaded are checked for updates at every start, manifest packs included
 
 Upstream 2.8.9 `b59a60f` (`EnsureDownloadedPacksAsync`) and 2.9.4 `73af594` (`EnsureManifestPacksAsync`). RHI Linux had
@@ -4258,6 +4263,174 @@ Linux deviations:
   - *DLSS Enabler shown as OptiScaler*: lane fixes-components (#366).
   - *Install failing when a newer release couldn't be downloaded*: Linux deviation, kept. Upstream installs the build it staged before; RHI Linux installs only the release it just resolved and verified, and changes nothing when GitHub can't be reached (`SwitchVersion_WithGitHubUnreachable_RemovesNothing`).
 - **Does not apply, Refresh deleting RHI's backups in OptiScaler games** (2.9.6.10). Refresh rescans; a `.original` backup is removed only by its component's own removal.
+
+## Parity notes (upstream 2.9.5–2.9.6.10, lane renodx-luma)
+
+### #355 — Luma's standalone builds, Luma without ReShade first, peak brightness for Luma, the Luma card (2.9.6.4)
+
+Upstream `7a33fcd3` ("Luma 2"). Code: `LumaFrameworkDeploymentService.Standalone.cs`, the install and removal in
+`LumaFrameworkDeploymentService.cs`, `LumaSettingsCard.cs`.
+
+- **The format is read from each package** (upstream `LumaPackage.Detect`): a root add-on, or a root `dxgi.dll` that is
+  ReShade, is the add-on format; a root `dxgi.dll` that is not ReShade is the standalone format. Every Luma release so far
+  is the add-on format, so nothing changes for them; a standalone build is recognised from the row and from a dropped zip.
+- **Standalone install.** Luma's `dxgi.dll` goes into the game. RHI's ReShade at `dxgi.dll` moves beside it as
+  `ReShade64.dll` (`ReShade32.dll` in a 32-bit game) in the same journaled operation, and its `dxgi` Wine override passes to
+  Luma's record (the OptiScaler chain's rule). Without ReShade, Luma gets its own `dxgi=native,builtin` override; the
+  moved ReShade needs none (Luma loads it by path). Luma's settings go in `Luma.toml` (`Luma/Luma.toml` when Luma 2 made
+  it): `DisplayMode = 1`, the menu key and peak brightness, never ReShade.ini's `[Luma]`. A `Luma.toml` RHI created is on
+  the record as Luma's to change: removal deletes it only while unchanged.
+- **Updates move a game between the kinds.** To standalone: the old `Luma-*.addon` files go, ReShade moves, the `[Luma]`
+  keys RHI wrote go back. Back to the add-on format: Luma's `dxgi.dll` goes and ReShade comes back to `dxgi.dll` with the
+  override. **Removal** puts ReShade back under `dxgi.dll` with its override, or gives Luma's own override back.
+- **ReShade beside Luma.** While standalone Luma is the game's `dxgi.dll`, ReShade installs as `ReShade64.dll` /
+  `ReShade32.dll` (upstream `LumaHostsReShadeResolver`), its DLL name cannot be changed, and ReShade can be removed with
+  Luma still there (standalone Luma does not need it). Other components keep off `dxgi.dll` (r1 C2): Luma's record owns
+  it, so OptiScaler's Automatic name and the ASI Loader, the extras with a DLL name, RTX Encore and Custom DLLs take another
+  name or refuse it; Display Commander is only a ReShade add-on on Linux, and the DirectX 9 translation and DX9 HDR never
+  move into `dxgi.dll` (`LumaStandaloneTests.Neighbours`).
+- **A `dxgi.dll` RHI did not place** (r1 C1, upstream's behaviour) is kept as `dxgi.dll.original` and put back on removal
+  and on an update back to the add-on format. Every case variant is checked (`DXGI.dll` beside `dxgi.dll` on a
+  case-sensitive disk), Luma's file goes in without overwriting, and a `.original` already there refuses with both kept.
+- **Luma without ReShade first** (2.9.6.6): Luma already installs ReShade before itself (#178's dependency planner).
+  With Settings › Luma › **Install ReShade with Luma** off, a standalone build goes in alone; an add-on build still gets
+  ReShade first (Luma answers that it needs it and the normal path runs, the download reused).
+- **RenoDX beside standalone Luma**: RenoDX stays installed, and its row's status turns amber with the reason as tooltip.
+- **Peak brightness** (Settings › ReShade, RenoDX & Luma): a Luma install writes it (add-on format: ReShade.ini `[Luma]
+  ScenePeakWhite`, owned, so removal puts the earlier value back; standalone: `Luma.toml`). **Write peak brightness to all
+  games** also writes every game where RHI installed Luma, running games skipped; its question counts those games too.
+  Every `Luma.toml` write (peak brightness, the menu key) is journaled, and a `Luma.toml` it creates goes on Luma's record
+  (r1 C9). A dropped standalone package honours **Install ReShade with Luma** off too (r1 S2).
+- **The Luma card** (upstream `SettingsHandler.Luma`), last in ReShade, RenoDX & Luma (after ReShade defaults (Linux), the
+  placement table's row), shown with the manifest's `featureFlags.lumaStandalone` (r1 C6, upstream `FeatureFlags.LumaStandalone`)
+  or once a game has RHI's standalone Luma: Install ReShade with Luma (Off / On, default On),
+  Luma menu key and **Write key to all Luma games** (`Luma.toml [Luma] OverlayKey`; Default removes RHI's key; hidden and
+  running games skipped).
+
+Linux deviations:
+- The kept `dxgi.dll.original` is not asked about first (upstream asks); the install keeps it and removal puts it back.
+- RHI's ReShade under another name than `dxgi.dll` (d3d11.dll, the Vulkan layer…) refuses with the reason and the name
+  (upstream reinstalls it beside Luma). Set ReShade's DLL name to dxgi.dll or remove it first.
+- A standalone build on a game that needs the DirectX 9 translation is refused: both need `dxgi.dll`.
+- The Luma menu key is picked from a list (Default (Insert), Home, End, Page Up/Down, Delete, Pause, Scroll Lock, F1–F12),
+  as the OptiScaler overlay key row; upstream captures a key press. Its tooltip is RHI Linux's own for that reason.
+- Not ported: the dev unlock (upstream also shows the card with it) and its Luma test repository (`luma_repo.txt`).
+
+### #382 — A failed Luma release lookup is no longer kept for the session
+
+`LumaCatalogService.FetchAsync` cached the wiki-only list when the release list could not be read (offline, GitHub's
+hourly limit), so release-only Luma mods stayed unmatched until RHI restarted. The list is cached only when complete; a
+match made without it is provisional (the row shows it). r1 S4: after a failed lookup the provisional list is kept for
+10 minutes (or until GitHub's rate-limit reset, from `Retry-After` / `X-RateLimit-Reset`), and every caller in that time
+shares it and the one retry, so 20 games make one request per interval; the next lookup after it recovers. The release list asks for the
+newest release only (upstream 2.9.6.3 `bfc99256`: `per_page=1`). A wiki name with a bracketed suffix takes the
+release build named without it ("Metro Redux (2033 and Last Light)" and `Luma-Metro_Redux.zip`, upstream 2.9.6.10
+`MergeLumaMods`), so that build is not a second, release-only row (found in the real-app proof's Available Mods).
+
+### #356 — Available Mods: direct downloads, multi-game mods, list page links; Discord links in the Discord app
+
+- **Direct downloads** (2.9.6.10 `0bc6a3b4`): a tick whose mod has a file opens that file (the browser downloads it):
+  a named mod's add-on (64-bit, else 32-bit), UE-Extended's add-on, the current generic Unity link (the manifest's when it
+  moves it, #268), the Source engine add-on. A page link opens the page. The tooltip says Click to download / Click to
+  open its page. Luma rows link their Nexus Mods page when there is no download (the earlier "no Nexus fallback" deviation
+  is gone: the catalogue has the link since #245).
+- **Multi-game mods** (2.9.6.10 `5c774325`): a wiki entry the manifest maps two or more games to (`wikiNameOverrides` for
+  RenoDX, `lumaNameOverrides` for Luma; Metro Redux, Borderlands 2 & The Pre-Sequel) shows under each game. Spellings of
+  one game and edition aliases (one name starting the other) stay one row, as upstream.
+- **List pages**: the counts at the top (N RenoDX Mods · N Luma Mods · N Ultra+ Mods) open the RenoDX Mods wiki, the Luma
+  Framework wiki and theultraplace.com/games/; a source that could not be loaded is still named after them.
+- **Discord links in the Discord app** (2.9.6.6 `3423d2cd`, 2.9.6.10 `500d731f`). Upstream reads the `discord` URL
+  protocol from the registry; RHI Linux asks the desktop for an `x-scheme-handler/discord` default (`xdg-mime query
+  default`, and the named .desktop file must exist in the XDG data folders). Then a Discord channel, thread or invite link
+  opens as `discord://-/…` through xdg-open (a handler that exits non-zero falls back to the web link); otherwise the web
+  link opens in the browser. Every link RHI opens goes through this (`LinuxDesktopOpener.TryOpenUri`); the `xdg-mime` query
+  and the handler wait run in the background, never on the UI thread (r1 C3). Checked on
+  2026-12-16: the official Discord package registers `discord.desktop` (`MimeType=x-scheme-handler/discord`, `Exec=discord
+  --url -- %u`); with no handler `xdg-mime` prints nothing.
+- **Luma wiki mods on Discord** (2.9.6.6): the wiki shares 11 Luma mods on Discord only (Dead Space 1–3, the Yakuza
+  remasters, Resident Evil 4 (2005)…, 16 Dec 2026). RHI Linux took those links for downloads and the install failed on the
+  Luma trust policy. They are now Discord links: the install says where to get the mod, and the Luma row's button reads
+  **Get on Discord** (the Nexus-only button's place). A same-named release build still fills the row, as upstream.
+- **Help › Discord** is the ultraplace invite (2.9.5 `05573b93`, issue #130): a channel link shows an empty server to
+  anyone not already in it.
+
+### #357 — Batman: Arkham City RenoDX mod (2.9.5)
+
+Upstream `77fba310`. boostedwarr's mod is `renodx-batmanac.zip` in RHI's database (the 32-bit add-on, a 64-bit DLAA / FSR
+helper and its PhysX shader cache).
+- **Zip packages**: a database snapshot that is a `.zip` installs the add-on inside it with its runtime files beside it,
+  each on RenoDX's record (upstream lists them in a `.rhi-package.txt`). It must hold the one add-on it names, of the game's
+  bitness; a file there that RHI did not place refuses the install. The wiki's links stay add-ons only.
+- **DLSS and FSR files**: the newest DLSS (`nvngx_dlss.dll`, from the DLSS manifest) and AMD FidelityFX SDK v2.4.0's loader,
+  upscaler and licence (upstream's pins, `DownloadSources.AmdFidelityFx`, fail-closed; checked again 2026-12-16) beside
+  the helper. A file there that is not RHI's is kept, and one the user changes later (a DLSS picked in the DLSS panel) is
+  theirs: removal leaves it and does not refuse over it. Without DLSS the mod falls back to FSR; without AMD's files it
+  installs and says FSR is not available. No Wine overrides: these are not proxies (checked: Proton Experimental and the
+  system Wine have no builtin `nvngx*` or `amd_fidelityfx*`).
+- **Launcher options**: BmLauncher's settings the mod's README asks for (DirectX 11, MSAA and FXAA off, Depth of Field on)
+  are written into `UserEngine.ini` and `BmEngine.ini` `[SystemSettings]` in the prefix's
+  `drive_c/users/<user>/Documents/WB Games/Batman Arkham City GOTY/BmGame/Config` (Proton's `steamuser` first), UTF-16
+  kept, line by line, inside the install's journaled operation: the new bytes are declared before they are written, so a
+  crash in between is undone at the next start (r1 S3). A file is decoded strictly (UTF-16 with its mark, else UTF-8) and
+  written back only when that round trip gives its bytes back; one in another encoding (Windows-1252…) is left byte for
+  byte, with a note (r1 S6). A read-only file is
+  left alone; a game that never started has no config yet, and the result says to start it once and reinstall. These are
+  the launcher's settings, not command-line launch options, so Steam's and RHI's launch options are not touched.
+- **The pop-up** before the install: upstream's text (what Install also does, what to do in the game), asked inside
+  ReShade's one install confirmation (w15/reshade's `ConfirmUserInstallAsync`, after the manifest's warnings and the VAC
+  notice) for the row, rhi-cli and Tune; a dropped add-on is not the database's zip and does not ask it.
+
+Linux deviations: the zip's `renodx-batmanac-physx-host64.cache` is placed (the README's step 1; upstream's extension list
+leaves it out). A package with files in subfolders is refused (none has any). Removal puts the launcher files' bytes from
+before back (kept on RenoDX's record, the earliest across updates), unless the user changed a file since or locked it; the
+result names a file it left. A change the user made between two installs stays theirs too: the reinstall marks the file,
+and removal leaves it (Sol r2 C5: their Bloom edit is never lost to the earliest snapshot) (r1 C5; upstream leaves the launcher options as the mod set them). The AMD files are named on
+the record as downloads of it (`Download.AmdLoader` / `AmdUpscaler` / `AmdLicense`, r1 C7), and when they cannot be had
+the result says so in a fixed sentence, the reason in RHI's log (r1 C8). A reinstall reuses the cached zip (r1 S5).
+
+### #286 — RenoDX for Source engine: one-click install (2.9.3), by the Linux route
+
+Upstream `870f4a9` / 2.9.6.10 `SourceEngineSetup`, `MainViewModel.SourceEngine`. Code: `RenoDxSourceSetup.cs`,
+`RenoDxDeploymentService.Source.cs`, `UpstreamGameLibraryPolicyService.ApplySourceEngine`.
+
+- **Where it goes** (upstream `ApplySourceEngineFolders`): a game of RenoDX's Source engine database installs where its
+  engine is: `bin` for a 32-bit game, `bin/win64` for Garry's Mod (and `bin` for its 32-bit build), the main folder for
+  other 64-bit games. It applies while the game's patch target is automatic; a manifest install folder or Edit game wins.
+  The folder move after the analysis (#293) takes what RHI installed in the main folder there (a 32-bit ReShade). That
+  move is RHI's own decision, so a file RHI did not place where one of its files goes (a `bin/d3d9.dll`) refuses it: both
+  stay, and the status line says why (Sol r2 S9; a manifest folder move keeps the game's file as `.original`, as before).
+- **ReShade as `d3d9.dll`**: a Source game's ReShade installs as `d3d9.dll` (its own `d3d9=native,builtin` override)
+  unless the user or the manifest chose a name. RenoDX's install refuses, with what to do, when RHI's ReShade is under
+  another name or is the Vulkan layer (upstream reinstalls ReShade as `d3d9.dll` itself).
+- **No DXVK of RHI's own**: upstream puts stable DXVK's `d3d9.dll` beside ReShade as `dxgi_dxvk.dll` and loads it through
+  ReShade's `[PROXY]`. Under Proton the prefix's own `d3d9.dll` is DXVK already, and ReShade as the game's `d3d9.dll`
+  loads it, so RHI Linux installs no DXVK and writes no `[PROXY]`. A runner without DXVK (the prefix's `d3d9.dll` is
+  Wine's own, read from `syswow64` for a 32-bit game, `system32` otherwise and in a 32-bit-only `#arch=win32` prefix) or a
+  launch command with `PROTON_USE_WINED3D` is
+  refused with the reason; so is DX9 HDR on the game (it is the game's `d3d9.dll`).
+- **reshade.ini as upstream**: `[GENERAL] Disable=1` (owned by RenoDX's record; removal takes it out), and `ReShade2.ini`
+  written from reshade.ini before the first start without that line, for the runtime under DXVK that draws (one there is
+  kept). A config RHI wrote that the user changed since stays on removal (Sol r2 S8; upstream deletes it). **dxvk.conf** in the game's main folder, beside its executable where DXVK reads it: the two `deferSurfaceCreation`
+  lines (the user's other lines kept, the lines from before put back on removal, a file RHI created removed).
+- **Garry's Mod's other build** gets its own ReShade (the staged one of that bitness), the add-on of that bitness, a
+  reshade.ini copied from the main one with `Disable=1`, and `ReShade2.ini`; their shader paths point at the main install's
+  shaders. A file RHI did not place there refuses the install before any download.
+- **`-insecure`** goes into the game's launch options in RHI after the install, and comes out after RenoDX's removal
+  (the row, rhi-cli, Tune and Uninstall game) only when this install added it: one the user had stays (Sol r2 S7; RenoDX's
+  record notes RHI's addition, kept across updates). The note is an intent marker written before the launch option
+  (pending, then added; Sol r3 S11): after a crash between the two writes, the next install, update or removal resolves a
+  pending marker from the launch options, so RHI's -insecure still goes and the user's never does.
+- **The notice** before the mod's first install: upstream's text (VAC and -insecure, HDR Full in the game), with what RHI
+  sets up said the Linux way. It is part of ReShade's one install confirmation and takes the VAC notice's place there, with
+  the game's VAC line first, so VAC is asked once; once it is dismissed, the usual VAC question is back.
+- **Update and removal**: an update applies it all again and changes nothing more; removal (and Uninstall game's dry run,
+  which changes nothing) takes it all out in RenoDX's one journaled operation. ReShade stays (its own row removes it).
+
+Linux deviations: no DXVK download and no `[PROXY]` (above); Garry's Mod's other build gets no Wine override of its own
+(DXVK's own `d3d9` override covers it under Proton and with Wine's DXVK setup); the notice is shown for a game of the
+Source database whether or not a named RenoDX mod would win. **Not proven in a running game**: the install, the files and
+the removal are tested and shown in the real app with a Source game's folder layout, but no Source game was started (wave
+15 starts nothing that uses the GPU). That ReShade's Vulkan runtime draws the add-on over Proton's DXVK needs an owner test.
 
 ## Parity notes (upstream 2.9.5–2.9.6.10, lane platform-rest)
 

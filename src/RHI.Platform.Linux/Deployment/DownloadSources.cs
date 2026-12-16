@@ -250,6 +250,20 @@ public static class DownloadSources
     /// <c>renodx-dlss5.addon64.sha256</c> published beside it (fail-closed).</summary>
     public static readonly TrustedDownloadPolicy FoveatedDlss5 = new(
         "FoveatedDLSS5", "GitHub", GitHubReleaseHosts, maxBytes: TrustedDownloadPolicy.AddonMaxBytes);
+    // w15/renodx-luma rows
+    /// <summary>
+    /// #357: AMD's FidelityFX SDK v2.4.0 FSR files for Batman: Arkham City's RenoDX mod (upstream's source): the three
+    /// pinned paths of GPUOpen-LibrariesAndSDKs/FidelityFX-SDK at that tag on raw.githubusercontent.com, each file checked
+    /// against its pinned SHA-256 (fail-closed), the DLLs as 64-bit Windows DLLs. 64 MiB (the upscaler is 55 MiB).
+    /// </summary>
+    public static readonly TrustedDownloadPolicy AmdFidelityFx = new(
+        "AMD FidelityFX", "raw.githubusercontent.com (AMD's FidelityFX SDK)", ["raw.githubusercontent.com"], maxBytes: 64L * 1024 * 1024)
+    {
+        HostPaths = new Dictionary<string, IReadOnlyCollection<string>>
+        {
+            ["raw.githubusercontent.com"] = BatmanArkhamCitySetup.AmdFiles.Select(file => new Uri(file.Url).AbsolutePath).ToArray()
+        }
+    };
     // w14/optiscaler-2 rows
     /// <summary>
     /// #271 custom OptiScaler builds added from a link: the user's own choice of host (shown with a trust warning). HTTPS on
@@ -357,5 +371,7 @@ public static class DownloadSources
         ShaderPackPatreon,
         // w15/spotlight rows
         TimeToBeatData, SteamStoreInfo,
+        // w15/renodx-luma rows
+        AmdFidelityFx,
     ];
 }

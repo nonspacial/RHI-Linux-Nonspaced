@@ -45,6 +45,27 @@ public sealed class RenoDxGenericUnityUrlTests : IDisposable
         Assert.Equal(new GenericUnityAddonUrls(NewPages64, Release32), urls);
     }
 
+    // #268 end state (upstream 2.9.6.10 manifest 5c64d61d, 9 Dec 2026): the manifest moves the 32-bit add-on to Voosh's
+    // GitHub Pages too (built-in link unchanged, as upstream). Checked on 16 Dec 2026: the Pages addon32 serves the 10 Dec
+    // build (155 MB, under the 256 MiB add-on cap); the release link still serves the 14 Oct build.
+    [Fact]
+    public async Task ManifestComponentUrls_Upstream29610_Moves32BitToPages_AndAGame32BitInstallFollowsIt()
+    {
+        const string NewPages32 = "https://notvoosh.github.io/renodx/renodx-unityengine.addon32";
+        var fixture = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "rhi-manifest-componentUrls-5c64d61d.json"));
+        var handler = new Handler(manifest: fixture);
+        using var http = new HttpClient(handler);
+        var catalog = new RenoDxCatalogService(http, new UpstreamRhiManifestService(http, ManifestUrl));
+
+        var entry = await catalog.ResolveAsync(new DetectedGame { Name = "Unknown Unity Game", InstallPath = "/tmp/game" }, ["/tmp/game/UnityPlayer.dll"]);
+
+        Assert.Equal(NewPages32, entry!.UrlFor(PeArchitecture.X86));
+        Assert.Equal(NewPages64, entry.UrlFor(PeArchitecture.X64));
+        Assert.Equal(Release32, GenericUnityAddonUrls.Default.Url32);
+        // An install made from the old 32-bit release link follows the manifest's Pages link.
+        Assert.Equal(NewPages32, RenoDxCatalogService.ResolveAddonUrl(Release32, entry.UnityUrls));
+    }
+
     [Fact]
     public void ManifestComponentUrls_OverrideEachLink_AndInvalidLinksKeepTheBuiltInOne()
     {

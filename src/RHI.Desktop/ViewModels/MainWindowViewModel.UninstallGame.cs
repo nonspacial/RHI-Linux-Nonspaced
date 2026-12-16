@@ -197,8 +197,17 @@ public partial class MainWindowViewModel
         // S14: unreadable records list no mods, which is not "none": the removal says so instead.
         if (_managedComponents.RemovalLedgerRefusal() is null && _managedComponents.RemovableComponents(game).Count == 0) return null;
         StatusText = TF("Removed.Uninstalling", game.Name);
+        var source = ResolveSourceLaunchArg(game) == LinuxManagedComponentService.SourceLaunchArgState.Added; // #286, Sol r2 S7 / r3 S11
         var removed = await _managedComponents.RemoveAllComponentsAsync(game, op.Token);
+        DropSourceLaunchArgument(game, source, removed);
         return removed.Success ? null : DescribeKept(removed.Kept);
+    }
+
+    /// <summary>#286: once RenoDX's Source engine mod went, its -insecure leaves RHI's launch options (the row's removal does the same).</summary>
+    private void DropSourceLaunchArgument(DetectedGame game, bool hadSource, RemoveAllComponentsResult removed)
+    {
+        if (hadSource && removed.Removed.Contains(ManagedComponentKind.RenoDX) && SourceLaunchArgument(game, add: false) is { Success: false } refused)
+            AppLog.Current?.Write("uninstall", $"{game.Name}: -insecure stays in the launch options ({refused.Message})");
     }
 
     /// <summary>
@@ -210,7 +219,9 @@ public partial class MainWindowViewModel
         // S14: unreadable records list no mods, which is not "none": the removal says so instead.
         if (_managedComponents.RemovalLedgerRefusal() is null && _managedComponents.RemovableComponents(game).Count == 0) return null;
         StatusText = TF("Removed.Uninstalling", game.Name);
+        var source = ResolveSourceLaunchArg(game) == LinuxManagedComponentService.SourceLaunchArgState.Added; // #286, Sol r2 S7 / r3 S11
         var result = await _managedComponents.RemoveAllComponentsAsync(game, op.Token, stopAtFirstRefusal: true);
+        DropSourceLaunchArgument(game, source, result);
         if (result.Success) return null;
         var name = game.DisplayName();
         if (result.Removed.Count == 0) return TF("Unin.ModsKept", name, DescribeKept(result.Kept.Take(1)));

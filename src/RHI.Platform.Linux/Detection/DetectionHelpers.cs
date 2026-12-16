@@ -410,6 +410,8 @@ internal static partial class DetectionHelpers
         game.BinaryDirectory = game.ExecutablePath is { Length: > 0 }
             ? Path.GetDirectoryName(game.ExecutablePath)
             : game.InstallPath;
+        // #286: a Source game installs where its engine is (bin for a 32-bit game), as the library scan set it.
+        if (UpstreamGameLibraryPolicyService.SourceEngineBinaryDirectory(game) is { } sourceFolder) game.BinaryDirectory = sourceFolder;
 
         // Pinned Windows RHI uses re_chunk_000.pak as the shallow signature for RE Engine.
         // Preserve a more specific upstream engine hint when one exists; otherwise local disk

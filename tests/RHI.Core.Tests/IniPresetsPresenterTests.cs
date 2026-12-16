@@ -221,6 +221,10 @@ public sealed class IniPresetsPresenterTests
         settings.PeakNitsPresets = [1];
         Assert.Equal(UiLocalizationService.Format("Ini.ApplyAllAsk", UiLocalizationService.Format("Ini.PeakWhat", 1180), 1),
             presenter.ApplyToAllQuestion(IniApplyAll.PeakNits, settings));
+        // #355: Write peak brightness to all games also writes where RHI installed Luma, and the question counts those.
+        fx.Records.Manage(cards[2], ManagedComponentKind.LumaFramework);
+        Assert.Equal(UiLocalizationService.Format("Ini.ApplyAllAsk", UiLocalizationService.Format("Ini.PeakWhat", 1180), 2),
+            presenter.ApplyToAllQuestion(IniApplyAll.PeakNits, settings));
         fx.Records.Remove(cards[0], ManagedComponentKind.ReLimiter);
         Assert.Null(presenter.ApplyToAllQuestion(IniApplyAll.ReLimiterSettings, settings));
     }

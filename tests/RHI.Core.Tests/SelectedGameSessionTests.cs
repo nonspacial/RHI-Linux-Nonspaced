@@ -196,6 +196,7 @@ public sealed class SelectedGameSessionTests
             nameof(DetectedGame.EngineIniFileOverride),
             nameof(DetectedGame.RtxEncoreRecommendedDllName), // w14/extras-fg (#280): manifest policy
             nameof(DetectedGame.OnAntiCheatList), nameof(DetectedGame.RtxEncoreKeepsGameIntelByManifest), // w15/extras-fg (#364, #363): manifest policy
+            nameof(DetectedGame.SourceEngineByDatabase), nameof(DetectedGame.SourceEngineFolder), // w15/renodx-luma (#286): library scan policy
             // w3/sync rows
             nameof(DetectedGame.DlssPathOverride), nameof(DetectedGame.StreamlinePathOverride),
             // w3/journal rows

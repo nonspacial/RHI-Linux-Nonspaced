@@ -82,6 +82,8 @@ public sealed class ManagedComponent
     public string? InstalledVersion { get; set; }
     public string? LatestVersion { get; set; }
     public string? Note { get; set; }
+    /// <summary>#355: why the row is shown in amber (a working install that may not work as expected), else null.</summary>
+    public string? Caution { get; set; }
     public bool ManagedByRhi { get; set; }
     public bool ActionAllowed { get; set; }
     /// <summary>#364: the installed extra that keeps this one from being installed in the game (its Install reads "Remove X first").</summary>

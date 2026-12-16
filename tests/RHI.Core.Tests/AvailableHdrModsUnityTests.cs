@@ -25,8 +25,9 @@ public sealed class AvailableHdrModsUnityTests : IDisposable
         var cult = entries.Single(e => e.Name == "Cult of the Lamb");
         Assert.Equal(HdrModAvailability.Available, cult.RenoDx);
         Assert.Equal(HdrModAvailability.None, cult.Luma);
-        Assert.Null(cult.RenoDxUrl);
-        Assert.Equal(AvailableHdrModsCatalog.RenoDxWikiModsUrl, cult.RenoDxLink); // #256
+        // #356 (upstream 2.9.6.10 0bc6a3b4): the tick downloads the generic Unity add-on instead of opening the wiki.
+        Assert.Equal(GenericUnityAddonUrls.Default.Url64, cult.RenoDxUrl);
+        Assert.Equal(GenericUnityAddonUrls.Default.Url64, cult.RenoDxLink);
         Assert.Null(cult.LumaUrl);
         Assert.Equal(HdrModAvailability.WorkInProgress, entries.Single(e => e.Name == "Hollow Knight: Silksong").RenoDx);
     }

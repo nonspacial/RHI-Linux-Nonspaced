@@ -330,6 +330,9 @@ public sealed partial class SettingsDialogViewModel : ObservableObject
             ControllerSupport = _shell.SpotlightSettings.ControllerSupport,
             ControlSocketEnabled = _shell.ControlSocketEnabled, // #329: the RHI.Cli row saves as it changes; kept as in use
             CacheAllShaders = CacheAllShaders,
+            // #355: kept as saved; the Luma card (shown once a game has standalone Luma) writes over them.
+            LumaInstallsReShade = Settings.LumaInstallsReShade,
+            LumaMenuKey = Settings.LumaMenuKey,
             VerboseLogging = VerboseLogging,
             AutoUpdateComponents = AutoUpdateComponents,
             DeferUpdatesWhileGaming = DeferUpdatesWhileGaming, // #325

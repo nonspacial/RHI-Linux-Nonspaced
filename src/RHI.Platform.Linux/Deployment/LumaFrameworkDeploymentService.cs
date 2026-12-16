@@ -26,10 +26,13 @@ public sealed record LumaPackageSelection(
 /// enables [Luma] EnableHDR/DisplayMode with Linux ownership, digest verification, Zip-Slip rejection
 /// and conservative rollback.
 /// </summary>
-public sealed class LumaFrameworkDeploymentService
+public sealed partial class LumaFrameworkDeploymentService
 {
     /// <summary>Test seam: runs at the start of each install rollback step with its description (may throw).</summary>
     internal Action<string>? RollbackStepFaultForTesting { get; set; }
+
+    /// <summary>r1 S1 test seam: runs right before Luma's dxgi.dll is placed, with its target (a file appearing there now).</summary>
+    internal Action<string>? BeforeStandalonePlacementForTesting { get; set; }
 
     public const string LatestReleaseApiUrl = "https://api.github.com/repos/Filoppi/Luma-Framework/releases/latest";
     public const string GenericUnrealAssetName = "Luma-Unreal_Engine.zip";
@@ -118,6 +121,9 @@ public sealed class LumaFrameworkDeploymentService
     /// <summary>#358: the dgVoodoo2 version recorded for a Luma package's own dgVoodoo2.</summary>
     internal const string BundledDgVoodooVersion = "bundled";
 
+    /// <summary>#356 (upstream 2.9.6.6 <c>3423d2cd</c>): the wiki shares the game's Luma mod on Discord only.</summary>
+    public const string DiscordOnlyInstallMessage = "This game's Luma mod is shared on Discord only, so RHI cannot download it. Use Get on Discord to open its thread, download it there and drop the file on RHI to install it.";
+
     public const string NexusOnlyInstallMessage = "This game's Luma mod is published on Nexus Mods only, so RHI cannot download it. Download it from its Nexus Mods page and drop the file on RHI to install it.";
 
     /// <summary>#245: the game's Luma mod as the wiki lists it when it is Nexus-only (resolved now if needed), else null.</summary>
@@ -139,6 +145,23 @@ public sealed class LumaFrameworkDeploymentService
     /// the row only opens the page and Nexus is not asked). Null when the mod is not Nexus-only, and on native Linux games
     /// (Luma is never deployed there, so the row offers nothing).
     /// </summary>
+    /// <summary>
+    /// #356: the Discord thread of the game's Luma mod when the wiki shares it on Discord only (the row's "Get on Discord"),
+    /// else null; null on native Linux games.
+    /// </summary>
+    public async Task<string?> DiscordPageAsync(DetectedGame game, CancellationToken cancellationToken = default)
+    {
+        if (string.Equals(game.Runner, "Native Linux", StringComparison.OrdinalIgnoreCase)) return null;
+        try
+        {
+            return await _catalog.ResolveAsync(game, cancellationToken).ConfigureAwait(false) is { IsDiscordOnly: true } entry ? entry.DiscordUrl : null;
+        }
+        catch when (!cancellationToken.IsCancellationRequested)
+        {
+            return null;
+        }
+    }
+
     public async Task<LumaNexusPage?> NexusPageAsync(DetectedGame game, CancellationToken cancellationToken = default)
     {
         if (string.Equals(game.Runner, "Native Linux", StringComparison.OrdinalIgnoreCase)) return null;
@@ -301,6 +324,7 @@ public sealed class LumaFrameworkDeploymentService
         if (string.Equals(game.Runner, "Native Linux", StringComparison.OrdinalIgnoreCase))
             return "Luma Framework is a Windows injection component and is not deployed to native Linux games.";
         if (entry.IsNexusOnly) return NexusOnlyInstallMessage; // #245
+        if (entry.IsDiscordOnly) return DiscordOnlyInstallMessage; // #356
         if (string.IsNullOrWhiteSpace(entry.DownloadUrl))
             return $"Named Luma match '{entry.Name}' has no downloadable package in the upstream Completed Mods table.";
         if (!IsTrustedFiloppiUrl(entry.DownloadUrl))
@@ -419,16 +443,25 @@ public sealed class LumaFrameworkDeploymentService
     public Task<ComponentOperationResult> InstallAsync(DetectedGame game, CancellationToken cancellationToken = default)
         => InstallCoreAsync(game, localPackagePath: null, cancellationToken);
 
+    /// <summary>
+    /// #355: the install with "Install ReShade with Luma" off: a standalone Luma build goes in without ReShade. An add-on
+    /// build still needs ReShade: the answer is <see cref="NeedsReShadeMessage"/>, and the caller installs ReShade first.
+    /// </summary>
+    public Task<ComponentOperationResult> InstallWithoutReShadeAsync(DetectedGame game, CancellationToken cancellationToken = default)
+        => InstallCoreAsync(game, localPackagePath: null, cancellationToken, allowWithoutReShade: true);
+
     public Task<ComponentOperationResult> InstallLocalPackageAsync(
         DetectedGame game,
         string packagePath,
-        CancellationToken cancellationToken = default)
-        => InstallCoreAsync(game, packagePath, cancellationToken);
+        CancellationToken cancellationToken = default,
+        bool allowWithoutReShade = false)
+        => InstallCoreAsync(game, packagePath, cancellationToken, allowWithoutReShade);
 
     private async Task<ComponentOperationResult> InstallCoreAsync(
         DetectedGame game,
         string? localPackagePath,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool allowWithoutReShade = false)
     {
         var localPackage = !string.IsNullOrWhiteSpace(localPackagePath);
         LumaPackageSelection? localSelection = null;
@@ -516,9 +549,13 @@ public sealed class LumaFrameworkDeploymentService
 
         if (string.IsNullOrWhiteSpace(game.BinaryDirectory) || !Directory.Exists(game.BinaryDirectory))
             return ComponentOperationResult.Fail("Game binary directory is not known yet.");
-        if (_records.Find(game, ManagedComponentKind.ReShade) is null)
+        // #355: standalone Luma runs without ReShade (an update of one, or Install ReShade with Luma off); the add-on format
+        // still needs RHI's ReShade, checked once the package's format is known.
+        var reShadeRecord = _records.Find(game, ManagedComponentKind.ReShade);
+        allowWithoutReShade |= IsStandalone(_records.Find(game, ManagedComponentKind.LumaFramework));
+        if (reShadeRecord is null && !allowWithoutReShade)
             return ComponentOperationResult.Fail("Luma Framework requires RHI-managed ReShade first. External ReShade is not adopted automatically.");
-        if (RenoDxIniOverrideManager.ResolveIniPath(game.BinaryDirectory) is null)
+        if (reShadeRecord is not null && RenoDxIniOverrideManager.ResolveIniPath(game.BinaryDirectory) is null)
             return ComponentOperationResult.Fail("Luma Framework requires the RHI-managed ReShade.ini before package deployment.");
         // w13 final review m2: an AddonPath on a drive the game's Wine prefix does not map is refused, never joined on.
         if (AddonPathFolder.Resolve(game.BinaryDirectory, game.PrefixPath).Refusal is { } addonPathRefusal)
@@ -685,10 +722,26 @@ public sealed class LumaFrameworkDeploymentService
                 }
             }
             IReadOnlyList<LumaPlanItem> plan;
-            try { plan = await BuildPackagePlanAsync(archivePath, release.AssetName, game.BinaryDirectory, game.PrefixPath, stagingRoot, cancellationToken).ConfigureAwait(false); }
+            LumaFormat format;
+            try { (plan, format) = await BuildPackagePlanWithFormatAsync(archivePath, release.AssetName, game.BinaryDirectory, game.PrefixPath, stagingRoot, cancellationToken).ConfigureAwait(false); }
             catch (Exception ex) { return ComponentOperationResult.Fail($"Luma package validation failed: {ex.Message}"); }
             if (plan.Count == 0)
                 return ComponentOperationResult.Fail("Luma package did not contain any deployable files after RHI exclusions.");
+            // #355: the add-on format needs RHI's ReShade; the standalone format readies dxgi.dll (nothing changes yet).
+            StandalonePlan? standalone = null;
+            if (format == LumaFormat.ReShadeAddon && reShadeRecord is null) return ComponentOperationResult.Fail(NeedsReShadeMessage);
+            if (format == LumaFormat.ReShadeAddon && RenoDxIniOverrideManager.ResolveIniPath(game.BinaryDirectory) is null)
+                return ComponentOperationResult.Fail("Luma Framework requires the RHI-managed ReShade.ini before package deployment.");
+            if (format == LumaFormat.Standalone)
+            {
+                var (planned, standaloneRefusal) = await PlanStandaloneAsync(game, existingRecord, requiresDgVoodoo, cancellationToken).ConfigureAwait(false);
+                if (standaloneRefusal is not null) return ComponentOperationResult.Fail(standaloneRefusal);
+                standalone = planned;
+            }
+            // #355: an update from standalone Luma back to the add-on format puts RHI's ReShade back at dxgi.dll.
+            var wasStandalone = IsStandalone(existingRecord);
+            var reShadeHosted = reShadeRecord?.Files.FirstOrDefault(file => existingRecord is not null && wasStandalone
+                && Path.GetFileName(file.Path).Equals(ReShadeHostName(game), StringComparison.OrdinalIgnoreCase));
 
             var oldFiles = (existingRecord?.Files ?? new List<LinuxDeployedFile>())
                 .Where(x => !string.IsNullOrWhiteSpace(x.Path))
@@ -704,6 +757,7 @@ public sealed class LumaFrameworkDeploymentService
                 var existingPath = FindCaseInsensitiveExistingPath(item.TargetPath);
                 if (existingPath is null) continue;
                 var full = Path.GetFullPath(existingPath);
+                if (item.IsStandaloneDll && standalone is not null) continue; // r1 S1/C1: every dxgi.dll was classified by PlanStandaloneAsync
                 if (!oldFiles.ContainsKey(full))
                     return ComponentOperationResult.Fail($"Foreign Luma protection: package target already exists and is not RHI-owned: {existingPath}");
             }
@@ -716,11 +770,12 @@ public sealed class LumaFrameworkDeploymentService
             var createdDirectories = new HashSet<string>(
                 existingRecord?.DirectoriesCreatedByRhi ?? new List<string>(),
                 StringComparer.OrdinalIgnoreCase);
-            var iniPath = RenoDxIniOverrideManager.ResolveIniPath(game.BinaryDirectory)!;
-            var iniBefore = await File.ReadAllBytesAsync(iniPath, cancellationToken).ConfigureAwait(false);
+            // #355: standalone Luma alone has no ReShade.ini; its settings go in Luma.toml.
+            var iniPath = RenoDxIniOverrideManager.ResolveIniPath(game.BinaryDirectory);
+            var iniBefore = iniPath is null ? null : await File.ReadAllBytesAsync(iniPath, cancellationToken).ConfigureAwait(false);
             // #213: the scope tracks (and the rollback step writes) the file behind a ReShade.ini linked to a shared file, never
             // the link: a rollback then keeps the link and puts the shared file's bytes back.
-            var iniLinkPolicy = ReShadeIniManager.LinkPolicy(iniPath, game.BinaryDirectory, game.InstallPath);
+            var iniLinkPolicy = iniPath is null ? null : ReShadeIniManager.LinkPolicy(iniPath, game.BinaryDirectory, game.InstallPath);
             var previousIniState = existingRecord is not null &&
                 existingRecord.Metadata.TryGetValue(LumaIniOverrideManager.MetadataKey, out var previousIniJson)
                     ? LumaIniOverrideManager.Deserialize(previousIniJson)
@@ -760,8 +815,37 @@ public sealed class LumaFrameworkDeploymentService
             // or full rollback (Cancel is refused).
             cancellationToken = OperationCancellation.BeginWrites(cancellationToken);
             Dx9MigrationInside? dx9 = null;
+            WineOverrideRecord? lumaOverride = wasStandalone ? existingRecord!.WineOverride : null;
+            var dxgiBackups = ReadDxgiBackups(existingRecord).ToList(); // r1 C1: kept across updates
+            var overrideCreatedHere = false;
+            LinuxDeploymentRecord? reShadeChanged = null;
             try
             {
+                // #355: standalone Luma takes dxgi.dll: RHI's ReShade there moves beside it (its override passes to Luma, as in
+                // OptiScaler's chain); without one, Luma gets its own dxgi override.
+                // r1 C1: a dxgi.dll RHI did not place (any case) is kept as <name>.original until Luma is removed.
+                foreach (var keep in standalone?.ForeignToKeep ?? [])
+                {
+                    var kept = new LinuxDeployedFile { Path = keep };
+                    var sha = await FileHash.Sha256HexAsync(keep, CancellationToken.None).ConfigureAwait(false);
+                    await RecordedFileSteps.MoveAsync(scope, kept, keep + BackupSuffix).ConfigureAwait(false);
+                    dxgiBackups.Add(new DxgiBackup(keep, kept.Path, sha));
+                }
+                if (standalone?.ReShadeAtDxgi is { } atDxgi)
+                {
+                    var moved = standalone.ReShade!;
+                    await RecordedFileSteps.MoveAsync(scope, atDxgi, standalone.HostTarget).ConfigureAwait(false);
+                    lumaOverride = moved.WineOverride;
+                    moved.WineOverride = null;
+                    reShadeChanged = moved;
+                }
+                else if (standalone is { NeedsOwnOverride: true })
+                {
+                    lumaOverride = await Overrides!.EnsureNativeBuiltinAsync(scope.Operation, game.PrefixPath!, StandaloneDll,
+                        Path.GetFileName(game.ExecutablePath), CancellationToken.None).ConfigureAwait(false);
+                    overrideCreatedHere = true;
+                }
+
                 if (requiresDgVoodoo && sharedDx9Record is null)
                 {
                     dx9 = await _dx9ReShade!.MigrateInsideAsync(game, scope, cancellationToken).ConfigureAwait(false);
@@ -780,16 +864,34 @@ public sealed class LumaFrameworkDeploymentService
                 foreach (var item in plan)
                 {
                     EnsureParentDirectories(item.TargetPath, game.BinaryDirectory, createdDirectories);
+                    // r1 S1: Luma's dxgi.dll replaces only its own earlier copy; anywhere else it goes in with overwrite off, so a
+                    // file that appeared since is never replaced (the scope rolls back).
+                    if (item.IsStandaloneDll && standalone is not null)
+                    {
+                        BeforeStandalonePlacementForTesting?.Invoke(item.TargetPath);
+                        var own = standalone.OwnLumaDll;
+                        await CopyIntoGameAsync(scope, item.StagingPath, own ?? item.TargetPath, overwrite: own is not null).ConfigureAwait(false);
+                        installedTargets.Add(Path.GetFullPath(own ?? item.TargetPath));
+                        continue;
+                    }
                     var effectiveTarget = FindCaseInsensitiveExistingPath(item.TargetPath) ?? item.TargetPath;
                     // The scope keeps a verified copy of what is there (an older Luma file) before replacing it.
                     await CopyIntoGameAsync(scope, item.StagingPath, effectiveTarget).ConfigureAwait(false);
                     installedTargets.Add(Path.GetFullPath(effectiveTarget));
                 }
 
-                var iniTarget = AtomicFile.ResolveUserFileTarget(iniPath, iniLinkPolicy);
-                await scope.TrackAsync(iniTarget, CancellationToken.None).ConfigureAwait(false);
+                var iniTarget = iniPath is null ? null : AtomicFile.ResolveUserFileTarget(iniPath, iniLinkPolicy);
+                if (iniTarget is not null) await scope.TrackAsync(iniTarget, CancellationToken.None).ConfigureAwait(false);
                 await scope.TrackAllAsync(engineIniTargets, CancellationToken.None).ConfigureAwait(false);
-                var iniState = LumaIniOverrideManager.Apply(game.BinaryDirectory, previousIniState);
+                // #355: standalone Luma keeps its settings in Luma.toml, not ReShade.ini's [Luma] (an earlier add-on install's keys go back).
+                LumaIniOverrideState? iniState;
+                if (format == LumaFormat.Standalone)
+                {
+                    if (previousIniState is not null) LumaIniOverrideManager.Cleanup(previousIniState, iniLinkPolicy);
+                    iniState = null;
+                }
+                else iniState = LumaIniOverrideManager.Apply(game.BinaryDirectory, previousIniState,
+                    PeakNits?.Invoke() is > 0 and var nits ? new Dictionary<string, string> { [ScenePeakWhiteKey] = nits.ToString(System.Globalization.CultureInfo.InvariantCulture) } : null);
                 // A transient wiki failure must not destructively erase Engine.ini ownership from a
                 // previously managed generic install. Reconcile only after a completed generic lookup
                 // (including a legitimate no-match) or when switching to a named package.
@@ -798,12 +900,26 @@ public sealed class LumaFrameworkDeploymentService
                     : previousEngineIniState;
                 if (engineIniState is not null && !engineIniTargets.Contains(Path.GetFullPath(engineIniState.IniPath), StringComparer.Ordinal))
                     throw new InvalidOperationException($"Engine.ini was written at a path the install did not track: {engineIniState.IniPath}");
-                foreach (var written in engineIniTargets.Prepend(iniTarget).Where(File.Exists))
+                foreach (var written in engineIniTargets.Prepend(iniTarget).OfType<string>().Where(File.Exists))
                     await scope.DeclareWrittenContentAsync(written, CancellationToken.None).ConfigureAwait(false);
+
+                // #355: Luma.toml (HDR on, the menu key, peak brightness); a file RHI creates is on the record as Luma's to change.
+                LinuxDeployedFile? tomlCreated = existingRecord?.Files.FirstOrDefault(file => file.AllowUserChanges
+                    && Path.GetFileName(file.Path).Equals(LumaTomlFile, StringComparison.OrdinalIgnoreCase));
+                if (format == LumaFormat.Standalone)
+                {
+                    var toml = LumaTomlPath(game.BinaryDirectory);
+                    var existed = File.Exists(toml);
+                    if (ApplyToml(existed ? await File.ReadAllTextAsync(toml, CancellationToken.None).ConfigureAwait(false) : null, StandaloneSettings()) is { } updated)
+                        await RecordedFileSteps.WriteUserTextAsync(scope, toml, updated).ConfigureAwait(false);
+                    if (!existed) tomlCreated = new LinuxDeployedFile { Path = Path.GetFullPath(toml), AllowUserChanges = true,
+                        Sha256 = await FileHash.Sha256HexAsync(toml, CancellationToken.None).ConfigureAwait(false) };
+                }
 
                 // Remove old RHI-owned files no longer present in the new package only after replacement + INI succeeded.
                 var newTargets = installedTargets.ToHashSet(StringComparer.OrdinalIgnoreCase);
                 newTargets.UnionWith(sharedDx9Targets);
+                if (tomlCreated is not null) newTargets.Add(Path.GetFullPath(tomlCreated.Path));
                 if (existingRecord is not null)
                 {
                     foreach (var old in existingRecord.Files)
@@ -820,6 +936,23 @@ public sealed class LumaFrameworkDeploymentService
                     }
                 }
 
+                // #355: back from standalone to the add-on format: Luma's dxgi.dll went above; RHI's ReShade goes back to dxgi.dll
+                // with the override Luma held.
+                if (format == LumaFormat.ReShadeAddon && reShadeHosted is not null && File.Exists(reShadeHosted.Path))
+                {
+                    var back = Path.Combine(game.BinaryDirectory, StandaloneDll);
+                    if (File.Exists(back)) throw new IOException(StandaloneBackNameTakenPrefix + back);
+                    await RecordedFileSteps.MoveAsync(scope, reShadeHosted, back).ConfigureAwait(false);
+                    reShadeRecord!.WineOverride = lumaOverride ?? reShadeRecord.WineOverride;
+                    lumaOverride = null;
+                    reShadeChanged = reShadeRecord;
+                }
+                if (format == LumaFormat.ReShadeAddon)
+                {
+                    await RestoreDxgiBackupsAsync(scope, dxgiBackups).ConfigureAwait(false);
+                    dxgiBackups.Clear();
+                }
+
                 var files = new List<LinuxDeployedFile>();
                 foreach (var target in installedTargets)
                 {
@@ -830,6 +963,7 @@ public sealed class LumaFrameworkDeploymentService
                         Sha256 = await FileHash.Sha256HexAsync(target, CancellationToken.None).ConfigureAwait(false)
                     });
                 }
+                if (tomlCreated is not null && !files.Any(file => SamePath(file.Path, tomlCreated.Path))) files.Add(tomlCreated);
                 foreach (var target in sharedDx9Targets)
                 {
                     if (files.Any(file => Path.GetFullPath(file.Path).Equals(target, StringComparison.OrdinalIgnoreCase))) continue;
@@ -851,6 +985,7 @@ public sealed class LumaFrameworkDeploymentService
                     Version = release.Version,
                     InstalledAtUtc = DateTime.UtcNow,
                     Files = files,
+                    WineOverride = format == LumaFormat.Standalone ? lumaOverride : null,
                     DirectoriesCreatedByRhi = createdDirectories.OrderByDescending(x => x.Length).ToList(),
                     Metadata = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                     {
@@ -874,15 +1009,18 @@ public sealed class LumaFrameworkDeploymentService
                         ["LumaFramework.UserPreference"] = _policy?.GetCachedOrDefault(game).UserPreference.ToString() ?? "",
                         [MetaDx9Migration] = dx9Migration is null ? "" : JsonSerializer.Serialize(dx9Migration),
                         [MetaDgVoodooVersion] = requiresDgVoodoo ? dgVoodooVersion : "",
-                        [LumaIniOverrideManager.MetadataKey] = LumaIniOverrideManager.Serialize(iniState),
+                        [LumaIniOverrideManager.MetadataKey] = iniState is null ? "" : LumaIniOverrideManager.Serialize(iniState),
                         [LumaEngineIniOverrideManager.MetadataKey] = engineIniState is null ? "" : LumaEngineIniOverrideManager.Serialize(engineIniState)
                     }
                 };
                 // The downloads this record deploys (#26): the package (none for a local package) and dgVoodoo2.
                 download?.RecordIn(record.Metadata);
                 preparedDgVoodoo?.Download?.RecordIn(record.Metadata, DgVoodooPreparedPayload.DownloadPart);
-                // The commit point (with ReShade's record, after a DX9 translation, in the same write).
-                _records.Commit(dx9 is null ? [scope.Stamp(record)] : [scope.Stamp(record), dx9.ReShadeRecord]);
+                if (format == LumaFormat.Standalone) record.Metadata[MetaFormat] = StandaloneFormatValue;
+                if (dxgiBackups.Count > 0) record.Metadata[MetaDxgiBackups] = JsonSerializer.Serialize(dxgiBackups);
+                // The commit point (with ReShade's record, after a DX9 translation or a move beside standalone Luma, in the same write).
+                _records.Commit(dx9 is not null ? [scope.Stamp(record), dx9.ReShadeRecord]
+                    : reShadeChanged is not null ? [scope.Stamp(record), reShadeChanged] : [scope.Stamp(record)]);
                 lumaInstalled = (record, engineIniState, installedTargets.ToArray());
             }
             catch (Exception ex)
@@ -911,7 +1049,8 @@ public sealed class LumaFrameworkDeploymentService
                 if (settled == CommitDecision.NotCommitted)
                 {
                     // #213: written through ReShade.ini's link rule, so a link to a shared file stays a link.
-                    Step("restore ReShade.ini", () => AtomicFile.ReplaceUserFile(iniPath, iniBefore, iniLinkPolicy, readOnly: ReadOnlyUserFile.WriteKeepingLock));
+                    if (iniPath is not null && iniBefore is not null)
+                        Step("restore ReShade.ini", () => AtomicFile.ReplaceUserFile(iniPath, iniBefore, iniLinkPolicy, readOnly: ReadOnlyUserFile.WriteKeepingLock));
                     if (engineIniSnapshotPath is not null && engineIniBeforeExisted && engineIniBefore is not null)
                         Step("restore Engine.ini", () =>
                         {
@@ -922,6 +1061,7 @@ public sealed class LumaFrameworkDeploymentService
                 var rollback = await scope.RollbackAsync().ConfigureAwait(false);
                 if (rollback.RolledBack)
                 {
+                    if (overrideCreatedHere) Overrides?.TryRestore(game.PrefixPath, lumaOverride);
                     if (dx9 is not null) _dx9ReShade!.UndoInside(game, dx9);
                     Step("remove the folders the install created", () => FileCleanup.TryDeleteEmptyDirectories(createdDirectories));
                 }
@@ -976,6 +1116,25 @@ public sealed class LumaFrameworkDeploymentService
             && await _dx9ReShade!.RestoreRefusalAsync(game, dx9State, record.Files.FirstOrDefault(file =>
                    Path.GetFileName(file.Path).Equals("D3D9.dll", StringComparison.OrdinalIgnoreCase) && IsLumaPlace(game, file.Path)), cancellationToken).ConfigureAwait(false) is { } dx9Refusal)
             return ComponentOperationResult.Fail($"Luma Framework removal failed: {dx9Refusal}");
+
+        // #355: standalone Luma puts RHI's ReShade back at dxgi.dll (or its own dxgi override back), checked before the first write.
+        var standalone = IsStandalone(record);
+        var reShadeRecord = standalone ? _records.Find(game, ManagedComponentKind.ReShade) : null;
+        var hosted = reShadeRecord?.Files.FirstOrDefault(file => Path.GetFileName(file.Path).Equals(ReShadeHostName(game), StringComparison.OrdinalIgnoreCase)
+                                                                && File.Exists(file.Path));
+        var dxgiBack = string.IsNullOrWhiteSpace(game.BinaryDirectory) ? null : Path.Combine(game.BinaryDirectory, StandaloneDll);
+        if (hosted is not null && dxgiBack is not null && File.Exists(dxgiBack) && !record.Files.Any(file => SamePath(file.Path, dxgiBack)))
+            return ComponentOperationResult.Fail(StandaloneBackNameTakenPrefix + dxgiBack);
+        // r1 C1: each kept dxgi.dll goes back to its own name, which must be free then (Luma's own file there goes first).
+        var dxgiBackups = ReadDxgiBackups(record);
+        foreach (var kept in dxgiBackups)
+            if (File.Exists(kept.Path) && !record.Files.Any(file => SamePath(file.Path, kept.Path))
+                && !(hosted is not null && dxgiBack is not null && SamePath(kept.Path, dxgiBack)))
+                return ComponentOperationResult.Fail(StandaloneBackNameTakenPrefix + kept.Path);
+        var restoreOwnOverride = standalone && hosted is null && record.WineOverride is not null;
+        if (restoreOwnOverride && Overrides is null)
+            return ComponentOperationResult.Fail("Luma's dxgi.dll Wine override can't be put back: the Wine override service is unavailable.");
+        if (restoreOwnOverride && Overrides!.EditRefusal(game.PrefixPath) is { } wineRunning) return ComponentOperationResult.Fail(wineRunning);
 
         // #23/#169: one journaled removal (files, ReShade.ini, Engine.ini, the DX9 translation); taking the record out of
         // the ledger (with ReShade's restored record in the same write) is the commit point.
@@ -1041,9 +1200,24 @@ public sealed class LumaFrameworkDeploymentService
                     AppLog.Warn("luma", $"Removal left a recorded path outside the game folder in place: {file.Path}");
                     continue;
                 }
+                // #355: Luma.toml RHI created stays once Luma wrote its settings to it.
+                if (file.AllowUserChanges && await RecordedFileSteps.ChangedSinceAsync(file))
+                    continue;
                 await scope.DeleteAsync(file.Path, CancellationToken.None).ConfigureAwait(false);
                 changed.Add(file.Path);
             }
+            // #355: RHI's ReShade goes back to dxgi.dll with the override Luma held; Luma alone gives its own override back.
+            if (hosted is not null && dxgiBack is not null)
+            {
+                reShadeBefore = _records.Find(game, ManagedComponentKind.ReShade);
+                await RecordedFileSteps.MoveAsync(scope, hosted, dxgiBack).ConfigureAwait(false);
+                reShadeRecord!.WineOverride = record.WineOverride ?? reShadeRecord.WineOverride;
+                reShadeAfter = reShadeRecord;
+                changed.Add(dxgiBack);
+            }
+            else if (restoreOwnOverride)
+                await Overrides!.RestoreAsync(scope.Operation, game.PrefixPath!, record.WineOverride, CancellationToken.None).ConfigureAwait(false);
+            changed.AddRange(await RestoreDxgiBackupsAsync(scope, dxgiBackups).ConfigureAwait(false));
             _records.Commit(reShadeAfter is null ? [] : [reShadeAfter], [(game, ManagedComponentKind.LumaFramework)]); // the commit point
         }
         catch (Exception ex)
@@ -1087,18 +1261,25 @@ public sealed class LumaFrameworkDeploymentService
 
     internal static async Task<IReadOnlyList<LumaPlanItem>> BuildExtractionPlanAsync(
         string archivePath, string binaryDirectory, string? prefixPath, string stagingRoot, CancellationToken cancellationToken)
+        => (await BuildExtractionPlanWithFormatAsync(archivePath, binaryDirectory, prefixPath, stagingRoot, cancellationToken).ConfigureAwait(false)).Plan;
+
+    /// <summary>#355: the plan and the package's format; in the standalone format the root dxgi.dll (Luma) is kept.</summary>
+    internal static async Task<(IReadOnlyList<LumaPlanItem> Plan, LumaFormat Format)> BuildExtractionPlanWithFormatAsync(
+        string archivePath, string binaryDirectory, string? prefixPath, string stagingRoot, CancellationToken cancellationToken)
     {
         var addonDirectory = RenoDxDeploymentService.ResolveAddonDeployPath(binaryDirectory, prefixPath);
         var result = new List<LumaPlanItem>();
         var targetKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         using var archive = ZipFile.OpenRead(archivePath);
+        var format = await DetectZipFormatAsync(archive, stagingRoot, cancellationToken).ConfigureAwait(false);
         var index = 0;
         foreach (var entry in archive.Entries)
         {
             if (string.IsNullOrWhiteSpace(entry.Name)) continue;
             var normalized = NormalizeArchivePath(entry.FullName);
             var fileName = Path.GetFileName(normalized);
-            if (PackageOwnedFilesSkippedByRhi.Contains(fileName)) continue;
+            var standaloneDll = format == LumaFormat.Standalone && normalized.Equals(StandaloneDll, StringComparison.OrdinalIgnoreCase);
+            if (!standaloneDll && PackageOwnedFilesSkippedByRhi.Contains(fileName)) continue;
 
             string target;
             if (fileName.EndsWith(".addon", StringComparison.OrdinalIgnoreCase) ||
@@ -1125,9 +1306,9 @@ public sealed class LumaFrameworkDeploymentService
             if (File.Exists(staging)) throw new IOException($"Staging file already exists: {staging}");
             // Checked extraction (declared-size cap, fixed mode, length + CRC-32, atomic rename); never a raw copy (#42).
             await ReShadeArchiveExtractor.ExtractEntryOrThrowAsync(entry, staging, DownloadSources.PayloadArchiveMaxBytes, cancellationToken).ConfigureAwait(false);
-            result.Add(new LumaPlanItem(staging, fullTarget, normalized));
+            result.Add(new LumaPlanItem(staging, fullTarget, normalized, standaloneDll));
         }
-        return result;
+        return (result, format);
     }
 
     internal static async Task<IReadOnlyList<LumaPlanItem>> BuildPackagePlanAsync(
@@ -1137,9 +1318,18 @@ public sealed class LumaFrameworkDeploymentService
         string? prefixPath,
         string stagingRoot,
         CancellationToken cancellationToken)
+        => (await BuildPackagePlanWithFormatAsync(packagePath, assetName, binaryDirectory, prefixPath, stagingRoot, cancellationToken).ConfigureAwait(false)).Plan;
+
+    internal static async Task<(IReadOnlyList<LumaPlanItem> Plan, LumaFormat Format)> BuildPackagePlanWithFormatAsync(
+        string packagePath,
+        string assetName,
+        string binaryDirectory,
+        string? prefixPath,
+        string stagingRoot,
+        CancellationToken cancellationToken)
     {
         if (!IsAddonAssetName(assetName))
-            return await BuildExtractionPlanAsync(packagePath, binaryDirectory, prefixPath, stagingRoot, cancellationToken).ConfigureAwait(false);
+            return await BuildExtractionPlanWithFormatAsync(packagePath, binaryDirectory, prefixPath, stagingRoot, cancellationToken).ConfigureAwait(false);
 
         if (!File.Exists(packagePath))
             throw new FileNotFoundException("Luma package is missing.", packagePath);
@@ -1154,7 +1344,7 @@ public sealed class LumaFrameworkDeploymentService
         var staging = Path.Combine(stagingRoot, "payload", $"0000-{SanitizeFileName(safeName)}");
         Directory.CreateDirectory(Path.GetDirectoryName(staging)!);
         AtomicFile.Copy(packagePath, staging);
-        return [new LumaPlanItem(staging, Path.Combine(addonDirectory, safeName), safeName)];
+        return ([new LumaPlanItem(staging, Path.Combine(addonDirectory, safeName), safeName)], LumaFormat.ReShadeAddon);
     }
 
     private async Task<LumaFrameworkReleaseInfo> ResolveNamedReleaseAsync(
@@ -1307,6 +1497,7 @@ public sealed class LumaFrameworkDeploymentService
             cancellationToken.ThrowIfCancellationRequested();
             if (string.IsNullOrWhiteSpace(file.Path) || !File.Exists(file.Path)) continue;
             if (!IsLumaPlace(game, file.Path)) continue; // not Luma's: never deleted, so never a reason to refuse
+            if (file.AllowUserChanges) continue; // #355: Luma.toml, Luma's own settings (left once changed)
             if (string.IsNullOrWhiteSpace(file.Sha256))
                 return "Luma Framework ownership hash is missing; update/remove is blocked conservatively.";
             var current = await FileHash.Sha256HexAsync(file.Path, cancellationToken).ConfigureAwait(false);
@@ -1410,7 +1601,8 @@ public sealed class LumaFrameworkDeploymentService
         => string.Concat(value.Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch));
 }
 
-public sealed record LumaPlanItem(string StagingPath, string TargetPath, string ArchivePath);
+/// <param name="IsStandaloneDll">#355: the package's root dxgi.dll in the standalone format (Luma itself).</param>
+public sealed record LumaPlanItem(string StagingPath, string TargetPath, string ArchivePath, bool IsStandaloneDll = false);
 
 /// <summary>#245: a Nexus-only Luma mod's page and, when RHI installed it, Nexus's answer about a newer file.</summary>
 public sealed record LumaNexusPage(string PageUrl, RHI.Platform.Linux.Network.NexusModUpdateAnswer? Installed);

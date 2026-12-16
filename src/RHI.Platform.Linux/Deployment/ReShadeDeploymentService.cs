@@ -151,8 +151,18 @@ public sealed partial class ReShadeDeploymentService
     /// <summary>Template + Settings merged into ReShade.ini on install (#181); the flag is true for the Vulkan layer (#92: Vulkan template, depth defines kept).</summary>
     public Func<DetectedGame, bool, ReShadeIniDefaults?>? IniDefaults { get; set; } // w5/ini-presets hook (#181), vulkan flag w5 integration
 
-    /// <summary>The proxy name the next install of ReShade on <paramref name="game"/> uses, and why (#120).</summary>
-    public ProxyNameResolution? ResolveProxyName(DetectedGame game) => ProxyPayloadLocator.Resolve(game, _dllNames.GetReShade(game));
+    /// <summary>
+    /// The proxy name the next install of ReShade on <paramref name="game"/> uses, and why (#120). #355 (upstream 2.9.6.4
+    /// <c>LumaHostsReShadeResolver</c>): while RHI's standalone Luma is the game's dxgi.dll, ReShade goes beside it as
+    /// ReShade64.dll / ReShade32.dll, which Luma loads (no Wine override needed). #286: a game of the Source engine database
+    /// takes d3d9.dll (RenoDX's Source engine mod needs it there) unless the user or the manifest chose a name.
+    /// </summary>
+    public ProxyNameResolution? ResolveProxyName(DetectedGame game)
+        => LumaFrameworkDeploymentService.HostsReShade(_records, game)
+            ? new ProxyNameResolution(LumaFrameworkDeploymentService.ReShadeHostName(game), ProxyNameSource.Manifest)
+            : game.SourceEngineByDatabase && _dllNames.GetReShade(game) is null && string.IsNullOrWhiteSpace(game.ReShadeDllNameOverride)
+                ? new ProxyNameResolution(RenoDxSourceSetup.ReShadeDll, ProxyNameSource.Manifest)
+                : ProxyPayloadLocator.Resolve(game, _dllNames.GetReShade(game));
 
     /// <summary>Fixed text before the path when ReShade not installed by RHI already sits in the game folder under another
     /// name (PT-BR presentation pair).</summary>
@@ -1272,6 +1282,13 @@ public sealed partial class ReShadeDeploymentService
             ReShadeChannel.Custom => await EnsureCustomStagedAsync(options.CustomDllPath, architecture, cancellationToken).ConfigureAwait(false),
             _ => throw new InvalidOperationException("Unknown ReShade channel.")
         };
+
+    /// <summary>
+    /// #286: the staged ReShade DLL (latest, add-on build) of <paramref name="architecture"/>, for the other build of a Source
+    /// game (Garry's Mod), which RenoDX's Source setup places beside that build's engine.
+    /// </summary>
+    public async Task<string> StagedLatestDllAsync(PeArchitecture architecture, CancellationToken cancellationToken = default)
+        => (await EnsureLatestStagedAsync(architecture, cancellationToken).ConfigureAwait(false)).DllPath;
 
     /// <param name="addonBuild">False for the build without add-on support (No Addons, #91): its own setup link on
     /// reshade.me, its own cache folder and outage fallback, never mixed with the add-on build.</param>

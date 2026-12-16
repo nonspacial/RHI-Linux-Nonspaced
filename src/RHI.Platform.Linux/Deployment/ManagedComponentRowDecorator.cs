@@ -53,6 +53,9 @@ internal sealed class ManagedComponentRowDecorator
         _relocation = new DeploymentRelocation(records);
     }
 
+    /// <summary>#355: the amber RenoDX row's tooltip beside standalone Luma (upstream's Luma 2 warning).</summary>
+    public const string RenoDxBesideStandaloneLumaMessage = "RenoDX may not work in this game: Luma is installed as a build that does the HDR itself. RHI leaves RenoDX installed; remove it if the picture looks wrong.";
+
     public void Decorate(DetectedGame game, IReadOnlyList<ManagedComponent> components, IReadOnlyList<LinuxDeploymentRecord>? snapshot = null)
     {
         // One ledger read per selection (#32): every lookup below is served from this snapshot (the caller's, when it
@@ -64,6 +67,11 @@ internal sealed class ManagedComponentRowDecorator
 
         var reShadePresent = components.Any(c => c.Kind == ManagedComponentKind.ReShade && c.Availability == ComponentAvailability.Installed);
         var managedRenoDx = Find(ManagedComponentKind.RenoDX);
+        // #355 (upstream 2.9.6.4): standalone Luma does the HDR itself, so RenoDX may not work beside it: RHI leaves RenoDX
+        // installed and the RenoDX row turns amber, saying why.
+        if (LumaFrameworkDeploymentService.IsStandalone(Find(ManagedComponentKind.LumaFramework)))
+            foreach (var renoDx in components.Where(c => c.Kind == ManagedComponentKind.RenoDX && c.Availability is ComponentAvailability.Installed or ComponentAvailability.UpdateAvailable))
+                renoDx.Caution = RenoDxBesideStandaloneLumaMessage;
         var managedRenoDxUpgrade = Find(ManagedComponentKind.RenoDXUpgrade);
         var managedReLimiter = Find(ManagedComponentKind.ReLimiter);
         var managedDisplayCommander = Find(ManagedComponentKind.DisplayCommander);

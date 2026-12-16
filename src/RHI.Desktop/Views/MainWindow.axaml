@@ -28,7 +28,8 @@
                 <!-- Names wider than the 220 px column end in a word ellipsis; the full name is in a 2 s tooltip. -->
                 <TextBlock Grid.Column="0" Text="{Binding Name}" Foreground="{DynamicResource RhiTextBrush}" FontWeight="SemiBold" VerticalAlignment="Center"
                            TextTrimming="WordEllipsis" ToolTip.Tip="{Binding NameTip}" ToolTip.ShowDelay="2000"/>
-                <TextBlock Grid.Column="1" Text="{Binding Status}" Foreground="{DynamicResource RhiInstalledBrush}" FontSize="12" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="1" Text="{Binding Status}" Classes="installedText" FontSize="12" VerticalAlignment="Center"
+                           Classes.warningStatusText="{Binding HasCaution}" ToolTip.Tip="{Binding Caution}" ToolTip.ShowDelay="400"/><!-- #355: RenoDX beside standalone Luma -->
                 <TextBlock Grid.Column="2" Text="{Binding NoteShown}" Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap"/>
                 <Button Grid.Column="3" Classes="rhi" Content="{Binding LumaNexus.Label}" IsVisible="{Binding LumaNexus.IsVisible}" Command="{Binding LumaNexus.Command}" CommandParameter="{Binding LumaNexus.Url}" ToolTip.Tip="{Binding LumaNexus.Tip}" ToolTip.ShowDelay="2000" Padding="10,6"/><!-- w12/luma (#245): Nexus-only Luma mod; opens its Nexus page, downloads nothing -->
                 <Button Grid.Column="4" Classes="rhi" Content="⚙" IsVisible="{Binding HasRenoDxSettings}"

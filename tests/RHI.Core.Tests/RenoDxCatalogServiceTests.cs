@@ -268,13 +268,16 @@ public sealed class RenoDxCatalogServiceTests
           { "name":"Game 64", "snapshotUrl":"https://cdn.test/game64.addon64", "snapshotUrl32":null, "notes":"Done", "author":" OopyDoopy (Jon) " },
           { "name":"Game 32", "snapshotUrl":null, "snapshotUrl32":"https://cdn.test/game32.addon32" },
           { "name":"No Payload", "snapshotUrl":null, "snapshotUrl32":null },
-          { "name":"Wrong Asset", "snapshotUrl":"https://cdn.test/readme.zip", "snapshotUrl32":null }
+          { "name":"Wrong Asset", "snapshotUrl":"https://cdn.test/readme.txt", "snapshotUrl32":null },
+          { "name":"Zip Package", "snapshotUrl":"https://cdn.test/renodx-pkg.zip", "snapshotUrl32":null }
         ]
         """;
 
         var mods = RenoDxCatalogService.ParseStructuredDatabase(json);
 
-        Assert.Equal(2, mods.Count);
+        // #357 (upstream 2.9.5 77fba310): a zip snapshot is a package RHI installs (the add-on inside it, with its files).
+        Assert.Equal(3, mods.Count);
+        Assert.Equal("https://cdn.test/renodx-pkg.zip", mods.Single(x => x.Name == "Zip Package").SnapshotUrl64);
         Assert.Equal("https://cdn.test/game64.addon64", mods.Single(x => x.Name == "Game 64").SnapshotUrl64);
         Assert.Equal("https://cdn.test/game32.addon32", mods.Single(x => x.Name == "Game 32").SnapshotUrl32);
         Assert.Equal("OopyDoopy (Jon)", mods.Single(x => x.Name == "Game 64").Author);

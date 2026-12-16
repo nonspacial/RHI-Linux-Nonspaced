@@ -11,7 +11,8 @@ namespace RHI.Platform.Linux.Detection;
 /// </summary>
 public sealed class UpstreamGameLibraryPolicyService(
     UpstreamRhiManifestService manifest,
-    PcgwCentralDataService? pcgwData = null) : IGameLibraryPolicy
+    PcgwCentralDataService? pcgwData = null,
+    RenoDxSourceDatabaseService? sourceDatabase = null) : IGameLibraryPolicy
 {
     /// <summary>
     /// An explicit full library refresh is the user-visible refresh point for upstream data: the
@@ -38,6 +39,12 @@ public sealed class UpstreamGameLibraryPolicyService(
     {
         var policy = await manifest.FetchLibraryPolicyAsync(cancellationToken).ConfigureAwait(false);
         var knownNames = policy.KnownGameNames;
+        // #286: the Source engine database (cached; none when unreachable: no Source folders this scan).
+        RenoDxSourceDatabase? sources = null;
+        if (sourceDatabase is not null)
+            try { sources = await sourceDatabase.GetAsync(cancellationToken).ConfigureAwait(false); }
+            catch (Exception ex) when (ex is HttpRequestException or IOException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
+            { AppLog.Warn("scan", "The Source engine database could not be read", ex); }
         var result = new List<DetectedGame>(games.Count);
 
         foreach (var game in games)
@@ -76,11 +83,33 @@ public sealed class UpstreamGameLibraryPolicyService(
             }
 
             ApplySingle(game, canonical, policy);
+            ApplySourceEngine(game, canonical, policy, sources);
             result.Add(game);
         }
 
         return result;
     }
+
+    /// <summary>
+    /// #286 (upstream <c>ApplySourceEngineFolders</c>): a game of the Source engine database installs where its engine is
+    /// (<see cref="RenoDxSourceEngine.PrimarySubfolder"/>); a manifest install folder wins. The folder move after the analysis
+    /// takes what RHI installed beside the executable (a 32-bit ReShade in the main folder) there.
+    /// </summary>
+    internal static void ApplySourceEngine(DetectedGame game, string canonical, UpstreamLibraryPolicySnapshot policy, RenoDxSourceDatabase? sources)
+    {
+        if (sources is null || (RenoDxSourceEngine.Find(sources, canonical) ?? RenoDxSourceEngine.Find(sources, game.Name)) is null) return;
+        game.SourceEngineByDatabase = true;
+        if (TryGet(policy.InstallPathOverrides, canonical, out _)) return;
+        game.SourceEngineFolder = RenoDxSourceEngine.PrimarySubfolder(game.InstallPath);
+        if (SourceEngineBinaryDirectory(game) is { } folder) game.BinaryDirectory = folder;
+    }
+
+    /// <summary>The Source game's engine folder when it applies (<see cref="DetectedGame.SourceEngineFolder"/>), or null.</summary>
+    public static string? SourceEngineBinaryDirectory(DetectedGame game)
+        => game.SourceEngineFolder is { Length: > 0 } sub && game.PatchTargetAuthority == "Automatic" && !string.IsNullOrWhiteSpace(game.InstallPath)
+           && Path.Combine(game.InstallPath, sub) is var folder && Directory.Exists(folder)
+            ? folder
+            : null;
 
     private static void ApplySingle(DetectedGame game, string canonical, UpstreamLibraryPolicySnapshot policy)
     {

@@ -6,8 +6,7 @@ namespace RHI.Platform.Linux.Deployment;
 /// <summary>
 /// #286 (upstream 2.9.3 <c>870f4a9</c>, <c>SourceEngineSetup</c> / <c>MainViewModel.SourceEngine</c>): RenoDX's Source engine
 /// mod (CommandGenius's generic add-on) for the games of <c>RenoDXdb-source.json</c>, and where upstream installs it.
-/// The Linux one-click setup of the mod's DXVK chain waits for an owner game test (UPSTREAM.md, #286); until then an
-/// install of this add-on is refused with <see cref="SetupNotYetMessage"/>.
+/// RenoDX installs it with the Linux setup of <see cref="RenoDxSourceSetup"/> (ReShade as d3d9.dll over the runner's DXVK).
 /// </summary>
 public static class RenoDxSourceEngine
 {
@@ -20,9 +19,6 @@ public static class RenoDxSourceEngine
     /// <summary>Upstream's engine badge text for Source games.</summary>
     public const string EngineHint = "Source Engine";
 
-    /// <summary>Why the Source mod is not installed by RHI Linux yet (PT-BR pair).</summary>
-    public const string SetupNotYetMessage =
-        "RenoDX's Source engine mod needs DXVK loaded in front of ReShade, which RHI Linux does not set up yet (it is waiting for a test on a real game under Proton). RHI did not install the add-on on its own, because without that setup it does nothing. To try it now, follow the Source engine steps on the RenoDX wiki.";
 
     /// <summary>The Source engine mod for a game listed in the Source database (upstream <c>MakeGenericSourceFor</c>).</summary>
     public static RenoDxModEntry EntryFor(RenoDxSourceDbEntry entry)

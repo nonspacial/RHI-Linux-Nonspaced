@@ -19,7 +19,7 @@ public sealed partial class MainWindow
     private const string HdrModsSecondaryTextKey = "RhiSecondaryTextBrush";
 
     // Upstream 2.8.8 "Available Mods" (2.7.6 "Available HDR Mods"): searchable catalogue-wide list with RenoDX, Luma and
-    // Ultra+ columns; every ✓/🔨 opens that mod's page (#256).
+    // Ultra+ columns; every ✓/🔨 opens that mod's download or page (#256, #356).
     private void AvailableMods_Click(object? sender, RoutedEventArgs e) => RunUiSafe(async () =>
     {
         var title = T("Win.RHILinuxAvailableMods");
@@ -30,6 +30,7 @@ public sealed partial class MainWindow
         }
 
         var count = new TextBlock { FontSize = 11, Opacity = 0.6, Margin = new Thickness(0, 0, 0, 10), Text = T("Win.LoadingCatalogues"), TextWrapping = TextWrapping.Wrap };
+        var countSlot = new ContentControl { Content = count };
         var search = new TextBox { PlaceholderText = T("Win.SearchGamesOrMods"), Margin = new Thickness(0, 0, 0, 10), IsEnabled = false };
         var header = BuildAvailableModsHeader();
         var list = new StackPanel { Spacing = 2 };
@@ -37,7 +38,7 @@ public sealed partial class MainWindow
         var close = new Button { Content = T("Win.Close"), HorizontalAlignment = HorizontalAlignment.Right, Padding = new Thickness(14, 7), Margin = new Thickness(0, 10, 0, 0) };
 
         var top = new StackPanel();
-        top.Children.Add(count);
+        top.Children.Add(countSlot);
         top.Children.Add(search);
         top.Children.Add(header);
         top.Children.Add(new Border { Height = 1, Classes = { "divider" }, Margin = new Thickness(0, 0, 0, 6) });
@@ -96,7 +97,7 @@ public sealed partial class MainWindow
                 rows.Add((entry, row));
                 list.Children.Add(row);
             }
-            count.Text = AvailableModsCountLine(snapshot);
+            countSlot.Content = BuildAvailableModsCountRow(snapshot, OpenProjectLink);
             search.IsEnabled = true;
             ApplyFilter();
             search.Focus();
@@ -106,12 +107,45 @@ public sealed partial class MainWindow
     });
 
     /// <summary>
-    /// #256 (upstream 2.8.8): how many RenoDX, Luma and Ultra+ mods the list holds, then which source could not be loaded
-    /// (the other columns still show).
+    /// #356 (upstream 2.9.6.10 <c>0bc6a3b4</c>): the counts at the top, "N RenoDX Mods · N Luma Mods · N Ultra+ Mods", each
+    /// a link to its list's web page (the RenoDX Mods wiki, the Luma Framework wiki, the Ultra+ games page), then which
+    /// source could not be loaded (#256: the other columns still show).
     /// </summary>
-    internal static string AvailableModsCountLine(AvailableHdrModsSnapshot snapshot)
+    internal static WrapPanel BuildAvailableModsCountRow(AvailableHdrModsSnapshot snapshot, Action<string> open)
     {
-        var text = TF("Win.AvailableModsCounts", snapshot.RenoDxCount, snapshot.LumaCount, snapshot.UltraPlusCount);
+        var row = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 10) };
+        void Link(string text, string url, string tip)
+        {
+            var label = new TextBlock { Text = text, FontSize = 11, TextDecorations = TextDecorations.Underline };
+            label.Classes.Add("linkText");
+            var button = new Button
+            {
+                Content = label,
+                Padding = new Thickness(0),
+                MinHeight = 0,
+                Background = Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            ToolTip.SetTip(button, tip + "\n" + url);
+            Avalonia.Automation.AutomationProperties.SetName(button, tip);
+            button.Click += (_, _) => open(url);
+            row.Children.Add(button);
+        }
+        TextBlock Note(string text) => new() { Text = text, FontSize = 11, Opacity = 0.6, Margin = new Thickness(6, 0), VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
+
+        Link(RHI.Desktop.Localization.UiLocalizationService.Format("{0} RenoDX Mods", snapshot.RenoDxCount), AvailableHdrModsCatalog.RenoDxWikiModsUrl, T("Open the RenoDX Mods wiki."));
+        row.Children.Add(Note("·"));
+        Link(RHI.Desktop.Localization.UiLocalizationService.Format("{0} Luma Mods", snapshot.LumaCount), AvailableHdrModsCatalog.LumaWikiUrl, T("Open the Luma Framework wiki."));
+        row.Children.Add(Note("·"));
+        Link(RHI.Desktop.Localization.UiLocalizationService.Format("{0} Ultra+ Mods", snapshot.UltraPlusCount), AvailableHdrModsCatalog.UltraPlusGamesUrl, T("Open the Ultra+ games page."));
+        foreach (var line in AvailableModsMissingSources(snapshot)) row.Children.Add(Note(line));
+        return row;
+    }
+
+    /// <summary>#256: which source could not be loaded (the other columns still show).</summary>
+    internal static IReadOnlyList<string> AvailableModsMissingSources(AvailableHdrModsSnapshot snapshot)
+    {
         var missing = new List<string>();
         missing.Add((snapshot.RenoDxUnavailable, snapshot.LumaUnavailable) switch
         {
@@ -122,8 +156,7 @@ public sealed partial class MainWindow
         });
         if (snapshot.SourceUnavailable) missing.Add(T("Win.SourceDatabaseCouldNotLoaded"));
         if (snapshot.UltraPlusUnavailable) missing.Add(T("Win.UltraPlusListCouldNotLoaded"));
-        foreach (var line in missing.Where(line => line.Length > 0)) text += "  ·  " + line;
-        return text;
+        return missing.Where(line => line.Length > 0).ToArray();
     }
 
     internal static Grid BuildAvailableModsHeader()
@@ -207,7 +240,9 @@ public sealed partial class MainWindow
                 VerticalAlignment = VerticalAlignment.Center
             };
             var openPage = RHI.Desktop.Localization.UiLocalizationService.Format("Win.OpenModPage", modName); // #328 review S1: never string.Format a translation
-            ToolTip.SetTip(button, status + " · " + openPage + "\n" + url);
+            // #356 (upstream 2.9.6.10 0bc6a3b4): a file link downloads the mod (the browser saves it); a page link opens it.
+            var action = T(HdrModEntry.IsDirectDownload(url) ? "Click to download." : "Click to open its page.");
+            ToolTip.SetTip(button, status + " · " + action + "\n" + url);
             Avalonia.Automation.AutomationProperties.SetName(button, openPage);
             button.Click += (_, _) => open(url);
             cell = button;

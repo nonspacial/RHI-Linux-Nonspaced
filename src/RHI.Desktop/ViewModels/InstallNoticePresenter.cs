@@ -142,6 +142,21 @@ public sealed class InstallNoticePresenter
             [TF("Notice.AntiCheatOnList", game.Name),
              TF("Notice.AntiCheatBan", kind == ManagedComponentKind.CustomDll ? Language.L("A custom DLL") : displayName)], T("Vm.Continue"));
 
+    /// <summary>The key of the Source engine mod's notice (upstream's <c>SourceEngineNoticeDismissed</c>).</summary>
+    public const string SourceEngineKey = "SourceEngineNoticeDismissed";
+
+    /// <summary>
+    /// #286 (upstream <c>ShowSourceEngineInstallDialogAsync</c>): what RHI sets up for RenoDX's Source engine mod, the VAC
+    /// warning about -insecure, and what to do in the game. Linux: ReShade goes over the runner's own DXVK.
+    /// </summary>
+    public static DismissibleNotice SourceEngine(DetectedGame game)
+        => new(SourceEngineKey, T("Source engine HDR mod"),
+            [.. AsksVac(game) ? [Vac(game).Paragraphs[0]] : Array.Empty<string>(), // w15/reshade × #286: the one VAC question
+             TF("Source.SetUp", game.Name),
+             T("-insecure turns VAC off, which the mod needs (VAC can be on even in single-player). Don't join VAC-secured servers while the mod is installed, or you risk a VAC ban.\n\nRHI only adds -insecure when you start the game from RHI. If you start it from Steam, add -insecure to the game's launch options in Steam as well."),
+             T("In the game, set High Dynamic Range to Full in the advanced video settings.")],
+            T("Install"));
+
     /// <summary>Whether the notice <paramref name="key"/> was dismissed ("Don't show this again").</summary>
     public bool IsDismissed(string key) => _store.IsDismissed(key);
 
@@ -179,14 +194,20 @@ public sealed class InstallNoticePresenter
     /// 20/30 FG Unlock) and Universal MFG Unlocker's ReShade warning (#278: only beside a ReShade, and not when it goes into
     /// OptiScaler). False when the user cancelled; the status line then says the install was cancelled.
     /// </summary>
+    /// <param name="catalogueMod">The install is the catalogue's mod (the row, rhi-cli, Tune), not a dropped file: RenoDX's
+    /// Arkham City pop-up (#357) and Source engine notice (#286) are part of this one step.</param>
     public async Task<bool> ConfirmBeforeInstallAsync(DetectedGame game, ManagedComponentKind kind, string displayName,
-        IReadOnlyCollection<ManagedComponentKind>? alsoInstalled = null)
+        IReadOnlyCollection<ManagedComponentKind>? alsoInstalled = null, bool catalogueMod = false)
     {
         ArgumentNullException.ThrowIfNull(game);
+        // #286: the Source engine mod's first install asks its own notice in the VAC notice's place (upstream's text, VAC and
+        // -insecure, with the game's VAC line), so VAC is asked once; once that notice is dismissed, the VAC question is back.
+        var sourceNotice = catalogueMod && kind == ManagedComponentKind.RenoDX && game.SourceEngineByDatabase
+                           && !_managed.RenoDxHasSourceSetup(game) && !SkipsDismissed(SourceEngineKey);
         // #353: the VAC warning comes first, for every component; then #364's warning for a mod on RHI's anti-cheat list
         // (upstream ConfirmAntiCheatAsync: ConfirmVacAsync, then the per-mod notice). Warn, don't block (upstream's decision;
         // HSF has its own warning on its row).
-        if ((AsksVac(game) && !await ConfirmAsync(Vac(game)))
+        if ((sourceNotice ? !await ConfirmAsync(SourceEngine(game)) : AsksVac(game) && !await ConfirmAsync(Vac(game)))
             || (game.OnAntiCheatList && AntiCheatKey(kind) is not null && !await ConfirmAsync(AntiCheat(game, kind, displayName))))
         {
             _shell.StatusText = TF("Vm.InstallationCancelled", displayName);
@@ -198,6 +219,9 @@ public sealed class InstallNoticePresenter
             ManagedComponentKind.Dlssg2030Unlock => await ConfirmClosedSourceAsync(ClosedSourceMod.Dlssg2030),
             ManagedComponentKind.Rtx40MfgStandalone when !SkipsDismissed(UniversalMfgReShadeKey)
                 && await Task.Run(() => _managed.UniversalMfgNeedsReShadeWarning(game, alsoInstalled)) => await ConfirmAsync(UniversalMfgReShade()),
+            // #357 (upstream 2.9.5 77fba310): Arkham City's RenoDX mod says what RHI adds and what to do in the game.
+            ManagedComponentKind.RenoDX when catalogueMod && BatmanArkhamCitySetup.IsArkhamCity(game) && _shell.ConfirmAsync is { } confirm
+                => await confirm(T("Batman: Arkham City — RenoDX Mod"), MainWindowViewModel.BatmanInstallMessage(), T("Install")),
             _ => true
         };
         if (!go) _shell.StatusText = TF("Vm.InstallationCancelled", displayName);

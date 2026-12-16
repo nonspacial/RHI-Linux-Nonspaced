@@ -81,6 +81,10 @@ public sealed partial class LinuxAppSettings
     public int PeakNits { get; set; }
     public bool PeakNitsEnabled { get; set; } = true;
     public List<int> PeakNitsPresets { get; set; } = [1, 2, 3];
+    // #355 (upstream 2.9.6.4): Settings › Luma, for Luma's standalone builds: Install ReShade with Luma (default on) and the
+    // Luma menu key (a Windows virtual-key code written to Luma.toml [Luma] OverlayKey; 0 = Luma's default, Insert).
+    public bool LumaInstallsReShade { get; set; } = true;
+    public int LumaMenuKey { get; set; }
     // w5/shell-launch rows
     /// <summary>
     /// #187: the OptiScaler overlay key for every template and install (<c>[Menu] ShortcutKey</c>, a virtual-key code such
@@ -240,6 +244,7 @@ public sealed partial class LinuxAppSettings
         ReLimiterOsdHotkey = RHI.Platform.Linux.Deployment.ReLimiterIniEditor.NormalizeHotkey(ReLimiterOsdHotkey); // #188
         ReLimiterTargetFps = RHI.Platform.Linux.Deployment.ReLimiterIniEditor.NormalizeTargetFps(ReLimiterTargetFps); // #188
         if (PeakNits is < 1 or > RHI.Platform.Linux.Deployment.RenoDxPeakNits.MaxNits) PeakNits = 0; // #182
+        if (LumaMenuKey is < 0 or > 254) LumaMenuKey = 0; // #355
         PeakNitsPresets = (PeakNitsPresets ?? [1, 2, 3]).Where(n => n is >= 1 and <= 3).Distinct().Order().ToList(); // #182
         // w5/shell-launch rows
         OptiScalerMenuKey = NormalizeOptiScalerMenuKey(OptiScalerMenuKey);

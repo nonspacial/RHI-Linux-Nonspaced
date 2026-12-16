@@ -447,8 +447,8 @@ public sealed class RenoDxCatalogService
             if (item.ValueKind != JsonValueKind.Object) continue;
             var name = Text(item, "name")?.Trim();
             if (string.IsNullOrWhiteSpace(name)) continue;
-            var url64 = Text(item, "snapshotUrl") is { } u64 && LooksLikeAddonUrl(u64) ? u64 : null;
-            var url32 = Text(item, "snapshotUrl32") is { } u32 && LooksLikeAddonUrl(u32) ? u32 : null;
+            var url64 = Text(item, "snapshotUrl") is { } u64 && LooksLikeDatabaseSnapshot(u64) ? u64 : null;
+            var url32 = Text(item, "snapshotUrl32") is { } u32 && LooksLikeDatabaseSnapshot(u32) ? u32 : null;
             var notes = Text(item, "notes")?.Trim();
             var author = Text(item, "author")?.Trim();
             result.Add(new RenoDxModEntry(name!, url64, url32, string.IsNullOrWhiteSpace(notes) ? null : notes,
@@ -479,8 +479,8 @@ public sealed class RenoDxCatalogService
             if (string.IsNullOrWhiteSpace(name)) continue;
             var url64 = item.TryGetProperty("snapshotUrl", out var url64El) ? url64El.GetString() : null;
             var url32 = item.TryGetProperty("snapshotUrl32", out var url32El) ? url32El.GetString() : null;
-            if (!string.IsNullOrWhiteSpace(url64) && !LooksLikeAddonUrl(url64)) url64 = null;
-            if (!string.IsNullOrWhiteSpace(url32) && !LooksLikeAddonUrl(url32)) url32 = null;
+            if (!string.IsNullOrWhiteSpace(url64) && !LooksLikeDatabaseSnapshot(url64)) url64 = null;
+            if (!string.IsNullOrWhiteSpace(url32) && !LooksLikeDatabaseSnapshot(url32)) url32 = null;
             if (url64 is null && url32 is null) continue;
             var notes = item.TryGetProperty("notes", out var notesEl) ? notesEl.GetString()?.Trim() : null;
             // Upstream RenoDXDbService.MapStatus: only "WIP" marks a mod as work in progress.
@@ -571,6 +571,9 @@ public sealed class RenoDxCatalogService
     /// <summary>#183: the entry's <c>discussionUrl</c> when it is an https link, else null.</summary>
     private static string? DiscussionUrlOf(JsonElement item)
         => item.TryGetProperty("discussionUrl", out var value) && value.ValueKind == JsonValueKind.String ? GameLinkCatalogue.SafePage(value.GetString(), LinkHosts.Discussion) : null;
+
+    /// <summary>#357: RHI's database may link a zip package (Batman: Arkham City); the wiki's links stay add-ons only.</summary>
+    private static bool LooksLikeDatabaseSnapshot(string href) => LooksLikeAddonUrl(href) || RenoDxZipPackage.IsZip(href);
 
     private static bool LooksLikeAddonUrl(string href)
         => href.EndsWith(".addon64", StringComparison.OrdinalIgnoreCase) ||

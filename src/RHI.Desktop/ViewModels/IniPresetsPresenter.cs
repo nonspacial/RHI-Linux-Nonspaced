@@ -657,9 +657,26 @@ public sealed class IniPresetsPresenter(MainWindowViewModel vm, LinuxManagedComp
     {
         var peak = PeakNitsSettings.From(settings);
         if (!peak.Applies) return Task.FromResult(Report(UiLocalizationService.Text("Ini.PeakNotSet")));
+        // #355 (upstream 2.9.6.4): also into every game where RHI installed Luma (Luma.toml or ReShade.ini [Luma]).
         return RunBatchAsync("renodx-peak-nits-all", UiLocalizationService.Format("Ini.PeakWhat", peak.Nits),
-            (_, games, token) => PeakNits.ApplyToAllAsync(games, peak, token));
+            async (_, games, token) =>
+            {
+                var renoDx = await PeakNits.ApplyToAllAsync(games, peak, token);
+                var luma = await managed.LumaPeakNitsToAllAsync(games, peak.Nits, token);
+                return new IniBatchResult(renoDx.Updated + luma.Updated, renoDx.Refused + luma.Refused, renoDx.Failed + luma.Failed)
+                {
+                    Landed = [.. renoDx.Landed, .. luma.Landed]
+                };
+            });
     }
+
+    /// <summary>#355: whether any game has RHI's standalone Luma (Settings then shows the Luma card).</summary>
+    public bool AnyStandaloneLuma() => managed.AnyStandaloneLuma();
+
+    /// <summary>#355 (upstream <c>WriteLumaMenuKeyToAll</c>): the Luma menu key into Luma.toml of every game with RHI's standalone Luma.</summary>
+    public Task<string> WriteLumaMenuKeyToAllAsync(int key)
+        => RunBatchAsync("luma-menu-key-all", UiLocalizationService.Text("Luma menu key"),
+            (_, games, token) => managed.LumaMenuKeyToAllAsync(games, key, token));
 
     /// <summary>Whether the selected game has a ReShade.ini for RenoDX's presets (upstream shows "Set Maximum Nits" only then).</summary>
     public bool GameHasReShadeIni()
@@ -711,7 +728,8 @@ public sealed class IniPresetsPresenter(MainWindowViewModel vm, LinuxManagedComp
             IniApplyAll.ReShadeSettings => (UiLocalizationService.Text("Ini.ReShadeSettingsWhat"), Service.ReShadeSettingsTargets(games).Count),
             IniApplyAll.ReLimiterSettings => (UiLocalizationService.Text("Ini.ReLimiterSettingsWhat"), Service.ReLimiterSettingsTargets(games).Count),
             _ => PeakNitsSettings.From(settings) is { Applies: true } peak
-                ? (UiLocalizationService.Format("Ini.PeakWhat", peak.Nits), PeakNits.Targets(games).Count)
+                // #355: Luma's games too, counted as the write counts them (a game with RenoDX and Luma is written twice).
+                ? (UiLocalizationService.Format("Ini.PeakWhat", peak.Nits), PeakNits.Targets(games).Count + managed.LumaWriteTargets(games).Count)
                 : ("", 0)
         };
         return count == 0 ? null : UiLocalizationService.Format("Ini.ApplyAllAsk", label, count);

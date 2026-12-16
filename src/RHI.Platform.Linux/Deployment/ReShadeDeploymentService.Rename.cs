@@ -55,6 +55,7 @@ public sealed partial class ReShadeDeploymentService
             || record.Metadata.TryGetValue(MetaShortFuseOriginalPayloadPath, out var shortFuse) && !string.IsNullOrWhiteSpace(shortFuse)
             || current.Equals(ProxyDllNames.ShortFuseAsiName, StringComparison.OrdinalIgnoreCase)
             || (IsReShadeOwnName(current) && _records.Find(game, ManagedComponentKind.OptiScaler) is not null)
+            || (IsReShadeOwnName(current) && LumaFrameworkDeploymentService.HostsReShade(_records, game)) // #355: Luma loads it by this name
             || HasDx9Translation(game)
             || XnaGacReShade.IsGacRecord(record)) // #201: XNA loads ReShade as d3d9.dll only
             return RenameNotInPlacePrefix + current;

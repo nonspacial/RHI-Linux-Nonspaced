@@ -16,7 +16,24 @@ namespace RHI.Core.Tests;
 /// </summary>
 internal sealed class ViewModelFixture : IDisposable
 {
-    public string Root { get; } = Path.Combine(Path.GetTempPath(), $"rhi-vm-{Guid.NewGuid():N}");
+    public string Root { get; } = NextRoot.Value ?? Path.Combine(Path.GetTempPath(), $"rhi-vm-{Guid.NewGuid():N}");
+
+    // RestartAsync: the root the next fixture of this async flow opens (its files as the crashed app left them).
+    private static readonly AsyncLocal<string?> NextRoot = new();
+    private bool _keepRoot;
+
+    /// <summary>
+    /// A restart after a crash (Sol r3 S11): <paramref name="crashed"/>'s view model goes without cleaning up, and a new
+    /// fixture opens the same root, so it reads the records, library and settings files as they were left.
+    /// </summary>
+    public static async Task<ViewModelFixture> RestartAsync(ViewModelFixture crashed)
+    {
+        crashed._keepRoot = true;
+        crashed.Dispose();
+        NextRoot.Value = crashed.Root;
+        try { return await StartAsync([]); }
+        finally { NextRoot.Value = null; }
+    }
     public string ConfigDir => Path.Combine(Root, "config");
     public string DataDir => Path.Combine(Root, "data");
     public LinuxSettingsStore Settings { get; }
@@ -326,6 +343,7 @@ internal sealed class ViewModelFixture : IDisposable
     {
         // Detaches the view model from process-wide hooks (store quarantine notices) before its files go.
         Vm.Dispose();
+        if (_keepRoot) return;
         foreach (var dir in Directory.EnumerateDirectories(Root, "*", SearchOption.AllDirectories).Prepend(Root))
             try { if (OperatingSystem.IsLinux()) File.SetUnixFileMode(dir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute); } catch { /* best effort before delete */ }
         try { Directory.Delete(Root, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
@@ -391,7 +409,11 @@ internal sealed class ViewModelFixture : IDisposable
             // w8 final review 1: journaled on the fixture's ledger, as in the app, when a test needs a ReShade change to land
             journal: journaledReShade ? SimulatedDeath.NewJournal(Path.Combine(Path.GetDirectoryName(cacheDir)!, "reshade-journal"), records).Journal : null);
         reshade.NoAddonDefaults = new NoAddonReShadeDefaults(Path.Combine(Path.GetDirectoryName(cacheDir)!, "state", "no-addon-reshade.json")); // #350, as the app
-        var renodxCatalog = new RenoDxCatalogService(http, upstreamManifest);
+        var renodxCatalog = new RenoDxCatalogService(http, upstreamManifest)
+        {
+            // #286, as the app: Source games get CommandGenius's Source engine mod (offline here unless a test answers it).
+            SourceDatabase = new RenoDxSourceDatabaseService(http, Path.Combine(cacheDir, "renodx", "RenoDXdb-source.json")),
+        };
         var dlss = new DlssManagerService(http, deployment, cacheDir);
         var renodx = new RenoDxDeploymentService(http, records, renodxCatalog, upstreamManifest: upstreamManifest,
             unityDatabase: new RenoDxUnityDatabaseService(http), controlUe: new ControlUePostInstallService(deployment, dlss),

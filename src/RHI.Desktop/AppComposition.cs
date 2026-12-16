@@ -205,7 +205,8 @@ internal sealed class AppComposition
         };
         var upstreamManifest = new UpstreamRhiManifestService(http);
         var pcgwData = new PcgwCentralDataService(http);
-        var libraryPolicy = new UpstreamGameLibraryPolicyService(upstreamManifest, pcgwData);
+        var renodxSourceDatabase = new RenoDxSourceDatabaseService(http); // #286: Source games install where their engine is
+        var libraryPolicy = new UpstreamGameLibraryPolicyService(upstreamManifest, pcgwData, renodxSourceDatabase);
         var scanner = new GameLibraryScanner(detectors, [libraryPolicy]);
         var launcher = new LinuxGameLauncher();
         var deployment = new TransactionalFileDeploymentService(journal);
@@ -220,7 +221,13 @@ internal sealed class AppComposition
         var dlss = new DlssManagerService(http, deployment, LinuxPaths.RhiCache);
         var renodx = new RenoDxDeploymentService(http, records, renodxCatalog, upstreamManifest: upstreamManifest,
             unityDatabase: new RenoDxUnityDatabaseService(http),
-            controlUe: new ControlUePostInstallService(deployment, dlss), journal: journal); // w8/renodx (#205): journaled
+            controlUe: new ControlUePostInstallService(deployment, dlss), journal: journal) // w8/renodx (#205): journaled
+        {
+            // #357: Batman: Arkham City's helper gets the newest DLSS (DLAA), as upstream's EnsureNewestDlssCachedAsync.
+            NewestDlss = ct => dlss.EnsureCachedVersionAsync(DlssComponentKind.SuperResolution, null, ct),
+            // #286: Garry's Mod's other build gets its own ReShade beside its engine.
+            SourceReShadeDll = reshade.StagedLatestDllAsync,
+        };
         var renodxUpgrade = new RenoDxUpgradeDeploymentService(http, records, upstreamManifest, journal: journal);
         var relimiter = new GitHubReShadeAddonDeploymentService(http, records, journal: journal, definition: new GitHubReShadeAddonDefinition(
             ManagedComponentKind.ReLimiter,
@@ -297,7 +304,14 @@ internal sealed class AppComposition
             () => OptiScalerIniTemplates.ChoiceFrom(settingsStore.Load()));
         var lumaModeStore = new LumaModePreferenceStore();
         var lumaPolicy = new LumaPolicyService(upstreamManifest, lumaModeStore);
-        var lumaFramework = new LumaFrameworkDeploymentService(http, records, catalog: lumaCatalog, policy: lumaPolicy, manifest: upstreamManifest, dgVoodoo: dgVoodoo, dx9ReShade: dx9ReShade, journal: journal); // #169
+        var lumaFramework = new LumaFrameworkDeploymentService(http, records, catalog: lumaCatalog, policy: lumaPolicy, manifest: upstreamManifest, dgVoodoo: dgVoodoo, dx9ReShade: dx9ReShade, journal: journal) // #169
+        {
+            // #355: standalone Luma's own dxgi override, Settings › Luma, and peak brightness (shared with RenoDX).
+            Overrides = wineOverrides,
+            InstallReShadeWithLuma = () => settingsStore.Load().LumaInstallsReShade,
+            MenuKey = () => settingsStore.Load().LumaMenuKey,
+            PeakNits = () => PeakNitsSettings.From(settingsStore.Load()) is { Enabled: true, Nits: > 0 } peak ? peak.Nits : 0,
+        };
         var updateLog = new ComponentUpdateLogStore();
         var nrCostScaler = new NrCostScalerService(http, records, journal); // w3/parity hook (#96)
         // w5 lane rows: services LinuxManagedComponentService takes (named args below)
@@ -461,6 +475,7 @@ internal sealed class AppComposition
         managedComponents.Gyro4All = new Gyro4AllDeploymentService(http, records, wineOverrides, journal); // #365
         managedComponents.CustomDlls = new CustomDllDeploymentService(records, wineOverrides, journal: journal); // w15/tune (#348)
         managedComponents.RenoDxPeakNits = new RenoDxPeakNits(records, journal, managedComponents.IniWriteRefusal); // #182
+        _ = managedComponents.RefreshLumaStandaloneFlagAsync(upstreamManifest); // r1 C6: the Luma card's manifest flag, in the background
         // w5/shell-launch rows
         // w5/reshade-core rows
         // w7/smalls rows
@@ -474,7 +489,6 @@ internal sealed class AppComposition
         // w8/renodx rows
         renodx.UnrealDatabase = renodxUnrealDatabase; // #218: UE-Extended's install settings (Method, Upgrades)
         renodxCatalog.UnrealDatabase = renodxUnrealDatabase; // #287: a game in it gets the Unreal mod when the scan missed the engine
-        var renodxSourceDatabase = new RenoDxSourceDatabaseService(http);
         renodxCatalog.SourceDatabase = renodxSourceDatabase; // #286: Source games get CommandGenius's Source engine mod
         // w8/commit-point rows
         // w10/dlss-presets rows
@@ -538,7 +552,12 @@ internal sealed class AppComposition
             RenoDxUnrealDatabase = renodxUnrealDatabase,
             // #256/#257: Available mods adds the Ultra+ list the card links read and RenoDX's Source engine database.
             HdrModsCatalog = new AvailableHdrModsCatalog(renodxCatalog, lumaCatalog, renodxUnityDatabase, renodxUnrealDatabase,
-                renodxSourceDatabase, parity.GameLinks.Links.UltraPlusGamesAsync),
+                renodxSourceDatabase, parity.GameLinks.Links.UltraPlusGamesAsync,
+                // #356: the manifest's Unity link and the name lists that map several games to one wiki entry.
+                async ct => new AvailableModsManifestNames(
+                    await renodxCatalog.UnityUrlsAsync(ct).ConfigureAwait(false),
+                    (await upstreamManifest.FetchLibraryPolicyAsync(ct).ConfigureAwait(false)).WikiNameOverrides,
+                    await upstreamManifest.FetchLumaNameOverridesAsync(ct).ConfigureAwait(false))),
             NewModsSources = new NewModsSources(new SeenModsStore(),
                 async ct => (await renodxCatalog.FetchListingAsync(ct).ConfigureAwait(false))
                     .Where(mod => mod.SnapshotUrl64 is not null || mod.SnapshotUrl32 is not null || mod.NexusUrl is not null).Select(mod => mod.Name).ToArray(),

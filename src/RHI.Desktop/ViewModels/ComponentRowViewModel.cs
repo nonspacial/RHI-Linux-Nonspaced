@@ -18,6 +18,9 @@ public sealed class ComponentRowViewModel(ManagedComponent component, ICommand c
                 && component.Availability is ComponentAvailability.Available or ComponentAvailability.Unsupported or ComponentAvailability.Unknown);
 
     public ManagedComponentKind Kind => component.Kind;
+    /// <summary>#355: the row's status is shown in amber, with this reason as its tooltip (RenoDX beside standalone Luma).</summary>
+    public bool HasCaution => !string.IsNullOrWhiteSpace(component.Caution);
+    public string? Caution => component.Caution is { } caution ? UiLocalizationService.Present(caution) : null;
     public ComponentAvailability Availability => component.Availability;
     public string? InstalledVersion => component.InstalledVersion;
     public bool ManagedByRhi => component.ManagedByRhi;

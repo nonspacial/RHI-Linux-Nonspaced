@@ -18,8 +18,9 @@ public partial class MainWindowViewModel
         DetectedGame game, ManagedComponentKind kind, string displayName, IReadOnlyList<string>? files, OptiScalerVariant optiScalerVariant,
         IReadOnlyCollection<ManagedComponentKind>? alsoInstalled = null)
     {
-        // S2: manifest, VAC and the other notices, through the one confirmation (Tune's earlier installs included).
-        if (!await ConfirmUserInstallAsync(game, kind, displayName, installsTarget: true, files, alsoInstalled)) return (false, null);
+        // S2: manifest, VAC and the other notices, through the one confirmation (Tune's earlier installs included). A row,
+        // rhi-cli or Tune install is the catalogue's mod: Arkham City's pop-up and the Source engine notice are part of it.
+        if (!await ConfirmUserInstallAsync(game, kind, displayName, installsTarget: true, files, alsoInstalled, catalogueMod: true)) return (false, null);
         if (kind == ManagedComponentKind.DxvkHdr && !await DxvkHdr.ConfirmInstallAsync(game)) return (false, null); // w7/dxvk-hdr hook (#200)
         if (kind == ManagedComponentKind.OptiScaler && !await F5Driver.ConfirmInstallAsync(game, optiScalerVariant)) return (false, null); // w11/nr-gpu hook (#231)
 
@@ -39,6 +40,18 @@ public partial class MainWindowViewModel
         }
         return (true, null);
     }
+
+    /// <summary>
+    /// #357: upstream's Arkham City pop-up (<c>BatmanAcSetup.ShowInstallDialogAsync</c>): what the mod is, what Install also
+    /// does, what to do in the game, and that removal keeps the launcher options. Linux: the launcher options are written in
+    /// the game's config in its Wine prefix.
+    /// </summary>
+    internal static string BatmanInstallMessage() => string.Join("\n\n",
+        T("HDR for the game's DirectX 11 renderer by boostedwarr, with optional DLAA or FSR anti-aliasing at native resolution. The game is 32-bit, so the anti-aliasing runs in a small 64-bit helper program that the mod starts by itself."),
+        T("Clicking Install will also:") + "\n" + T("  •  Install the mod's helper (renodx-batmanac-dlaa-host64.exe) next to it\n  •  Add the newest DLSS (nvngx_dlss.dll) for DLAA and AMD's FSR files for FSR\n  •  Set the launcher's options the mod needs: DirectX 11, MSAA off, FXAA off, Depth of Field on"),
+        T("In the game:") + "\n" + T("  •  Turn Anti-Aliasing on in the mod's settings (ReShade menu) once you're in the game, not at the main menu: it can fail to start there and then stays off until the game restarts\n  •  Leave the brightness slider at its default and use the mod's Game Brightness instead\n  •  Keep MSAA and FXAA off and Depth of Field on in the launcher (use the mod's Depth of Field slider for less blur)\n  •  The game runs borderless; the mod needs that for HDR"),
+        T("Batman.RemovalPutsBack")); // r1 C5 (Linux): removal also puts the launcher options back (upstream keeps them)
+
 
     /// <summary>
     /// The install a component's row runs once its questions were answered. <paramref name="asiLoaderName"/>: the name the
@@ -76,15 +89,72 @@ public partial class MainWindowViewModel
         ComponentOperationResult? followOn = null;
         if (result.Success && controlUe is { InstallOptiScalerFg: true })
             followOn = await _managedComponents.InstallControlUeFrameGenerationAsync(game, controlUe.UseHdr, token);
+        // #286: the Source engine mod needs -insecure in RHI's launch options (upstream AddSourceLaunchArg).
+        if (result.Success && kind == ManagedComponentKind.RenoDX && _managedComponents.RenoDxHasSourceSetup(game))
+        {
+            // Sol r2 S7 / r3 S11: only an -insecure this install added is RHI's to take out (one the user had stays theirs). The
+            // intent goes on RenoDX's record first, so a crash between the writes is resolved by the next install or removal.
+            ResolveSourceLaunchArg(game);
+            if (!RenoDxSourceSetup.HasLaunchArg(LaunchArguments.Saved(game)))
+            {
+                _managedComponents.SetRenoDxSourceLaunchArg(game, LinuxManagedComponentService.SourceLaunchArgState.Pending);
+                SourceLaunchArgStepForTesting?.Invoke("pending");
+                var added = SourceLaunchArgument(game, add: true);
+                SourceLaunchArgStepForTesting?.Invoke("saved");
+                _managedComponents.SetRenoDxSourceLaunchArg(game, added is { Success: true }
+                    ? LinuxManagedComponentService.SourceLaunchArgState.Added : LinuxManagedComponentService.SourceLaunchArgState.None);
+                SourceLaunchArgStepForTesting?.Invoke("added");
+                followOn ??= added;
+            }
+        }
         return (result, followOn);
     }
 
+    /// <summary>Test seam (Sol r3 S11): runs after each step of adding -insecure ("pending", "saved", "added"); throwing is a crash.</summary>
+    internal Action<string>? SourceLaunchArgStepForTesting { get; set; }
+
+    /// <summary>
+    /// Sol r3 S11: the Source mod's <c>-insecure</c> marker, a pending one resolved first: the argument there means RHI's
+    /// save landed (added), none means it did not (none). The resolved state is written back to RenoDX's record.
+    /// </summary>
+    internal LinuxManagedComponentService.SourceLaunchArgState ResolveSourceLaunchArg(DetectedGame game)
+    {
+        var state = _managedComponents.RenoDxSourceLaunchArg(game);
+        if (state != LinuxManagedComponentService.SourceLaunchArgState.Pending) return state;
+        var resolved = RenoDxSourceSetup.HasLaunchArg(LaunchArguments.Saved(game))
+            ? LinuxManagedComponentService.SourceLaunchArgState.Added : LinuxManagedComponentService.SourceLaunchArgState.None;
+        _managedComponents.SetRenoDxSourceLaunchArg(game, resolved);
+        return resolved;
+    }
+
+    /// <summary>
+    /// #286: -insecure into (or out of) the game's launch options in RHI; the line saying so, a refusal, or null when they
+    /// were as wanted already.
+    /// </summary>
+    internal ComponentOperationResult? SourceLaunchArgument(DetectedGame game, bool add)
+    {
+        var saved = LaunchArguments.Saved(game) ?? "";
+        var next = add ? RenoDxSourceSetup.AddLaunchArg(saved) : RenoDxSourceSetup.RemoveLaunchArg(saved);
+        if (string.Equals(next, saved, StringComparison.Ordinal)) return null;
+        return LaunchArguments.Save(game, next.Length == 0 ? null : next) is { } refused
+            ? ComponentOperationResult.Fail(refused)
+            : ComponentOperationResult.Ok(T(add ? "Source.InsecureAdded" : "Source.InsecureRemoved"));
+    }
+
     /// <summary>The removal a component's row runs (the ASI Loader and HSF have their own).</summary>
-    internal Task<ComponentOperationResult> RemoveComponentAsync(DetectedGame game, ManagedComponentKind kind, CancellationToken token)
-        => kind switch
+    internal async Task<ComponentOperationResult> RemoveComponentAsync(DetectedGame game, ManagedComponentKind kind, CancellationToken token)
+    {
+        var source = kind == ManagedComponentKind.RenoDX
+                     && ResolveSourceLaunchArg(game) == LinuxManagedComponentService.SourceLaunchArgState.Added; // #286, Sol r2 S7 / r3 S11: RHI's -insecure only
+        var result = await (kind switch
         {
             ManagedComponentKind.UltimateAsiLoader => _managedComponents.RemoveUltimateAsiLoaderAsync(game, token),
             ManagedComponentKind.Hsf => _managedComponents.RemoveHsfAsync(game, token),
             _ => _managedComponents.RemoveAsync(game, kind, token),
-        };
+        });
+        // #286 (upstream RemoveSourceLaunchArg): the Source engine mod's -insecure goes with it.
+        return result.Success && source && SourceLaunchArgument(game, add: false) is { } insecure
+            ? result with { Message = result.Message + " · " + insecure.Message }
+            : result;
+    }
 }

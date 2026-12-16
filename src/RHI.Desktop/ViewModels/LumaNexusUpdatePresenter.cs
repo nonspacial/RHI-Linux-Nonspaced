@@ -84,21 +84,26 @@ public sealed class LumaNexusUpdatePresenter
     private async Task AskAsync(DetectedGame game, ComponentRowViewModel row)
     {
         LumaNexusPage? answer;
+        string? discord = null;
         try
         {
             answer = await Task.Run(() => _managed.AskNexusAboutLumaAsync(game)).ConfigureAwait(false);
+            // #356: a mod the wiki shares on Discord only gets "Get on Discord" in the same place.
+            if (answer is null) discord = await Task.Run(() => _managed.AskDiscordAboutLumaAsync(game)).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             AppLog.Warn("luma-nexus", $"Could not ask Nexus Mods about the Luma mod of {game.Name}", ex);
             return;
         }
-        if (answer is null) return;
+        if (answer is null && discord is null) return;
 
         void Apply()
         {
             // Only while the same game is selected: a later selection rebuilt the rows.
-            if (ReferenceEquals(_shell.SelectedGame, game)) row.LumaNexus.Set(answer, OpenCommand);
+            if (!ReferenceEquals(_shell.SelectedGame, game)) return;
+            if (answer is not null) row.LumaNexus.Set(answer, OpenCommand);
+            else row.LumaNexus.SetDiscord(discord!, OpenCommand);
         }
         if (UiThread is { } ui && !ui.IsCurrent()) ui.Post(Apply);
         else Apply();
@@ -106,7 +111,8 @@ public sealed class LumaNexusUpdatePresenter
 
     private void Open(string? url)
     {
-        if (GameLinkCatalogue.SafePage(url, LinkHosts.NexusMod) is not { } page) return;
+        // The Nexus page, or (#356) the Discord thread, which the desktop opener hands to the Discord app when it is installed.
+        if ((GameLinkCatalogue.SafePage(url, LinkHosts.NexusMod) ?? GameLinkCatalogue.SafePage(url, LinkHosts.Discord)) is not { } page) return;
         var (opened, error) = OpenLink(page);
         if (!opened) ((IPanelHost)_shell).StatusText = UiLocalizationService.Format("Parity.LinkNotOpened", UiLocalizationService.Present(error));
     }
@@ -124,7 +130,9 @@ public enum LumaNexusRowMode
     /// <summary>"Open on Nexus": RHI installed it, Nexus refused the saved key.</summary>
     OpenKeyRefused,
     /// <summary>"Open on Nexus": RHI has not installed it (the page is where to get it).</summary>
-    OpenToInstall
+    OpenToInstall,
+    /// <summary>#356: "Get on Discord": the wiki shares the mod on Discord only (upstream 2.9.6.6 <c>3423d2cd</c>).</summary>
+    Discord
 }
 
 /// <summary>#245: the Luma row's Nexus button (set by <see cref="LumaNexusUpdatePresenter"/>); hidden until answered.</summary>
@@ -137,10 +145,16 @@ public sealed class LumaNexusRowState : INotifyPropertyChanged
     /// <summary>Shown only with a page that passed <see cref="LinkHosts.NexusMod"/> and something to say (see <see cref="Mode"/>).</summary>
     public bool IsVisible => Url is not null && Mode != LumaNexusRowMode.Hidden;
 
-    public string Label => UiLocalizationService.Text(Mode == LumaNexusRowMode.Update ? "Lu.UpdateOnNexus" : "Lu.OpenOnNexus");
+    public string Label => UiLocalizationService.Text(Mode switch
+    {
+        LumaNexusRowMode.Update => "Lu.UpdateOnNexus",
+        LumaNexusRowMode.Discord => "Get on Discord",
+        _ => "Lu.OpenOnNexus"
+    });
 
     public string Tip => UiLocalizationService.Text(Mode switch
     {
+        LumaNexusRowMode.Discord => "Lu.GetOnDiscordTip",
         LumaNexusRowMode.OpenNoKey => "Lu.OpenOnNexusNoKeyTip",
         LumaNexusRowMode.OpenKeyRefused => "Lu.OpenOnNexusKeyRefusedTip",
         LumaNexusRowMode.OpenToInstall => "Lu.OpenOnNexusInstallTip",
@@ -166,6 +180,20 @@ public sealed class LumaNexusRowState : INotifyPropertyChanged
         Mode = ModeFor(page);
         Url = GameLinkCatalogue.SafePage(page.PageUrl, LinkHosts.NexusMod);
         Command = open;
+        Notify();
+    }
+
+    /// <summary>#356: "Get on Discord" for a mod the wiki shares on Discord only (shown once the link passed <see cref="LinkHosts.Discord"/>).</summary>
+    internal void SetDiscord(string thread, ICommand open)
+    {
+        Mode = LumaNexusRowMode.Discord;
+        Url = GameLinkCatalogue.SafePage(thread, LinkHosts.Discord);
+        Command = open;
+        Notify();
+    }
+
+    private void Notify()
+    {
         foreach (var name in new[] { nameof(Mode), nameof(Url), nameof(Command), nameof(Label), nameof(Tip), nameof(IsVisible) })
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
     }

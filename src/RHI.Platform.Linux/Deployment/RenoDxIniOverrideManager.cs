@@ -94,6 +94,17 @@ internal static class RenoDxIniOverrideManager
         var sectionName = section ?? previousState?.Section ?? SectionName;
         if (!IsSafeSectionName(sectionName))
             throw new ArgumentException($"RenoDX setting refused: not a plain INI section name: {sectionName}");
+        return ApplyIn(sectionName, binaryDirectory, requested, previousState, wrapOutput, gameRoot);
+    }
+
+    private static RenoDxIniOverrideApplyResult ApplyIn(
+        string sectionName,
+        string binaryDirectory,
+        IReadOnlyDictionary<string, string> requested,
+        RenoDxIniOverrideState? previousState,
+        Func<Stream, Stream>? wrapOutput,
+        string? gameRoot)
+    {
         if (requested.Count == 0)
             return new(previousState, 0, 0);
 
@@ -200,10 +211,16 @@ internal static class RenoDxIniOverrideManager
     public static void Cleanup(RenoDxIniOverrideState? state, Func<Stream, Stream>? wrapOutput = null, string? gameRoot = null,
         ReadOnlyUserFile readOnly = ReadOnlyUserFile.Refuse)
     {
-        if (state is null || !File.Exists(state.IniPath)) return;
-
+        if (state is null) return;
         var sectionName = state.Section ?? SectionName;
         if (!IsSafeSectionName(sectionName)) return; // a hand-edited record never steers the edit into another section
+        CleanupIn(sectionName, state, wrapOutput, gameRoot, readOnly);
+    }
+
+    private static void CleanupIn(string sectionName, RenoDxIniOverrideState state, Func<Stream, Stream>? wrapOutput, string? gameRoot,
+        ReadOnlyUserFile readOnly)
+    {
+        if (!File.Exists(state.IniPath)) return;
         var lines = File.ReadAllLines(state.IniPath).ToList();
         var changed = false;
         var comparison = IniLines.KeyComparison(sectionName);
@@ -311,6 +328,29 @@ internal static class RenoDxIniOverrideManager
         => section is { Length: > 0 and <= RenoDxIniGrammar.MaxKeyLength }
            && section.StartsWith(SectionName, StringComparison.OrdinalIgnoreCase)
            && section.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-');
+
+    /// <summary>
+    /// #286: the section of reshade.ini's <c>Disable=1</c> (the Source engine mod's first ReShade runtime off). Never a safe
+    /// section by itself: only the Source setup's own calls (<see cref="ApplySourceDisable"/>, <see cref="CleanupSourceDisable"/>)
+    /// edit it, and only its <see cref="SourceSetupKey"/>, so a record naming it elsewhere is still never followed.
+    /// </summary>
+    internal const string SourceSetupSection = "GENERAL";
+    internal const string SourceSetupKey = "Disable";
+
+    /// <summary>#286: <c>[GENERAL] Disable=1</c>, owned like a [renodx] key (the earlier value kept for removal).</summary>
+    internal static RenoDxIniOverrideState? ApplySourceDisable(string binaryDirectory, RenoDxIniOverrideState? previousState, string? gameRoot)
+        => ApplyIn(SourceSetupSection, binaryDirectory, new Dictionary<string, string> { [SourceSetupKey] = "1" },
+            IsSourceDisable(previousState) ? previousState : null, null, gameRoot).State;
+
+    /// <summary>#286: takes <see cref="ApplySourceDisable"/>'s line back out; any other state is left alone.</summary>
+    internal static void CleanupSourceDisable(RenoDxIniOverrideState? state, string? gameRoot, ReadOnlyUserFile readOnly)
+    {
+        if (state is not null && IsSourceDisable(state)) CleanupIn(SourceSetupSection, state, null, gameRoot, readOnly);
+    }
+
+    private static bool IsSourceDisable(RenoDxIniOverrideState? state)
+        => state is not null && string.Equals(state.Section, SourceSetupSection, StringComparison.Ordinal)
+           && state.Entries.All(entry => string.Equals(entry.Key, SourceSetupKey, StringComparison.Ordinal));
 
     public static string Serialize(RenoDxIniOverrideState state)
         => JsonSerializer.Serialize(state);

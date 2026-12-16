@@ -352,6 +352,18 @@ public sealed partial class SettingsDialogView : UserControl
                 SettingsLayout.Row(T("Set.ManageIni"), SettingsLayout.OnOff(() => model.ManageIni, v => model.ManageIni = v, model, nameof(model.ManageIni), "ManageIni"),
                     tip: T("Win.ManageReShadeIniSearchPaths")),
             ]));
+        // #355 (upstream 2.9.6.4): the Luma card, last in ReShade, RenoDX & Luma, once a game has RHI's standalone Luma.
+        if (vm.IniPresets.AnyStandaloneLuma())
+        {
+            var luma = new LumaSettingsCard(settings, vm.IniPresets.WriteLumaMenuKeyToAllAsync, Show);
+            luma.Changed += model.SaveSoon;
+            model.Host(new(current =>
+            {
+                current.LumaInstallsReShade = luma.InstallsReShade;
+                current.LumaMenuKey = luma.Key;
+            }, luma.Reset));
+            cards[SettingsSections.ReShade].Add(luma.Control);
+        }
 
         // ── Displays ── (upstream 2.9.6.4: Monitors first, then Colour, DLDSR and RTX Video.) w15/driver-displays (#371): Monitors
         // through KDE Plasma's kscreen-doctor; Colour, DLDSR and RTX Video are NVIDIA driver settings with no Linux equivalent.

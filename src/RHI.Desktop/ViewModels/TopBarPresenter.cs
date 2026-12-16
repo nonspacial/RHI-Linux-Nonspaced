@@ -224,7 +224,7 @@ public sealed partial class TopBarPresenter : ObservableObject
     [
         new(HelpAction.QuickStart, "Help.QuickStart", false),
         new(HelpAction.Guide, "Help.Guide", false, RHI.Core.RhiProductInfo.RepositoryUrl + "#readme"),
-        new(HelpAction.Discord, "Help.Discord", false, "https://discordapp.com/channels/1296187754979528747/1475173660686815374"),
+        new(HelpAction.Discord, "Help.Discord", false, "https://discord.gg/ultraplace"), // upstream 2.9.5 05573b93 (#130): an invite, not a channel link
         new(HelpAction.RenoDxWiki, "Help.RenoDxWiki", true, "https://github.com/clshortfuse/renodx/wiki/Mods"),
         new(HelpAction.LumaWiki, "Help.LumaWiki", false, "https://github.com/Filoppi/Luma-Framework/wiki"),
         new(HelpAction.RhiLinuxGitHub, "Help.RhiLinuxGitHub", false, RHI.Core.RhiProductInfo.RepositoryUrl),

@@ -202,6 +202,30 @@ public sealed partial class OptiScalerDeploymentServiceTests
         Assert.Equal("winmm.dll", OptiScalerDeploymentService.GetProxyName(store.Find(game, ManagedComponentKind.OptiScaler)!));
     }
 
+    // #355 r1 C2: standalone Luma is the game's dxgi.dll (its record holds it, LumaStandaloneTests.StandaloneLumaHoldsDxgi_OnItsRecord):
+    // OptiScaler's Automatic takes the next free name, a saved dxgi.dll is skipped and said, and Luma's file stays.
+    [Fact]
+    public async Task DxgiHeldByStandaloneLuma_OptiScalerTakesTheNextFreeName_AndLeavesLumasFile()
+    {
+        var (game, store) = CreateGame("choice-dxgi-luma", GraphicsApi.DirectX12);
+        var luma = SeedComponentFile(game, store, ManagedComponentKind.LumaFramework, "dxgi.dll");
+        var record = store.Find(game, ManagedComponentKind.LumaFramework)!;
+        record.Metadata["LumaFramework.Format"] = "standalone";
+        store.Upsert(record);
+        var (managed, names) = ManagedWithChoice(store, CreatePackage("choice-dxgi-luma-package"), "choice-dxgi-luma");
+
+        Assert.DoesNotContain("dxgi.dll", managed.OptiScalerProxyNamesFor(game));
+        Assert.Equal("winmm.dll", managed.OptiScalerAutomaticProxyName(game));
+        names.SetOptiScaler(game, "dxgi.dll");
+        var installed = await managed.InstallAsync(game, ManagedComponentKind.OptiScaler, []);
+
+        Assert.True(installed.Success, installed.Message);
+        Assert.EndsWith(LinuxManagedComponentService.OptiScalerSavedNameSkippedPrefix + "dxgi.dll (Luma Framework)", installed.Message, StringComparison.Ordinal);
+        Assert.Equal("MZ dxgi.dll", File.ReadAllText(luma));
+        Assert.False(File.Exists(luma + ".original"));
+        Assert.Equal("winmm.dll", OptiScalerDeploymentService.GetProxyName(store.Find(game, ManagedComponentKind.OptiScaler)!));
+    }
+
     // Integration note (w4/encore adds its own choices): saving one choice copies every other field as it is, whatever
     // fields the type has, and the entry goes only when every choice is automatic.
     [Fact]

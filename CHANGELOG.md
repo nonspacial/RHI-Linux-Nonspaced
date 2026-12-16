@@ -15,6 +15,25 @@ upstream's release leaves beta; until then its builds carry a beta label (such a
 
 Not on `main` yet: wave 15 (upstream RHI 2.9.5 to 2.9.6.10).
 
+- **Luma's standalone builds** (#355): Luma as dxgi.dll with ReShade beside it as ReShade64.dll / ReShade32.dll, from
+  the row or a dropped zip; updates move a game between the kinds and removal puts ReShade back under dxgi.dll.
+- **Luma card** in Settings › ReShade, RenoDX & Luma (#355): Install ReShade with Luma, Luma menu key, Write key to all.
+- **Peak brightness reaches Luma** (#355): Luma installs get it, and Write peak brightness to all games writes Luma too.
+- **RenoDX row turns amber** beside a standalone Luma build, which does the HDR itself (#355).
+- **Available Mods** (#356): ticks download the mod file when there is one, mods for several games show under each, and
+  the RenoDX / Luma / Ultra+ counts open their list pages.
+- **Discord links open in the Discord app** when it is installed, else the browser; Help › Discord is an invite (#356).
+- **Luma mods shared on Discord** show Get on Discord instead of failing to download (#356).
+- **Batman: Arkham City RenoDX mod** (#357): the zip with its helper, the newest DLSS and AMD's FSR files, the launcher
+  options in the prefix (DirectX 11, MSAA / FXAA off, Depth of Field on) and upstream's pop-up.
+- **RenoDX's Source engine mod installs** (#286): ReShade as d3d9.dll over the DXVK Proton already has, reshade.ini and
+  dxvk.conf as upstream, Garry's Mod's two builds, -insecure in RHI's launch options and upstream's VAC notice; a runner
+  without DXVK is refused with the reason. Source games install where their engine is (bin for 32-bit games).
+- A dxgi.dll RHI did not place stays as dxgi.dll.original beside standalone Luma and comes back on removal (#355).
+- Batman: Arkham City's launcher options go back as they were when the mod is removed (#357).
+- Fixed Luma mods only on Luma's releases page staying unmatched after one failed release lookup (#382); a failing
+  lookup is now tried once per 10 minutes for every game together, or after GitHub's rate-limit reset.
+- The 32-bit generic Unity add-on follows the manifest to its new home (#268).
 - **RHI Linux can be shown in other languages** (upstream 2.9.6.4–2.9.6.10): upstream's German, French, Scots,
   Russian and Simplified Chinese join Brazilian Portuguese, with upstream's translation of every string RHI Linux shares
   with upstream; RHI Linux's own text shows in English in those until it is translated. Pick one in

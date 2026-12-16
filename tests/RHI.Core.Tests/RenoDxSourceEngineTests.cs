@@ -6,8 +6,8 @@ using RHI.Platform.Linux.Deployment;
 
 namespace RHI.Core.Tests;
 
-// #286 (upstream 2.9.3 870f4a9): RenoDX's Source engine mod for the games of RenoDXdb-source.json. The one-click DXVK setup
-// waits for an owner game test (design note on the issue); this pins the matching, upstream's folder rules and the guard.
+// #286 (upstream 2.9.3 870f4a9): RenoDX's Source engine mod for the games of RenoDXdb-source.json: the matching, upstream's
+// folder rules and the refusal of a runner without DXVK. The install itself: RenoDxSourceInstallTests.
 public sealed class RenoDxSourceEngineTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "rhi-renodx-source-" + Guid.NewGuid().ToString("N"));
@@ -124,7 +124,7 @@ public sealed class RenoDxSourceEngineTests : IDisposable
     }
 
     [Fact]
-    public async Task Install_OfTheSourceMod_IsRefusedWithThePlainReason_BeforeAnyDownload()
+    public async Task Install_OfTheSourceMod_WithoutDxvk_IsRefusedWithThePlainReason_BeforeAnyDownload()
     {
         var game = RenoDxLocalAddonTests.Game(_root, "Counter-Strike: Source", 0x014C);
         var requests = new List<string>();
@@ -135,10 +135,10 @@ public sealed class RenoDxSourceEngineTests : IDisposable
         var result = await service.InstallAsync(game, [game.ExecutablePath!]);
 
         Assert.False(result.Success);
-        Assert.Equal(RenoDxSourceEngine.SetupNotYetMessage, result.Message);
+        Assert.Equal(RenoDxSourceSetup.NoDxvkMessage, result.Message);
         Assert.DoesNotContain(requests, url => url.Contains(".addon", StringComparison.Ordinal));
         Assert.Empty(Directory.GetFiles(game.BinaryDirectory!, "*.addon*"));
-        Assert.StartsWith("O mod do RenoDX para a engine Source", UiLocalizationService.PresentFor("pt-BR", result.Message));
+        Assert.StartsWith("O mod do RenoDX para a engine Source roda sobre o DXVK", UiLocalizationService.PresentFor("pt-BR", result.Message));
     }
 
     private RenoDxCatalogService Catalog(List<string>? requests = null)

@@ -279,6 +279,118 @@ public sealed class LumaCatalogServiceTests
         Assert.Equal(["Nioh"], (await catalog.FetchAsync()).Select(m => m.Name));
     }
 
+    // #382: a release lookup that failed (offline, GitHub's hourly limit) is not kept as the session's answer: the next
+    // fetch (background check, Refresh) asks again, and a release-only mod then matches its game.
+    [Fact]
+    public async Task ReleaseListFailedOnce_TheNextFetchAsksAgain_AndTheReleaseOnlyModMatches()
+    {
+        const string wikiUrl = "https://example.test/luma-wiki";
+        var releaseCalls = 0;
+        var wikiCalls = 0;
+        using var http = new HttpClient(new FakeHandler(req =>
+        {
+            if (req.RequestUri!.AbsoluteUri == wikiUrl) { wikiCalls++; return Text(WikiRow("Nioh", "Luma-Nioh.zip"), "text/html"); }
+            Assert.Equal(LumaCatalogService.ReleasesListApiUrl, req.RequestUri!.AbsoluteUri);
+            return ++releaseCalls == 1 ? throw new HttpRequestException("offline test") : Text(Releases, "application/json");
+        }));
+        var now = DateTimeOffset.Parse("2026-12-16T10:00:00Z");
+        var catalog = new LumaCatalogService(http, wikiUrl: wikiUrl) { Now = () => now };
+        var bioshock = new DetectedGame { Name = "BioShock Series", InstallPath = "/games/bioshock" };
+
+        Assert.Null(await catalog.ResolveAsync(bioshock));
+        now += LumaCatalogService.ReleaseRetryInterval; // r1 S4: the next try waits for the retry interval
+        var resolved = await catalog.ResolveAsync(bioshock);
+
+        Assert.Equal("https://github.com/Filoppi/Luma-Framework/releases/download/latest-741/Luma-BioShock_Series-x32.zip", resolved?.DownloadUrl);
+        Assert.Equal(2, releaseCalls);
+        Assert.Equal(1, wikiCalls); // the wiki page is still read once
+        _ = await catalog.FetchAsync();
+        Assert.Equal(2, releaseCalls); // a complete answer is kept
+    }
+
+    // Upstream 2.9.6.10 (MergeLumaMods): a wiki name with a bracketed suffix takes the release build named without it, and
+    // that build is not listed again as a release-only mod (Available Mods showed "Metro Redux" beside the two Metro games).
+    [Fact]
+    public void Merge_AWikiNameWithABracketedSuffix_TakesTheReleaseBuild_AndItIsNotListedTwice()
+    {
+        var wiki = new[] { new LumaCatalogEntry("Metro Redux (2033 and Last Light)", "Pumbo", null, "✅", null, null) };
+        var releases = new[] { new LumaCatalogEntry("Metro Redux", "", "https://github.com/Filoppi/Luma-Framework/releases/download/latest-800/Luma-Metro_Redux.zip", "✅", null, null) };
+
+        var merged = LumaCatalogService.MergeReleaseMods(wiki, releases);
+
+        var metro = Assert.Single(merged);
+        Assert.Equal("Metro Redux (2033 and Last Light)", metro.Name);
+        Assert.Equal(releases[0].DownloadUrl, metro.DownloadUrl);
+    }
+
+    // r1 S4: while the release lookup fails, every caller (20 games of one scan) shares one try per interval; the next one
+    // after it recovers and the release-only mod matches.
+    [Fact]
+    public async Task ReleaseListFailing_TwentyGamesMakeOneRequestPerInterval_ThenItRecovers()
+    {
+        const string wikiUrl = "https://example.test/luma-wiki";
+        var releaseCalls = 0;
+        var up = false;
+        using var http = new HttpClient(new FakeHandler(req =>
+        {
+            if (req.RequestUri!.AbsoluteUri == wikiUrl) return Text(WikiRow("Nioh", "Luma-Nioh.zip"), "text/html");
+            Interlocked.Increment(ref releaseCalls);
+            return up ? Text(Releases, "application/json") : new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+        }));
+        var now = DateTimeOffset.Parse("2026-12-16T10:00:00Z");
+        var catalog = new LumaCatalogService(http, wikiUrl: wikiUrl) { Now = () => now };
+        var games = Enumerable.Range(0, 20).Select(i => new DetectedGame { Name = "BioShock Series", InstallPath = "/games/b" + i }).ToArray();
+
+        await Task.WhenAll(games.Select(game => catalog.ResolveAsync(game)));
+        foreach (var game in games) await catalog.ResolveAsync(game);
+        Assert.Equal(1, releaseCalls);
+
+        up = true;
+        now += LumaCatalogService.ReleaseRetryInterval - TimeSpan.FromSeconds(1);
+        Assert.Null(await catalog.ResolveAsync(games[0]));
+        Assert.Equal(1, releaseCalls);
+        now += TimeSpan.FromSeconds(2);
+        Assert.NotNull(await catalog.ResolveAsync(games[0]));
+        Assert.Equal(2, releaseCalls);
+        await Task.WhenAll(games.Select(game => catalog.ResolveAsync(game)));
+        Assert.Equal(2, releaseCalls);
+    }
+
+    // r1 S4: GitHub's rate limit says when it resets; RHI does not ask again before then.
+    [Fact]
+    public async Task ReleaseListRateLimited_WaitsForGitHubsReset()
+    {
+        const string wikiUrl = "https://example.test/luma-wiki";
+        var releaseCalls = 0;
+        var now = DateTimeOffset.Parse("2026-12-16T10:00:00Z");
+        var reset = now.AddHours(1);
+        using var http = new HttpClient(new FakeHandler(req =>
+        {
+            if (req.RequestUri!.AbsoluteUri == wikiUrl) return Text(WikiRow("Nioh", "Luma-Nioh.zip"), "text/html");
+            releaseCalls++;
+            var limited = new HttpResponseMessage(HttpStatusCode.Forbidden);
+            limited.Headers.Add("X-RateLimit-Remaining", "0");
+            limited.Headers.Add("X-RateLimit-Reset", reset.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture));
+            return limited;
+        }));
+        var catalog = new LumaCatalogService(http, wikiUrl: wikiUrl) { Now = () => now };
+        var game = new DetectedGame { Name = "Nioh", InstallPath = "/games/nioh" };
+
+        await catalog.FetchAsync();
+        now += LumaCatalogService.ReleaseRetryInterval * 2;
+        await catalog.FetchAsync();
+        Assert.Equal(1, releaseCalls);
+        now = reset.AddSeconds(1);
+        await catalog.FetchAsync();
+        Assert.Equal(2, releaseCalls);
+        Assert.Equal("Nioh", (await catalog.ResolveAsync(game))?.Name); // the wiki's mods still match meanwhile
+    }
+
+    // Upstream 2.9.6.3 bfc99256: the release list asks for the newest release only.
+    [Fact]
+    public void ReleaseList_AsksForTheNewestReleaseOnly()
+        => Assert.EndsWith("/releases?per_page=1", LumaCatalogService.ReleasesListApiUrl);
+
     private static string GenericWiki() => """
     <table>
       <tr><th>Name</th><th>HDR</th><th>DLSS / FSR</th><th>Notes</th><th>UE Version</th></tr>

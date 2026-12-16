@@ -6,6 +6,7 @@ using RHI.Core.Models;
 namespace RHI.Platform.Linux.Deployment;
 
 /// <param name="NexusUrl">#245: the Nexus Mods link the wiki gives for the mod (as written; opened only through <c>LinkHosts.NexusMod</c>), else null.</param>
+/// <param name="DiscordUrl">#356: the Discord thread the wiki shares the mod in (as written; opened only through <c>LinkHosts.Discord</c>), else null.</param>
 public sealed record LumaCatalogEntry(
     string Name,
     string Author,
@@ -13,8 +14,15 @@ public sealed record LumaCatalogEntry(
     string Status,
     string? SpecialNotes,
     string? FeatureNotes,
-    string? NexusUrl = null)
+    string? NexusUrl = null,
+    string? DiscordUrl = null)
 {
+    /// <summary>
+    /// #356 (upstream 2.9.6.6 <c>3423d2cd</c>): the wiki shares this mod on Discord only (no download, no Nexus page), so RHI
+    /// cannot download it; the row's button reads "Get on Discord" and opens the thread.
+    /// </summary>
+    public bool IsDiscordOnly => DiscordUrl is not null && string.IsNullOrWhiteSpace(DownloadUrl) && NexusUrl is null;
+
     /// <summary>
     /// #245 (upstream 2.8.8 <c>20d3297</c>): the wiki lists this mod on Nexus Mods and gives no download link, so RHI
     /// never downloads it (never from a same-named GitHub build): its update check asks Nexus, its update opens the page.
@@ -55,6 +63,8 @@ public sealed class LumaCatalogService
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly object _resolutionLock = new();
     private readonly Dictionary<string, LumaCatalogEntry?> _resolutionCache = new(StringComparer.OrdinalIgnoreCase);
+    // #382: resolutions made while the release list could not be read; looked up again next time.
+    private readonly HashSet<string> _provisional = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, LumaGenericGameEntry?> _genericResolutionCache = new(StringComparer.OrdinalIgnoreCase);
     private string? _wikiHtml;
     private IReadOnlyList<LumaCatalogEntry>? _cache;
@@ -80,16 +90,49 @@ public sealed class LumaCatalogService
     {
         if (_cache is not null) return _cache;
         var html = await FetchWikiHtmlAsync(cancellationToken).ConfigureAwait(false);
-        var releases = await FetchReleaseModsAsync(cancellationToken).ConfigureAwait(false);
+        Task<(IReadOnlyList<LumaCatalogEntry> Mods, bool Read, DateTimeOffset? RetryAt)> lookup;
         lock (_resolutionLock)
         {
-            _cache ??= MergeReleaseMods(ParseCompletedMods(html), releases);
-            return _cache;
+            if (_cache is not null) return _cache;
+            // r1 S4: after a failed lookup the wiki-only list serves every caller until the retry time (the interval, or
+            // GitHub's rate-limit reset), and one lookup is shared by every caller that asks at once.
+            if (_provisionalList is not null && Now() < _retryAt) return _provisionalList;
+            lookup = _releaseLookup ??= FetchReleaseModsAsync();
+        }
+        var (releases, releasesRead, retryAt) = await lookup.WaitAsync(cancellationToken).ConfigureAwait(false);
+        var merged = MergeReleaseMods(ParseCompletedMods(html), releases);
+        lock (_resolutionLock)
+        {
+            if (ReferenceEquals(_releaseLookup, lookup))
+            {
+                _releaseLookup = null;
+                // #382: a failed release lookup is not the session's answer: the wiki-only list and the matches made from
+                // it are provisional, and the next try after the retry time asks GitHub again.
+                if (releasesRead) { _cache = merged; _provisionalList = null; }
+                else { _provisionalList = merged; _retryAt = retryAt ?? Now() + ReleaseRetryInterval; }
+            }
+            return _cache ?? _provisionalList ?? merged;
         }
     }
 
-    /// <summary>Filoppi's release list (upstream reads the first 5 and uses the newest).</summary>
-    public const string ReleasesListApiUrl = "https://api.github.com/repos/Filoppi/Luma-Framework/releases?per_page=5";
+    /// <summary>r1 S4: how long a failed release lookup is not tried again (GitHub's rate-limit reset when it says later).</summary>
+    public static readonly TimeSpan ReleaseRetryInterval = TimeSpan.FromMinutes(10);
+
+    /// <summary>Test seam: the clock.</summary>
+    internal Func<DateTimeOffset> Now { get; set; } = () => DateTimeOffset.UtcNow;
+
+    private IReadOnlyList<LumaCatalogEntry>? _provisionalList;
+    private DateTimeOffset _retryAt;
+    private Task<(IReadOnlyList<LumaCatalogEntry> Mods, bool Read, DateTimeOffset? RetryAt)>? _releaseLookup;
+
+    /// <summary>True once the catalogue holds a complete answer (the wiki and the release list both read).</summary>
+    private bool CatalogueComplete
+    {
+        get { lock (_resolutionLock) return _cache is not null; }
+    }
+
+    /// <summary>Filoppi's release list: the newest release only (upstream 2.9.6.3 <c>bfc99256</c>, 240 KB instead of 1.2 MB).</summary>
+    public const string ReleasesListApiUrl = "https://api.github.com/repos/Filoppi/Luma-Framework/releases?per_page=1";
 
     // Generics and developer tools, not game mods (upstream's exclusions).
     private static readonly HashSet<string> ReleaseExclusions = new(StringComparer.OrdinalIgnoreCase)
@@ -97,21 +140,34 @@ public sealed class LumaCatalogService
         "Generic Mod", "Unreal Engine", "Unity Engine", "Graphics Analyzer"
     };
 
-    private async Task<IReadOnlyList<LumaCatalogEntry>> FetchReleaseModsAsync(CancellationToken cancellationToken)
+    // Shared by every caller (r1 S4), so it never runs on one caller's cancellation; the HTTP timeouts bound it.
+    private async Task<(IReadOnlyList<LumaCatalogEntry> Mods, bool Read, DateTimeOffset? RetryAt)> FetchReleaseModsAsync()
     {
+        DateTimeOffset? reset = null;
         try
         {
             var json = await RHI.Core.Deployment.TrustedDownload.GetStringAsync(_http, ReleasesListApiUrl, DownloadSources.GitHubApi,
-                accept: "application/vnd.github+json", cancellationToken: cancellationToken).ConfigureAwait(false);
-            return ParseReleaseMods(json);
+                accept: "application/vnd.github+json", onResponse: response => reset = RateLimitReset(response)).ConfigureAwait(false);
+            return (ParseReleaseMods(json), true, null);
         }
-        catch (Exception ex) when (!cancellationToken.IsCancellationRequested
-                                   && ex is HttpRequestException or IOException or System.Text.Json.JsonException
+        catch (Exception ex) when (ex is HttpRequestException or IOException or System.Text.Json.JsonException
                                        or RHI.Core.Deployment.UntrustedDownloadException or InvalidOperationException or TaskCanceledException)
         {
-            RHI.Core.Services.AppLog.Warn("luma-catalog", "Could not read Luma's release assets; using the wiki's mods only", ex);
-            return [];
+            RHI.Core.Services.AppLog.Warn("luma-catalog", "Could not read Luma's release assets; using the wiki's mods only until the next check", ex);
+            return ([], false, reset is { } at && at > Now() ? at : null);
         }
+    }
+
+    /// <summary>r1 S4: when GitHub's rate limit (403/429 with no requests left, or Retry-After) lets RHI ask again, else null.</summary>
+    internal DateTimeOffset? RateLimitReset(HttpResponseMessage response)
+    {
+        if (response.StatusCode is not (System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.TooManyRequests)) return null;
+        if (response.Headers.RetryAfter?.Delta is { } delta) return Now() + delta;
+        if (response.Headers.TryGetValues("X-RateLimit-Remaining", out var remaining) && remaining.FirstOrDefault() == "0"
+            && response.Headers.TryGetValues("X-RateLimit-Reset", out var values)
+            && long.TryParse(values.FirstOrDefault(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var seconds))
+            return DateTimeOffset.FromUnixTimeSeconds(seconds);
+        return null;
     }
 
     /// <summary>
@@ -156,8 +212,13 @@ public sealed class LumaCatalogService
         foreach (var entry in wiki)
         {
             var key = NormalizeName(entry.Name);
+            // Upstream 2.9.6.10: a wiki name can carry a bracketed suffix the release zip lacks ("Metro Redux (2033 and Last
+            // Light)" and Luma-Metro_Redux.zip): the release build is that row's, not a second row.
+            var baseKey = NormalizeName(System.Text.RegularExpressions.Regex.Replace(entry.Name, @"\s*\([^)]*\)", "").Trim());
             wikiNames.Add(key);
-            merged.Add(string.IsNullOrWhiteSpace(entry.DownloadUrl) && entry.NexusUrl is null && byName.TryGetValue(key, out var release)
+            wikiNames.Add(baseKey);
+            merged.Add(string.IsNullOrWhiteSpace(entry.DownloadUrl) && entry.NexusUrl is null
+                       && (byName.TryGetValue(key, out var release) || byName.TryGetValue(baseKey, out release))
                 ? entry with { DownloadUrl = release.DownloadUrl }
                 : entry);
         }
@@ -205,7 +266,7 @@ public sealed class LumaCatalogService
         ArgumentNullException.ThrowIfNull(game);
         var key = ResolutionKey(game);
         lock (_resolutionLock)
-            if (_resolutionCache.TryGetValue(key, out var cached)) return cached;
+            if (!_provisional.Contains(key) && _resolutionCache.TryGetValue(key, out var cached)) return cached;
 
         string? mappedName = null;
         if (_manifest is not null)
@@ -238,7 +299,14 @@ public sealed class LumaCatalogService
             if (resolved is not null) break;
         }
 
-        lock (_resolutionLock) _resolutionCache[key] = resolved;
+        // #382: a match made from an incomplete catalogue (the release list could not be read) is provisional: the row
+        // still shows it, and the next lookup resolves it again.
+        var complete = CatalogueComplete;
+        lock (_resolutionLock)
+        {
+            _resolutionCache[key] = resolved;
+            if (complete) _provisional.Remove(key); else _provisional.Add(key);
+        }
         return resolved;
     }
 
@@ -314,6 +382,7 @@ public sealed class LumaCatalogService
             // Nexus about it checks it against LinkHosts.NexusMod first.
             string? downloadUrl = null;
             string? nexusUrl = null;
+            string? discordUrl = null;
             if (cells.Count > 2)
             {
                 foreach (var link in cells[2].SelectNodes(".//a[@href]") ?? Enumerable.Empty<HtmlNode>())
@@ -321,6 +390,7 @@ public sealed class LumaCatalogService
                     var href = HtmlEntity.DeEntitize(link.GetAttributeValue("href", "")).Trim();
                     if (!href.StartsWith("http", StringComparison.OrdinalIgnoreCase)) continue;
                     if (IsNexusLink(href)) nexusUrl ??= href;
+                    else if (IsDiscordLink(href)) discordUrl ??= href; // #356: a Discord thread is never the download
                     else downloadUrl ??= href;
                 }
             }
@@ -345,7 +415,7 @@ public sealed class LumaCatalogService
             }
             if (!string.IsNullOrWhiteSpace(anchor)) allAnchors.Add(anchor);
 
-            raw.Add((new LumaCatalogEntry(name, author, downloadUrl, status, specialNotes, null, nexusUrl), anchor));
+            raw.Add((new LumaCatalogEntry(name, author, downloadUrl, status, specialNotes, null, nexusUrl, discordUrl), anchor));
         }
 
         var result = new List<LumaCatalogEntry>(raw.Count);
@@ -460,6 +530,13 @@ public sealed class LumaCatalogService
         => Uri.TryCreate(href, UriKind.Absolute, out var uri)
            && (uri.Host.Equals("nexusmods.com", StringComparison.OrdinalIgnoreCase)
                || uri.Host.EndsWith(".nexusmods.com", StringComparison.OrdinalIgnoreCase));
+
+    // #356 (upstream 3423d2cd: any discord.com / discord.gg link): Discord's own sites.
+    private static bool IsDiscordLink(string href)
+        => Uri.TryCreate(href, UriKind.Absolute, out var uri)
+           && (uri.Host.Equals("discord.com", StringComparison.OrdinalIgnoreCase) || uri.Host.EndsWith(".discord.com", StringComparison.OrdinalIgnoreCase)
+               || uri.Host.Equals("discord.gg", StringComparison.OrdinalIgnoreCase) || uri.Host.Equals("discordapp.com", StringComparison.OrdinalIgnoreCase)
+               || uri.Host.EndsWith(".discordapp.com", StringComparison.OrdinalIgnoreCase));
 
     private static bool IsPositiveFlag(string? text)
         => (text ?? "").Contains("✅", StringComparison.Ordinal) ||

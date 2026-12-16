@@ -130,6 +130,10 @@ internal sealed partial class UpstreamManifestDocument
 
     [JsonPropertyName("componentUrls")]
     public Dictionary<string, string>? ComponentUrls { get; set; }
+
+    /// <summary>r1 C6: upstream's <c>featureFlags</c> (only <c>lumaStandalone</c> is read here).</summary>
+    [System.Text.Json.Serialization.JsonPropertyName("featureFlags")]
+    public UpstreamManifestFeatureFlags? FeatureFlags { get; set; }
 }
 
 
@@ -374,6 +378,10 @@ public sealed partial class UpstreamRhiManifestService
         return NullIfWhiteSpace(GetValueIgnoreCase(manifest.ComponentUrls, key.Trim()));
     }
 
+
+    /// <summary>r1 C6 (upstream FeatureFlags.LumaStandalone): Luma's standalone builds are out, so Settings shows the Luma card.</summary>
+    public async Task<bool> FetchLumaStandaloneFlagAsync(CancellationToken cancellationToken = default)
+        => (await FetchDocumentAsync(cancellationToken).ConfigureAwait(false)).FeatureFlags?.LumaStandalone == true;
 
     public async Task<IReadOnlyDictionary<string, string>> FetchLumaNameOverridesAsync(
         CancellationToken cancellationToken = default)
@@ -817,4 +825,11 @@ public sealed partial class UpstreamRhiManifestService
 
     private static string? NullIfWhiteSpace(string? value)
         => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+}
+
+/// <summary>r1 C6: upstream manifest <c>featureFlags</c> RHI Linux reads.</summary>
+public sealed class UpstreamManifestFeatureFlags
+{
+    [System.Text.Json.Serialization.JsonPropertyName("lumaStandalone")]
+    public bool? LumaStandalone { get; set; }
 }

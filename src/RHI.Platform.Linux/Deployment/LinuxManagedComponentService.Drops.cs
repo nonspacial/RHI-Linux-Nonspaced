@@ -87,6 +87,14 @@ public sealed partial class LinuxManagedComponentService
     {
         var guard = InstallGuard(game);
         if (guard is not null) return guard;
+        // r1 S2 (#355): with Install ReShade with Luma off, a dropped standalone build goes in alone too; an add-on build still
+        // gets ReShade first (Luma says it needs it, then the normal path runs).
+        if (LumaWithoutReShade(game))
+        {
+            var alone = await Track(game, ManagedComponentKind.LumaFramework, ComponentUpdateAction.Install,
+                () => _lumaFramework.InstallLocalPackageAsync(game, packagePath, cancellationToken, allowWithoutReShade: true)).ConfigureAwait(false);
+            if (alone.Message != LumaFrameworkDeploymentService.NeedsReShadeMessage) return alone;
+        }
         return await Track(game, ManagedComponentKind.LumaFramework, ComponentUpdateAction.Install, () => InstallWithManagedDependenciesAsync(
             game,
             ManagedComponentKind.LumaFramework,
@@ -94,6 +102,13 @@ public sealed partial class LinuxManagedComponentService
             () => _lumaFramework.InstallLocalPackageAsync(game, packagePath, cancellationToken),
             cancellationToken)).ConfigureAwait(false);
     }
+
+    /// <summary>#355: Install ReShade with Luma is off and the game has no RHI ReShade: Luma tries alone first.</summary>
+    private bool LumaWithoutReShade(DetectedGame game)
+        => _lumaFramework.InstallReShadeWithLuma?.Invoke() == false && _records.Find(game, ManagedComponentKind.ReShade) is null;
+
+    /// <summary>Test seam: the Luma service (its settings callbacks).</summary>
+    internal LumaFrameworkDeploymentService LumaFramework => _lumaFramework;
 
     /// <summary>#216: where dropped and watched archives get their private folders (RHI's cache; tests point it elsewhere).</summary>
     public string DroppedArchiveRoot { get; set; } = DroppedArchiveExtractor.DefaultRoot;

@@ -1818,7 +1818,8 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
         string displayName,
         bool installsTarget,
         IReadOnlyList<string>? indexedFiles,
-        IReadOnlyCollection<ManagedComponentKind>? alsoInstalled = null)
+        IReadOnlyCollection<ManagedComponentKind>? alsoInstalled = null,
+        bool catalogueMod = false)
     {
         if (ConfirmInstallWarningAsync is { } confirm)
         {
@@ -1831,7 +1832,7 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
                 return false;
             }
         }
-        return await InstallNotices.ConfirmBeforeInstallAsync(game, target, displayName, alsoInstalled); // Tune: its earlier installs
+        return await InstallNotices.ConfirmBeforeInstallAsync(game, target, displayName, alsoInstalled, catalogueMod); // Tune: its earlier installs
     }
 
     private IReadOnlyList<string>? ProbedFiles(DetectedGame game) => _session.CachedFiles(game);

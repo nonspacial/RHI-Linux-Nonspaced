@@ -31,8 +31,8 @@ public static class LinuxDesktopOpener
 
     internal static IReadOnlyList<ProcessStartInfo> BuildUriCandidates(Uri uri)
     {
-        if (uri.Scheme is not ("http" or "https"))
-            throw new ArgumentException("Only http/https links are allowed.", nameof(uri));
+        if (uri.Scheme is not ("http" or "https" or "discord"))
+            throw new ArgumentException("Only http/https links (and a Discord app link made from one) are allowed.", nameof(uri));
         var value = uri.AbsoluteUri;
         return
         [
@@ -44,34 +44,103 @@ public static class LinuxDesktopOpener
         ];
     }
 
+    /// <summary>
+    /// Opens a web link in the desktop's default app. #356 (upstream 2.9.6.10 <c>500d731f</c>): a Discord channel, thread
+    /// or invite link opens in the Discord app when the desktop has a <c>discord://</c> handler (<see cref="DiscordLinks"/>),
+    /// else in the browser, as every other link.
+    /// </summary>
     public static bool TryOpenUri(string url, out string? error)
     {
         error = null;
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var web) || web.Scheme is not ("http" or "https"))
         {
             error = UnsupportedLinkPrefix + url;
             return false;
         }
+        // r1 C3: a Discord link asks xdg-mime and waits for the app's handler: never on the caller's (UI) thread. It is
+        // handed to the background and reported as opened; a failure there is logged.
+        if (Network.DiscordLinks.TryToAppUri(url) is not null)
+        {
+            Background(() =>
+            {
+                if (!OpenTargets(UriTargets(url, DiscordAppRegistered), out var failed))
+                    RHI.Core.Services.AppLog.Warn("links", "A Discord link could not be opened: " + failed);
+            });
+            return true;
+        }
+        return OpenTargets([web], out error);
+    }
+
+    /// <summary>Test seams: where a Discord link is opened (a background task) and how the Discord handler is asked.</summary>
+    internal static Action<Action> Background { get; set; } = action => _ = Task.Run(action);
+    internal static Func<bool> DiscordAppRegistered { get; set; } = Network.DiscordLinks.IsAppRegistered;
+
+    /// <summary>r1 test seam: how a link's opener process starts (tests record it, so no browser or app ever opens).</summary>
+    internal static Func<ProcessStartInfo, Process?> StartProcess { get; set; } = Process.Start;
+
+    private static bool OpenTargets(IReadOnlyList<Uri> targets, out string? error)
+    {
+        error = null;
 
         Exception? lastError = null;
-        foreach (var startInfo in BuildUriCandidates(uri))
+        foreach (var uri in targets)
         {
-            try
+            foreach (var startInfo in BuildUriCandidates(uri))
             {
-                var process = Process.Start(startInfo);
-                if (process is not null)
+                // xdg-open hands discord:// to the handler and returns at once; a handler that fails says so by exiting
+                // non-zero, and the web link is tried next.
+                if (uri.Scheme == "discord")
                 {
-                    process.Dispose();
-                    return true;
+                    if (TryRunAndWait(startInfo, out var appError)) return true;
+                    lastError = appError ?? lastError;
+                    break;
                 }
-            }
-            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
-            {
-                lastError = ex;
+                try
+                {
+                    var process = StartProcess(startInfo);
+                    if (process is not null)
+                    {
+                        process.Dispose();
+                        return true;
+                    }
+                }
+                catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+                {
+                    lastError = ex;
+                }
             }
         }
         error = lastError?.Message ?? NoOpenerMessage;
         return false;
+    }
+
+    /// <summary>
+    /// What <see cref="TryOpenUri"/> opens, in order: nothing for a link that is not http(s); for a Discord page link, its
+    /// <c>discord://</c> link first when <paramref name="discordAppRegistered"/> (asked only for Discord links), then the
+    /// web link; any other link as it is.
+    /// </summary>
+    internal static IReadOnlyList<Uri> UriTargets(string url, Func<bool> discordAppRegistered)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")) return [];
+        return Network.DiscordLinks.TryToAppUri(url) is { } app && discordAppRegistered() ? [app, uri] : [uri];
+    }
+
+    private static bool TryRunAndWait(ProcessStartInfo startInfo, out Exception? error)
+    {
+        error = null;
+        try
+        {
+            using var process = StartProcess(startInfo);
+            if (process is null) return false;
+            // A handler that takes longer than this is taken as opened (Discord starting up).
+            if (!process.WaitForExit(5000)) return true;
+            return process.ExitCode == 0;
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            error = ex;
+            return false;
+        }
     }
 
     /// <summary>w14/extras-addons (#282): "Open DisplayCommander.ini" — the file in the desktop's default app for it.</summary>

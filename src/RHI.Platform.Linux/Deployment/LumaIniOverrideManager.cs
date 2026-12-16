@@ -41,7 +41,10 @@ internal static class LumaIniOverrideManager
             ["DisplayMode"] = "1"
         };
 
-    public static LumaIniOverrideState Apply(string binaryDirectory, LumaIniOverrideState? previousState = null)
+    /// <param name="extraValues">#355 (upstream 2.9.6.4): further [Luma] keys owned the same way: Settings' peak brightness as
+    /// <c>ScenePeakWhite</c> (shared with RenoDX).</param>
+    public static LumaIniOverrideState Apply(string binaryDirectory, LumaIniOverrideState? previousState = null,
+        IReadOnlyDictionary<string, string>? extraValues = null)
     {
         var iniPath = RenoDxIniOverrideManager.ResolveIniPath(binaryDirectory)
             ?? throw new InvalidOperationException("ReShade.ini is required before enabling Luma Framework.");
@@ -58,7 +61,7 @@ internal static class LumaIniOverrideManager
         var sectionCreated = previousState?.SectionCreatedByRhi == true;
         var changed = false;
 
-        foreach (var pair in RequestedValues)
+        foreach (var pair in RequestedValues.Concat(extraValues ?? new Dictionary<string, string>()))
         {
             var (sectionStart, sectionEnd) = FindSection(lines, SectionName);
             var keyIndex = sectionStart >= 0 ? FindKey(lines, sectionStart + 1, sectionEnd, pair.Key) : -1;

@@ -196,6 +196,29 @@ public sealed partial class RtxEncoreDeploymentServiceTests : IDisposable
         Assert.Equal(0, handler.Requests);
     }
 
+    // #355 r1 C2: standalone Luma is the game's dxgi.dll; RTX Encore never takes that name (nor keeps Luma as its .original).
+    [Fact]
+    public async Task DxgiHeldByStandaloneLuma_IsRefused_AndNotOffered()
+    {
+        var dxgi = Path.Combine(_bin, "dxgi.dll");
+        File.WriteAllText(dxgi, "Luma");
+        var luma = Record(ManagedComponentKind.LumaFramework, dxgi);
+        luma.Metadata["LumaFramework.Format"] = "standalone";
+        _records.Upsert(luma);
+        var handler = new EncoreHandler();
+        var service = Service(handler);
+
+        Assert.DoesNotContain("dxgi.dll", service.OfferedNames(_game));
+        _names.SetRtxEncore(_game, "dxgi.dll");
+        var result = await service.InstallAsync(_game);
+
+        Assert.False(result.Success);
+        Assert.Equal(RtxEncoreDeploymentService.NameHeldPrefix + "dxgi.dll", result.Message);
+        Assert.Equal(0, handler.Requests);
+        Assert.Equal("Luma", File.ReadAllText(dxgi));
+        Assert.False(File.Exists(dxgi + RtxEncoreDeploymentService.KeptSuffix));
+    }
+
     [Theory]
     [InlineData("native")]
     [InlineData("x86")]

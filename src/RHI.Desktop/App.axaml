@@ -305,6 +305,10 @@
     <Style Selector=":is(TextBlock).installedText">
       <Setter Property="Foreground" Value="{DynamicResource RhiInstalledBrush}"/>
     </Style>
+    <!-- #355: a row status shown in amber (RenoDX beside standalone Luma); after installedText, so it wins. -->
+    <Style Selector=":is(TextBlock).installedText.warningStatusText">
+      <Setter Property="Foreground" Value="{DynamicResource RhiWarningBrush}"/>
+    </Style>
     <Style Selector=":is(TextBlock).updateText">
       <Setter Property="Foreground" Value="{DynamicResource RhiUpdateBrush}"/>
     </Style>

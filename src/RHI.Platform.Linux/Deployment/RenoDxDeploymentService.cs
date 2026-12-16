@@ -21,7 +21,7 @@ public sealed record RenoDxCompatibilitySnapshot(
     IReadOnlyList<RenoDxCompatibilitySetting> Settings,
     string? Warning);
 
-public sealed class RenoDxDeploymentService
+public sealed partial class RenoDxDeploymentService
 {
     private readonly HttpClient _http;
     private readonly LinuxDeploymentRecordStore _records;
@@ -294,19 +294,24 @@ public sealed class RenoDxDeploymentService
             return ComponentOperationResult.Fail("Nenhum perfil RenoDX específico ou fallback genérico seguro foi encontrado para este jogo.");
 
         var url = mod.UrlFor(architecture);
-        // #286: the Source engine mod only works with its DXVK chain, which RHI Linux does not set up yet (owner test pending).
-        if (RenoDxSourceEngine.IsSourceAddonUrl(url))
-            return ComponentOperationResult.Fail(RenoDxSourceEngine.SetupNotYetMessage);
+        // #286: the Source engine mod goes in over the runner's own DXVK, with ReShade as the game's d3d9.dll (RenoDxSourceSetup).
+        var sourceMod = RenoDxSourceEngine.IsSourceAddonUrl(url);
+        if (sourceMod && SourceRefusal(game) is { } sourceRefusal)
+            return ComponentOperationResult.Fail(sourceRefusal);
         if (string.IsNullOrWhiteSpace(url))
             return ComponentOperationResult.Fail($"{mod.Name} does not publish a compatible {(architecture == PeArchitecture.X86 ? "32-bit" : "64-bit")} add-on.");
         // DEP-06: wiki, database, manifest and Unity links alike must be HTTPS on a trusted host; checked before any download.
         if (!DownloadPolicy.IsTrusted(url))
             return ComponentOperationResult.Fail(new UntrustedDownloadException(url, DownloadPolicy).Message);
         var fileName = Path.GetFileName(new Uri(url).LocalPath);
+        // #357 (upstream 2.9.5 77fba310): a zip snapshot installs the add-on inside it, with its runtime files.
+        var zipName = RenoDxZipPackage.IsZip(fileName) ? fileName : null;
+        if (zipName is not null) fileName = RenoDxZipPackage.AddonNameFor(zipName);
         var extension = Path.GetExtension(fileName);
         if ((!extension.Equals(".addon64", StringComparison.OrdinalIgnoreCase) && !extension.Equals(".addon32", StringComparison.OrdinalIgnoreCase))
             || fileName.IndexOfAny(['*', '?', '\\', ':']) >= 0 || fileName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
             return ComponentOperationResult.Fail("RenoDX catalog returned an unsupported file type.");
+        var batman = BatmanArkhamCitySetup.IsBatmanAddon(fileName);
 
         IReadOnlyDictionary<string, string> manifestIniOverrides = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (_upstreamManifest is not null)
@@ -338,6 +343,9 @@ public sealed class RenoDxDeploymentService
         // w10 follow-up D15: the hold's restart text before the foreign-file scan (as for a dropped add-on).
         if (await DeploymentScope.HoldRefusalAsync(_journal, game, ManagedComponentKind.RenoDX).ConfigureAwait(false) is { } held)
             return ComponentOperationResult.Fail(held);
+        // #286: Garry's Mod's other build gets its own install; a file RHI did not place there refuses before any download.
+        var (sourceSeconds, sourceSecondRefusal) = sourceMod ? PlanSourceSecond(game, architecture, existingRecord) : (Array.Empty<SourceSecondInstall>(), null);
+        if (sourceSecondRefusal is not null) return ComponentOperationResult.Fail(sourceSecondRefusal);
 
         var duplicates = new List<string>(); // #287: second downloads of this add-on ("renodx-x (1).addon64"), set aside below
         foreach (var existing in Directory.EnumerateFiles(deployDir, "renodx*.addon*", CaseInsensitiveTopLevel))
@@ -371,12 +379,39 @@ public sealed class RenoDxDeploymentService
         ControlUeSources? controlSources;
         UpstreamEngineIniTemplate? engineIniTemplate;
         LinuxDeployedFile? oldManagedFile = null;
+        // #357: a zip package's add-on and files, Batman: Arkham City's DLSS / FSR files and launcher settings.
+        RenoDxPackage? package = null;
+        BatmanArkhamCitySources? batmanSources = null;
+        (IReadOnlyList<(string Path, byte[] Original, byte[] Bytes)> Writes, IReadOnlyList<string> Notes) launcher = ([], []);
+        var packageStaging = Path.Combine(Path.GetTempPath(), $"rhi-renodx-package-{Guid.NewGuid():N}");
+        var extraPlacements = new List<(string Source, string Target, bool AllowUserChanges)>();
+        var batmanNotes = new List<string>();
         // #218: a UE-Extended install reads the game's UE-Extended database entry (upstream's priority over the manifest).
         var isUeExtended = ModAuthorCredit.IsUeExtendedUrl(url);
         var ueExtendedEntry = isUeExtended ? await FindUnrealEntryAsync(game, cancellationToken).ConfigureAwait(false) : null;
         try
         {
-            (cached, remoteStamp) = await DownloadAsync(url, fileName, cancellationToken).ConfigureAwait(false);
+            (cached, remoteStamp) = await DownloadAsync(url, zipName ?? fileName, cancellationToken).ConfigureAwait(false);
+            if (zipName is not null)
+            {
+                package = await RenoDxZipPackage.ExtractAsync(cached, zipName, packageStaging, architecture, cancellationToken).ConfigureAwait(false);
+                if (await PackageTargetsRefusalAsync(package, deployDir, existingRecord, extraPlacements, cancellationToken).ConfigureAwait(false) is { } packageRefusal)
+                    return ComponentOperationResult.Fail(packageRefusal);
+            }
+            if (batman)
+            {
+                batmanSources = await PrepareBatmanAsync(cancellationToken).ConfigureAwait(false);
+                batmanNotes.AddRange(batmanSources.Notes);
+                batmanNotes.AddRange(await PlanBatmanFilesAsync(batmanSources, deployDir, existingRecord, extraPlacements, cancellationToken).ConfigureAwait(false));
+                launcher = BatmanArkhamCitySetup.PlanLauncherSettings(BatmanArkhamCitySetup.ConfigFolder(game));
+                batmanNotes.AddRange(launcher.Notes);
+            }
+            // #286: the other build's ReShade and add-on, placed and recorded like the package's files.
+            foreach (var (second, secondReShade, secondAddon) in await StageSourceSecondAsync(sourceSeconds, cancellationToken).ConfigureAwait(false))
+            {
+                extraPlacements.Add((secondReShade, Path.Combine(second.Dir, RenoDxSourceSetup.ReShadeDll), false));
+                extraPlacements.Add((secondAddon, Path.Combine(second.Dir, second.AddonName), false));
+            }
             // Control UE (upstream 2.7.9): runs on a fresh install, which the UI confirms first, or on a reinstall/update of
             // an install that already carries the step. Its DLLs are fetched here, before any game file changes.
             previousControlState = ControlUePostInstallService.Deserialize(existingRecord);
@@ -397,191 +432,354 @@ public sealed class RenoDxDeploymentService
                     return ComponentOperationResult.Fail($"Managed RenoDX file was modified outside RHI and will not be replaced: {oldManagedFile.Path}");
             }
         }
+        catch (InvalidDataException ex) when (package is null && zipName is not null)
+        {
+            AppLog.Warn("renodx", $"RenoDX package refused for {game.Name}", ex);
+            TryDeleteStaging(packageStaging);
+            return ComponentOperationResult.Fail(ex.Message);
+        }
         catch (Exception ex)
         {
+            TryDeleteStaging(packageStaging);
             return ComponentOperationResult.Fail($"RenoDX install failed: {ex.Message}");
         }
-
-        var previousIniState = existingRecord is not null &&
-            existingRecord.Metadata.TryGetValue(RenoDxIniOverrideManager.MetadataKey, out var previousIniJson)
-            ? RenoDxIniOverrideManager.Deserialize(previousIniJson)
-            : null;
-        var previousEngineIniState = existingRecord is not null &&
-            existingRecord.Metadata.TryGetValue(UpstreamEngineIniFileManager.MetadataKey, out var previousEngineIniJson)
-                ? UpstreamEngineIniFileManager.Deserialize(previousEngineIniJson)
-                : null;
-        var peak = PeakNits?.Invoke() is { Applies: true } global ? global : null; // #182
-        // #217/#218: RenoDX's own Engine.ini keys (r.LUT.UpdateEveryFrame on Unreal games; UE-Extended's HDR keys), as the
-        // user's ⚙ choices, the database and the manifest allow. A RenoDX that is no longer UE-Extended takes its HDR keys out.
-        var hdrApplies = isUeExtended && RenoDxEngineIni.HdrApplies(game, ueExtendedEntry);
-        var engineKeysOn = EngineIniKeysFor(game, existingRecord, hdrApplies);
-        var engineKeysOff = isUeExtended ? NoGroups : HdrOnly;
-        var engineKeysState = RenoDxEngineIni.Read(existingRecord);
-        var engineKeysIni = engineKeysOn.Count > 0 ? RenoDxEngineIni.ResolvePath(game)
-            : engineKeysState?.Entries.Any(entry => engineKeysOff.Contains(entry.Group)) == true ? engineKeysState.IniPath : null;
-        var engineKeysSkipped = EngineKeysRefusal(ref engineKeysIni, engineKeysState); // review 2: optional, never fails RenoDX
-        // #218: UE-Extended's [renodx] native-HDR keys (missing ones only, as upstream; its database upgrade key forced).
-        var previousNative = RenoDxIniOverrideManager.Deserialize(existingRecord?.Metadata.GetValueOrDefault(RenoDxEngineIni.NativeHdrMetadataKey));
-        var nativeRequested = isUeExtended ? NativeHdrRequest(game, ueExtendedEntry, previousNative) : new Dictionary<string, string>();
-        var nativeCleanup = !isUeExtended && previousNative is not null;
-
-        // #205: one journaled operation on RenoDX's record — the add-on, its [renodx] keys, peak brightness, the Engine.ini
-        // template, RHI's earlier add-on under another name and the Control UE steps; the stamped record is the commit point.
-        var (opened, journalRefusal) = await DeploymentScope.BeginAsync(
-            _journal, "RenoDX install: " + game.Name, game, ManagedComponentKind.RenoDX, cancellationToken).ConfigureAwait(false);
-        if (journalRefusal is not null) return ComponentOperationResult.Fail(journalRefusal);
-        await using var scope = opened!;
-        var inis = new RenoDxIniTracking(scope);
-        var duplicatesNote = "";
-        RenoDxIniOverrideApplyResult iniApply;
-        Dictionary<string, RenoDxIniOverrideState> peakStates;
-        UpstreamEngineIniApplyResult engineIniApply = new(previousEngineIniState, 0, 0, null);
-        var controlNotes = new List<string>();
         try
         {
-            // Downloads and checks are done: from here on, Cancel is refused (a late cancel used to leave the add-on and its
-            // INI keys in place with no record).
-            cancellationToken = OperationCancellation.BeginWrites(cancellationToken);
-            // The INI files first, at the files a write through them replaces (a refused ReShade.ini link changes nothing).
-            if (RenoDxIniOverrideManager.ResolveIniPath(game.BinaryDirectory) is { } reshadeIni && File.Exists(reshadeIni)
-                && (requestedIniOverrides.Count > 0 || peak is not null || nativeRequested.Count > 0))
-                await inis.TrackReShadeIniAsync(reshadeIni, game.BinaryDirectory, game.InstallPath, cancellationToken).ConfigureAwait(false);
-            if (nativeCleanup && previousNative!.IniPath is { Length: > 0 } nativeIni && File.Exists(nativeIni))
-                await inis.TrackReShadeIniAsync(nativeIni, Path.GetDirectoryName(nativeIni) ?? nativeIni, game.InstallPath, cancellationToken).ConfigureAwait(false);
-            foreach (var engineIni in EngineIniPathsTouched(game, engineIniTemplate, previousEngineIniState))
-                await inis.TrackEngineIniAsync(engineIni, cancellationToken).ConfigureAwait(false);
-            await TrackEngineKeysAsync(inis, engineKeysIni, engineKeysState, cancellationToken).ConfigureAwait(false);
+            var addonSource = package?.AddonStaged ?? cached;
 
-            Directory.CreateDirectory(Path.GetDirectoryName(target) ?? throw new InvalidOperationException("RenoDX target directory is invalid."));
-            // The verified copy returns the hash of what it placed: no second read of the target.
-            var newHash = await scope.PlaceCopyAsync(cached, target, cancellationToken).ConfigureAwait(false);
-            var setAside = await SetAsideDuplicatesAsync(scope, duplicates, cancellationToken).ConfigureAwait(false);
-            // #218: the native-HDR keys first, then the manifest's [renodx] values (upstream's order: the manifest wins).
-            var nativeState = previousNative;
-            if (nativeRequested.Count > 0)
-                nativeState = RenoDxIniOverrideManager.Apply(game.BinaryDirectory, nativeRequested, previousNative, gameRoot: game.InstallPath).State;
-            else if (nativeCleanup)
-            {
-                RenoDxIniOverrideManager.Cleanup(previousNative, gameRoot: game.InstallPath);
-                nativeState = null;
-            }
-            iniApply = RenoDxIniOverrideManager.Apply(game.BinaryDirectory, requestedIniOverrides, previousIniState, gameRoot: game.InstallPath);
-            // #182: the global peak brightness into the chosen presets (kept where the user changed it since RHI's write).
-            peakStates = RenoDxPeakNits.Read(existingRecord);
-            if (peak is not null)
-                peakStates = RenoDxPeakNits.Apply(game.BinaryDirectory, game.InstallPath, peak.Nits, RenoDxPeakNits.GlobalSections(peak.Presets), peakStates, force: false,
-                    RenoDxPeakNits.KeySpellings([target])); // #354: the spelling the add-on just placed reads
-            if (engineIniTemplate is not null)
-            {
-                engineIniApply = UpstreamEngineIniFileManager.Apply(game, engineIniTemplate, previousEngineIniState);
-            }
-            else if (previousEngineIniState is not null)
-            {
-                UpstreamEngineIniFileManager.Cleanup(previousEngineIniState);
-                engineIniApply = new UpstreamEngineIniApplyResult(null, 0, 0, null);
-            }
-            if (engineKeysIni is not null)
-            {
-                engineKeysState = RenoDxEngineIni.ApplyOptional(engineKeysIni, engineKeysOn, engineKeysOff, engineKeysState, out var keysFailure);
-                engineKeysSkipped ??= keysFailure;
-            }
-            await inis.DeclareWrittenAsync(cancellationToken).ConfigureAwait(false);
+            var previousIniState = existingRecord is not null &&
+                existingRecord.Metadata.TryGetValue(RenoDxIniOverrideManager.MetadataKey, out var previousIniJson)
+                ? RenoDxIniOverrideManager.Deserialize(previousIniJson)
+                : null;
+            var previousEngineIniState = existingRecord is not null &&
+                existingRecord.Metadata.TryGetValue(UpstreamEngineIniFileManager.MetadataKey, out var previousEngineIniJson)
+                    ? UpstreamEngineIniFileManager.Deserialize(previousEngineIniJson)
+                    : null;
+            var peak = PeakNits?.Invoke() is { Applies: true } global ? global : null; // #182
+            // #217/#218: RenoDX's own Engine.ini keys (r.LUT.UpdateEveryFrame on Unreal games; UE-Extended's HDR keys), as the
+            // user's ⚙ choices, the database and the manifest allow. A RenoDX that is no longer UE-Extended takes its HDR keys out.
+            var hdrApplies = isUeExtended && RenoDxEngineIni.HdrApplies(game, ueExtendedEntry);
+            var engineKeysOn = EngineIniKeysFor(game, existingRecord, hdrApplies);
+            var engineKeysOff = isUeExtended ? NoGroups : HdrOnly;
+            var engineKeysState = RenoDxEngineIni.Read(existingRecord);
+            var engineKeysIni = engineKeysOn.Count > 0 ? RenoDxEngineIni.ResolvePath(game)
+                : engineKeysState?.Entries.Any(entry => engineKeysOff.Contains(entry.Group)) == true ? engineKeysState.IniPath : null;
+            var engineKeysSkipped = EngineKeysRefusal(ref engineKeysIni, engineKeysState); // review 2: optional, never fails RenoDX
+            // #218: UE-Extended's [renodx] native-HDR keys (missing ones only, as upstream; its database upgrade key forced).
+            var previousNative = RenoDxIniOverrideManager.Deserialize(existingRecord?.Metadata.GetValueOrDefault(RenoDxEngineIni.NativeHdrMetadataKey));
+            var nativeRequested = isUeExtended ? NativeHdrRequest(game, ueExtendedEntry, previousNative) : new Dictionary<string, string>();
+            var nativeCleanup = !isUeExtended && previousNative is not null;
 
-            // RHI's earlier add-on under another name goes before the commit point, so a rollback brings it back.
-            if (oldManagedFile is not null && File.Exists(oldManagedFile.Path))
-                await scope.DeleteAsync(oldManagedFile.Path, cancellationToken).ConfigureAwait(false);
-
-            // Put the previous Control UE changes back first, then apply afresh, so the first pre-RHI state stays the restore
-            // point; a file the user changed since (DLSS version, HDR preset) is left as they set it and not applied again
-            // (#124). Every file either step may change is tracked in this operation first (#205): one undo for all of it.
-            var controlState = previousControlState;
-            if (previousControlState is not null || controlSources is not null)
+            // #205: one journaled operation on RenoDX's record — the add-on, its [renodx] keys, peak brightness, the Engine.ini
+            // template, RHI's earlier add-on under another name and the Control UE steps; the stamped record is the commit point.
+            var (opened, journalRefusal) = await DeploymentScope.BeginAsync(
+                _journal, "RenoDX install: " + game.Name, game, ManagedComponentKind.RenoDX, cancellationToken).ConfigureAwait(false);
+            if (journalRefusal is not null) return ComponentOperationResult.Fail(journalRefusal);
+            await using var scope = opened!;
+            var inis = new RenoDxIniTracking(scope);
+            var duplicatesNote = "";
+            RenoDxIniOverrideApplyResult iniApply;
+            Dictionary<string, RenoDxIniOverrideState> peakStates;
+            UpstreamEngineIniApplyResult engineIniApply = new(previousEngineIniState, 0, 0, null);
+            var controlNotes = new List<string>();
+            try
             {
-                var controlPaths = await ControlUePostInstallService.TrackAsync(
-                    scope, game, game.BinaryDirectory, previousControlState, controlSources, cancellationToken).ConfigureAwait(false);
-                IReadOnlySet<string>? controlKeptUserChanges = null;
-                if (previousControlState is not null)
-                {
-                    var restored = await _controlUe.RestoreAsync(previousControlState, InsideOperation).ConfigureAwait(false);
-                    controlState = restored.Remaining;
-                    controlKeptUserChanges = restored.KeptUserChanges;
-                    if (restored.Remaining is not null) controlNotes.AddRange(restored.Notes);
-                }
-                if (controlSources is not null && controlState is null)
-                {
-                    var applied = await _controlUe.ApplyAsync(game, game.BinaryDirectory, controlSources, controlKeptUserChanges, InsideOperation).ConfigureAwait(false);
-                    controlState = applied.State;
-                    controlNotes.AddRange(applied.Notes);
-                }
-                await ControlUePostInstallService.DeclareWrittenAsync(scope, controlPaths, cancellationToken).ConfigureAwait(false);
-            }
+                // Downloads and checks are done: from here on, Cancel is refused (a late cancel used to leave the add-on and its
+                // INI keys in place with no record).
+                cancellationToken = OperationCancellation.BeginWrites(cancellationToken);
+                // The INI files first, at the files a write through them replaces (a refused ReShade.ini link changes nothing).
+                if (RenoDxIniOverrideManager.ResolveIniPath(game.BinaryDirectory) is { } reshadeIni && File.Exists(reshadeIni)
+                    && (requestedIniOverrides.Count > 0 || peak is not null || nativeRequested.Count > 0 || sourceMod))
+                    await inis.TrackReShadeIniAsync(reshadeIni, game.BinaryDirectory, game.InstallPath, cancellationToken).ConfigureAwait(false);
+                if (nativeCleanup && previousNative!.IniPath is { Length: > 0 } nativeIni && File.Exists(nativeIni))
+                    await inis.TrackReShadeIniAsync(nativeIni, Path.GetDirectoryName(nativeIni) ?? nativeIni, game.InstallPath, cancellationToken).ConfigureAwait(false);
+                foreach (var engineIni in EngineIniPathsTouched(game, engineIniTemplate, previousEngineIniState))
+                    await inis.TrackEngineIniAsync(engineIni, cancellationToken).ConfigureAwait(false);
+                await TrackEngineKeysAsync(inis, engineKeysIni, engineKeysState, cancellationToken).ConfigureAwait(false);
 
-            var record = new LinuxDeploymentRecord
-            {
-                GameKey = LinuxDeploymentRecordStore.GameKey(game),
-                GameName = game.Name,
-                Component = ManagedComponentKind.RenoDX,
-                BinaryDirectory = game.BinaryDirectory,
-                SourceUrl = url,
-                Version = mod.Name,
-                InstalledAtUtc = DateTime.UtcNow,
-                Files =
-                [
-                    new LinuxDeployedFile
+                Directory.CreateDirectory(Path.GetDirectoryName(target) ?? throw new InvalidOperationException("RenoDX target directory is invalid."));
+                // The verified copy returns the hash of what it placed: no second read of the target.
+                var newHash = await scope.PlaceCopyAsync(addonSource, target, cancellationToken).ConfigureAwait(false);
+                // #357: the package's files and Arkham City's DLSS / FSR files beside the add-on, then the launcher settings.
+                var extraFiles = new List<LinuxDeployedFile>();
+                foreach (var (source, extraTarget, allowUserChanges) in extraPlacements)
+                    extraFiles.Add(new LinuxDeployedFile
                     {
-                        Path = target,
+                        Path = extraTarget,
                         ExistedBeforeInstall = false,
-                        Sha256 = newHash
-                    }
-                ]
-            };
-            if (remoteStamp is not null)
-                record.Metadata[RemoteStampMetadataKey] = remoteStamp.Serialize();
-            record.Metadata[AddonVersionMetadataKey] = ReadAddonVersion(cached);
-            if (iniApply.State is not null)
-                record.Metadata[RenoDxIniOverrideManager.MetadataKey] = RenoDxIniOverrideManager.Serialize(iniApply.State);
-            if (engineIniApply.State is not null)
-                record.Metadata[UpstreamEngineIniFileManager.MetadataKey] = UpstreamEngineIniFileManager.Serialize(engineIniApply.State);
-            if (controlState is not null)
-                record.Metadata[ControlUePostInstallService.MetadataKey] = ControlUePostInstallService.Serialize(controlState);
-            // Control UE frame generation's FgSlHdr10 (#136) stays owned across updates, so removal can still put it back.
-            if (existingRecord?.Metadata.GetValueOrDefault(ControlUeFrameGenerationService.HdrMetadataKey) is { Length: > 0 } fgHdrState)
-                record.Metadata[ControlUeFrameGenerationService.HdrMetadataKey] = fgHdrState;
-            if (peakStates.Count > 0) record.Metadata[RenoDxPeakNits.MetadataKey] = RenoDxPeakNits.Serialize(peakStates); // #182
-            if ((ueExtendedChoice ?? existingRecord?.Metadata.GetValueOrDefault(UeExtendedMetadataKey)) is { Length: > 0 } ueChoice)
-                record.Metadata[UeExtendedMetadataKey] = ueChoice; // #182: the UE-Extended choice stays across updates; a new one is saved here, in the update's own record
-            CarryEngineIniKeys(existingRecord, record, engineKeysState); // #217: the ⚙ choices stay, the keys stay owned
-            if (hdrApplies) record.Metadata[RenoDxEngineIni.HdrAppliesMetadataKey] = "1"; // #218: the ⚙ offers the HDR row
-            if (nativeState is not null) record.Metadata[RenoDxEngineIni.NativeHdrMetadataKey] = RenoDxIniOverrideManager.Serialize(nativeState);
-            RecordSetAside(existingRecord, record, setAside);
-            duplicatesNote = DuplicatesNote(setAside);
-            // The commit point: nothing above survives without this record (the rollback, or the next start, undoes it all).
-            _records.Upsert(scope.Stamp(record));
-        }
-        catch (Exception ex)
-        {
-            var rollback = await scope.RollbackAsync().ConfigureAwait(false);
-            // #204 (w8 integration): the stamped record landed and then the save reported an error: finished as committed.
-            if (rollback.Committed) return DeploymentScope.Landed("RenoDX" + EngineKeysNote(engineKeysSkipped), false, target);
-            if (rollback.RolledBack) inis.RestoreModesAfterRollback();
-            return ComponentOperationResult.Fail($"RenoDX install failed: {ex.Message}{DeploymentScope.RollbackNote(rollback)}");
-        }
-        await scope.CommitAsync().ConfigureAwait(false);
+                        // A source that is the target itself is RHI's earlier copy, kept as it is (#357).
+                        Sha256 = PathsEqual(source, extraTarget)
+                            ? await FileHash.Sha256HexAsync(extraTarget, CancellationToken.None).ConfigureAwait(false)
+                            : await scope.PlaceCopyAsync(source, extraTarget, cancellationToken).ConfigureAwait(false),
+                        AllowUserChanges = allowUserChanges
+                    });
+                // r1 S3: each launcher file's new bytes are declared before they are written (a crash in between is undone at the
+                // next start); r1 C5: the bytes from before go on the record, the earliest kept across updates.
+                var launcherState = BatmanArkhamCitySetup.ReadLauncherState(existingRecord).ToList();
+                foreach (var (launcherFile, original, bytes) in launcher.Writes)
+                {
+                    await RecordedFileSteps.WriteUserFileAsync(scope, launcherFile, bytes);
+                    AfterLauncherWriteForTesting?.Invoke(launcherFile);
+                    var kept = launcherState.FindIndex(state => state.Path == launcherFile);
+                    // Sol r2 C5: bytes the user changed since RHI's last write stay theirs through this reinstall (removal leaves the file).
+                    var userChanged = kept >= 0 && (launcherState[kept].UserChanged || !FileHash.HexEquals(FileHash.Sha256HexOf(original), launcherState[kept].Written));
+                    var entry = new BatmanArkhamCitySetup.LauncherFileState(launcherFile,
+                        kept >= 0 ? launcherState[kept].Original : Convert.ToBase64String(original), FileHash.Sha256HexOf(bytes), userChanged);
+                    if (kept >= 0) launcherState[kept] = entry; else launcherState.Add(entry);
+                }
+                var setAside = await SetAsideDuplicatesAsync(scope, duplicates, cancellationToken).ConfigureAwait(false);
+                // #218: the native-HDR keys first, then the manifest's [renodx] values (upstream's order: the manifest wins).
+                var nativeState = previousNative;
+                if (nativeRequested.Count > 0)
+                    nativeState = RenoDxIniOverrideManager.Apply(game.BinaryDirectory, nativeRequested, previousNative, gameRoot: game.InstallPath).State;
+                else if (nativeCleanup)
+                {
+                    RenoDxIniOverrideManager.Cleanup(previousNative, gameRoot: game.InstallPath);
+                    nativeState = null;
+                }
+                iniApply = RenoDxIniOverrideManager.Apply(game.BinaryDirectory, requestedIniOverrides, previousIniState, gameRoot: game.InstallPath);
+                // #182: the global peak brightness into the chosen presets (kept where the user changed it since RHI's write).
+                peakStates = RenoDxPeakNits.Read(existingRecord);
+                if (peak is not null)
+                    peakStates = RenoDxPeakNits.Apply(game.BinaryDirectory, game.InstallPath, peak.Nits, RenoDxPeakNits.GlobalSections(peak.Presets), peakStates, force: false,
+                        RenoDxPeakNits.KeySpellings([target])); // #354: the spelling the add-on just placed reads
+                if (engineIniTemplate is not null)
+                {
+                    engineIniApply = UpstreamEngineIniFileManager.Apply(game, engineIniTemplate, previousEngineIniState);
+                }
+                else if (previousEngineIniState is not null)
+                {
+                    UpstreamEngineIniFileManager.Cleanup(previousEngineIniState);
+                    engineIniApply = new UpstreamEngineIniApplyResult(null, 0, 0, null);
+                }
+                if (engineKeysIni is not null)
+                {
+                    engineKeysState = RenoDxEngineIni.ApplyOptional(engineKeysIni, engineKeysOn, engineKeysOff, engineKeysState, out var keysFailure);
+                    engineKeysSkipped ??= keysFailure;
+                }
+                // #286: reshade.ini's Disable=1, ReShade2.ini, dxvk.conf and the other build's configs.
+                var sourceApplied = sourceMod ? await ApplySourceSetupAsync(scope, game, existingRecord, sourceSeconds).ConfigureAwait(false) : default;
+                await inis.DeclareWrittenAsync(cancellationToken).ConfigureAwait(false);
 
-        var iniSummary = iniApply.AppliedCount > 0
-            ? unityUpgrades.Count > 0
-                ? $" · {iniApply.AppliedCount} [renodx] override(s) applied (RHI Unity database / manifest)"
-                : $" · {iniApply.AppliedCount} manifest [renodx] override(s) applied"
-            : iniApply.PreservedUserEdits > 0
-                ? $" · {iniApply.PreservedUserEdits} user-edited [renodx] override(s) preserved"
-                : "";
-        var engineIniSummary = engineIniApply.AppliedCount > 0
-            ? $" · {engineIniApply.AppliedCount} upstream Engine.ini template key(s) applied from {game.EngineIniFileOverride}"
-            : engineIniApply.PreservedUserEdits > 0
-                ? $" · {engineIniApply.PreservedUserEdits} user-edited Engine.ini key(s) preserved"
-                : "";
-        var controlSummary = controlNotes.Count > 0 ? $" · Control UE: {string.Join(" ", controlNotes)}" : "";
-        return ComponentOperationResult.Ok($"RenoDX installed: {mod.Name} → {target}{iniSummary}{engineIniSummary}{controlSummary}{EngineKeysNote(engineKeysSkipped)}{duplicatesNote}", target);
+                // RHI's earlier add-on under another name goes before the commit point, so a rollback brings it back.
+                if (oldManagedFile is not null && File.Exists(oldManagedFile.Path))
+                    await scope.DeleteAsync(oldManagedFile.Path, cancellationToken).ConfigureAwait(false);
+                // #357: files of the earlier package (or Arkham City step) this install no longer places. One the user changed
+                // since (a DLSS version picked in the DLSS panel) is theirs and stays.
+                foreach (var old in existingRecord?.Files ?? [])
+                {
+                    // The earlier add-on is found by its path (it went above, under another name), never by its place.
+                    if ((managedOldPath is not null && PathsEqual(old.Path, managedOldPath)) || extraFiles.Any(file => PathsEqual(file.Path, old.Path)) || PathsEqual(old.Path, target)
+                        || !File.Exists(old.Path)) continue;
+                    if (old.AllowUserChanges && await RecordedFileSteps.ChangedSinceAsync(old))
+                        continue;
+                    await scope.DeleteAsync(old.Path, cancellationToken).ConfigureAwait(false);
+                }
+
+                // Put the previous Control UE changes back first, then apply afresh, so the first pre-RHI state stays the restore
+                // point; a file the user changed since (DLSS version, HDR preset) is left as they set it and not applied again
+                // (#124). Every file either step may change is tracked in this operation first (#205): one undo for all of it.
+                var controlState = previousControlState;
+                if (previousControlState is not null || controlSources is not null)
+                {
+                    var controlPaths = await ControlUePostInstallService.TrackAsync(
+                        scope, game, game.BinaryDirectory, previousControlState, controlSources, cancellationToken).ConfigureAwait(false);
+                    IReadOnlySet<string>? controlKeptUserChanges = null;
+                    if (previousControlState is not null)
+                    {
+                        var restored = await _controlUe.RestoreAsync(previousControlState, InsideOperation).ConfigureAwait(false);
+                        controlState = restored.Remaining;
+                        controlKeptUserChanges = restored.KeptUserChanges;
+                        if (restored.Remaining is not null) controlNotes.AddRange(restored.Notes);
+                    }
+                    if (controlSources is not null && controlState is null)
+                    {
+                        var applied = await _controlUe.ApplyAsync(game, game.BinaryDirectory, controlSources, controlKeptUserChanges, InsideOperation).ConfigureAwait(false);
+                        controlState = applied.State;
+                        controlNotes.AddRange(applied.Notes);
+                    }
+                    await ControlUePostInstallService.DeclareWrittenAsync(scope, controlPaths, cancellationToken).ConfigureAwait(false);
+                }
+
+                var record = new LinuxDeploymentRecord
+                {
+                    GameKey = LinuxDeploymentRecordStore.GameKey(game),
+                    GameName = game.Name,
+                    Component = ManagedComponentKind.RenoDX,
+                    BinaryDirectory = game.BinaryDirectory,
+                    SourceUrl = url,
+                    Version = mod.Name,
+                    InstalledAtUtc = DateTime.UtcNow,
+                    Files =
+                    [
+                        new LinuxDeployedFile
+                        {
+                            Path = target,
+                            ExistedBeforeInstall = false,
+                            Sha256 = newHash
+                        },
+                        .. extraFiles
+                    ]
+                };
+                if (remoteStamp is not null)
+                    record.Metadata[RemoteStampMetadataKey] = remoteStamp.Serialize();
+                record.Metadata[AddonVersionMetadataKey] = ReadAddonVersion(addonSource);
+                if (zipName is not null) record.Metadata[PackageMetadataKey] = zipName;
+                if (batman) record.Metadata[BatmanArkhamCitySetup.MetadataKey] = "1";
+                // r1 C7: each AMD file this install placed is named as a download of the record (download-trust.md).
+                foreach (var (amdFile, amdDownload) in batmanSources?.AmdDownloads ?? new Dictionary<AmdFidelityFxFile, VerifiedDownload>())
+                    if (BatmanArkhamCitySetup.AmdParts.FirstOrDefault(part => part.Name == amdFile.Name) is { Part: { } partName }
+                        && extraFiles.Any(file => Path.GetFileName(file.Path) == amdFile.Name))
+                        amdDownload.RecordIn(record.Metadata, partName);
+                if (launcherState.Count > 0) record.Metadata[BatmanArkhamCitySetup.LauncherMetadataKey] = System.Text.Json.JsonSerializer.Serialize(launcherState);
+                if (iniApply.State is not null)
+                    record.Metadata[RenoDxIniOverrideManager.MetadataKey] = RenoDxIniOverrideManager.Serialize(iniApply.State);
+                if (engineIniApply.State is not null)
+                    record.Metadata[UpstreamEngineIniFileManager.MetadataKey] = UpstreamEngineIniFileManager.Serialize(engineIniApply.State);
+                if (controlState is not null)
+                    record.Metadata[ControlUePostInstallService.MetadataKey] = ControlUePostInstallService.Serialize(controlState);
+                // Control UE frame generation's FgSlHdr10 (#136) stays owned across updates, so removal can still put it back.
+                if (existingRecord?.Metadata.GetValueOrDefault(ControlUeFrameGenerationService.HdrMetadataKey) is { Length: > 0 } fgHdrState)
+                    record.Metadata[ControlUeFrameGenerationService.HdrMetadataKey] = fgHdrState;
+                if (peakStates.Count > 0) record.Metadata[RenoDxPeakNits.MetadataKey] = RenoDxPeakNits.Serialize(peakStates); // #182
+                if ((ueExtendedChoice ?? existingRecord?.Metadata.GetValueOrDefault(UeExtendedMetadataKey)) is { Length: > 0 } ueChoice)
+                    record.Metadata[UeExtendedMetadataKey] = ueChoice; // #182: the UE-Extended choice stays across updates; a new one is saved here, in the update's own record
+                CarryEngineIniKeys(existingRecord, record, engineKeysState); // #217: the ⚙ choices stay, the keys stay owned
+                if (hdrApplies) record.Metadata[RenoDxEngineIni.HdrAppliesMetadataKey] = "1"; // #218: the ⚙ offers the HDR row
+                if (nativeState is not null) record.Metadata[RenoDxEngineIni.NativeHdrMetadataKey] = RenoDxIniOverrideManager.Serialize(nativeState);
+                // Sol r2 S7: who added -insecure stays known through updates.
+                if (existingRecord?.Metadata.GetValueOrDefault(SourceLaunchArgMetadataKey) is { Length: > 0 } launchArgAdded)
+                    record.Metadata[SourceLaunchArgMetadataKey] = launchArgAdded;
+                if (sourceMod)
+                {
+                    if (sourceApplied.Disable is not null) record.Metadata[SourceDisableMetadataKey] = RenoDxIniOverrideManager.Serialize(sourceApplied.Disable);
+                    record.Metadata[SourceSetupMetadataKey] = System.Text.Json.JsonSerializer.Serialize(sourceApplied.Setup);
+                }
+                else // a Source setup from before stays owned, so removal can still take it back
+                    foreach (var key in new[] { SourceDisableMetadataKey, SourceSetupMetadataKey })
+                        if (existingRecord?.Metadata.GetValueOrDefault(key) is { Length: > 0 } kept) record.Metadata[key] = kept;
+                RecordSetAside(existingRecord, record, setAside);
+                duplicatesNote = DuplicatesNote(setAside);
+                // The commit point: nothing above survives without this record (the rollback, or the next start, undoes it all).
+                _records.Upsert(scope.Stamp(record));
+            }
+            catch (Exception ex)
+            {
+                var rollback = await scope.RollbackAsync().ConfigureAwait(false);
+                // #204 (w8 integration): the stamped record landed and then the save reported an error: finished as committed.
+                if (rollback.Committed) return DeploymentScope.Landed("RenoDX" + EngineKeysNote(engineKeysSkipped), false, target);
+                if (rollback.RolledBack) inis.RestoreModesAfterRollback();
+                return ComponentOperationResult.Fail($"RenoDX install failed: {ex.Message}{DeploymentScope.RollbackNote(rollback)}");
+            }
+            await scope.CommitAsync().ConfigureAwait(false);
+
+            var iniSummary = iniApply.AppliedCount > 0
+                ? unityUpgrades.Count > 0
+                    ? $" · {iniApply.AppliedCount} [renodx] override(s) applied (RHI Unity database / manifest)"
+                    : $" · {iniApply.AppliedCount} manifest [renodx] override(s) applied"
+                : iniApply.PreservedUserEdits > 0
+                    ? $" · {iniApply.PreservedUserEdits} user-edited [renodx] override(s) preserved"
+                    : "";
+            var engineIniSummary = engineIniApply.AppliedCount > 0
+                ? $" · {engineIniApply.AppliedCount} upstream Engine.ini template key(s) applied from {game.EngineIniFileOverride}"
+                : engineIniApply.PreservedUserEdits > 0
+                    ? $" · {engineIniApply.PreservedUserEdits} user-edited Engine.ini key(s) preserved"
+                    : "";
+            var controlSummary = controlNotes.Count > 0 ? $" · Control UE: {string.Join(" ", controlNotes)}" : "";
+            var batmanSummary = batmanNotes.Count > 0 ? " · " + string.Join(" ", batmanNotes) : "";
+            return ComponentOperationResult.Ok($"RenoDX installed: {mod.Name} → {target}{iniSummary}{engineIniSummary}{controlSummary}{EngineKeysNote(engineKeysSkipped)}{duplicatesNote}{batmanSummary}", target);
+        }
+        finally
+        {
+            TryDeleteStaging(packageStaging);
+        }
+    }
+
+    /// <summary>r1 S3 test seam: runs right after a launcher file was written (a crash there).</summary>
+    internal Action<string>? AfterLauncherWriteForTesting { get; set; }
+
+    /// <summary>#357: the zip package a RenoDX install came from (its file name).</summary>
+    public const string PackageMetadataKey = "RenoDX.Package";
+
+    private static void TryDeleteStaging(string folder)
+    {
+        try { if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { AppLog.Warn("renodx", $"Staging folder could not be removed: {folder}", ex); }
+    }
+
+    // Fixed messages, values last (PT-BR presentation pairs in UiLocalizationService).
+    public const string PackageFileTakenPrefix = "RenoDX install refused: a file RHI Linux does not own is where this mod's package puts one of its files. Move or remove it, then install again: ";
+    public const string PackageSubfolderPrefix = "This RenoDX package puts files in a subfolder, which RHI Linux does not place: ";
+
+    /// <summary>
+    /// #357: where each file of a zip package goes, checked before any change: a file there that RenoDX's record does not
+    /// own refuses the install (the add-on's own rule), as does one that changed since RHI placed it. Files go beside the
+    /// add-on; a package with subfolders is refused (Linux: upstream keeps the zip's paths; no RenoDX package has any).
+    /// </summary>
+    private static async Task<string?> PackageTargetsRefusalAsync(RenoDxPackage package, string deployDir, LinuxDeploymentRecord? existing,
+        List<(string Source, string Target, bool AllowUserChanges)> placements, CancellationToken cancellationToken)
+    {
+        foreach (var file in package.Extras)
+        {
+            if (file.RelativePath.Contains(Path.DirectorySeparatorChar)) return PackageSubfolderPrefix + file.RelativePath;
+            var target = Path.Combine(deployDir, file.RelativePath);
+            if (await OwnedTargetRefusalAsync(target, existing, cancellationToken).ConfigureAwait(false) is { } refusal) return refusal;
+            placements.Add((file.StagedPath, target, false));
+        }
+        return null;
+    }
+
+    // A file at the target (any case) is replaced only when RenoDX's record owns it and it is unchanged since.
+    private static async Task<string?> OwnedTargetRefusalAsync(string target, LinuxDeploymentRecord? existing, CancellationToken cancellationToken)
+    {
+        foreach (var sameName in Directory.EnumerateFiles(Path.GetDirectoryName(target)!, "*", CaseInsensitiveTopLevel)
+                     .Where(path => Path.GetFileName(path).Equals(Path.GetFileName(target), StringComparison.OrdinalIgnoreCase)))
+        {
+            var owned = existing?.Files.FirstOrDefault(file => PathsEqual(file.Path, sameName));
+            if (owned is null) return PackageFileTakenPrefix + sameName;
+            if (!string.Equals(await FileHash.Sha256HexAsync(sameName, cancellationToken).ConfigureAwait(false), owned.Sha256, StringComparison.OrdinalIgnoreCase))
+                return $"Managed RenoDX file was modified outside RHI and will not be replaced: {sameName}";
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// #357: where Arkham City's DLSS and FSR files go (beside the helper). Upstream's rule: a file there that RHI did not
+    /// place is the user's and is kept (named); RHI's own copy is replaced. The DLSS file stays the user's once they change it
+    /// (a version picked in the DLSS panel): it is not replaced, and removal leaves it.
+    /// </summary>
+    private async Task<IReadOnlyList<string>> PlanBatmanFilesAsync(BatmanArkhamCitySources sources, string deployDir, LinuxDeploymentRecord? existing,
+        List<(string Source, string Target, bool AllowUserChanges)> placements, CancellationToken cancellationToken)
+    {
+        var notes = new List<string>();
+        var names = new List<(string? Source, string Name)> { (sources.Dlss?.Path, BatmanArkhamCitySetup.DlssName) };
+        foreach (var file in AmdFiles) names.Add((sources.Amd.TryGetValue(file, out var path) ? path : null, file.Name));
+        foreach (var (source, name) in names)
+        {
+            var target = Path.Combine(deployDir, name);
+            var there = Directory.EnumerateFiles(deployDir, "*", CaseInsensitiveTopLevel)
+                .FirstOrDefault(path => Path.GetFileName(path).Equals(name, StringComparison.OrdinalIgnoreCase));
+            if (there is not null)
+            {
+                var owned = existing?.Files.FirstOrDefault(file => PathsEqual(file.Path, there));
+                var unchanged = owned is not null
+                    && string.Equals(await FileHash.Sha256HexAsync(there, cancellationToken).ConfigureAwait(false), owned.Sha256, StringComparison.OrdinalIgnoreCase);
+                if (!unchanged)
+                {
+                    if (source is not null) notes.Add(BatmanArkhamCitySetup.KeptUserFilePrefix + there);
+                    continue;
+                }
+                target = there;
+            }
+            // Not to be had this time (no DLSS, AMD's server down): RHI's earlier copy stays as it is, still RHI's.
+            if (source is null)
+            {
+                if (there is not null) placements.Add((target, target, true));
+                continue;
+            }
+            placements.Add((source, target, true));
+        }
+        return notes;
     }
 
     // ── #217: RenoDX's own Engine.ini keys ─────────────────────────────────────────────────────────────────────────
@@ -1220,8 +1418,8 @@ public sealed class RenoDxDeploymentService
 
     /// <summary>The ReShade.ini files RenoDX's removal cleans (each once, those that exist).</summary>
     private static IEnumerable<string> ReShadeInisToClean(RenoDxIniOverrideState? iniState, RenoDxIniOverrideState? fgHdrState,
-        RenoDxIniOverrideState? nativeState, IReadOnlyDictionary<string, RenoDxIniOverrideState> peakStates)
-        => new[] { iniState?.IniPath, fgHdrState?.IniPath, nativeState?.IniPath }.Concat(peakStates.Values.Select(state => state.IniPath))
+        RenoDxIniOverrideState? nativeState, IReadOnlyDictionary<string, RenoDxIniOverrideState> peakStates, RenoDxIniOverrideState? sourceDisable)
+        => new[] { iniState?.IniPath, fgHdrState?.IniPath, nativeState?.IniPath, sourceDisable?.IniPath }.Concat(peakStates.Values.Select(state => state.IniPath))
             .Where(path => !string.IsNullOrWhiteSpace(path) && File.Exists(path)).Distinct(StringComparer.Ordinal).Select(path => path!);
 
     /// <summary>
@@ -1232,7 +1430,8 @@ public sealed class RenoDxDeploymentService
     {
         RenoDxIniOverrideState? State(string key) => record.Metadata.TryGetValue(key, out var json) ? RenoDxIniOverrideManager.Deserialize(json) : null;
         var inis = ReShadeInisToClean(State(RenoDxIniOverrideManager.MetadataKey), State(ControlUeFrameGenerationService.HdrMetadataKey),
-            RenoDxIniOverrideManager.Deserialize(record.Metadata.GetValueOrDefault(RenoDxEngineIni.NativeHdrMetadataKey)), RenoDxPeakNits.Read(record));
+            RenoDxIniOverrideManager.Deserialize(record.Metadata.GetValueOrDefault(RenoDxEngineIni.NativeHdrMetadataKey)), RenoDxPeakNits.Read(record),
+            SourceDisableState(record));
         foreach (var ini in inis)
             if (RemovalPreflight.LinkRefusal(() => ReShadeIniManager.ResolveWriteTarget(ini, Path.GetDirectoryName(ini) ?? ini, game.InstallPath)) is { } refused)
                 return refused;
@@ -1261,10 +1460,11 @@ public sealed class RenoDxDeploymentService
             return ComponentOperationResult.Fail("RenoDX was detected, but it is not managed by RHI Linux. Removal is locked to protect the external installation.");
         try
         {
-            // Fail closed before any INI/file teardown if a managed binary changed outside RHI.
+            // Fail closed before any INI/file teardown if a managed binary changed outside RHI. #357: a file the user may
+            // change (Arkham City's DLSS / FSR files) is left in place once changed instead.
             foreach (var file in record.Files)
             {
-                if (!File.Exists(file.Path)) continue;
+                if (!File.Exists(file.Path) || file.AllowUserChanges) continue;
                 var current = await FileHash.Sha256HexAsync(file.Path, cancellationToken).ConfigureAwait(false);
                 if (!string.Equals(current, file.Sha256, StringComparison.OrdinalIgnoreCase))
                     return ComponentOperationResult.Fail($"Protected modified file: {file.Path} no longer matches the RHI-managed hash, so it was not deleted.");
@@ -1287,6 +1487,7 @@ public sealed class RenoDxDeploymentService
         // Cancel is honoured only up to here: the removal never stops half-way.
         cancellationToken = OperationCancellation.BeginWrites(cancellationToken);
         var controlSummary = "";
+        var launcherNotes = new List<string>();
         string? engineKeysLeft = null;
         var inControlStep = false;
         try
@@ -1318,7 +1519,7 @@ public sealed class RenoDxDeploymentService
                 : null;
             // Every INI the clean-up edits, at the file a write through it replaces (a shared ReShade.ini, not its link).
             var nativeState = RenoDxIniOverrideManager.Deserialize(record.Metadata.GetValueOrDefault(RenoDxEngineIni.NativeHdrMetadataKey)); // #218
-            foreach (var ini in ReShadeInisToClean(iniState, fgHdrState, nativeState, peakStates))
+            foreach (var ini in ReShadeInisToClean(iniState, fgHdrState, nativeState, peakStates, SourceDisableState(record)))
                 await inis.TrackReShadeIniAsync(ini, Path.GetDirectoryName(ini) ?? ini, game.InstallPath, cancellationToken).ConfigureAwait(false);
             if (engineIniState?.IniPath is { Length: > 0 } engineIni && File.Exists(engineIni))
                 await inis.TrackEngineIniAsync(engineIni, cancellationToken).ConfigureAwait(false);
@@ -1344,12 +1545,31 @@ public sealed class RenoDxDeploymentService
             RenoDxIniOverrideManager.Cleanup(nativeState, gameRoot: game.InstallPath, readOnly: ReadOnlyUserFile.WriteKeepingLock); // #218: after the manifest's values, as installed before them
             RenoDxIniOverrideManager.Cleanup(fgHdrState, gameRoot: game.InstallPath, readOnly: ReadOnlyUserFile.WriteKeepingLock);
             RenoDxPeakNits.Cleanup(peakStates, game.InstallPath, ReadOnlyUserFile.WriteKeepingLock); // #182
+            await RemoveSourceSetupAsync(scope, record, game.InstallPath).ConfigureAwait(false); // #286
             UpstreamEngineIniFileManager.Cleanup(engineIniState);
             if (engineKeysLeft is null) RenoDxEngineIni.Cleanup(engineKeysState); // #217: only RHI's keys come out, the earlier lock state goes back
             else if (releaseLockOnly) RenoDxEngineIni.ReleaseLock(engineKeysState);
             await inis.DeclareWrittenAsync(cancellationToken).ConfigureAwait(false);
+            // r1 C5: Arkham City's launcher files get their bytes from before, unless the user changed them since (then
+            // they are theirs and stay, named in the result) or locked them.
+            foreach (var state in BatmanArkhamCitySetup.ReadLauncherState(record))
+            {
+                if (!File.Exists(state.Path)) continue;
+                if (state.UserChanged || await RecordedFileSteps.ChangedSinceAsync(state.Path, state.Written)
+                    || !File.GetUnixFileMode(state.Path).HasFlag(UnixFileMode.UserWrite))
+                {
+                    launcherNotes.Add(BatmanArkhamCitySetup.LauncherChangedSincePrefix + state.Path);
+                    continue;
+                }
+                await RecordedFileSteps.WriteUserFileAsync(scope, state.Path, Convert.FromBase64String(state.Original));
+            }
             foreach (var file in record.Files)
-                if (File.Exists(file.Path)) await scope.DeleteAsync(file.Path, cancellationToken).ConfigureAwait(false);
+            {
+                if (!File.Exists(file.Path)) continue;
+                if (file.AllowUserChanges && await RecordedFileSteps.ChangedSinceAsync(file))
+                    continue; // #357: the user's now
+                await scope.DeleteAsync(file.Path, cancellationToken).ConfigureAwait(false);
+            }
 
             _records.Remove(game, ManagedComponentKind.RenoDX);
         }
@@ -1364,6 +1584,7 @@ public sealed class RenoDxDeploymentService
         }
         await scope.CommitAsync().ConfigureAwait(false);
         return ComponentOperationResult.Ok("RHI-managed RenoDX add-on removed and manifest ReShade/Engine.ini ownership restored." + controlSummary
+                                           + string.Concat(launcherNotes.Select(note => " · " + note))
                                            + (engineKeysLeft is null ? "" : " · " + engineKeysLeft));
     }
 
@@ -1438,7 +1659,8 @@ public sealed class RenoDxDeploymentService
                    _http, url, cache, DownloadPolicy, cancellationToken: cancellationToken,
                    onResponse: response => remote = RenoDxRemoteStamp.FromResponse(response)).ConfigureAwait(false))
         {
-            if (!BinarySignatureInspector.HasPeSignature(download.Path, 100 * 1024))
+            // #357: a zip package (Batman: Arkham City) is checked as a zip here and as a package once extracted.
+            if (!LooksLikePayload(url, download.Path))
                 throw new InvalidOperationException("Downloaded RenoDX file is not a valid PE add-on (possible HTML/error response).");
             // The snapshot's own time, so a version-less add-on keeps one version across re-downloads.
             if (remote!.LastModified is { } lastModified)
@@ -1463,7 +1685,7 @@ public sealed class RenoDxDeploymentService
         if (!string.Equals(cachedUrl, url, StringComparison.Ordinal)) return (false, null);
         // The .source sidecar names the URL and HTTP validators; the stamp proves the bytes are the ones RHI downloaded (#142).
         if (!CacheStamp.IsValid(cache, url)) return (false, null);
-        if (!BinarySignatureInspector.HasPeSignature(cache, 100 * 1024)) return (false, null);
+        if (!LooksLikePayload(url, cache)) return (false, null); // r1 S5: a zip package's cache is a zip, as the download checks
         if (cachedRemote?.Length is > 0 && cachedRemote.Length != new FileInfo(cache).Length) return (false, null);
 
         var (remote, _) = await HeadAsync(url, cancellationToken).ConfigureAwait(false);
@@ -1493,5 +1715,53 @@ public sealed class RenoDxDeploymentService
 
     // ReShade under any name it can be installed as (#120).
     private static bool HasReShade(string binaryDirectory) => ProxyPayloadLocator.HasReShadeOnDisk(binaryDirectory);
+
+    /// <summary>The one check of a downloaded or cached payload: a zip for a zip package's link (#357), else a PE add-on.</summary>
+    private static bool LooksLikePayload(string url, string path)
+        => RenoDxZipPackage.IsZip(url) ? StartsLikeZip(path) : BinarySignatureInspector.HasPeSignature(path, 100 * 1024);
+
+    private static bool StartsLikeZip(string path)
+    {
+        try
+        {
+            using var stream = File.OpenRead(path);
+            Span<byte> head = stackalloc byte[4];
+            return stream.Read(head) == 4 && head[0] == (byte)'P' && head[1] == (byte)'K' && head[2] == 3 && head[3] == 4;
+        }
+        catch (IOException) { return false; }
+    }
+
+    /// <summary>#357: the AMD FidelityFX cache (tests point it at a temporary folder).</summary>
+    internal string AmdCacheRoot { get; init; } = BatmanArkhamCitySetup.DefaultCacheRoot;
+
+    /// <summary>#357: the newest DLSS for Batman: Arkham City's helper (the app wires the DLSS manifest; null = skipped).</summary>
+    public Func<CancellationToken, Task<(string Path, string Version)?>>? NewestDlss { get; set; }
+
+    /// <summary>#357: the AMD FidelityFX files placed beside the helper (upstream's pins; tests substitute small files).</summary>
+    internal IReadOnlyList<AmdFidelityFxFile> AmdFiles { get; init; } = BatmanArkhamCitySetup.AmdFiles;
+
+    /// <summary>#357: the DLSS and FSR files for Arkham City's helper, fetched before any game file changes. Never throws.</summary>
+    private async Task<BatmanArkhamCitySources> PrepareBatmanAsync(CancellationToken cancellationToken)
+    {
+        var notes = new List<string>();
+        (string Path, string Version)? dlss = null;
+        try
+        {
+            if (NewestDlss is not null && await NewestDlss(cancellationToken).ConfigureAwait(false) is { } found && File.Exists(found.Path)) dlss = found;
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            AppLog.Warn("batman-ac", "The newest DLSS could not be had for Batman: Arkham City", ex);
+        }
+        if (dlss is null) notes.Add(BatmanArkhamCitySetup.DlssSkippedMessage);
+        IReadOnlyDictionary<AmdFidelityFxFile, VerifiedDownload> amd = new Dictionary<AmdFidelityFxFile, VerifiedDownload>();
+        try { amd = await BatmanArkhamCitySetup.EnsureAmdCachedAsync(_http, AmdCacheRoot, AmdFiles, cancellationToken).ConfigureAwait(false); }
+        catch (InvalidDataException ex)
+        {
+            AppLog.Warn("batman-ac", "AMD's FSR files could not be downloaded", ex); // r1 C8: the reason goes to the log only
+            notes.Add(BatmanArkhamCitySetup.AmdFailedMessage);
+        }
+        return new BatmanArkhamCitySources(dlss, amd.ToDictionary(pair => pair.Key, pair => pair.Value.Path), notes, amd);
+    }
 
 }

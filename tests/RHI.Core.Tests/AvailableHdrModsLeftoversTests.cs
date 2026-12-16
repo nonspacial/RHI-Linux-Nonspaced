@@ -49,11 +49,11 @@ public sealed class AvailableHdrModsLeftoversTests : IDisposable
 
         Assert.Equal(["A Way Out", "Abiotic Factor", "Both Engines", "Hogwarts Legacy"], entries.Keys.Order());
         Assert.Equal(HdrModAvailability.WorkInProgress, entries["A Way Out"].RenoDx);
-        Assert.Null(entries["A Way Out"].RenoDxUrl); // no RenoDX link, as upstream
+        Assert.Equal(RenoDxDeploymentService.DefaultUeExtendedUrl, entries["A Way Out"].RenoDxUrl); // #356: the UE-Extended add-on, as upstream 2.9.6.10
         Assert.Equal(HdrModAvailability.Available, entries["Abiotic Factor"].RenoDx);
         Assert.Equal(HdrModAvailability.Available, entries["Abiotic Factor"].Luma); // Luma merges into the UE-Extended row
         Assert.Equal("https://github.com/rhi-tests/af.zip", entries["Abiotic Factor"].LumaUrl);
-        Assert.Equal(AvailableHdrModsCatalog.RenoDxWikiModsUrl, entries["Abiotic Factor"].RenoDxLink); // #256: the generic add-on's tick opens the wiki
+        Assert.Equal(RenoDxDeploymentService.DefaultUeExtendedUrl, entries["Abiotic Factor"].RenoDxLink); // #356: the tick downloads the add-on
         Assert.Equal(HdrModAvailability.Available, entries["Hogwarts Legacy"].RenoDx); // the named mod's status and link
         Assert.Equal("https://github.com/rhi-tests/hl.addon64", entries["Hogwarts Legacy"].RenoDxUrl);
         Assert.Equal(HdrModAvailability.WorkInProgress, entries["Both Engines"].RenoDx); // UE-Extended first, then Unity

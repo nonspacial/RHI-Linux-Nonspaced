@@ -252,6 +252,8 @@ public sealed class GameLibraryScanner
             first.OptiScalerDllNameOverride ??= candidate.OptiScalerDllNameOverride;
             first.PdUpscalerArtifact ??= candidate.PdUpscalerArtifact;
             first.ManifestLaunchExecutable ??= candidate.ManifestLaunchExecutable;
+            first.SourceEngineByDatabase |= candidate.SourceEngineByDatabase; // #286
+            first.SourceEngineFolder ??= candidate.SourceEngineFolder;
             first.ExternalModUrl ??= candidate.ExternalModUrl;
             first.RtxEncoreRecommendedDllName ??= candidate.RtxEncoreRecommendedDllName; // w14/extras-fg (#280)
             first.OnAntiCheatList |= candidate.OnAntiCheatList; // #364: the manifest's anti-cheat list, a title policy
