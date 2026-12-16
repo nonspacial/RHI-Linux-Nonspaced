@@ -62,6 +62,7 @@ public sealed partial class LinuxManagedComponentService
             // w7 lane rows: update checks (one arm each)
             // w7/smalls rows
             ManagedComponentKind.NrCostScaler when _nrCostScaler is not null => await _nrCostScaler.CheckUpdateAsync(game, cancellationToken).ConfigureAwait(false), // #199
+            ManagedComponentKind.NeuralSliders when NeuralSliders is not null => await NeuralSliders.CheckUpdateAsync(game, cancellationToken).ConfigureAwait(false), // #369
             // w7/reshade rows
             // w7/shader-sets rows
             // w7/nvapi-launch rows
@@ -149,6 +150,7 @@ public sealed partial class LinuxManagedComponentService
             // w7 lane rows: updates (one arm each)
             // w7/smalls rows
             ManagedComponentKind.NrCostScaler when _nrCostScaler is not null => _nrCostScaler.UpdateAsync(game, cancellationToken), // #199
+            ManagedComponentKind.NeuralSliders when NeuralSliders is not null => NeuralSliders.UpdateAsync(game, cancellationToken), // #369
             // w7/reshade rows
             // w7/shader-sets rows
             // w7/nvapi-launch rows
@@ -223,7 +225,9 @@ public sealed partial class LinuxManagedComponentService
             ManagedComponentKind.Rtx40MfgStandalone => _rtx40Mfg.InstallAsync(game, cancellationToken: cancellationToken),
             ManagedComponentKind.RtxEncore when _rtxEncore is not null => _rtxEncore.InstallAsync(game, cancellationToken),
             ManagedComponentKind.Dlss5Feeder => InstallNeuralRenderingManagedAsync(game, ManagedComponentKind.Dlss5Feeder, cancellationToken),
-            ManagedComponentKind.Dlss5Dx11Bridge => InstallNeuralRenderingManagedAsync(game, ManagedComponentKind.Dlss5Dx11Bridge, cancellationToken),
+            // w15 (#369, upstream 2.9.6.4 dd763b40): the DX11 Bridge is retired; an installed one can still be removed.
+            ManagedComponentKind.Dlss5Dx11Bridge => Task.FromResult(ComponentOperationResult.Fail(BridgeRetiredMessage)),
+            ManagedComponentKind.NeuralSliders => SetNeuralSlidersAsync(game, true, cancellationToken), // #369
             ManagedComponentKind.ShortFuse => InstallNeuralRenderingManagedAsync(game, ManagedComponentKind.ShortFuse, cancellationToken),
             ManagedComponentKind.DofFix => _dofFix.InstallAsync(game, cancellationToken),
             ManagedComponentKind.REFramework => _reFramework.InstallAsync(game, cancellationToken),
@@ -274,6 +278,14 @@ public sealed partial class LinuxManagedComponentService
         DetectedGame game,
         ManagedComponentKind component,
         CancellationToken cancellationToken = default)
+        => RemoveCoreAsync(game, component, neuralSlidersFirst: true, cancellationToken);
+
+    // r1 R5: neuralSlidersFirst is false once Neural Sliders' own removal has run, so the two never call each other again.
+    private Task<ComponentOperationResult> RemoveCoreAsync(
+        DetectedGame game,
+        ManagedComponentKind component,
+        bool neuralSlidersFirst,
+        CancellationToken cancellationToken)
     {
         var guard = PatchTargetGuard(game) ?? LayerGuard(game, component); // w3/parity (#96)
         if (guard is not null) return Task.FromResult(guard);
@@ -301,9 +313,14 @@ public sealed partial class LinuxManagedComponentService
             }
         }
 
+        // #369 (upstream NeuralSlidersService.Uninstall in the method's removal): Neural Sliders goes first.
+        if (neuralSlidersFirst && NeuralRenderingMethodKinds.Contains(component) && NeuralSlidersInstalled(game))
+            return RemoveAfterNeuralSlidersAsync(game, component, cancellationToken);
+
         return Track(game, component, ComponentUpdateAction.Remove, () => component switch
         {
             ManagedComponentKind.ReShade => _reshade.RemoveAsync(game, cancellationToken),
+            ManagedComponentKind.NeuralSliders when NeuralSliders is not null => NeuralSliders.RemoveAsync(game, cancellationToken), // #369
             ManagedComponentKind.RenoDX => _renodx.RemoveAsync(game, cancellationToken),
             ManagedComponentKind.RenoDXUpgrade => _renodxUpgrade.RemoveAsync(game, cancellationToken),
             ManagedComponentKind.OptiScaler => RemoveOptiScalerForgettingIniChoicesAsync(game, cancellationToken), // #272
@@ -353,6 +370,15 @@ public sealed partial class LinuxManagedComponentService
             ManagedComponentKind.Hsf when Hsf is not null => Hsf.RemoveAsync(game, cancellationToken), // w14 final review M1 (#277)
             _ => Task.FromResult(ComponentOperationResult.Fail($"{component} removal is not available yet."))
         });
+    }
+
+    private async Task<ComponentOperationResult> RemoveAfterNeuralSlidersAsync(DetectedGame game, ManagedComponentKind method, CancellationToken cancellationToken)
+    {
+        var first = await Track(game, ManagedComponentKind.NeuralSliders, ComponentUpdateAction.Remove,
+            async () => await RemoveNeuralSlidersBeforeMethodAsync(game, method, cancellationToken).ConfigureAwait(false)
+                        ?? ComponentOperationResult.Ok(NeuralSlidersDisplayName)).ConfigureAwait(false);
+        if (!first.Success) return first;
+        return await RemoveCoreAsync(game, method, neuralSlidersFirst: false, cancellationToken).ConfigureAwait(false);
     }
 
     // w3/journal (#159): RE Framework ⚙ "Delete _storage_ folder", behind the patch-target guard.

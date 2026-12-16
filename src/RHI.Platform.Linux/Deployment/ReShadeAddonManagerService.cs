@@ -60,6 +60,8 @@ public sealed partial class ReShadeAddonManagerService : IGameStateStore
         "renodx-dlss-sf",
         "renodx-devkit",
         "renodx-dlssfix",
+        "renodx-dlss5sliders", // #369: the Neural Rendering section's DLSS 5 Neural Sliders (upstream AddonPackService skips it)
+        "dlss5-neural-sliders",
     };
 
     private readonly HttpClient _http;
@@ -827,7 +829,8 @@ public sealed partial class ReShadeAddonManagerService : IGameStateStore
                name.Contains("DLSS5", StringComparison.OrdinalIgnoreCase) ||
                name.Contains("ShortFuse", StringComparison.OrdinalIgnoreCase) ||
                name.Contains("RenoDX Upgrade", StringComparison.OrdinalIgnoreCase) ||
-               name.Contains("MFG Ada", StringComparison.OrdinalIgnoreCase);
+               name.Contains("MFG Ada", StringComparison.OrdinalIgnoreCase) ||
+               name.Contains("Neural Sliders", StringComparison.OrdinalIgnoreCase); // #369
     }
 
     private static ReShadeAddonCatalogItem ToCatalogItem(ReShadeAddonDefinition definition)

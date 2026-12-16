@@ -367,7 +367,7 @@ public sealed class NeuralRenderingCheckViewModelTests : IDisposable
             : "Fix: choose 310.8.2 (20/30/40/50) in the NR DLL list under NR versions in the Neural Rendering section; it swaps only that DLL."));
 
         var method = page.Sections[2].Lines;
-        Assert.Equal("DLSS5 Feeder", method[0].Text); // no native DLSS in the fixture game: the Feeder is recommended
+        Assert.Equal("GITC Uplift", method[0].Text); // #369 (upstream 2.9.6.4): GITC Uplift is the default for every game
         Assert.Equal(pt ? "Em uso neste jogo: DLSS5 Feeder" : "In use in this game: DLSS5 Feeder", method[1].Text);
 
         var antiCheat = page.Sections[3].Lines;

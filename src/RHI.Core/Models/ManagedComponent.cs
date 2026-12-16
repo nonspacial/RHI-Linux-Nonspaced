@@ -51,6 +51,11 @@ public enum ManagedComponentKind
     // w14/nr-2 rows
     // #317: DLSS5 Tool (RenoDX's renodx-dlss5.addon64 as the Neural Rendering method; Foveated build switch #276).
     Dlss5Tool = 25,
+
+    // w15 lane rows: new component kinds. Taken: 0–25 and 30; the next free value is 27 (then 28, 29, 31).
+    // w15/nr-optiscaler rows
+    // #369: DLSS 5 Neural Sliders (renodx-dlss5sliders.addon64), a layer beside the installed Neural Rendering method.
+    NeuralSliders = 26,
 }
 
 public enum ComponentAvailability

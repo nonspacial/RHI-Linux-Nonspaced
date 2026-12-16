@@ -142,12 +142,16 @@ public sealed partial class OptiScalerSettingsDialogViewModel : ObservableObject
         if (shell.OptiScalerDllName() is { } dllName)
         {
             HasDllName = true;
-            DllOptions = dllName.Options;
+            dllOptions = dllName.Options;
             _acceptedDll = selectedDll = dllName.Selected;
-            CanChooseDll = dllName.CanChoose;
+            canChooseDll = dllName.CanChoose;
             dllHint = dllName.Hint;
             _installedDll = snapshot.ManagedByRhi;
         }
+        // #370 (upstream 2.9.6.4): Install / Reinstall and Uninstall beside Check now; Load as ASI.
+        CogActions = shell.OptiScalerCogActionsFor();
+        asiOn = shell.OptiScalerAsiMode();
+        _acceptedAsi = asiOn;
         // #166 (w6/fixes): the warning is shown once — above the settings, or as the one line in their place.
         var (noticeWarning, noticeMessage) = OptiScalerSettingsNotice.For(snapshot);
         Warning = noticeWarning;
@@ -233,8 +237,8 @@ public sealed partial class OptiScalerSettingsDialogViewModel : ObservableObject
     private DllNameOption? _acceptedDll;
     private bool _revertingDll;
     public bool HasDllName { get; }
-    public IReadOnlyList<DllNameOption> DllOptions { get; } = [];
-    public bool CanChooseDll { get; }
+    [ObservableProperty] private IReadOnlyList<DllNameOption> dllOptions = [];
+    [ObservableProperty] private bool canChooseDll;
     [ObservableProperty] private DllNameOption? selectedDll;
     [ObservableProperty] private string? dllHint;
 
@@ -274,6 +278,79 @@ public sealed partial class OptiScalerSettingsDialogViewModel : ObservableObject
         }
         _revertingDll = true;
         try { SelectedDll = _acceptedDll; }
+        finally { _revertingDll = false; }
+    }
+
+    // #370 Install / Reinstall and Uninstall (upstream: at the top, next to Check now; the ⚙ opens again when it's done).
+
+    /// <summary>The buttons' state (null without a selected game: no buttons).</summary>
+    public OptiScalerCogActions? CogActions { get; }
+    public bool HasCogActions => CogActions is not null;
+    public string InstallText => CogActions?.Installed == true ? T("Osv.Reinstall") : T("Ui.ActionInstall");
+    public bool ShowUninstall => CogActions?.Installed == true;
+
+    /// <summary>
+    /// Asked by Install / Uninstall: close the ⚙, run the step on the game page (it may ask something first), then open the
+    /// ⚙ again for the same game (upstream 2.9.6.10: never over another game picked meanwhile). The host does all three.
+    /// </summary>
+    public event Action<Func<Task>>? CloseRunAndReopenRequested;
+
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private void InstallFromCog() => CloseRunAndReopenRequested?.Invoke(_shell.InstallOptiScalerFromCogAsync);
+
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private void UninstallFromCog() => CloseRunAndReopenRequested?.Invoke(_shell.UninstallOptiScalerFromCogAsync);
+
+    // #370 Load as ASI (upstream's Off / On cell): On renames OptiScaler to OptiScaler.asi; Off goes back to the DLL name.
+    private bool _acceptedAsi;
+    private bool _revertingAsi;
+    [ObservableProperty] private bool asiOn;
+
+    /// <summary>The latest Load as ASI change (test seam).</summary>
+    internal Task AsiChanged { get; private set; } = Task.CompletedTask;
+
+    public IReadOnlyList<string> OffOn { get; } = [T("Ini.Off"), T("Ini.On")];
+    public string AsiHelp => TF("Osv.LoadAsAsiTip", OptiScalerDeploymentService.AsiName);
+
+    public int AsiIndex
+    {
+        get => AsiOn ? 1 : 0;
+        set { if (value is 0 or 1) AsiOn = value == 1; }
+    }
+
+    partial void OnAsiOnChanged(bool value)
+    {
+        OnPropertyChanged(nameof(AsiIndex));
+        if (_revertingAsi || value == _acceptedAsi) return;
+        AsiChanged = ApplyAsiAsync(value);
+        UiExceptionGuard.Forget(AsiChanged, "OptiScaler Load as ASI");
+    }
+
+    private async Task ApplyAsiAsync(bool on)
+    {
+        Message = await _shell.SetOptiScalerAsiModeAsync(on).ConfigureAwait(true);
+        var now = _shell.OptiScalerAsiMode();
+        _acceptedAsi = now;
+        if (now != on)
+        {
+            _revertingAsi = true;
+            try { AsiOn = now; }
+            finally { _revertingAsi = false; }
+        }
+        RefreshDll(); // the DLL name shows OptiScaler.asi, greyed out, while it is on
+    }
+
+    private void RefreshDll()
+    {
+        if (_shell.OptiScalerDllName() is not { } dllName) return;
+        _revertingDll = true;
+        try
+        {
+            DllOptions = dllName.Options;
+            _acceptedDll = SelectedDll = dllName.Selected;
+            CanChooseDll = dllName.CanChoose;
+            DllHint = dllName.Hint;
+        }
         finally { _revertingDll = false; }
     }
 

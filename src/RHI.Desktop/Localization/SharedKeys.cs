@@ -598,11 +598,53 @@ internal static class SharedKeys
         ("Osp.FreshIniConfirm", "Replace"),
         ("Osp.Overwrite", "Overwrite"),
         ("Osp.SaveCurrent", "Save current"),
+        ("Nr.AddonsOptions", "Add-ons & Options"), // #369
+        ("Nr.BridgeRetired", "DLSS5 Tool + DX11 Bridge: no longer offered. Remove it here, or switch to GITC Uplift."), // #369
+        ("Nr.BridgeVersion", "Bridge Version"), // #369
+        ("Nr.CardDlss5Tool", "For DX12 games with native DLSS."), // #369
+        ("Nr.CardFeeder", "For games without DLSS, including OpenGL, DX9 and 32-bit games."), // #369
+        ("Nr.CardShortFuse", "For most games with native DLSS (DX9, DX11, DX12, Vulkan)."), // #369
+        ("Nr.CardUplift", "For any game, no DLSS needed. Easy to set up in the ReShade menu and light on performance."), // #369
+        ("Nr.CostScalerSubtitle", "Runs the neural model at reduced resolution (default 75%) for lower GPU cost while keeping native detail."), // #369
+        ("Nr.FeederVersion", "Feeder Version"), // #369
+        ("Nr.FoveatedSubtitle", "FoveatedDLSS5 (by maximedgoulet): full-res centre, lower-res edges for large GPU savings, especially on ultrawide."), // #369
+        ("Nr.GuideBridgeLink", "DX11 Bridge info →"), // #369
+        ("Nr.GuideDlss5Tool", "For DX12 games with native DLSS. Deploys the DLSS5 Tool ReShade addon and nvngx_dlssnr.dll. Lighter alternative to ShortFuse DLSS Tool when you don't need the full Streamline stack."), // #369
+        ("Nr.GuideDlss5ToolNoDlss", "For DX12 games with native DLSS. This game has no detected DLSS — consider ShortFuse DLSS Tool instead."), // #369
+        ("Nr.GuideFeeder", "For games with no native DLSS (DX11, DX12, Vulkan, OpenGL). Feeds a synthetic DLSS contract from ReShade depth and motion vectors. Deploys the Feeder addon, DLSS5 Tool (neural consumer), NR DLL, DLSS SR DLL and DLSS5_Feed.fx."), // #369
+        ("Nr.GuideFeeder32", "For 32-bit games. Feeds a synthetic DLSS contract from ReShade depth and motion vectors. Deploys the Feeder addon and its 64-bit host, DLSS5 Tool (neural consumer), NR DLL, DLSS SR DLL and DLSS5_Feed.fx."), // #369
+        ("Nr.GuideFeederLink", "Feeder setup guide →"), // #369
+        ("Nr.GuideFeederMotion", "New installs use the motion vectors built into DLSS5_Feed.fx; one that already uses LumeniteFX keeps it. Press Alt+C in the game for the Feeder menu."), // #369
+        ("Nr.GuideShortFuse", "Recommended for most games with native DLSS. Deploys the full DLSS SR/RR/FG/NR stack and Streamline alongside the ReShade addon. Supports DX12, DX11, DX9, and Vulkan."), // #369
+        ("Nr.GuideUplift", "Neural Rendering through a ReShade addon, built for ease of use, stability and performance, and works with any game, no DLSS needed. It also works well for virtual photography. Deploys the Uplift addon, its 64-bit helper, the NR DLL (in its GITC-Uplift folder) and its shaders. In the game, open ReShade (Home), go to the GITC Uplift tab and tick Enable. From Uplift 2.0, NR starts off every time the game starts (games with their own DLSS lose it when NR starts with them); the NR on/off key in Settings › Components › GITC Uplift turns it on and off in game."), // #369
+        ("Nr.GuideUpliftDlss", "This game has DLSS: Uplift uses DLSS's motion vectors only while the game renders with DLSS, so set its upscaler to DLSS, or turn on iMMERSE Launchpad below."), // #369
+        ("Nr.GuideUpliftLimited", "Note: its DLSS-based options need a 64-bit DX11, DX12 or Vulkan game; in this game only the rest of it works."), // #369
+        ("Nr.GuideUpliftLink", "GITC Uplift guide →"), // #369
+        ("Nr.GuideUpliftReShade68", "Vulkan and OpenGL need ReShade 6.8 or newer."), // #369
+        ("Nr.InstallMethod", "Install Neural Rendering"), // #369
+        ("Nr.Installed", "Installed"), // #369
+        ("Nr.LaunchpadSubtitle", "ReShade optical-flow motion vectors for GITC Uplift (by Marty McFly). On by default in games without DLSS."), // #369
+        ("Nr.NeuralSliders", "Neural Sliders"), // #369
+        ("Nr.PillFound", "Found in the game folder."), // #369
+        ("Nr.PillMissing", "Not found in the game folder."), // #369
+        ("Nr.RemoveTip", "Remove the installed Neural Rendering method from this game."), // #369
+        ("Nr.Select", "Select"), // #369
+        ("Nr.Selected", "Selected"), // #369
+        ("Nr.Setup", "Setup"), // #369
+        ("Nr.SfVersion", "SF Version"), // #369
+        ("Nr.SlidersSubtitle", "6 live in-game sliders & quick presets for DLSS 5 (Lighting, Shadows, Tone, Detail, Coolness, Warmness). 0 ms GPU overhead."), // #369
+        ("Nr.SlidersTip", "Adds 6 live in-game sliders (Lighting Boost, Local Shadows, Tone Compression, Detail, Coolness, Warmness), a Compare toggle, and quick presets for NVIDIA DLSS 5 (nvngx_dlssnr.dll 310.9.16, Preset A & B) at 0.00 ms steady-state GPU overhead.\n\nWorks alongside every 64-bit Neural Rendering method and RenoDX HDR mods. Open the DLSS 5 Neural Sliders tab in the ReShade overlay."), // #369
+        ("Nr.SlidersTitle", "DLSS 5 Neural Sliders"), // #369
         ("Osv.CheckNow", "Check now"),
         ("Osv.CheckNowTip", "Ask GitHub for the newest release now, instead of waiting for the next automatic check."),
         ("Osv.DefaultVersion", "Default version"),
+        ("Osv.InstallBlockedTip", "Another component in this game blocks OptiScaler. See the OptiScaler row in Extras."), // #370
+        ("Osv.InstallTip", "Install the version chosen below on this game."), // #370
         ("Osv.InstalledUnknown", "installed"),
+        ("Osv.LoadAsAsi", "Load as ASI"), // #370
         ("Osv.NotInstalled", "not installed"),
+        ("Osv.Reinstall", "Reinstall"), // #370
+        ("Osv.ReinstallTip", "Install the version chosen below again. Your OptiScaler.ini settings are kept."), // #370
         ("Osv.ReleaseLabel", "Release"),
         ("Osv.ReleaseLocked", "Uninstall OptiScaler first to change the release."),
         ("Osv.ReleaseNote", "Pin this game to a release. Pinned games are skipped by updates. Latest always uses the newest release."),
@@ -611,6 +653,8 @@ internal static class SharedKeys
         ("Osv.StateInstalls", "installs this release"),
         ("Osv.StatePinned", "pinned to {0}, so it isn't updated"),
         ("Osv.StateUpdate", "update available"),
+        ("Osv.Uninstall", "Uninstall"), // #370
+        ("Osv.UninstallTip", "Remove OptiScaler from this game."), // #370
         ("Osv.UpdateTip", "Install the newest release on this game. Your OptiScaler.ini settings are kept."),
         ("Pad.Back", "Back"),
         ("Pad.Choose", "Choose"),

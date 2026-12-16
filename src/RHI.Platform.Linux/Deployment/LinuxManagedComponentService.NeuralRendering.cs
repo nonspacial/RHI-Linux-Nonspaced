@@ -265,7 +265,8 @@ public sealed partial class LinuxManagedComponentService
                 neuralRenderingDllVersion: _neuralVersionPins.GetNeuralRenderingDllVersion(game),
                 cancellationToken: cancellationToken).ConfigureAwait(false),
             // w14/nr-2 (#317): upstream's "DLSS5 Tool + DX11 Bridge" — the DLSS5 Tool, then the bridge add-on.
-            ManagedComponentKind.Dlss5Dx11Bridge => await InstallBridgeWithDlss5ToolAsync(game, cancellationToken).ConfigureAwait(false),
+            // w15 (#369, upstream 2.9.6.4 dd763b40): retired; an installed Bridge can still be removed.
+            ManagedComponentKind.Dlss5Dx11Bridge => ComponentOperationResult.Fail(BridgeRetiredMessage),
             ManagedComponentKind.ShortFuse => await _shortFuse.InstallAsync(game, _shortFuse.GetAutoConfigEnabled(game), _neuralVersionPins.Get(game, ManagedComponentKind.ShortFuse),
                 _neuralVersionPins.GetNeuralRenderingDllVersion(game), cancellationToken).ConfigureAwait(false),
             _ => ComponentOperationResult.Fail($"{target} is not a Neural Rendering method.")
@@ -278,6 +279,9 @@ public sealed partial class LinuxManagedComponentService
         CancellationToken cancellationToken)
     {
         var conflicts = NeuralRenderingConflictsFor(target);
+        // #369: switching method removes the installed one, and Neural Sliders with it (upstream's removal).
+        if (await RemoveNeuralSlidersBeforeSwitchAsync(game, conflicts, cancellationToken).ConfigureAwait(false) is { } slidersStayed)
+            return slidersStayed;
 
         foreach (var conflict in conflicts)
         {
@@ -350,20 +354,10 @@ public sealed partial class LinuxManagedComponentService
     /// preferred method for the selected game's observed capabilities.
     /// </summary>
     public static ManagedComponentKind RecommendedNeuralRenderingMethod(DetectedGame game, bool hasNativeDlss)
-    {
-        var architecture = GameArchitecture.Of(game);
-        if (architecture == PeArchitecture.X86)
-            return ManagedComponentKind.Dlss5Feeder;
-        // w14/nr (#274, upstream 18088a3): GITC Uplift only where DLSS5 Feeder was the default and all of Uplift works —
-        // 64-bit DX11 / DX12 / Vulkan games without DLSS. OpenGL and DX9 keep Feeder; games with DLSS keep their method.
-        if (!hasNativeDlss)
-            return architecture == PeArchitecture.X64 && game.EffectiveGraphicsApi is GraphicsApi.DirectX11 or GraphicsApi.DirectX12 or GraphicsApi.Vulkan
-                ? ManagedComponentKind.GitcUplift
-                : ManagedComponentKind.Dlss5Feeder;
-        return game.EffectiveGraphicsApi is GraphicsApi.DirectX11 or GraphicsApi.Vulkan
-            ? ManagedComponentKind.Dlss5Dx11Bridge
-            : ManagedComponentKind.ShortFuse;
-    }
+        // w15 (#369, upstream 2.9.6.4 c988a673 AutoNrMethod): GITC Uplift for every game — DLSS or not, 32- or 64-bit,
+        // DirectX 9–12, Vulkan and OpenGL (Uplift 2.x runs on all of them). Games with a method chosen or installed keep it
+        // (SelectedNeuralRenderingMethod).
+        => ManagedComponentKind.GitcUplift;
 
     private static string DisplayNeuralRenderingMethod(ManagedComponentKind kind) => kind switch
     {

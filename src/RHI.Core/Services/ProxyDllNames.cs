@@ -22,6 +22,9 @@ public static class ProxyDllNames
     /// <summary>#283 (upstream 2.8.9 "Load ReShade as ASI"): ReShade's 32-bit name for an ASI loader.</summary>
     public const string ReShade32AsiName = "ReShade32.asi";
 
+    /// <summary>#370: OptiScaler's name while its "Load as ASI" is on (an ASI loader loads it).</summary>
+    public const string OptiScalerAsiName = "OptiScaler.asi";
+
     /// <summary>#283: ReShade's name when "Load ReShade as ASI" is on (upstream <c>AuxInstallService.RsAsiName</c>).</summary>
     public static string AsiName(bool is32Bit) => is32Bit ? ReShade32AsiName : ShortFuseAsiName;
 

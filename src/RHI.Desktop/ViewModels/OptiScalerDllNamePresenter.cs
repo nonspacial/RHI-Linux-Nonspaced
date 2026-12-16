@@ -21,6 +21,12 @@ public static class OptiScalerDllNamePresenter
 {
     public static OptiScalerDllNameState For(LinuxManagedComponentService components, DetectedGame game, bool busy)
     {
+        // #370 (upstream 2.9.6.4): greyed out on OptiScaler.asi while Load as ASI is on.
+        if (components.OptiScalerAsiMode(game))
+        {
+            var asi = new DllNameOption(OptiScalerDeploymentService.AsiName, OptiScalerDeploymentService.AsiName);
+            return new([asi], asi, false, UiLocalizationService.Text("Osv.AsiLocksDllName"));
+        }
         if (components.GetInstalledOptiScalerVariant(game) is not null)
         {
             var installed = components.OptiScalerProxyNameFor(game);

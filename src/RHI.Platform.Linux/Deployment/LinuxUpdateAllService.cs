@@ -202,6 +202,7 @@ public sealed class LinuxUpdateAllService
         // w7 lane rows: Update All families (each row ends with a comma)
         // w7/smalls rows
         ManagedComponentKind.NrCostScaler, // #199 (upstream re-stages it in the background pass); updated after the owners
+        ManagedComponentKind.NeuralSliders, // #369 (upstream UpdateIfInstalled at launch and in Update All); after the methods
         // w7/reshade rows
         // w7/shader-sets rows
         // w7/nvapi-launch rows
@@ -568,6 +569,7 @@ public sealed class LinuxUpdateAllService
         ManagedComponentKind.UltimateAsiLoader => 17, // #238
         ManagedComponentKind.GitcUplift => 18, // w14/nr (#274): after the other Neural Rendering methods
         ManagedComponentKind.Dlss5Tool => 11, // w14/nr-2 (#317): with the DX11 Bridge it works with
+        ManagedComponentKind.NeuralSliders => 19, // #369: after every Neural Rendering method
         _ => 99
     };
 }

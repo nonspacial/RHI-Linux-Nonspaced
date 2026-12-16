@@ -347,7 +347,9 @@ public static class ComponentProbe
             if (parent is null || !Path.GetFullPath(parent).TrimEnd(Path.DirectorySeparatorChar).Equals(binaryDirectory, StringComparison.Ordinal))
                 continue;
             var name = Path.GetFileName(path);
-            if (name.Equals("OptiScaler.dll", StringComparison.OrdinalIgnoreCase) && BinarySignatureInspector.LooksLikeOptiScaler(path))
+            // #370: "Load as ASI" (upstream 2.9.6.4) puts OptiScaler there as OptiScaler.asi.
+            if ((name.Equals("OptiScaler.dll", StringComparison.OrdinalIgnoreCase) || name.Equals(ProxyDllNames.OptiScalerAsiName, StringComparison.OrdinalIgnoreCase))
+                && BinarySignatureInspector.LooksLikeOptiScaler(path))
                 return true;
             if (name is not null && OptiScalerProxyNames
                 .Any(proxy => name.Equals(proxy, StringComparison.OrdinalIgnoreCase)) && BinarySignatureInspector.LooksLikeOptiScaler(path))

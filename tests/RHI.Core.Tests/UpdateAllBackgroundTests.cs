@@ -10,7 +10,8 @@ public sealed class UpdateAllBackgroundTests
     [Fact]
     public void SupportedComponents_MirrorsLinuxNativeFamilies()
     {
-        Assert.Equal(23, LinuxUpdateAllService.SupportedComponents.Count);
+        Assert.Equal(24, LinuxUpdateAllService.SupportedComponents.Count);
+        Assert.Contains(ManagedComponentKind.NeuralSliders, LinuxUpdateAllService.SupportedComponents); // w15 (#369)
         Assert.Contains(ManagedComponentKind.Dlss5Tool, LinuxUpdateAllService.SupportedComponents); // w14/nr-2 (#317)
         Assert.Contains(ManagedComponentKind.Hsf, LinuxUpdateAllService.SupportedComponents); // w14/extras-addons (#277)
 

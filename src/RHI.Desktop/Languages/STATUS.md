@@ -2,13 +2,13 @@
 
 Written by `python3 tools/i18n.py status`. See [docs/translating.md](../../../docs/translating.md) to help.
 
-English strings: 4285
+English strings: 4464
 
 | File | Language | Translated | To do | No longer used |
 |---|---|---|---|---|
-| de | Deutsch | 23% (998 of 4285) | 3287 | 0 |
-| fr | Français | 23% (996 of 4285) | 3289 | 0 |
-| pt-BR | Português (Brasil) | 100% (4285 of 4285) | 0 | 0 |
-| ru | Русский | 23% (995 of 4285) | 3290 | 0 |
-| sco | Scots | 23% (998 of 4285) | 3287 | 0 |
-| zh-CN | 简体中文 | 23% (995 of 4285) | 3290 | 0 |
+| de | Deutsch | 24% (1070 of 4464) | 3394 | 0 |
+| fr | Français | 24% (1068 of 4464) | 3396 | 0 |
+| pt-BR | Português (Brasil) | 100% (4464 of 4464) | 0 | 0 |
+| ru | Русский | 24% (1067 of 4464) | 3397 | 0 |
+| sco | Scots | 24% (1070 of 4464) | 3394 | 0 |
+| zh-CN | 简体中文 | 24% (1066 of 4464) | 3398 | 0 |

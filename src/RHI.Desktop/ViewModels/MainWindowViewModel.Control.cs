@@ -431,21 +431,54 @@ public partial class MainWindowViewModel
         result["methodLabel"] = nr is null ? null : installed?.Label ?? RHI.Core.Services.ComponentProbe.Dlss5BridgeDisplayName;
         result["version"] = NullIfBlank(row?.InstalledVersion);
         result["nrDllVersion"] = nrDll is null ? null : NullIfBlank(PeVersionReader.Read(nrDll)?.FileVersion);
-        result["selectedMethod"] = (installed ?? ControlTargets.NrMethods[0]).Name;
+        // #369 (upstream 2.9.6.4): the section's method — the one picked or installed, else GITC Uplift, the default for every game.
+        result["selectedMethod"] = (ControlTargets.NrMethodFor(_managedComponents.SelectedNeuralRenderingMethod(game)) ?? ControlTargets.NrMethods[0]).Name;
         result["autoMethod"] = ControlTargets.NrMethods[0].Name;
         result["methods"] = new JsonArray(ControlTargets.NrMethods.Select(m =>
         {
             var blocked = ControlBlocked(game, m.Managed, analysis.Components.FirstOrDefault(c => c.Kind == m.Managed));
             return (JsonNode)new JsonObject { ["name"] = m.Name, ["label"] = m.Label, ["available"] = blocked is null, ["blocked"] = blocked };
         }).ToArray());
-        result["sliders"] = new JsonObject
-        {
-            ["id"] = "neural-sliders",
-            ["installed"] = false,
-            ["blocked"] = "DLSS 5 Neural Sliders is not available yet in RHI Linux (#369).",
-        };
+        result["sliders"] = ControlSlidersJson(game);
         return result;
     }
+
+    /// <summary>#369 (upstream ControlCommands.SlidersResult): whether Neural Sliders is in the game, else why it can't go there.</summary>
+    private JsonObject ControlSlidersJson(DetectedGame game, bool? changed = null)
+    {
+        var result = new JsonObject { ["id"] = "neural-sliders" };
+        if (changed is not null) result["changed"] = changed;
+        var installed = _managedComponents.NeuralSlidersInstalled(game);
+        result["installed"] = installed;
+        if (!installed && ControlSlidersBlocked(game) is { } blocked) result["blocked"] = blocked;
+        return result;
+    }
+
+    // Upstream's ControlCommands.SlidersBlocked wording.
+    private string? ControlSlidersBlocked(DetectedGame game) => _managedComponents.NeuralSlidersRefusal(game) switch
+    {
+        null => null,
+        LinuxManagedComponentService.NeuralSlidersNeeds64BitMessage => "Neural Sliders is 64-bit only and this is a 32-bit game.",
+        LinuxManagedComponentService.NeuralSlidersNeedsMethodMessage => "Neural Sliders needs a Neural Rendering method in the game; install neural-rendering first.",
+        var other => other,
+    };
+
+    /// <summary>
+    /// #369 (upstream ChangeNeuralSlidersForControlAsync): install / uninstall neural-sliders, the section's toggle. Unchanged
+    /// when it is already so; refused with the reason when it can't go into the game.
+    /// </summary>
+    private async Task<ControlReply> ControlNeuralSlidersAsync(DetectedGame game, bool install, CancellationToken cancellationToken)
+        => await ControlChangeAsync($"{(install ? "install" : "uninstall")} neural-sliders {game.DisplayName()}", [game], cancellationToken, async token =>
+        {
+            if (_managedComponents.NeuralSlidersInstalled(game) == install) return ControlReply.Success(ControlSlidersJson(game, changed: false));
+            if (install && ControlSlidersBlocked(game) is { } blocked) return ControlErrors.Refused($"neural-sliders can't be installed here: {blocked}");
+            if (Updates.UpdateAll.IsRunning(game)) return ControlErrors.GameRunning(game.DisplayName());
+            var result = await _managedComponents.SetNeuralSlidersAsync(game, install, token);
+            _session.Invalidate(game);
+            if (!result.Success || _managedComponents.NeuralSlidersInstalled(game) != install)
+                return ControlErrors.Failed(EnOrNull(result.Message) ?? (install ? "Neural Sliders wasn't installed." : "Neural Sliders is still installed."));
+            return ControlReply.Success(ControlSlidersJson(game, changed: true));
+        });
 
     /// <summary>Upstream returns its report as JSON; RHI Linux's report is the masked Markdown the window copies.</summary>
     private ControlReply ControlReport(ControlRequest request)
@@ -470,6 +503,7 @@ public partial class MainWindowViewModel
         if (FindControlGame(request, out var game) is { } error) return error;
         var force = ControlFlag(request, "force");
         if (target.Kind == ControlTargets.Kind.NeuralRendering) return await ControlNeuralRenderingAsync(request, game, install, force, cancellationToken);
+        if (target.Kind == ControlTargets.Kind.NeuralSliders) return await ControlNeuralSlidersAsync(game, install, cancellationToken); // #369
         var kind = target.Managed!.Value;
         return await ControlChangeAsync($"{verb} {target.Name} {game.DisplayName()}", [game], cancellationToken, async token =>
         {
@@ -573,12 +607,23 @@ public partial class MainWindowViewModel
     /// </summary>
     private async Task<ControlReply> ControlNeuralRenderingAsync(ControlRequest request, DetectedGame game, bool install, bool force, CancellationToken cancellationToken)
     {
-        foreach (var pinned in new[] { "addon-version", "nr-dll-version" })
-            if (ControlOption(request, pinned) is { } version && !version.Equals("latest", StringComparison.OrdinalIgnoreCase))
-                return ControlErrors.NotYet($"install neural-rendering --{pinned}", "version pins from rhi-cli; pick them in the Neural Rendering section");
         ControlTargets.NrMethod? wanted = null;
-        if (ControlOption(request, "method") is { } methodName && (wanted = ControlTargets.FindNrMethod(methodName)) is null)
+        var methodName = ControlOption(request, "method");
+        if (methodName is not null && !methodName.Trim().Equals("auto", StringComparison.OrdinalIgnoreCase)
+            && (wanted = ControlTargets.FindNrMethod(methodName)) is null)
             return ControlErrors.NrBadMethod(methodName);
+        if (methodName?.Trim().Equals("auto", StringComparison.OrdinalIgnoreCase) == true) wanted = ControlTargets.NrMethods[0];
+        // #369 (upstream InstallNrForControlAsync): --addon-version and --nr-dll-version pin the method's add-on and the NR DLL
+        // for the game (the section's version boxes); "latest" clears a pin.
+        var addonVersion = install ? ControlOption(request, "addon-version")?.Trim() : null;
+        var nrDllVersion = install ? ControlOption(request, "nr-dll-version")?.Trim() : null;
+        if (nrDllVersion is { Length: > 0 } && !nrDllVersion.Equals("latest", StringComparison.OrdinalIgnoreCase)
+            && !_dlss.Versions(DlssComponentKind.NeuralRendering).Contains(nrDllVersion, StringComparer.OrdinalIgnoreCase))
+            return ControlErrors.Usage($"Unknown NR DLL version '{nrDllVersion}'.",
+                "Versions: latest, " + string.Join(", ", _dlss.Versions(DlssComponentKind.NeuralRendering)) + ".");
+        if (addonVersion is { Length: > 0 } && !addonVersion.Equals("latest", StringComparison.OrdinalIgnoreCase)
+            && !RHI.Platform.Linux.Paths.NeuralAddonVersionPreferenceStore.IsSafeTag(addonVersion))
+            return ControlErrors.Usage($"'{addonVersion}' isn't a release tag.", "Pass a release tag of the method's add-on, or latest.");
         return await ControlChangeAsync($"{(install ? "install" : "uninstall")} neural-rendering {game.DisplayName()}", [game], cancellationToken, async token =>
         {
             var analysis = await _session.AnalyzeDetachedAsync(game, token);
@@ -597,18 +642,106 @@ public partial class MainWindowViewModel
                 return ControlReply.Success(ControlNrJson(game, await _session.AnalyzeDetachedAsync(game, token), changed: true));
             }
 
-            var method = wanted ?? installed?.Method ?? ControlTargets.NrMethods[0];
+            // #369: no --method installs the section's method (picked, else installed, else GITC Uplift); a DX11 Bridge is never installed.
+            var method = wanted ?? installed?.Method ?? ControlTargets.NrMethodFor(_managedComponents.SelectedNeuralRenderingMethod(game)) ?? ControlTargets.NrMethods[0];
             if (installed is not null && installed.Method != method)
                 return ControlErrors.Usage($"{game.DisplayName()} already has {installed.Name} installed; RHI Linux doesn't switch Neural Rendering methods from rhi-cli.",
                     $"Run `uninstall neural-rendering` for {game.DisplayName()} first, then install {method.Name}.");
-            var (planError, plan) = await ControlPrepareInstallAsync(game, analysis, method.Managed, force, reinstall: false);
-            if (planError is not null) return planError; // nothing changed yet
-            if (plan is null) return ControlReply.Success(ControlNrJson(game, analysis, changed: false));
-            var (installError, _) = await ControlRunInstallAsync(game, plan, reinstall: false, token);
-            if (installError is not null) return installError;
-            _session.Invalidate(game);
-            return ControlReply.Success(ControlNrJson(game, await _session.AnalyzeDetachedAsync(game, token), changed: true));
+            // r1 S2: the pins are saved for the step that uses them and put back, each on its own, when that step did not
+            // land (refused, failed or cancelled), as the window's version boxes put theirs back; a retry then tries again.
+            // r2 S3: the rollback state exists before any pin is written, and each write is recorded as it lands, so a
+            // failed second write (a full disk) still puts the first one back.
+            var pins = new ControlNrPins();
+            try
+            {
+                ControlApplyNrPins(game, method.Managed, addonVersion, nrDllVersion, pins);
+                if (installed is not null && pins.Changed)
+                {
+                    // The method is in the game already: the pins are applied to it in place, as the section's boxes do.
+                    var swapped = await ControlSwapNrPinsAsync(game, method.Managed, pins, token);
+                    if (swapped is not null) return swapped;
+                    _session.Invalidate(game);
+                    return ControlReply.Success(ControlNrJson(game, await _session.AnalyzeDetachedAsync(game, token), changed: true));
+                }
+                var (planError, plan) = await ControlPrepareInstallAsync(game, analysis, method.Managed, force, reinstall: false);
+                if (planError is not null) return planError; // nothing changed yet
+                if (plan is null) return ControlReply.Success(ControlNrJson(game, analysis, changed: false));
+                var (installError, _) = await ControlRunInstallAsync(game, plan, reinstall: false, token);
+                if (installError is not null) return installError;
+                pins.AddonLanded = pins.DllLanded = true; // installed with both
+                _session.Invalidate(game);
+                return ControlReply.Success(ControlNrJson(game, await _session.AnalyzeDetachedAsync(game, token), changed: true));
+            }
+            finally { ControlRestoreNrPins(game, method.Managed, pins); }
         });
+    }
+
+    /// <summary>r2 S3 test seam: called before each pin is saved ("addon" / "dll"); it may throw like a full disk.</summary>
+    internal Action<string>? ControlNrPinSaveFaultForTesting { get; set; }
+
+    /// <summary>The pins a request saved (r1 S2): which changed, what each was before, and whether its step landed.</summary>
+    private sealed class ControlNrPins
+    {
+        public bool Addon, Dll, AddonLanded, DllLanded;
+        public string? AddonBefore, DllBefore;
+        public bool Changed => Addon || Dll;
+    }
+
+    /// <summary>
+    /// Saves the pins a request names (null: not named; "latest" clears) into <paramref name="pins"/>, recording each one (and
+    /// what it was before) as soon as its write lands.
+    /// </summary>
+    private void ControlApplyNrPins(DetectedGame game, ManagedComponentKind method, string? addonVersion, string? nrDllVersion, ControlNrPins pins)
+    {
+        static string? Pin(string value) => value.Equals("latest", StringComparison.OrdinalIgnoreCase) ? null : value;
+        var addonBefore = _managedComponents.GetNeuralAddonVersionPin(game, method);
+        if (addonVersion is { Length: > 0 } && !string.Equals(addonBefore, Pin(addonVersion), StringComparison.Ordinal))
+        {
+            ControlNrPinSaveFaultForTesting?.Invoke("addon");
+            _managedComponents.SetNeuralAddonVersionPin(game, method, Pin(addonVersion));
+            (pins.Addon, pins.AddonBefore) = (true, addonBefore);
+        }
+        var dllBefore = _managedComponents.GetNeuralRenderingDllVersionPin(game);
+        if (nrDllVersion is { Length: > 0 } && !string.Equals(dllBefore, Pin(nrDllVersion), StringComparison.OrdinalIgnoreCase))
+        {
+            var canonical = Pin(nrDllVersion) is null ? null
+                : _dlss.Versions(DlssComponentKind.NeuralRendering).First(v => v.Equals(nrDllVersion, StringComparison.OrdinalIgnoreCase));
+            ControlNrPinSaveFaultForTesting?.Invoke("dll");
+            _managedComponents.SetNeuralRenderingDllVersionPin(game, canonical);
+            (pins.Dll, pins.DllBefore) = (true, dllBefore);
+        }
+    }
+
+    /// <summary>Puts back each saved pin whose step did not land.</summary>
+    private void ControlRestoreNrPins(DetectedGame game, ManagedComponentKind method, ControlNrPins pins)
+    {
+        try
+        {
+            if (pins.Addon && !pins.AddonLanded) _managedComponents.SetNeuralAddonVersionPin(game, method, pins.AddonBefore);
+            if (pins.Dll && !pins.DllLanded) _managedComponents.SetNeuralRenderingDllVersionPin(game, pins.DllBefore);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) // JsonStoreUnavailableException is an IOException
+        {
+            AppLog.Warn("control", "A Neural Rendering version pin could not be put back after its step did not land", ex);
+        }
+    }
+
+    /// <summary>The installed method takes the changed pins in place (add-on, then NR DLL); the error to reply, or null.</summary>
+    private async Task<ControlReply?> ControlSwapNrPinsAsync(DetectedGame game, ManagedComponentKind method, ControlNrPins pins, CancellationToken token)
+    {
+        if (pins.Addon)
+        {
+            var swapped = await _managedComponents.SwapNeuralAddonVersionAsync(game, method, token);
+            if (!swapped.Success) return ControlErrors.Failed(EnOrNull(swapped.Message) ?? "The add-on version wasn't changed.");
+            pins.AddonLanded = true;
+        }
+        if (pins.Dll)
+        {
+            var swapped = await _managedComponents.SwapNeuralRenderingDllAsync(game, token);
+            if (!swapped.Success) return ControlErrors.Failed(EnOrNull(swapped.Message) ?? "The NR DLL version wasn't changed.");
+            pins.DllLanded = true;
+        }
+        return null;
     }
 
     /// <summary>The Neural Rendering installed in a game: its rhi-cli name, its method (none for a Bridge-only install), and

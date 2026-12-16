@@ -198,7 +198,6 @@ public sealed class CliRequestTests : IDisposable
 
     [Theory]
     [InlineData("install", "dxvk", null, "not available on Linux")]
-    [InlineData("install", "neural-sliders", null, "not available yet")]
     [InlineData("tune-list", null, null, "not available yet")]
     [InlineData("driver-settings", null, "reset", "not available on Linux")]
     [InlineData("zerohook", null, null, "not available yet")]

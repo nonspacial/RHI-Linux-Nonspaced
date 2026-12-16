@@ -354,6 +354,8 @@ public sealed partial class OptiScalerPackageProvider : IOptiScalerPackageProvid
             .ThenByDescending(asset =>
             {
                 var name = asset.GetProperty("name").GetString() ?? "";
+                // w15 (#370, upstream 2.9.6.3 1c03d498): DLSS NR's "-rtx40-mfg" build first, as upstream's download takes it.
+                if (variant == OptiScalerVariant.DlssNr && name.EndsWith("-rtx40-mfg.zip", StringComparison.OrdinalIgnoreCase)) return 3;
                 if (variant == OptiScalerVariant.DlssNr && name.Contains("DLSSNR", StringComparison.OrdinalIgnoreCase)) return 2;
                 return name.Contains("final", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
             })
@@ -375,6 +377,26 @@ public sealed partial class OptiScalerPackageProvider : IOptiScalerPackageProvid
             ? _cacheDir
             : Path.Combine(_cacheDir, variant.CacheFolder);
         var versionDir = Path.Combine(variantRoot, Sanitize(rawTag));
+        // w15 (#370, upstream 2.9.6.3 1c03d498): one download and extraction of a release at a time. An install, Update All,
+        // Refresh and the update check can all ask for the same ~1 GB DLSS NR or F5 package; a second caller waits for the
+        // first, then finds it stamped in the cache and uses it (no second download, no extraction over a running one).
+        var gate = ReleaseGates.GetOrAdd(Path.GetFullPath(versionDir), _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await DownloadAndExtractAsync(variant, rawTag, version, assetName, sourceUrl, expectedSize, digest, versionDir,
+                cancellationToken).ConfigureAwait(false);
+        }
+        finally { gate.Release(); }
+    }
+
+    // Per release cache folder (every provider instance shares them: the folder is the shared thing).
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> ReleaseGates = new(StringComparer.Ordinal);
+
+    private async Task<OptiScalerPackage> DownloadAndExtractAsync(
+        OptiScalerVariant variant, string rawTag, string version, string assetName, string sourceUrl, long expectedSize, string? digest,
+        string versionDir, CancellationToken cancellationToken)
+    {
         var archive = Path.Combine(versionDir, assetName);
         var extractDir = Path.Combine(versionDir, "extract");
         Directory.CreateDirectory(versionDir);

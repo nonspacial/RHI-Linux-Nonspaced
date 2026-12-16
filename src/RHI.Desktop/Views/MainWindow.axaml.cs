@@ -399,18 +399,38 @@ public sealed partial class MainWindow : Window
     {
         if (sender is not Button { DataContext: ComponentRowViewModel row } || !row.HasOptiScalerSettings) return;
         if (DataContext is not MainWindowViewModel vm) return;
+        await ShowOptiScalerCogAsync(vm);
+    });
 
+    /// <summary>
+    /// The OptiScaler ⚙ for the selected game. It opens again by itself after a preset (#187), and after Install / Reinstall /
+    /// Uninstall (#370), which close it while the step runs on the game page; it opens again only while the same game is
+    /// selected (upstream 2.9.6.10: not over another game picked meanwhile), and without the row it was opened from, which
+    /// the step's new analysis replaces.
+    /// </summary>
+    internal async Task ShowOptiScalerCogAsync(MainWindowViewModel vm)
+    {
+        if (vm.SelectedGame is not { } game) return;
         // The layout is the view model's data template (Views/Dialogs/OptiScalerSettingsDialogView.axaml; epic #89).
         var model = new OptiScalerSettingsDialogViewModel(vm, vm.GetOptiScalerAdvancedSettings());
         // #297: the shared ⚙ frame (title, scroll, status inside, Close).
-        var dialog = CogWindow.Create(CogDialog.TitleFor("OptiScaler"), vm.SelectedGame?.Name,
+        var dialog = CogWindow.Create(CogDialog.TitleFor("OptiScaler"), game.Name,
             ComponentCogExtras.Wrap(new ContentControl { Content = model }, vm, ManagedComponentKind.OptiScaler), height: 780, width: 740); // #331: + Update All
+        void Reopen()
+        {
+            if (vm.IsStillSelected(game)) RunUiSafe(() => ShowOptiScalerCogAsync(vm));
+        }
         // #187: after a preset is applied the dialog reopens, so every dropdown shows the applied values.
-        model.ReopenRequested += () => { dialog.Close(); OptiScalerSettings_Click(sender, e); };
+        model.ReopenRequested += () => { dialog.Close(); Reopen(); };
+        model.CloseRunAndReopenRequested += step =>
+        {
+            dialog.Close();
+            RunUiSafe(async () => { await step(); Reopen(); });
+        };
         dialog.Closed += (_, _) => model.Dispose();
         dialog.Opened += (_, _) => RHI.Desktop.Diagnostics.UiExceptionGuard.Forget(model.LoadVersionsAsync(), "optiscaler-versions"); // #270
         await ShowFittedDialogAsync(dialog);
-    });
+    }
 
     private void ToggleSection_Click(object? sender, RoutedEventArgs e)
     {

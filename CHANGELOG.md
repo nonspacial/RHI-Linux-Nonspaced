@@ -144,6 +144,25 @@ Not on `main` yet: wave 15 (upstream RHI 2.9.5 to 2.9.6.10).
 - **Steam games named `appid_…` show their real name** (upstream 2.9.5): a game Steam installed before it had the
   game's details now takes its name from Steam's app cache. A manifest without any name is listed too (#346).
 
+### Neural Rendering and OptiScaler
+
+- **GITC Uplift is the Neural Rendering method for every game** (upstream 2.9.6.4) where none is chosen or installed:
+  games with DLSS, 32-bit, DirectX 9 and OpenGL games too. A game that has a method installed or picked keeps it (#369).
+- **DLSS5 Tool + DX11 Bridge is no longer offered** (upstream 2.9.6.4): GITC Uplift does the same. A game that has the
+  Bridge still shows it, so you can remove it or switch to another method (#369).
+- **DLSS 5 Neural Sliders** (upstream 2.9.6.6): turn on speedlemur's six live DLSS 5 sliders beside any 64-bit Neural
+  Rendering method. Update All keeps it current, and removing the method takes it out too (#369).
+- **A new Neural Rendering section** (upstream 2.9.6.6): method cards with an Installed badge, then Setup (status,
+  Install or Remove, Check…, the guide, versions) and Add-ons & Options, with Neural Sliders first (#369).
+- **rhi-cli installs Neural Sliders and pins Neural Rendering versions**: `install neural-sliders`,
+  `--addon-version` and `--nr-dll-version` now work, the way the section's switch and version boxes do (#369).
+- **Install / Reinstall and Uninstall in OptiScaler's ⚙** (upstream 2.9.6.4), next to Check now. The ⚙ closes for it
+  and opens again for the same game; Reinstall keeps your OptiScaler.ini settings (#370).
+- **Load OptiScaler as ASI** (upstream 2.9.6.4) in its ⚙: OptiScaler becomes OptiScaler.asi for an ASI loader, its
+  dxgi.dll Wine override goes, and dxgi.dll is free for ReShade. RHI warns while the game has no ASI loader (#370).
+- **OptiScaler DLSS NR takes the right download** (upstream 2.9.6.3): the -rtx40-mfg OptiScaler build by name, never
+  the ~1 GB display filter preview beside it. An install during that download waits for it and uses it (#370).
+
 ### ReShade, RenoDX, Luma and Extras fixes
 
 - **ReShade loads in DOOM Eternal (Vulkan)** (upstream 2.9.5): the game switched ReShade's Vulkan layer off through its

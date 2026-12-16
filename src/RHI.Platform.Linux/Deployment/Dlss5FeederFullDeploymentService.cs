@@ -48,6 +48,9 @@ public sealed class Dlss5FeederFullDeploymentService
     internal const string AlexToolkitAddonName = "alexs-toolkit.addon64";
     internal const string Dlss5BridgeAddonName = "dlss5-bridge.addon64";
     internal const string Dlss5Dx11BridgeAddonName = "dlss5-dx11-bridge.addon64";
+
+    /// <summary>DLSS5 Feeder's project page (the Neural Rendering section's guide link, #369).</summary>
+    public const string RepositoryUrl = "https://github.com/jlrouzies-fr/DLSS5-Feeder";
     internal const string DlssName = "nvngx_dlss.dll";
     internal const string NrName = "nvngx_dlssnr.dll";
     internal const string PresetName = "RHI-DLSS5-Feeder.ini";

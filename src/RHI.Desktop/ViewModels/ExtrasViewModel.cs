@@ -33,6 +33,24 @@ public sealed partial class ExtrasViewModel : PanelViewModel
 
     public bool HasSelectedGame => SelectedGame is not null;
 
+    // #369: the Setup card shows the selected method's version box only (upstream's Setup card), the Add-ons & Options card
+    // its own options; the retired DX11 Bridge's box only while it is the installed method.
+    public bool NrShowsFeeder => Shell.NrPanel?.ShowsFeeder ?? false;
+    public bool NrShowsBridge => Shell.NrPanel?.ShowsBridge ?? false;
+    public bool NrShowsShortFuse => Shell.NrPanel?.ShowsShortFuse ?? false;
+    public bool NrShowsUplift => ShowGitcUplift && (Shell.NrPanel?.ShowsUplift ?? true);
+    public bool NrShowsDlss5Tool => ShowDlss5Tool && (Shell.NrPanel?.ShowsDlss5Tool ?? false);
+
+    /// <summary>The Neural Rendering section's selected method changed.</summary>
+    internal void NotifyNrMethod()
+    {
+        OnPropertyChanged(nameof(NrShowsFeeder));
+        OnPropertyChanged(nameof(NrShowsBridge));
+        OnPropertyChanged(nameof(NrShowsShortFuse));
+        OnPropertyChanged(nameof(NrShowsUplift));
+        OnPropertyChanged(nameof(NrShowsDlss5Tool));
+    }
+
     /// <summary>A game was selected (or none): every Extras control shows that game's saved state.</summary>
     internal void OnSelectionChanged(DetectedGame? value)
     {

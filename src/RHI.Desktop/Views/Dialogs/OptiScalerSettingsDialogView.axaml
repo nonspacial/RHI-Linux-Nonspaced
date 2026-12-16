@@ -15,12 +15,19 @@
     <TextBlock Text="{Binding Warning}" TextWrapping="Wrap" Classes="cogWarning" IsVisible="{Binding HasWarning}"/>
     <!-- #270 (upstream 2.9.2): installed vs latest, Check now, and Update when an update applies. -->
     <views:CogCard IsVisible="{Binding VersionLine, Converter={x:Static ObjectConverters.IsNotNull}}">
-      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+      <!-- #370 (upstream 2.9.6.4 3bbe3271): Install (Reinstall when installed) and Uninstall beside Check now; Update does
+           what Install would while an update applies, so Install is hidden then. The ⚙ closes for the step and opens again. -->
+      <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="8">
         <TextBlock x:Name="OptiScalerVersionLine" Text="{Binding VersionLine.Text}" TextWrapping="Wrap" VerticalAlignment="Center" Classes="cogLabel"/>
         <Button Grid.Column="1" Classes="rhi secondary" Content="{l:T Osv.CheckNow}" Command="{Binding VersionLine.CheckNowCommand}"
                 IsEnabled="{Binding !VersionLine.IsChecking}" ToolTip.Tip="{l:T Osv.CheckNowTip}" ToolTip.ShowDelay="2000"/>
         <Button Grid.Column="2" Classes="rhi" Content="{l:T Vm.Update}" Command="{Binding VersionLine.UpdateCommand}"
                 IsVisible="{Binding VersionLine.CanUpdate}" ToolTip.Tip="{l:T Osv.UpdateTip}" ToolTip.ShowDelay="2000"/>
+        <Button x:Name="OptiScalerCogInstall" Grid.Column="3" Classes="rhi" Content="{Binding InstallText}" Command="{Binding InstallFromCogCommand}"
+                IsVisible="{Binding !VersionLine.CanUpdate}" IsEnabled="{Binding CogActions.CanInstall, FallbackValue=False}"
+                ToolTip.Tip="{Binding CogActions.InstallTip}" ToolTip.ShowOnDisabled="True" ToolTip.ShowDelay="2000"/>
+        <Button x:Name="OptiScalerCogUninstall" Grid.Column="4" Classes="rhi remove" Content="{l:T Osv.Uninstall}" Command="{Binding UninstallFromCogCommand}"
+                IsVisible="{Binding ShowUninstall}" ToolTip.Tip="{l:T Osv.UninstallTip}" ToolTip.ShowDelay="2000"/>
       </Grid>
     </views:CogCard>
     <!-- #269 (upstream 2.8.9): the ⚙ opens on the Presets panel, on every version. -->
@@ -56,6 +63,11 @@
       <views:CogRow Label="{l:T Names.DllNameLabel}" Help="{Binding DllHint}" IsVisible="{Binding HasDllName}">
         <ComboBox ItemsSource="{Binding DllOptions}" SelectedItem="{Binding SelectedDll}"
                   IsEnabled="{Binding CanChooseDll}" ToolTip.Tip="{Binding DllHint}" ToolTip.ShowOnDisabled="True" ToolTip.ShowDelay="2000"/>
+      </views:CogRow>
+      <!-- #370 (upstream 2.9.6.4 110ea974 BuildOsAsiCell): Load as ASI, Off / On, beside the DLL name it greys out. -->
+      <views:CogRow Label="{l:T Osv.LoadAsAsi}" Help="{Binding AsiHelp}" IsVisible="{Binding HasCogActions}">
+        <ComboBox x:Name="OptiScalerLoadAsAsi" ItemsSource="{Binding OffOn}" SelectedIndex="{Binding AsiIndex}"
+                  ToolTip.Tip="{Binding AsiHelp}" ToolTip.ShowDelay="2000"/>
       </views:CogRow>
     </views:CogCard>
     <!-- OptiScaler.ini's settings: one card per group, two per row (upstream AddOsGrid); a change is written at once. -->

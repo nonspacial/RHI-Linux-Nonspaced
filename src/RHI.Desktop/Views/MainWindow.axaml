@@ -871,107 +871,218 @@
                           Click="ToggleSection_Click" ToolTip.Tip="{DynamicResource Ui.CollapseExpandTip}" Padding="8,4"/>
                 </Grid>
 
-                <StackPanel x:Name="NeuralRenderingSectionBody" Spacing="10">
-                  <!-- w14/layouts-a (#304): the recommended method and Check… (were the Neural rendering line of Launch / Game). -->
-                  <Grid ColumnDefinitions="120,*" ColumnSpacing="8">
-                    <TextBlock VerticalAlignment="Center" Text="{DynamicResource Ui.NeuralRendering}" Classes="muted"/>
-                    <WrapPanel Grid.Column="1" Orientation="Horizontal" ItemSpacing="12" LineSpacing="6">
-                      <TextBlock DataContext="{Binding Runtime}" x:DataType="vm:RuntimePanelViewModel" Text="{Binding NeuralRenderingRecommendation}" Foreground="{DynamicResource RhiButtonTextBrush}" TextWrapping="Wrap" VerticalAlignment="Center"/>
-                      <Button x:Name="NeuralRenderingCheckButton" Classes="rhi" Padding="12,4" VerticalAlignment="Center"
-                              Content="{Binding NrCheck.ButtonText}" Command="{Binding NrCheck.OpenCommand}" IsVisible="{Binding NrCheck.IsAvailable}"
-                              ToolTip.Tip="{Binding NrCheck.ButtonTip}" ToolTip.ShowDelay="2000"/>
-                    </WrapPanel>
-                  </Grid>
-                  <Grid ColumnDefinitions="120,*" ColumnSpacing="8">
-                    <TextBlock Text="{DynamicResource Ui.FeederConsumer}" Classes="muted" VerticalAlignment="Top" Margin="0,7,0,0"/>
-                    <StackPanel Grid.Column="1" Spacing="7">
-                      <ComboBox Width="280" HorizontalAlignment="Left"
-                                ItemsSource="{Binding Dlss5FeederConsumerOptions}"
-                                SelectedItem="{Binding SelectedDlss5FeederConsumer, Mode=TwoWay}"/>
-                      <StackPanel Spacing="7" IsVisible="{Binding IsDeepFriedChickenFeederConsumer}">
-                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-                          <TextBox Text="{Binding Dlss5FeederConsumerPackagePath}"
-                                   PlaceholderText="{DynamicResource Ui.FeederPackagePlaceholder}"/>
-                          <Button Grid.Column="1" Content="{DynamicResource Ui.Browse}" Click="BrowseDlss5FeederConsumer_Click" Padding="12,6"/>
-                          <Button Grid.Column="2" Content="{DynamicResource Ui.Clear}" Click="ClearDlss5FeederConsumer_Click" Padding="12,6"/>
-                        </Grid>
-                        <TextBlock Text="{DynamicResource Ui.FeederPackageNote}" Classes="muted" TextWrapping="Wrap"/>
-                      </StackPanel>
-                      <TextBlock Text="{DynamicResource Ui.FeederRenoDxNote}" Classes="muted" TextWrapping="Wrap"
-                                 IsVisible="{Binding IsRenoDxDlss5FeederConsumer}"/>
-                    </StackPanel>
-                  </Grid>
+                <StackPanel x:Name="NeuralRenderingSectionBody" Spacing="14">
+                  <!-- w15/nr-optiscaler (#369, upstream 2.9.6.6 0469eed7 ArrangeNeuralRendering): 2×2 method cards (GITC Uplift
+                       first, the Installed badge on the method in the game), the Setup card (status pills, Install / Remove of
+                       the selected method and Check…, the guide callout, the method's versions), the Add-ons & Options card
+                       (DLSS 5 Neural Sliders first, then the selected method's own options). One arrangement in every layout. -->
+                  <ItemsControl x:Name="NrMethodCards" DataContext="{Binding NrPanel}" x:DataType="vm:NeuralRenderingPanelViewModel"
+                                ItemsSource="{Binding Methods}">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate>
+                        <UniformGrid Columns="2"/>
+                      </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:NrMethodCard">
+                        <Border Classes="nrMethodCard" Classes.selected="{Binding Selected}" Margin="0,0,10,10" Padding="14,12" CornerRadius="10"
+                                BorderThickness="1" Background="{DynamicResource RhiCardBrush}" BorderBrush="{DynamicResource RhiCardBorderBrush}"
+                                Opacity="{Binding CardOpacity}" ToolTip.Tip="{Binding Tip}" ToolTip.ShowDelay="2000">
+                          <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="8">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                              <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource RhiTextBrush}"
+                                         TextWrapping="Wrap" VerticalAlignment="Center"/>
+                              <Border Grid.Column="1" Classes="nrInstalledBadge" IsVisible="{Binding Installed}" CornerRadius="10" Padding="8,2"
+                                      BorderThickness="1" Background="{DynamicResource RhiInstalledTintBrush}" BorderBrush="{DynamicResource RhiInstalledBorderBrush}"
+                                      VerticalAlignment="Center">
+                                <TextBlock Text="{l:T Nr.Installed}" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource RhiInstalledBrush}"/>
+                              </Border>
+                            </Grid>
+                            <TextBlock Grid.Row="1" Text="{Binding Description}" FontSize="12.5" TextWrapping="Wrap" Foreground="{DynamicResource RhiSecondaryTextBrush}"/>
+                            <Button Grid.Row="3" Classes="rhi" Classes.secondary="{Binding !Selected}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                    Content="{Binding SelectText}" Command="{Binding Select}" IsEnabled="{Binding CanSelect}"/>
+                          </Grid>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
 
-                  <Border Background="{DynamicResource RhiPanelInsetBrush}" BorderBrush="{DynamicResource RhiPanelInsetBorderBrush}" BorderThickness="1" CornerRadius="7" Padding="10"
-                          DataContext="{Binding Extras}" x:DataType="vm:ExtrasViewModel">
-                    <StackPanel Spacing="7">
-                      <Grid ColumnDefinitions="120,*,Auto" ColumnSpacing="8">
-                        <TextBlock Text="{DynamicResource Ui.NrVersions}" Classes="muted" VerticalAlignment="Center"/>
-                        <TextBlock Grid.Column="1" Text="{DynamicResource Ui.LatestPinNote}" Classes="muted" TextWrapping="Wrap"/>
-                        <Button Grid.Column="2" Content="{DynamicResource Ui.LoadHistory}" Command="{Binding LoadNeuralVersionHistoryCommand}"
-                                IsEnabled="{Binding CanLoadNeuralVersionHistory}" Padding="12,6"/>
+                  <!-- Setup: status pills, the action row, the guide callout, then the method's options and versions. -->
+                  <Border x:Name="NrSetupCard" Classes="nrCard" Background="{DynamicResource RhiPanelInsetBrush}" BorderBrush="{DynamicResource RhiPanelInsetBorderBrush}"
+                          BorderThickness="1" CornerRadius="10" Padding="14,12">
+                    <StackPanel Spacing="12">
+                      <TextBlock Text="{l:T Nr.Setup}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource RhiTextBrush}"/>
+                      <ItemsControl x:Name="NrStatusPills" DataContext="{Binding NrPanel}" x:DataType="vm:NeuralRenderingPanelViewModel" ItemsSource="{Binding Pills}">
+                        <ItemsControl.ItemsPanel>
+                          <ItemsPanelTemplate>
+                            <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="6"/>
+                          </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:NrStatusPill">
+                            <Border Classes="nrPill" Classes.ok="{Binding Ok}" CornerRadius="10" Padding="8,2" BorderThickness="1"
+                                    ToolTip.Tip="{Binding Tip}" ToolTip.ShowDelay="2000">
+                              <TextBlock Text="{Binding Text}" FontSize="11"/>
+                            </Border>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                      <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="6">
+                        <Button x:Name="NrMethodAction" DataContext="{Binding NrPanel}" x:DataType="vm:NeuralRenderingPanelViewModel"
+                                Classes="rhi" Classes.remove="{Binding IsRemoveAction}" Padding="14,6" Content="{Binding ActionText}"
+                                Command="{Binding ActCommand}" IsEnabled="{Binding CanAct}" ToolTip.Tip="{Binding ActionTip}" ToolTip.ShowOnDisabled="True" ToolTip.ShowDelay="2000"/>
+                        <Button x:Name="NeuralRenderingCheckButton" Classes="rhi secondary" Padding="12,6" VerticalAlignment="Center"
+                                Content="{Binding NrCheck.ButtonText}" Command="{Binding NrCheck.OpenCommand}" IsVisible="{Binding NrCheck.IsAvailable}"
+                                ToolTip.Tip="{Binding NrCheck.ButtonTip}" ToolTip.ShowDelay="2000"/>
+                      </WrapPanel>
+                      <!-- The guide callout: an accent bar, the selected method's guide and its link. -->
+                      <Border x:Name="NrGuideCallout" DataContext="{Binding NrPanel}" x:DataType="vm:NeuralRenderingPanelViewModel" IsVisible="{Binding HasGame}"
+                              Background="{DynamicResource RhiCardBrush}" BorderBrush="{DynamicResource RhiCardBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="12,10,14,10">
+                        <Grid ColumnDefinitions="3,*" ColumnSpacing="12">
+                          <Border Background="{DynamicResource RhiAccentBrush}" CornerRadius="2" Opacity="0.75"/>
+                          <StackPanel Grid.Column="1" Spacing="4">
+                            <TextBlock Text="{Binding GuideText}" FontSize="12" LineHeight="18" TextWrapping="Wrap" Foreground="{DynamicResource RhiSecondaryTextBrush}"/>
+                            <Button Classes="rhi link" Content="{Binding GuideLinkText}" Command="{Binding OpenGuideCommand}" IsVisible="{Binding HasGuideLink}"
+                                    Padding="0" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource RhiLinkBrush}" FontSize="12"/>
+                          </StackPanel>
+                        </Grid>
+                      </Border>
+                      <!-- DLSS5 Feeder's consumer (RHI Linux's own: RenoDX DLSS5 or Deep Fried Chicken), while Feeder is the method. -->
+                      <Grid ColumnDefinitions="120,*" ColumnSpacing="8" IsVisible="{Binding NrPanel.ShowsFeeder}">
+                        <TextBlock Text="{DynamicResource Ui.FeederConsumer}" Classes="muted" VerticalAlignment="Top" Margin="0,7,0,0"/>
+                        <StackPanel Grid.Column="1" Spacing="7">
+                          <ComboBox Width="280" HorizontalAlignment="Left"
+                                    ItemsSource="{Binding Dlss5FeederConsumerOptions}"
+                                    SelectedItem="{Binding SelectedDlss5FeederConsumer, Mode=TwoWay}"/>
+                          <StackPanel Spacing="7" IsVisible="{Binding IsDeepFriedChickenFeederConsumer}">
+                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                              <TextBox Text="{Binding Dlss5FeederConsumerPackagePath}"
+                                       PlaceholderText="{DynamicResource Ui.FeederPackagePlaceholder}"/>
+                              <Button Grid.Column="1" Content="{DynamicResource Ui.Browse}" Click="BrowseDlss5FeederConsumer_Click" Padding="12,6"/>
+                              <Button Grid.Column="2" Content="{DynamicResource Ui.Clear}" Click="ClearDlss5FeederConsumer_Click" Padding="12,6"/>
+                            </Grid>
+                            <TextBlock Text="{DynamicResource Ui.FeederPackageNote}" Classes="muted" TextWrapping="Wrap"/>
+                          </StackPanel>
+                          <TextBlock Text="{DynamicResource Ui.FeederRenoDxNote}" Classes="muted" TextWrapping="Wrap"
+                                     IsVisible="{Binding IsRenoDxDlss5FeederConsumer}"/>
+                        </StackPanel>
                       </Grid>
-                      <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="7">
-                        <Grid ColumnDefinitions="120,220" ColumnSpacing="8">
-                          <TextBlock Text="Feeder" Classes="muted" VerticalAlignment="Center"/>
-                          <ComboBox Grid.Column="1" ItemsSource="{Binding Dlss5FeederVersionOptions}"
-                                    SelectedItem="{Binding SelectedDlss5FeederVersion, Mode=TwoWay}"
-                                    IsEnabled="{Binding CanConfigureFeederVersionPin}"/>
+                      <!-- Versions: the selected method's add-on version and the NR DLL (upstream: the Setup card's version pickers). -->
+                      <StackPanel x:Name="NrVersions" Spacing="7" DataContext="{Binding Extras}" x:DataType="vm:ExtrasViewModel">
+                        <Grid ColumnDefinitions="120,*,Auto" ColumnSpacing="8">
+                          <TextBlock Text="{DynamicResource Ui.NrVersions}" Classes="muted" VerticalAlignment="Center"/>
+                          <TextBlock Grid.Column="1" Text="{DynamicResource Ui.LatestPinNote}" Classes="muted" TextWrapping="Wrap"/>
+                          <Button Grid.Column="2" Content="{DynamicResource Ui.LoadHistory}" Command="{Binding LoadNeuralVersionHistoryCommand}"
+                                  IsEnabled="{Binding CanLoadNeuralVersionHistory}" Padding="12,6"/>
                         </Grid>
-                        <Grid ColumnDefinitions="120,220" ColumnSpacing="8">
-                          <TextBlock Text="DX11 Bridge" Classes="muted" VerticalAlignment="Center"/>
-                          <ComboBox Grid.Column="1" ItemsSource="{Binding Dlss5BridgeVersionOptions}"
-                                    SelectedItem="{Binding SelectedDlss5BridgeVersion, Mode=TwoWay}"
-                                    IsEnabled="{Binding CanConfigureBridgeVersionPin}"/>
+                        <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="7">
+                          <Grid ColumnDefinitions="120,220" ColumnSpacing="8" IsVisible="{Binding NrShowsFeeder}">
+                            <TextBlock Text="{l:T Nr.FeederVersion}" Classes="muted" VerticalAlignment="Center"/>
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding Dlss5FeederVersionOptions}"
+                                      SelectedItem="{Binding SelectedDlss5FeederVersion, Mode=TwoWay}"
+                                      IsEnabled="{Binding CanConfigureFeederVersionPin}"/>
+                          </Grid>
+                          <!-- #369: the retired DX11 Bridge's version only where it is installed (it can still be removed). -->
+                          <Grid ColumnDefinitions="120,220" ColumnSpacing="8" IsVisible="{Binding NrShowsBridge}">
+                            <TextBlock Text="{l:T Nr.BridgeVersion}" Classes="muted" VerticalAlignment="Center"/>
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding Dlss5BridgeVersionOptions}"
+                                      SelectedItem="{Binding SelectedDlss5BridgeVersion, Mode=TwoWay}"
+                                      IsEnabled="{Binding CanConfigureBridgeVersionPin}"/>
+                          </Grid>
+                          <Grid ColumnDefinitions="120,220" ColumnSpacing="8" IsVisible="{Binding NrShowsShortFuse}">
+                            <TextBlock Text="{l:T Nr.SfVersion}" Classes="muted" VerticalAlignment="Center"/>
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding ShortFuseVersionOptions}"
+                                      SelectedItem="{Binding SelectedShortFuseVersion, Mode=TwoWay}"
+                                      IsEnabled="{Binding CanConfigureShortFuseVersionPin}"/>
+                          </Grid>
+                          <!-- w14/nr (#274): GITC Uplift's version (upstream "Uplift Version"; Latest follows updates). -->
+                          <Grid ColumnDefinitions="120,220" ColumnSpacing="8" IsVisible="{Binding NrShowsUplift}">
+                            <TextBlock Text="{DynamicResource Ui.UpliftVersion}" Classes="muted" VerticalAlignment="Center"/>
+                            <ComboBox x:Name="GitcUpliftVersion" Grid.Column="1" ItemsSource="{Binding GitcUpliftVersionOptions}"
+                                      SelectedItem="{Binding SelectedGitcUpliftVersion, Mode=TwoWay}"
+                                      IsEnabled="{Binding CanConfigureUpliftVersionPin}"
+                                      ToolTip.Tip="{DynamicResource Ui.UpliftVersionTip}" ToolTip.ShowDelay="2000"/>
+                          </Grid>
+                          <!-- w14/nr-2 (#317/#276): DLSS5 Tool's version (upstream "DLSS5 Tool Version"; the Foveated list while Foveated is on). -->
+                          <Grid ColumnDefinitions="120,220" ColumnSpacing="8" IsVisible="{Binding NrShowsDlss5Tool}">
+                            <TextBlock Text="{Binding Dlss5ToolVersionLabel}" Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                            <ComboBox x:Name="Dlss5ToolVersion" Grid.Column="1" ItemsSource="{Binding Dlss5ToolVersionOptions}"
+                                      SelectedItem="{Binding SelectedDlss5ToolVersion, Mode=TwoWay}"
+                                      IsEnabled="{Binding CanConfigureDlss5ToolVersionPin}"
+                                      ToolTip.Tip="{DynamicResource Ui.Dlss5ToolVersionTip}" ToolTip.ShowDelay="2000"/>
+                          </Grid>
+                        </WrapPanel>
+                        <Grid ColumnDefinitions="120,220,*" ColumnSpacing="8">
+                          <TextBlock Text="NR DLL" Classes="muted" VerticalAlignment="Center"/>
+                          <ComboBox Grid.Column="1" ItemsSource="{Binding NeuralRenderingDllVersionOptions}"
+                                    SelectedItem="{Binding SelectedNeuralRenderingDllVersion, Mode=TwoWay}"
+                                    ToolTip.Tip="{Binding NeuralRenderingDllVersionsTip}" ToolTip.ShowDelay="2000"
+                                    IsEnabled="{Binding CanConfigureNeuralRenderingDllVersion}"/>
+                          <TextBlock Grid.Column="2" Text="{DynamicResource Ui.NrDllVersionNote}" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center"/>
                         </Grid>
-                        <Grid ColumnDefinitions="100,220" ColumnSpacing="8">
-                          <TextBlock Text="ShortFuse" Classes="muted" VerticalAlignment="Center"/>
-                          <ComboBox Grid.Column="1" ItemsSource="{Binding ShortFuseVersionOptions}"
-                                    SelectedItem="{Binding SelectedShortFuseVersion, Mode=TwoWay}"
-                                    IsEnabled="{Binding CanConfigureShortFuseVersionPin}"/>
-                        </Grid>
-                        <!-- w14/nr (#274): GITC Uplift's version (upstream "Uplift Version"; Latest follows updates). -->
-                        <Grid ColumnDefinitions="100,220" ColumnSpacing="8" IsVisible="{Binding ShowGitcUplift}">
-                          <TextBlock Text="{DynamicResource Ui.UpliftVersion}" Classes="muted" VerticalAlignment="Center"/>
-                          <ComboBox x:Name="GitcUpliftVersion" Grid.Column="1" ItemsSource="{Binding GitcUpliftVersionOptions}"
-                                    SelectedItem="{Binding SelectedGitcUpliftVersion, Mode=TwoWay}"
-                                    IsEnabled="{Binding CanConfigureUpliftVersionPin}"
-                                    ToolTip.Tip="{DynamicResource Ui.UpliftVersionTip}" ToolTip.ShowDelay="2000"/>
-                        </Grid>
-                        <!-- w14/nr-2 (#317/#276): DLSS5 Tool's version (upstream "DLSS5 Tool Version"; the Foveated list while Foveated is on). -->
-                        <Grid ColumnDefinitions="Auto,220" ColumnSpacing="8" IsVisible="{Binding ShowDlss5Tool}">
-                          <TextBlock Text="{Binding Dlss5ToolVersionLabel}" Classes="muted" VerticalAlignment="Center" MinWidth="100"/>
-                          <ComboBox x:Name="Dlss5ToolVersion" Grid.Column="1" ItemsSource="{Binding Dlss5ToolVersionOptions}"
-                                    SelectedItem="{Binding SelectedDlss5ToolVersion, Mode=TwoWay}"
-                                    IsEnabled="{Binding CanConfigureDlss5ToolVersionPin}"
-                                    ToolTip.Tip="{DynamicResource Ui.Dlss5ToolVersionTip}" ToolTip.ShowDelay="2000"/>
-                        </Grid>
-                      </WrapPanel>
-                      <Grid ColumnDefinitions="120,220,*" ColumnSpacing="8">
-                        <TextBlock Text="NR DLL" Classes="muted" VerticalAlignment="Center"/>
-                        <ComboBox Grid.Column="1" ItemsSource="{Binding NeuralRenderingDllVersionOptions}"
-                                  SelectedItem="{Binding SelectedNeuralRenderingDllVersion, Mode=TwoWay}"
-                                  ToolTip.Tip="{Binding NeuralRenderingDllVersionsTip}" ToolTip.ShowDelay="2000"
-                                  IsEnabled="{Binding CanConfigureNeuralRenderingDllVersion}"/>
-                        <TextBlock Grid.Column="2" Text="{DynamicResource Ui.NrDllVersionNote}" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                      </StackPanel>
+                    </StackPanel>
+                  </Border>
+
+                  <!-- Add-ons & Options: a row per option (title, subtitle, status, switch), hairlines between. -->
+                  <Border x:Name="NrOptionsCard" Classes="nrCard" Background="{DynamicResource RhiPanelInsetBrush}" BorderBrush="{DynamicResource RhiPanelInsetBorderBrush}"
+                          BorderThickness="1" CornerRadius="10" Padding="14,12">
+                    <StackPanel Spacing="10">
+                      <TextBlock Text="{l:T Nr.AddonsOptions}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource RhiTextBrush}"/>
+                      <!-- DLSS 5 Neural Sliders: always first (every 64-bit method, once one is installed). -->
+                      <Grid x:Name="NrSlidersRow" DataContext="{Binding NrPanel}" x:DataType="vm:NeuralRenderingPanelViewModel" ColumnDefinitions="*,Auto" ColumnSpacing="14"
+                            ToolTip.Tip="{Binding SlidersTip}" ToolTip.ShowDelay="2000">
+                        <StackPanel Spacing="3" VerticalAlignment="Center">
+                          <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock Text="{l:T Nr.SlidersTitle}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource RhiTextBrush}" VerticalAlignment="Center"/>
+                            <Button Content="GitHub →" Command="{Binding OpenSlidersLinkCommand}" Padding="0" Background="Transparent" BorderThickness="0"
+                                    Foreground="{DynamicResource RhiLinkBrush}" FontSize="11.5" VerticalAlignment="Center"/>
+                          </StackPanel>
+                          <TextBlock Text="{Binding SlidersSubtitle}" FontSize="11.5" TextWrapping="Wrap" Foreground="{DynamicResource RhiSecondaryTextBrush}"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding SlidersStatus}" FontSize="11.5" VerticalAlignment="Center" Foreground="{DynamicResource RhiInstalledBrush}"/>
+                          <ToggleSwitch x:Name="NrSlidersToggle" IsChecked="{Binding SlidersOn, Mode=TwoWay}" IsEnabled="{Binding CanToggleSliders}"
+                                        OnContent="{l:T Ini.On}" OffContent="{l:T Ini.Off}" ToolTip.Tip="{Binding SlidersTip}" ToolTip.ShowOnDisabled="True"/>
+                        </StackPanel>
                       </Grid>
-                      <views:NrCostScalerRow/> <!-- w3/parity hook (#96) -->
-                      <!-- w14/nr-2 (#276): the Foveated build of the DLSS5 Tool (upstream: beside the Cost Scaler, DLSS5 Tool methods). -->
-                      <WrapPanel Orientation="Horizontal" ItemSpacing="12" LineSpacing="6" IsVisible="{Binding ShowDlss5Tool}">
-                        <CheckBox x:Name="Dlss5ToolFoveated" Content="{DynamicResource Ui.Dlss5ToolFoveated}" IsChecked="{Binding Dlss5ToolFoveated, Mode=TwoWay}"
-                                  IsEnabled="{Binding CanConfigureDlss5ToolFoveated}"
-                                  ToolTip.Tip="{DynamicResource Ui.Dlss5ToolFoveatedTip}" ToolTip.ShowDelay="2000"/>
-                        <Button x:Name="FoveatedDlss5Link" Content="{DynamicResource Ui.Dlss5ToolFoveatedLink}" Command="{Binding OpenFoveatedDlss5LinkCommand}" Padding="12,4"
-                                ToolTip.Tip="{DynamicResource Ui.Dlss5ToolFoveatedLinkTip}" ToolTip.ShowDelay="2000"/>
-                      </WrapPanel>
-                      <!-- w14/nr (#274): GITC Uplift's iMMERSE Launchpad toggle (motion vectors) and its link, upstream's NR section. -->
-                      <WrapPanel Orientation="Horizontal" ItemSpacing="12" LineSpacing="6" IsVisible="{Binding ShowGitcUplift}">
-                        <CheckBox x:Name="GitcUpliftLaunchpad" Content="{DynamicResource Ui.UpliftLaunchpad}" IsChecked="{Binding UpliftLaunchpad, Mode=TwoWay}"
-                                  IsEnabled="{Binding CanConfigureUpliftLaunchpad}"
-                                  ToolTip.Tip="{DynamicResource Ui.UpliftLaunchpadTip}" ToolTip.ShowDelay="2000"/>
-                        <Button x:Name="GitcUpliftLink" Content="{DynamicResource Ui.UpliftLink}" Command="{Binding OpenGitcUpliftLinkCommand}" Padding="12,4"
-                                ToolTip.Tip="{DynamicResource Ui.UpliftLinkTip}" ToolTip.ShowDelay="2000"/>
-                      </WrapPanel>
+                      <StackPanel Spacing="10" DataContext="{Binding Extras}" x:DataType="vm:ExtrasViewModel">
+                        <!-- w14/nr (#274): GITC Uplift's iMMERSE Launchpad toggle (motion vectors). -->
+                        <StackPanel Spacing="10" IsVisible="{Binding NrShowsUplift}">
+                          <Border Height="1" Background="{DynamicResource RhiDividerBrush}" Opacity="0.75"/>
+                          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+                            <StackPanel Spacing="3">
+                              <CheckBox x:Name="GitcUpliftLaunchpad" Content="{DynamicResource Ui.UpliftLaunchpad}" IsChecked="{Binding UpliftLaunchpad, Mode=TwoWay}"
+                                        IsEnabled="{Binding CanConfigureUpliftLaunchpad}"
+                                        ToolTip.Tip="{DynamicResource Ui.UpliftLaunchpadTip}" ToolTip.ShowDelay="2000"/>
+                              <TextBlock Text="{l:T Nr.LaunchpadSubtitle}" FontSize="11.5" TextWrapping="Wrap" Foreground="{DynamicResource RhiSecondaryTextBrush}"/>
+                            </StackPanel>
+                            <Button x:Name="GitcUpliftLink" Grid.Column="1" Content="{DynamicResource Ui.UpliftLink}" Command="{Binding OpenGitcUpliftLinkCommand}" Padding="12,4"
+                                    VerticalAlignment="Center" ToolTip.Tip="{DynamicResource Ui.UpliftLinkTip}" ToolTip.ShowDelay="2000"/>
+                          </Grid>
+                        </StackPanel>
+                        <!-- w3/parity hook (#96): the NR Cost Scaler (hidden for GITC Uplift, whose DLL is not beside the exe). -->
+                        <StackPanel Spacing="10">
+                          <Border Height="1" Background="{DynamicResource RhiDividerBrush}" Opacity="0.75" IsVisible="{Binding #NrCostScaler.IsVisible}"/>
+                          <views:NrCostScalerRow x:Name="NrCostScaler"/>
+                          <TextBlock Text="{l:T Nr.CostScalerSubtitle}" FontSize="11.5" TextWrapping="Wrap" Foreground="{DynamicResource RhiSecondaryTextBrush}"
+                                     IsVisible="{Binding #NrCostScaler.IsVisible}"/>
+                        </StackPanel>
+                        <!-- w14/nr-2 (#276): the Foveated build of the DLSS5 Tool. -->
+                        <StackPanel Spacing="10" IsVisible="{Binding NrShowsDlss5Tool}">
+                          <Border Height="1" Background="{DynamicResource RhiDividerBrush}" Opacity="0.75"/>
+                          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+                            <StackPanel Spacing="3">
+                              <CheckBox x:Name="Dlss5ToolFoveated" Content="{DynamicResource Ui.Dlss5ToolFoveated}" IsChecked="{Binding Dlss5ToolFoveated, Mode=TwoWay}"
+                                        IsEnabled="{Binding CanConfigureDlss5ToolFoveated}"
+                                        ToolTip.Tip="{DynamicResource Ui.Dlss5ToolFoveatedTip}" ToolTip.ShowDelay="2000"/>
+                              <TextBlock Text="{l:T Nr.FoveatedSubtitle}" FontSize="11.5" TextWrapping="Wrap" Foreground="{DynamicResource RhiSecondaryTextBrush}"/>
+                            </StackPanel>
+                            <Button x:Name="FoveatedDlss5Link" Grid.Column="1" Content="{DynamicResource Ui.Dlss5ToolFoveatedLink}" Command="{Binding OpenFoveatedDlss5LinkCommand}" Padding="12,4"
+                                    VerticalAlignment="Center" ToolTip.Tip="{DynamicResource Ui.Dlss5ToolFoveatedLinkTip}" ToolTip.ShowDelay="2000"/>
+                          </Grid>
+                        </StackPanel>
+                      </StackPanel>
                     </StackPanel>
                   </Border>
                 </StackPanel>

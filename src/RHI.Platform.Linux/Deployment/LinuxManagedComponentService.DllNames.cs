@@ -37,6 +37,7 @@ public sealed partial class LinuxManagedComponentService
     public string OptiScalerProxyNameFor(DetectedGame game)
     {
         if (_records.Find(game, ManagedComponentKind.OptiScaler) is { } record) return OptiScalerDeploymentService.GetProxyName(record);
+        if (OptiScalerAsiMode(game)) return OptiScalerDeploymentService.AsiName; // #370: Load as ASI decides the name
         // No ReShade service (a test wiring OptiScaler alone) = no saved choice.
         return _reshade?.DllNames.GetOptiScaler(game) is { } chosen && OptiScalerProxyNamesFor(game).Contains(chosen, StringComparer.OrdinalIgnoreCase)
             ? chosen
@@ -112,7 +113,9 @@ public sealed partial class LinuxManagedComponentService
 
     /// <summary>What OptiScaler's DLL-name dropdown offers while RHI's OptiScaler is installed (#196).</summary>
     public (IReadOnlyList<string> Targets, string? Refusal) OptiScalerRenameOptions(DetectedGame game)
-        => _optiscaler.RenameOptions(game, OptiScalerProxyNamesFor(game));
+        => OptiScalerAsiMode(game) && _records.Find(game, ManagedComponentKind.OptiScaler) is { } record // #370: locked while an .asi
+            ? ([], OptiScalerAsiLocksNamePrefix + Path.Combine(record.BinaryDirectory, OptiScalerDeploymentService.GetProxyName(record)))
+            : _optiscaler.RenameOptions(game, OptiScalerProxyNamesFor(game));
 
     /// <summary>#283: whether "Load ReShade as ASI" is offered on <paramref name="game"/> (not for the Vulkan layer) and on.</summary>
     public (bool Offered, bool On) ReShadeAsiMode(DetectedGame game) => (_reshade.AsiModeOffered(game), _reshade.GetAsiMode(game));
@@ -137,6 +140,7 @@ public sealed partial class LinuxManagedComponentService
         if (InstallGuard(game) is { } guard) return guard;
         if (_optiscaler.RenameBlocker(game) is { } blocked) return ComponentOperationResult.Fail(blocked);
         var installed = OptiScalerDeploymentService.GetProxyName(_records.Find(game, ManagedComponentKind.OptiScaler)!);
+        if (OptiScalerAsiMode(game)) return ComponentOperationResult.Fail(OptiScalerAsiLocksNamePrefix + installed); // #370
         var target = name ?? OptiScalerAutomaticProxyName(game);
         var choice = name is null ? null : target;
         try
@@ -151,7 +155,9 @@ public sealed partial class LinuxManagedComponentService
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            return ComponentOperationResult.Fail(ex.Message);
+            // r1 R2: a fixed sentence for the ⚙ and rhi-cli; the exception (its path and reason) goes to rhi.log.
+            AppLog.Warn("dll-names", "OptiScaler DLL rename: the game's DLL names could not be read or saved", ex);
+            return ComponentOperationResult.Fail(DllNameChoicesUnavailableMessage);
         }
     }
 
@@ -174,6 +180,7 @@ public sealed partial class LinuxManagedComponentService
     // RHI's OptiScaler sits under another name than its automatic one and may be renamed in place (review 1).
     private bool OptiScalerNameToReset(DetectedGame game)
         => _records.Find(game, ManagedComponentKind.OptiScaler) is { } optiScaler
+           && !OptiScalerAsiMode(game) // #370: Load as ASI decides the name (as ReShade's, #283)
            && !OptiScalerDeploymentService.GetProxyName(optiScaler).Equals(OptiScalerAutomaticProxyName(game), StringComparison.OrdinalIgnoreCase)
            && _optiscaler.RenameBlocker(game) is null;
 

@@ -729,19 +729,12 @@ public sealed partial class RuntimePanelViewModel : PanelViewModel
             if (string.Equals(SelectedGame.Runner, "Native Linux", StringComparison.OrdinalIgnoreCase))
                 return T("Vm.WindowsNeuralRenderingMethodsNotAvailable");
 
-            if (Facts is not { } facts) return T("Vm.AnalyzingGameFilesBackground");
-            var recommended = LinuxManagedComponentService.RecommendedNeuralRenderingMethod(SelectedGame, facts.HasNativeDlssForNeuralRendering);
-            if (facts.Architecture == PeArchitecture.X86 && recommended == ManagedComponentKind.Dlss5Feeder)
-                return T("Vm.DLSS5Feeder32BitSupportedVia");
-
-            return recommended switch
-            {
-                ManagedComponentKind.ShortFuse => T("Vm.DLSSToolShortFuseRecommended64Bit"),
-                ManagedComponentKind.Dlss5Dx11Bridge => T("Vm.DLSS5ToolDX11BridgeRecommendedDX11"),
-                ManagedComponentKind.Dlss5Feeder => T("Vm.DLSS5FeederRecommendedWhenGameHas"),
-                ManagedComponentKind.GitcUplift => T("Vm.GITCUpliftRecommended"), // w14/nr (#274)
-                _ => T("Vm.NoNeuralRenderingRecommendation")
-            };
+            if (Facts is null) return T("Vm.AnalyzingGameFilesBackground");
+            // #369 (upstream 2.9.6.4): the section's method — installed, or the one it shows (GITC Uplift unless another was picked).
+            var panel = Shell.NrPanel;
+            return panel.InstalledMethod is { } installed
+                ? TF("Vm.NrMethodInstalledLine", NeuralRenderingPanelViewModel.MethodLabel(installed))
+                : TF("Vm.NrMethodNotInstalledLine", NeuralRenderingPanelViewModel.MethodLabel(panel.SelectedMethod));
         }
     }
 

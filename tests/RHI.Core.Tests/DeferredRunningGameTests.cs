@@ -460,10 +460,15 @@ public sealed class DeferredRunningGameTests : IDisposable
     {
         var fx = await ViewModelFixture.StartAsync([game], uiLanguage: language, httpResponse: answer, runningProbe: probe); // a Settings save applies it
         fx.Vm.Updates.DeferredRetryDelay = _clock.Delay;
+        // The loop's wait after its pass: its Follow newest and Launchpad order steps (each takes the gate, on the loop's
+        // thread) are over, so a test that takes the gate next never races them (the coordinator takes no lock).
+        var loopWaiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        fx.Vm.Updates.LoopDelay = async (_, token) => { loopWaiting.TrySetResult(); await Task.Delay(Timeout.Infinite, token); };
         if (seed is null) Record(fx.Records, game, ManagedComponentKind.ReLimiter);
         else await seed(fx);
         TurnAutomaticUpdates(fx, on: true); // the loop's first pass runs at once
         await _clock.WaitingAsync();
+        await loopWaiting.Task.WaitAsync(HangGuard);
         return (fx, fx.Vm.Updates.DeferredRetry!);
     }
 

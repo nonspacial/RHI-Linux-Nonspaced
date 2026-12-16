@@ -21,6 +21,15 @@ public sealed partial class OptiScalerDeploymentService
     public static readonly IReadOnlyList<string> ProxyNames =
         ["dxgi.dll", "winmm.dll", "d3d11.dll", "d3d12.dll", "dbghelp.dll", "version.dll", "wininet.dll", "winhttp.dll"];
 
+    /// <summary>
+    /// #370 (upstream 2.9.6.4 <c>OptiScalerService.AsiName</c>): OptiScaler's name while "Load as ASI" is on. An ASI loader
+    /// loads it, so it takes no Wine override of its own (the loader's DLL has one).
+    /// </summary>
+    public const string AsiName = ProxyDllNames.OptiScalerAsiName;
+
+    /// <summary>Every name an installed OptiScaler can sit under: <see cref="ProxyNames"/> and <see cref="AsiName"/>.</summary>
+    internal static readonly IReadOnlyList<string> InstalledNames = [.. ProxyNames, AsiName];
+
     /// <summary>Another RHI component (ReShade, ASI Loader, …) holds the chosen name; name and component follow.</summary>
     public const string NameHeldByRhiComponentPrefix =
         "Another component RHI installed on this game already uses this DLL name, so OptiScaler cannot be installed under it. Name and component: ";
@@ -431,7 +440,7 @@ public sealed partial class OptiScalerDeploymentService
                 return ComponentOperationResult.Fail(ReleasePinWrongChannelMessage);
             if (!OptiScalerPackageProvider.IsSafeReleaseTag(releaseTag)) return ComponentOperationResult.Fail(ReleaseTagInvalidPrefix + releaseTag);
         }
-        var chosenName = ProxyNames.FirstOrDefault(name => name.Equals(proxyName ?? DefaultProxyName, StringComparison.OrdinalIgnoreCase));
+        var chosenName = InstalledNames.FirstOrDefault(name => name.Equals(proxyName ?? DefaultProxyName, StringComparison.OrdinalIgnoreCase));
         if (chosenName is null) return ComponentOperationResult.Fail(ProxyNameNotOfferedPrefix + proxyName);
         proxyName = chosenName;
         if (nightlyBuild is not null)
@@ -570,7 +579,8 @@ public sealed partial class OptiScalerDeploymentService
 
             // ReShade's override for this name passes to OptiScaler with the file it guarded (no registry change).
             overrideRecord = migratedReShade is not null ? _records.Find(game, ManagedComponentKind.ReShade)?.WineOverride : null;
-            if (overrideRecord is null)
+            // #370: OptiScaler.asi takes no override of its own; the ASI loader's DLL has one.
+            if (overrideRecord is null && ProxyDllNames.NeedsWineOverride(proxyName))
             {
                 overrideRecord = await _overrides.EnsureNativeBuiltinAsync(scope.Operation, prefix, proxyName, Path.GetFileName(game.ExecutablePath), cancellationToken).ConfigureAwait(false);
                 overrideCreatedHere = true;
@@ -701,7 +711,7 @@ public sealed partial class OptiScalerDeploymentService
     /// <summary>The DLL name an installed OptiScaler sits under (records before #136: <see cref="DefaultProxyName"/>).</summary>
     public static string GetProxyName(LinuxDeploymentRecord record)
         => record.Metadata.TryGetValue(ProxyNameMetadataKey, out var name)
-           && ProxyNames.FirstOrDefault(known => known.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } valid
+           && InstalledNames.FirstOrDefault(known => known.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } valid
             ? valid
             : DefaultProxyName;
 
@@ -714,7 +724,7 @@ public sealed partial class OptiScalerDeploymentService
         foreach (var path in Directory.EnumerateFiles(binaryDirectory).Order(StringComparer.Ordinal))
         {
             var name = Path.GetFileName(path);
-            if (ProxyNames.Any(proxy => proxy.Equals(name, StringComparison.OrdinalIgnoreCase))
+            if (InstalledNames.Any(proxy => proxy.Equals(name, StringComparison.OrdinalIgnoreCase)) // #370: OptiScaler.asi too
                 && BinarySignatureInspector.LooksLikeOptiScaler(path))
                 return name;
         }

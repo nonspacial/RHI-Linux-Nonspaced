@@ -106,6 +106,32 @@ public sealed class NeuralAddonVersionPreferenceStore : IGameStateStore
         }
     }
 
+    // w15/nr-optiscaler (#369): the method the Neural Rendering section shows for the game (a method card's Select); absent =
+    // the installed method, else GITC Uplift (upstream 2.9.6.4). Stored by the component kind's name.
+    private const string MethodSuffix = "|NeuralRenderingMethod";
+
+    public ManagedComponentKind? GetNeuralRenderingMethod(DetectedGame game)
+    {
+        lock (_gate)
+            return GameRecordIdentity.TryGet(LoadUnsafe(), game, out var value, MethodSuffix)
+                   && Enum.TryParse<ManagedComponentKind>(value, ignoreCase: false, out var kind)
+                   && LinuxManagedComponentService.NeuralRenderingMethodKinds.Contains(kind)
+                ? kind : null;
+    }
+
+    public void SetNeuralRenderingMethod(DetectedGame game, ManagedComponentKind? method)
+    {
+        if (method is { } kind && !LinuxManagedComponentService.NeuralRenderingMethodKinds.Contains(kind))
+            throw new ArgumentOutOfRangeException(nameof(method), method, "Not a Neural Rendering method.");
+        lock (_gate)
+        {
+            var entries = LoadUnsafe();
+            if (method is null) GameRecordIdentity.Remove(entries, game, MethodSuffix);
+            else GameRecordIdentity.Set(entries, game, method.Value.ToString(), MethodSuffix);
+            SaveUnsafe(entries);
+        }
+    }
+
     // w14/nr-2 (#276): the game's DLSS5 Tool build ("foveated"; absent = stock), upstream's per-game Foveated switch.
     private const string FoveatedSuffix = "|Dlss5ToolFoveated";
 
@@ -141,7 +167,7 @@ public sealed class NeuralAddonVersionPreferenceStore : IGameStateStore
             throw new ArgumentOutOfRangeException(nameof(kind), kind, "Version pins are supported only for Neural Rendering add-ons.");
     }
 
-    internal static bool IsSafeTag(string value)
+    public static bool IsSafeTag(string value)
         => value.Length is > 0 and <= 128
            && Regex.IsMatch(value, @"^[A-Za-z0-9][A-Za-z0-9._+-]*$", RegexOptions.CultureInvariant);
 

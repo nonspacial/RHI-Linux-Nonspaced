@@ -67,7 +67,7 @@ public sealed partial class OptiScalerDeploymentService
         DetectedGame game, string name, StagedFileWrite? choice, CancellationToken cancellationToken = default)
     {
         if (RenameBlocker(game) is { } blocked) return ComponentOperationResult.Fail(blocked);
-        var target = ProxyNames.FirstOrDefault(known => known.Equals(name, StringComparison.OrdinalIgnoreCase));
+        var target = InstalledNames.FirstOrDefault(known => known.Equals(name, StringComparison.OrdinalIgnoreCase)); // #370: OptiScaler.asi too
         if (target is null) return ComponentOperationResult.Fail(ProxyNameNotOfferedPrefix + name);
         var record = _records.Find(game, ManagedComponentKind.OptiScaler)!;
         if (ProxyFile(record) is not { } payload) return ComponentOperationResult.Fail(ProxyRename.ChangedPrefix + RecordedProxyPath(record));

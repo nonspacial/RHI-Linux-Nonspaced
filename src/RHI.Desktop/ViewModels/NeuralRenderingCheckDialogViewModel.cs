@@ -298,7 +298,7 @@ public sealed partial class NeuralRenderingCheckDialogViewModel : ObservableObje
         // The NR DLL list (saves the choice), then the component row's Remove (the older Feeder takes it when added again).
         ["nr-dll-list+component-remove"] = [.. NrDllListMarkers, .. ComponentRowMarkers],
         // The NR Cost Scaler row under NR versions (its Remove): while it wraps the DLL, the owner is held.
-        ["nr-cost-scaler-remove"] = ["<views:NrCostScalerRow/>"],
+        ["nr-cost-scaler-remove"] = ["<views:NrCostScalerRow x:Name=\"NrCostScaler\"/>"], // #369: in Add-ons & Options
         // A plain step: no control.
         [NoControl] = [],
     };

@@ -61,60 +61,23 @@ public sealed class NeuralRenderingSwitchTests
         Assert.Empty(LinuxManagedComponentService.NeuralRenderingConflictsFor(ManagedComponentKind.ReShade));
     }
 
-    [Fact]
-    public void Recommendation_NativeDlssDx12DefaultsToShortFuse()
-    {
-        var game = new DetectedGame { ForcedArchitecture = PeArchitecture.X64, GraphicsApi = GraphicsApi.DirectX12 };
-        Assert.Equal(ManagedComponentKind.ShortFuse, LinuxManagedComponentService.RecommendedNeuralRenderingMethod(game, hasNativeDlss: true));
-    }
-
-    [Fact]
-    public void Recommendation_NativeDlssDx11DefaultsToBridge()
-    {
-        var game = new DetectedGame { ForcedArchitecture = PeArchitecture.X64, GraphicsApi = GraphicsApi.DirectX11 };
-        Assert.Equal(ManagedComponentKind.Dlss5Dx11Bridge, LinuxManagedComponentService.RecommendedNeuralRenderingMethod(game, hasNativeDlss: true));
-    }
-
-    // w14/nr-2 (#317, upstream 2.9.4 SectionUi): games with DLSS on DX11 or Vulkan default to "DLSS5 Tool + DX11 Bridge"
-    // (the DX11 Bridge row, which now installs the DLSS5 Tool with the bridge); DX12 keeps ShortFuse; DLSS5 Tool alone is
-    // never the default.
+    // w15 (#369, upstream 2.9.6.4 c988a673 AutoNrMethod): GITC Uplift is the default for every game — with or without DLSS,
+    // 32- or 64-bit, DirectX 9–12, Vulkan and OpenGL (before: ShortFuse, DLSS5 Tool + DX11 Bridge or DLSS5 Feeder).
     [Theory]
-    [InlineData(GraphicsApi.DirectX11, ManagedComponentKind.Dlss5Dx11Bridge)]
-    [InlineData(GraphicsApi.Vulkan, ManagedComponentKind.Dlss5Dx11Bridge)]
-    [InlineData(GraphicsApi.DirectX12, ManagedComponentKind.ShortFuse)]
-    public void Recommendation_WithNativeDlss_FollowsUpstreamsDlss5ToolRules(GraphicsApi api, ManagedComponentKind expected)
-    {
-        var game = new DetectedGame { ForcedArchitecture = PeArchitecture.X64, GraphicsApi = api };
-        Assert.Equal(expected, LinuxManagedComponentService.RecommendedNeuralRenderingMethod(game, hasNativeDlss: true));
-    }
-
-    // w14/nr (#274, upstream 18088a3): GITC Uplift only where DLSS5 Feeder was the default and all of Uplift works.
-    [Theory]
-    [InlineData(GraphicsApi.DirectX11)]
-    [InlineData(GraphicsApi.DirectX12)]
-    [InlineData(GraphicsApi.Vulkan)]
-    public void Recommendation_NoNativeDlss64BitDx11Dx12Vulkan_IsGitcUplift(GraphicsApi api)
-    {
-        var game = new DetectedGame { ForcedArchitecture = PeArchitecture.X64, GraphicsApi = api };
-        Assert.Equal(ManagedComponentKind.GitcUplift, LinuxManagedComponentService.RecommendedNeuralRenderingMethod(game, hasNativeDlss: false));
-    }
-
-    [Theory]
-    [InlineData(PeArchitecture.X64, GraphicsApi.OpenGL)]
-    [InlineData(PeArchitecture.X64, GraphicsApi.DirectX9)]
-    [InlineData(PeArchitecture.X86, GraphicsApi.DirectX11)]
-    public void Recommendation_NoNativeDlssElsewhere_StaysFeeder(PeArchitecture architecture, GraphicsApi api)
+    [InlineData(PeArchitecture.X64, GraphicsApi.DirectX12, true)]
+    [InlineData(PeArchitecture.X64, GraphicsApi.DirectX11, true)]
+    [InlineData(PeArchitecture.X64, GraphicsApi.Vulkan, true)]
+    [InlineData(PeArchitecture.X64, GraphicsApi.DirectX11, false)]
+    [InlineData(PeArchitecture.X64, GraphicsApi.OpenGL, false)]
+    [InlineData(PeArchitecture.X64, GraphicsApi.DirectX9, false)]
+    [InlineData(PeArchitecture.X86, GraphicsApi.DirectX11, false)]
+    [InlineData(PeArchitecture.X86, GraphicsApi.DirectX12, true)]
+    public void Recommendation_IsGitcUplift_ForEveryGame(PeArchitecture architecture, GraphicsApi api, bool hasNativeDlss)
     {
         var game = new DetectedGame { ForcedArchitecture = architecture, GraphicsApi = api };
-        Assert.Equal(ManagedComponentKind.Dlss5Feeder, LinuxManagedComponentService.RecommendedNeuralRenderingMethod(game, hasNativeDlss: false));
+        Assert.Equal(ManagedComponentKind.GitcUplift, LinuxManagedComponentService.RecommendedNeuralRenderingMethod(game, hasNativeDlss));
     }
 
-    [Fact]
-    public void Recommendation_Forced32BitDefaultsToFeederBeforeApi()
-    {
-        var game = new DetectedGame { ForcedArchitecture = PeArchitecture.X86, GraphicsApi = GraphicsApi.DirectX12 };
-        Assert.Equal(ManagedComponentKind.Dlss5Feeder, LinuxManagedComponentService.RecommendedNeuralRenderingMethod(game, hasNativeDlss: true));
-    }
     [Fact]
     public void NativeDlssInference_ShortFuseCreatedDlssRemainsNoNative()
     {

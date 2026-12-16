@@ -364,6 +364,12 @@ public sealed class GitHubReShadeAddonDeploymentService
     private static string ArchitectureLabel(PeArchitecture architecture)
         => architecture == PeArchitecture.X86 ? "32-bit" : "64-bit";
 
+    /// <summary>
+    /// w15 r1 S1 (#369): whether ReShade is in <paramref name="game"/> for this add-on; null = a ReShade DLL under one of
+    /// ReShade's names (<see cref="HasReShade"/>). Neural Sliders also takes ReShade as an .asi and as the Vulkan layer.
+    /// </summary>
+    public Func<DetectedGame, bool>? ReShadeFound { get; set; }
+
     private ComponentOperationResult? ValidateTarget(DetectedGame game)
     {
         if (string.Equals(game.Runner, "Native Linux", StringComparison.OrdinalIgnoreCase))
@@ -372,7 +378,7 @@ public sealed class GitHubReShadeAddonDeploymentService
             return ComponentOperationResult.Fail("Game binary directory is not known yet.");
         if (string.IsNullOrWhiteSpace(game.ExecutablePath) || !File.Exists(game.ExecutablePath))
             return ComponentOperationResult.Fail("Game executable was not detected.");
-        if (!HasReShade(game.BinaryDirectory))
+        if (!(ReShadeFound?.Invoke(game) ?? HasReShade(game.BinaryDirectory)))
             return ComponentOperationResult.Fail($"Install ReShade with full add-on support before {_definition.DisplayName}.");
         return null;
     }
@@ -477,6 +483,7 @@ public sealed class GitHubReShadeAddonDeploymentService
                     ManagedComponentKind.Dlss5Dx11Bridge =>
                         name.Contains("dlss5-bridge", StringComparison.OrdinalIgnoreCase) ||
                         name.Contains("dlss5-dx11-bridge", StringComparison.OrdinalIgnoreCase),
+                    ManagedComponentKind.NeuralSliders => name.Contains("dlss5sliders", StringComparison.OrdinalIgnoreCase), // #369
                     _ => false
                 };
             })
@@ -540,6 +547,7 @@ public sealed class GitHubReShadeAddonDeploymentService
         ManagedComponentKind.MfgAdaUnlock => "MFG Unlock",
         ManagedComponentKind.Dlss5Feeder => "DLSS5 Feeder",
         ManagedComponentKind.Dlss5Dx11Bridge => "DLSS5 DX11 Bridge",
+        ManagedComponentKind.NeuralSliders => LinuxManagedComponentService.NeuralSlidersDisplayName, // #369
         _ => kind.ToString()
     };
 }

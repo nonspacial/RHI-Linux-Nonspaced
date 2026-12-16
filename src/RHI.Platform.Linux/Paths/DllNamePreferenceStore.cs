@@ -37,6 +37,11 @@ public sealed record DllNameChoices
     [JsonPropertyName("reshadeAsi")]
     public bool? ReShadeAsi { get; set; }
 
+    /// <summary>#370 (upstream 2.9.6.4): "Load as ASI" (OptiScaler's ⚙); null = off. OptiScaler is then
+    /// <c>OptiScaler.asi</c>, whatever <see cref="OptiScaler"/> says, and an ASI loader loads it.</summary>
+    [JsonPropertyName("optiscalerAsi")]
+    public bool? OptiScalerAsi { get; set; }
+
     /// <summary>Fields a newer RHI wrote that this build does not know: kept as they are on every save.</summary>
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? Unknown { get; set; }
@@ -154,6 +159,16 @@ public sealed class DllNamePreferenceStore : IGameStateStore
 
     /// <summary>#283: saves "Load ReShade as ASI" for <paramref name="game"/> (an installed ReShade is renamed by the caller).</summary>
     public void SetReShadeAsi(DetectedGame game, bool on) => Update(game, choices => choices.ReShadeAsi = on ? true : null);
+
+    /// <summary>#370: whether "Load as ASI" is on for OptiScaler on <paramref name="game"/>.</summary>
+    public bool GetOptiScalerAsi(DetectedGame game)
+    {
+        lock (_gate)
+            return GameRecordIdentity.TryGet(LoadUnsafe(), game, out var choices) && choices?.OptiScalerAsi == true;
+    }
+
+    /// <summary>#370: saves OptiScaler's "Load as ASI" for <paramref name="game"/> (an installed OptiScaler is renamed by the caller).</summary>
+    public void SetOptiScalerAsi(DetectedGame game, bool on) => Update(game, choices => choices.OptiScalerAsi = on ? true : null);
 
     /// <summary>Whether RTX Encore's next install brings NVIDIA's Neural Rendering file (#158).</summary>
     public bool GetRtxEncoreNeuralRendering(DetectedGame game)

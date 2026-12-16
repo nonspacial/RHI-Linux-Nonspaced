@@ -172,6 +172,9 @@ public sealed partial class LinuxManagedComponentService
             : bridge with { Message = bridge.Message + " " + BridgeToolKeptPrefix + tool.Message };
     }
 
+    /// <summary>The retired DX11 Bridge's project page (the Neural Rendering section's guide link, #369).</summary>
+    public const string BridgeRepositoryUrl = "https://github.com/NIGos/dlss5-bridge";
+
     /// <summary>The DX11 Bridge row's note when no DLSS5 Tool is installed with it (installed before the DLSS5 Tool methods).</summary>
     public const string BridgeWithoutToolNote = "The DX11 Bridge only passes the game's DLSS to DLSS5 Tool: install DLSS5 Tool (its own row) to use it.";
 

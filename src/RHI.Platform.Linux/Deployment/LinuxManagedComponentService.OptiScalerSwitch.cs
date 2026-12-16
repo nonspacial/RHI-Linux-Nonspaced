@@ -49,6 +49,30 @@ public sealed partial class LinuxManagedComponentService
         var current = OptiScalerDeploymentService.GetInstalledVariant(record);
         if (current == target) return ComponentOperationResult.Ok(SwitchSameVersionPrefix + OptiScalerVersions.Label(target));
         if (!OptiScalerVersions.IsKnown(target)) return ComponentOperationResult.Fail(OptiScalerPackageProvider.UnknownVersionPrefix + target.Id);
+        return await ReplaceOptiScalerAsync(game, record, current, target, reinstall: false, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>The line of a Reinstall from OptiScaler's ⚙ (PT-BR presentation pair); the kept-settings count and the install's line follow.</summary>
+    public const string ReinstalledPrefix = "OptiScaler was installed again: ";
+
+    /// <summary>
+    /// #370 (upstream 2.9.6.4 3bbe3271): Reinstall in OptiScaler's ⚙. RHI's installed OptiScaler on <paramref name="game"/> is
+    /// installed again as the same version (its saved release pin or nightly build), keeping its OptiScaler.ini values and
+    /// DLL name (or OptiScaler.asi), the same steps as a version switch: nothing is removed until the package is in hand, and
+    /// a failed install puts the previous files back.
+    /// </summary>
+    public async Task<ComponentOperationResult> ReinstallOptiScalerAsync(DetectedGame game, CancellationToken cancellationToken = default)
+    {
+        var record = _optiscaler.GetRecord(game);
+        if (record is null) return ComponentOperationResult.Fail(SwitchNotInstalledMessage);
+        var current = OptiScalerDeploymentService.GetInstalledVariant(record);
+        return await ReplaceOptiScalerAsync(game, record, current, current, reinstall: true, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<ComponentOperationResult> ReplaceOptiScalerAsync(
+        DetectedGame game, LinuxDeploymentRecord record, OptiScalerVariant current, OptiScalerVariant target, bool reinstall,
+        CancellationToken cancellationToken)
+    {
 
         // m1: nothing is removed until both versions are in hand.
         var (prepared, refused) = target == OptiScalerVariant.Nightly
@@ -94,7 +118,10 @@ public sealed partial class LinuxManagedComponentService
         var anr = hadAnrFg ? await PutAnrFgBackAsync(game) : "";
         var kept = previousIni is null ? 0 : TryCarryOver(previousIni, iniPath);
         if (anr.StartsWith(SwitchAnrFgDroppedPrefix, StringComparison.Ordinal)) anr += ClearAnrFgProvider(iniPath);
-        return new ComponentOperationResult(true, SwitchedPrefix + $"{OptiScalerVersions.Label(current)} → {OptiScalerVersions.Label(target)}." + SwitchKeptSuffix + kept
+        var done = reinstall
+            ? ReinstalledPrefix + OptiScalerVersions.Label(target) + "."
+            : SwitchedPrefix + $"{OptiScalerVersions.Label(current)} → {OptiScalerVersions.Label(target)}.";
+        return new ComponentOperationResult(true, done + SwitchKeptSuffix + kept
             + " " + installed.Message + anr, // nit: the install's own notes (INI template, OptiPatcher, a skipped name) stay
             installed.ChangedFiles);
     }

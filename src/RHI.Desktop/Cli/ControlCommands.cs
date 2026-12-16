@@ -59,7 +59,7 @@ public static class ControlTargets
         new("DxvkHdr", "DX9 HDR", Kind.Extra, ManagedComponentKind.DxvkHdr),
         // The Neural Rendering section (one method at a time)
         new(NeuralRenderingId, "Neural Rendering", Kind.NeuralRendering, null),
-        new(NeuralSlidersId, "Neural Sliders", Kind.NeuralSliders, null, NotYet + " (DLSS 5 Neural Sliders, #369)"),
+        new(NeuralSlidersId, "Neural Sliders", Kind.NeuralSliders, ManagedComponentKind.NeuralSliders), // #369
     ];
 
     /// <summary>A Neural Rendering method: upstream's label and key, and the component RHI Linux installs it as.</summary>

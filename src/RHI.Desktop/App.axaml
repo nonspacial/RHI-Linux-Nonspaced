@@ -576,6 +576,28 @@
       <Setter Property="Background" Value="{DynamicResource RhiNavyRowHoverBrush}"/>
     </Style>
 
+    <!-- w15/nr-optiscaler (#369, upstream 2.9.6.6): the Neural Rendering section's method cards (accent border on the selected
+         method, 1.5 px as upstream) and its rounded status pills (green when found, grey when not). -->
+    <Style Selector="Border.nrMethodCard.selected">
+      <Setter Property="BorderBrush" Value="{DynamicResource RhiAccentBrush}"/>
+      <Setter Property="BorderThickness" Value="1.5"/>
+    </Style>
+    <Style Selector="Border.nrPill">
+      <Setter Property="Background" Value="{DynamicResource RhiChipBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource RhiBorderBrush}"/>
+    </Style>
+    <Style Selector="Border.nrPill > TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource RhiMutedTextBrush}"/>
+    </Style>
+    <Style Selector="Border.nrPill.ok">
+      <Setter Property="Background" Value="{DynamicResource RhiInstalledTintBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource RhiInstalledBorderBrush}"/>
+    </Style>
+    <Style Selector="Border.nrPill.ok > TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource RhiInstalledBrush}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+
     <Style Selector="Border.card">
       <Setter Property="Background" Value="{DynamicResource RhiSurfaceBrush}"/>
       <Setter Property="BorderBrush" Value="{DynamicResource RhiCardBorderBrush}"/>

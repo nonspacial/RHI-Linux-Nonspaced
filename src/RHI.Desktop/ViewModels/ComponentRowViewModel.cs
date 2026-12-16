@@ -12,7 +12,10 @@ public sealed class ComponentRowViewModel(ManagedComponent component, ICommand c
     /// </summary>
     public static bool IsShown(ManagedComponent component)
         => !(component.Kind is ManagedComponentKind.RtxEncore or ManagedComponentKind.DxvkHdr // w7/dxvk-hdr (#200): DX9 HDR too
-             && component.Availability == ComponentAvailability.Unsupported);
+             && component.Availability == ComponentAvailability.Unsupported)
+           // #369 (upstream 2.9.6.4 dd763b40): the retired DX11 Bridge is listed only where it is in the game, so it can be removed.
+           && !(component.Kind == ManagedComponentKind.Dlss5Dx11Bridge
+                && component.Availability is ComponentAvailability.Available or ComponentAvailability.Unsupported or ComponentAvailability.Unknown);
 
     public ManagedComponentKind Kind => component.Kind;
     public ComponentAvailability Availability => component.Availability;

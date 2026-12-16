@@ -24,6 +24,7 @@ public sealed partial class LinuxManagedComponentService
     private static readonly ManagedComponentKind[] RemovalPriority =
     [
         ManagedComponentKind.NrCostScaler, // a layer over the Neural Rendering owner
+        ManagedComponentKind.NeuralSliders, // #369: an add-on beside the Neural Rendering method
         ManagedComponentKind.Dlss5Tool, ManagedComponentKind.ShortFuse, ManagedComponentKind.Dlss5Dx11Bridge, ManagedComponentKind.Dlss5Feeder,
         ManagedComponentKind.GitcUplift, ManagedComponentKind.Hsf,
         ManagedComponentKind.RenoDXUpgrade, ManagedComponentKind.RenoDX, ManagedComponentKind.LumaFramework, ManagedComponentKind.DofFix,

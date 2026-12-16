@@ -73,6 +73,8 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
 
     /// <summary>The Extras section and the NR version pins (unit 5 of the split).</summary>
     public ExtrasViewModel Extras { get; }
+    /// <summary>#369: the Neural Rendering section (method cards, Setup, Add-ons &amp; Options).</summary>
+    public NeuralRenderingPanelViewModel NrPanel { get; }
 
     /// <summary>API override, OptiScaler variant, Luma mode and HDR launch profile rows (unit 6 of the split).</summary>
     public RuntimePanelViewModel Runtime { get; }
@@ -501,6 +503,7 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
         _managedComponents.DlssSection ??= _dlssDefaults; // #317: a DLSS5 Tool install upgrades DLSS through the DLSS section
         Dlss = new DlssPanelViewModel(this, _dlss, _dlssDefaults);
         Extras = new ExtrasViewModel(this, _managedComponents, Dlss);
+        NrPanel = new NeuralRenderingPanelViewModel(this, _managedComponents); // #369
         Runtime = new RuntimePanelViewModel(this, _managedComponents, _apiOverrideStore, _optiScalerVariantStore, _hdrProfiles);
         Updates = new UpdatesViewModel(this, _updateAll);
         ManualGames = new ManualGamesViewModel(this);
@@ -677,6 +680,7 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
         NotifyDlss();
         NotifyManagement(); // w14/layouts-a (#304)
         _topBar?.LibraryChanged(); // w14/layouts-a (#303): hidden games leave the count
+        NrPanel?.NotifyBusy(); // #369: Install / Remove and the Neural Sliders toggle follow the busy state (no file read here)
     }
 
     /// <summary>A w3/parity notice (a newer RHI-Linux release, a hand-off result), appended once like the token notice. Integrator hook.</summary>
@@ -778,6 +782,7 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
         Extras.NotifyUalAndShortFuse();
         NotifyDlssDefaults();
         NotifyDlss();
+        NrPanel?.NotifyBusy(); // #369
     }
 
     /// <summary>How long the search waits after the last keystroke before it filters the list (Refs #75).</summary>
@@ -2426,6 +2431,7 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
         Updates.NotifyCanUpdateAll();
         NotifyDlss();
         Extras.NotifySection();
+        NrPanel.Refresh(); // #369: the section follows the selection and its analysis (a reprobe after an operation's change)
     }
 
     private void NotifyDlss()

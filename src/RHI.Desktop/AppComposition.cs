@@ -408,6 +408,9 @@ internal sealed class AppComposition
         // w14/nr-2 rows
         // #317/#276: the DLSS5 Tool Neural Rendering method (stock or Foveated build; with the DX11 Bridge row: DLSS5 Tool + DX11 Bridge).
         managedComponents.Dlss5Tool = new Dlss5ToolDeploymentService(http, records, dlss, journal: journal);
+        // w15/nr-optiscaler (#369): DLSS 5 Neural Sliders, a GitHub ReShade add-on beside the Neural Rendering method.
+        managedComponents.NeuralSliders = new GitHubReShadeAddonDeploymentService(http, records, LinuxManagedComponentService.NeuralSlidersDefinition,
+            journal: journal);
         // w3/sync rows
         var renodxUnityDatabase = new RenoDxUnityDatabaseService(http);
         // w3/journal rows
