@@ -15,7 +15,6 @@ public sealed class SteamAppClassificationTests
         {
             using var entry = new MemoryStream();
             using var e = new BinaryWriter(entry, Encoding.UTF8);
-            e.Write(new byte[4 + 4 + 8 + 20 + 4 + 20]);
             void ECStr(string s) { e.Write(Encoding.UTF8.GetBytes(s)); e.Write((byte)0); }
             e.Write((byte)0); e.Write(strings.IndexOf("appinfo"));
             e.Write((byte)0); e.Write(strings.IndexOf("common"));
@@ -24,9 +23,11 @@ public sealed class SteamAppClassificationTests
             if (osList is not null) { e.Write((byte)1); e.Write(strings.IndexOf("oslist")); ECStr(osList); }
             e.Write((byte)8); e.Write((byte)8); e.Write((byte)8);
             e.Flush();
+            // info state … change number, then (format 40+) the SHA-1 of the binary KeyValues, as Steam writes it.
+            byte[] full = [.. new byte[4 + 4 + 8 + 20 + 4], .. System.Security.Cryptography.SHA1.HashData(entry.ToArray()), .. entry.ToArray()];
             w.Write((uint)appId);
-            w.Write((uint)entry.Length);
-            w.Write(entry.ToArray());
+            w.Write((uint)full.Length);
+            w.Write(full);
         }
         w.Write(0u);
         w.Flush();
@@ -52,7 +53,7 @@ public sealed class SteamAppClassificationTests
 
     private static readonly byte[] Elf = [0x7f, (byte)'E', (byte)'L', (byte)'F', .. new byte[8192]];
 
-    private sealed class SteamFixture : IDisposable
+    internal sealed class SteamFixture : IDisposable
     {
         public DetectionTestTree Tree { get; } = new();
         public string Root { get; }

@@ -4,7 +4,8 @@ namespace RHI.Platform.Linux.Detection;
 
 /// <summary>
 /// Decides from Steam's own records (not names) whether an installed app is a game and how Steam runs
-/// it: <c>appmanifest</c> <c>StateFlags</c>, the app type and platforms in <c>appcache/appinfo.vdf</c>,
+/// it: <c>appmanifest</c> <c>StateFlags</c>, the app type and platforms in Steam's app cache (<c>appcache/appinfo.vdf</c> or,
+/// #386, the <c>appcache/appinfo/appinfo_XX.vdf</c> shards),
 /// and the per-app compatibility tool in <c>config/config.vdf</c> <c>CompatToolMapping</c>. When Steam
 /// has no record for an app, the old name list and prefix test still apply.
 /// </summary>
@@ -34,8 +35,12 @@ internal sealed class SteamAppClassifier
     }
 
     public static SteamAppClassifier Load(string steamRoot, IEnumerable<string> libraries)
+        => Load(steamRoot, libraries, new HashSet<int>(), SteamAppInfoCache.Shared);
+
+    /// <summary>Test seam: <paramref name="extraAppIds"/> are classified as well as the libraries' apps, from <paramref name="cache"/>.</summary>
+    internal static SteamAppClassifier Load(string steamRoot, IEnumerable<string> libraries, IReadOnlySet<int> extraAppIds, SteamAppInfoCache cache)
     {
-        var appIds = new HashSet<int>();
+        var appIds = new HashSet<int>(extraAppIds);
         foreach (var library in libraries)
         {
             var steamapps = Path.Combine(library, "steamapps");
@@ -52,7 +57,8 @@ internal sealed class SteamAppClassifier
             }
         }
 
-        var appInfo = SteamAppInfo.Read(Path.Combine(steamRoot, "appcache", "appinfo.vdf"), appIds);
+        // #386: the single appcache/appinfo.vdf of older clients or the appcache/appinfo/appinfo_XX.vdf shards of current ones.
+        var appInfo = cache.ReadFor(steamRoot, appIds);
         var (tools, defaultTool, shortcutTools) = ReadMapping(Path.Combine(steamRoot, "config", "config.vdf"));
         return new SteamAppClassifier(appInfo, tools, defaultTool, shortcutTools);
     }
@@ -99,6 +105,15 @@ internal sealed class SteamAppClassifier
                 : LaunchPlatform.Windows;
         return LaunchPlatform.Unknown;
     }
+
+    /// <summary>
+    /// #386: Valve Anti-Cheat by Steam's own cache (store category 8). <see cref="SteamAppInfo.VacStatus.Unknown"/> when the
+    /// cache has no readable entry for the app (no cache, an unknown format, a damaged shard or entry): never "not VAC".
+    /// </summary>
+    public SteamAppInfo.VacStatus Vac(int? appId)
+        => appId is int id && _appInfo.TryGetValue(id, out var entry)
+            ? entry.IsVac ? SteamAppInfo.VacStatus.Yes : SteamAppInfo.VacStatus.No
+            : SteamAppInfo.VacStatus.Unknown;
 
     /// <summary>The tool Steam will run the app with: its own mapping, else the global default for Windows-only apps.</summary>
     public string? CompatTool(int? appId)

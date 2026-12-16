@@ -213,6 +213,9 @@ Not on `main` yet: wave 15 (upstream RHI 2.9.5 to 2.9.6.10).
   now also puts back the HDR and RES choices; RE Framework's Update All choice was already cleared (#346).
 - **Steam games named `appid_…` show their real name** (upstream 2.9.5): a game Steam installed before it had the
   game's details now takes its name from Steam's app cache. A manifest without any name is listed too (#346).
+- **Steam's new app cache is read** (#386): Steam clients since November 2026 split it into 256 files under
+  `appcache/appinfo/`. RHI reads them as well as the old single file, so `appid_…` names, Steam's tools kept out of
+  the list and native-or-Proton detection work on current Steam again.
 
 ### Neural Rendering and OptiScaler
 

@@ -64,7 +64,8 @@ public sealed class DetectReviewCorrectionTests
         {
             w.Write((uint)appId);
             w.Write((uint)(60 + kv.Length));
-            w.Write(new byte[60]); // infoState … binary SHA-1
+            w.Write(new byte[40]); // infoState … change number
+            w.Write(System.Security.Cryptography.SHA1.HashData(kv)); // binary SHA-1 (format 40+)
             w.Write(kv);
         }
         w.Write(0u);

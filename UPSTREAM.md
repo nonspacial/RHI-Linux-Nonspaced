@@ -4257,3 +4257,74 @@ Linux deviations:
   - *DLSS Enabler shown as OptiScaler*: lane fixes-components (#366).
   - *Install failing when a newer release couldn't be downloaded*: Linux deviation, kept. Upstream installs the build it staged before; RHI Linux installs only the release it just resolved and verified, and changes nothing when GitHub can't be reached (`SwitchVersion_WithGitHubUnreachable_RemovesNothing`).
 - **Does not apply, Refresh deleting RHI's backups in OptiScaler games** (2.9.6.10). Refresh rescans; a `.original` backup is removed only by its component's own removal.
+
+## Parity notes (upstream 2.9.5–2.9.6.10, lane steam-appinfo)
+
+### #386 — Steam's sharded app cache, `appcache/appinfo/appinfo_XX.vdf` (format 42, magic 0x0756442A)
+
+- **What the user gets.** On Steam clients from November 2026 (Steam converts `appcache/appinfo.vdf` into 256 shards and
+  deletes it), RHI reads the shards, so its uses of Steam's app cache work again: the real name of an `appid_…` game
+  (#346), Steam's tools, runtimes and DLC kept out of the list, and native-or-Proton detection from `oslist`. Older
+  clients' single file (magic 0x07564427–0x07564429, formats 39–41) is read as before; the shards are format 42.
+- **Ahead of upstream.** RHI 2.9.6.10's `SteamAppInfoReader` reads only `appinfo.vdf` versions 0x27–0x29 (checked with
+  `git show RHI-2.9.6.10:RenoDXCommander/Services/SteamAppInfoReader.cs`), so upstream has the same blind spot on
+  Windows. Nothing in the UI changes.
+- **Where the layout comes from** (fetched 2026-12-16; no real Steam folder was read):
+  - xPaw/SteamAppInfo, README "Shard Files (Version 42+)" and `SteamAppInfoParser/AppInfo.cs` `ReadShard`: file names,
+    the shard hash, the header, index and data layout;
+  - protontricks, `src/protontricks/steam.py` `_iter_v42_appinfo_dir`: the same header and index, read independently;
+  - Bridgeplay PR #4177 (raymondchins/Bridgeplay): each entry's SHA-1 matched its KeyValues on a real beta cache
+    (1,387 records), and the newer layout wins when both exist;
+  - tralph3/Steam-Metadata-Editor, `src/appinfo.py` (`update_app`, `get_binary_checksum`): in `appinfo.vdf` the binary
+    SHA-1 (magic 0x07564428 and 0x07564429) is taken over the KeyValues as stored, key indexes included in 0x07564429.
+    Its README says Steam accepts the files it writes.
+- **The layout** (all little-endian). A 44-byte header of eleven uint32: magic, universe, shard index, shard count, app
+  count, index size, string count, string table size, data size, index CRC, header CRC. Then the index: per app
+  `appid, data offset, data size, summary size` and a summary of that many bytes (change number, PICS token, type flag
+  and so on, values copied from the KeyValues). Then the shard's string table: NUL-terminated key names with no count.
+  Then the data: per app a 20-byte SHA-1 of its binary KeyValues and the KeyValues, whose keys are int32 indexes into
+  that shard's string table (as in format 41, magic 0x07564429). The string table is **not** at the end of the file,
+  as the ticket guessed.
+- **Reading only what the library needs** (`SteamAppInfoCache`):
+  - An app is looked for in the shard its id hashes to: the low byte of the MurmurHash3 32-bit finalizer of the app id
+    (xPaw's README). An app that isn't there is looked for in the other shards' indexes before it counts as unknown,
+    so a wrong hash would cost one read of every index but lose nothing.
+  - Only wanted entries are parsed. A shard's key table is read the first time one of its entries is wanted. Only
+    `appcache/appinfo/appinfo_XX.vdf` names are read, in that folder only (no recursion).
+  - Each file is cached until it changes: by its size, modification time, device and inode, and change time (statx,
+    through RHI's `FileIdentity` and `FileChangeTime`), so a rewrite to the same size with the modification time put
+    back is still seen. A rescan with nothing changed opens no file, and a changed shard is the only one read again.
+    Before #386 the single file was read again on every scan.
+  - The key table is read in the same visit as the entries it serves and never kept. A file whose stamp changed while
+    it was read is read once more; if it changes again its apps are unknown for that scan, so old keys are never
+    paired with new data.
+- **Both layouts present.** The newer one is read first (the newest shard against `appinfo.vdf`), and the other only
+  fills in apps the first one lacks. That covers a client moved back from the beta, which writes the single file again.
+- **Fail safe.** Anything below leaves those apps out of the result with a detector warning; nothing throws out of the
+  Steam scan, and nothing is allocated past the caps:
+  - a shard with an unknown magic, header sizes that don't fit the file, or a cut-short index or key table;
+  - a header claiming more than 65,536 apps, 8 MiB of index, 262,144 keys or 8 MiB of key table, or a key longer
+    than 1,024 bytes (refused before the index or table is read);
+  - an entry larger than 8 MiB (refused while the index is read, before any allocation);
+  - an entry whose SHA-1 doesn't match its KeyValues, whose `appinfo/appid` isn't the app the index named, or whose
+    KeyValues don't parse, aren't closed before the entry's end or have bytes after them;
+  - in `appinfo.vdf` the same, without the app id check (the id sits in the entry itself): the binary SHA-1 is checked
+    for 0x07564428 and 0x07564429 (0x07564427 has none), an entry over 8 MiB or a string over 1 MiB is refused, and the
+    one key table may hold at most 1,048,576 keys in 32 MiB (refused before it is read), none over 1,024 bytes;
+  - a file that keeps changing while it is read.
+
+  An app the cache lacks is left out too. Left out means unknown: `SteamAppClassifier.Vac` answers `Unknown`, never
+  `No`, and type and platform fall back to the manifest rules, as for a missing file.
+- **The caps** are not measured on real shards, because none can be read here. A shard holds about 1/256 of the apps
+  Steam knows (hundreds), and an index entry is about 80 bytes. Every cap sits far above that and still keeps a hostile
+  file cheap to refuse.
+- **No recorded real shard.** The fixtures are synthetic, written byte by byte from the sources above. A shareable real
+  shard can't be made without reading the owner's Steam folder, which this work doesn't do.
+- **Not checked: the two CRC fields.** The CRC variant hasn't been confirmed on a real shard, and a wrong guess would
+  make every real shard look damaged. The SHA-1 of each entry RHI reads covers the data it uses.
+- **Flatpak Steam.** No special case: the app cache is read under each Steam root `LinuxPaths.SteamRoots` finds,
+  including `~/.var/app/com.valvesoftware.Steam/.local/share/Steam` (`FlatpakSteam_ShardsAreReadFromItsOwnRoot`).
+- **VAC (#353, lane reshade).** The reader takes `common/category/category_8` as upstream does. The fork had no
+  "unknown" before #386: upstream 2.9.6.10 and w15/reshade both treat an unreadable `appinfo.vdf` as not VAC, so no
+  notice shows. This lane reports `Yes` / `No` / `Unknown`. What the notice does on `Unknown` is decided where
+  w15/reshade's VAC code is merged.
