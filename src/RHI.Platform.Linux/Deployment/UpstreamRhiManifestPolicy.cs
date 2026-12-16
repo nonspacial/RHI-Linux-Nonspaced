@@ -100,6 +100,8 @@ public sealed class UpstreamLibraryPolicySnapshot
     // w5/reshade-core rows
     /// <summary>#186: manifest <c>legacyReShadeVersions</c>: the ReShade version a fresh install of these games uses (Max Payne 3 → 6.4.1).</summary>
     public IReadOnlyDictionary<string, string> LegacyReShadeVersions { get; init; } = EmptyStrings();
+    /// <summary>#350 (upstream 2.9.6.2 <c>noAddonReShadeGames</c>): games whose anti-cheat blocks add-on ReShade (HELLDIVERS 2).</summary>
+    public IReadOnlySet<string> NoAddonReShadeGames { get; init; } = EmptySet();
     /// <summary>#186: manifest <c>reshadeGameInfo</c>: a per-game note shown with ReShade (same shape as <c>gameNotes</c>).</summary>
     public IReadOnlyDictionary<string, UpstreamGameNoteDefinition> ReShadeGameInfo { get; init; }
         = new Dictionary<string, UpstreamGameNoteDefinition>(StringComparer.OrdinalIgnoreCase);
@@ -265,6 +267,8 @@ internal sealed partial class UpstreamManifestDocument
     public List<string>? LegacyReShadeAvailable { get; set; }
     [JsonPropertyName("legacyReShadeVersions")]
     public Dictionary<string, string>? LegacyReShadeVersions { get; set; }
+    [JsonPropertyName("noAddonReShadeGames")]
+    public List<string>? NoAddonReShadeGames { get; set; }
     [JsonPropertyName("reshadeGameInfo")]
     public Dictionary<string, UpstreamManifestGameNote>? ReShadeGameInfo { get; set; }
     // w7/smalls rows
@@ -391,6 +395,7 @@ public sealed partial class UpstreamRhiManifestService
             // w5/shell-launch rows
             // w5/reshade-core rows
             LegacyReShadeVersions = NormalizeLegacyReShadeVersions(manifest.LegacyReShadeVersions),
+            NoAddonReShadeGames = NormalizeSet(manifest.NoAddonReShadeGames),
             ReShadeGameInfo = NormalizeGameNotes(manifest.ReShadeGameInfo),
             // w7/smalls rows
             // w7/reshade rows
@@ -478,6 +483,7 @@ public sealed partial class UpstreamRhiManifestService
         // w5/shell-launch rows
         // w5/reshade-core rows
         Add(result, manifest.LegacyReShadeVersions?.Keys);
+        Add(result, manifest.NoAddonReShadeGames);
         Add(result, manifest.ReShadeGameInfo?.Keys);
         // w7/smalls rows
         // w7/reshade rows

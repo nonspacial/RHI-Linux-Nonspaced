@@ -11,7 +11,14 @@ namespace RHI.Desktop.ViewModels;
 /// A notice with Accept / Cancel and "Don't show this again" (#285): <paramref name="Key"/> is what a tick remembers,
 /// <paramref name="LinkUrl"/> an optional http(s) page shown as a link button under the text.
 /// </summary>
-public sealed record DismissibleNotice(string Key, string Title, IReadOnlyList<string> Paragraphs, string AcceptText, string? LinkUrl = null);
+public sealed record DismissibleNotice(string Key, string Title, IReadOnlyList<string> Paragraphs, string AcceptText, string? LinkUrl = null)
+{
+    /// <summary>#353: the "Don't show this again" text (upstream's VAC notice says "for this game"); null: the usual one.</summary>
+    public string? DontShowText { get; init; }
+
+    /// <summary>#353: a tick counts only with Continue (upstream's VAC notice); the closed-source notices keep it on Cancel too.</summary>
+    public bool RememberOnlyWhenAccepted { get; init; }
+}
 
 /// <summary>The window's answer: Accept pressed, and whether "Don't show this again" was ticked (counted on Cancel too, as upstream).</summary>
 public readonly record struct DismissibleNoticeAnswer(bool Accepted, bool DontShowAgain);
@@ -91,6 +98,31 @@ public sealed class InstallNoticePresenter
             link);
     }
 
+    /// <summary>#353: the store key of a game's VAC warning (upstream's per-game <c>VacWarningsDismissed</c>).</summary>
+    public static string VacKey(DetectedGame game) => "VacWarningDismissed|" + GameRecordIdentity.Key(game);
+
+    /// <summary>
+    /// #353 (upstream 2.9.6.6 <c>ConfirmVacAsync</c>): before installing into a Steam game Valve Anti-Cheat protects (read
+    /// offline from Steam's appinfo.vdf), Continue / Cancel and "Don't show this again for this game".
+    /// </summary>
+    public static DismissibleNotice Vac(DetectedGame game)
+        => new(VacKey(game), Language.L("Valve Anti-Cheat (VAC)"),
+            [game.Vac == GameVacStatus.Unknown
+                ? TF("Notice.VacUnknown", game.DisplayName())
+                : Language.L("{0} uses Valve Anti-Cheat (VAC).", game.DisplayName()),
+             Language.L("Installing mods, ReShade, or DLLs into a VAC-protected game can result in a permanent VAC ban. Only continue if you play offline or know it is safe.")],
+            T("Vm.Continue"))
+        {
+            DontShowText = Language.L("Don't show this again for this game"),
+            RememberOnlyWhenAccepted = true,
+        };
+
+    /// <summary>
+    /// #353 × #386: whether an install into <paramref name="game"/> asks the VAC question first: Valve Anti-Cheat by Steam's
+    /// cache, or a Steam app cache that is there but can't tell ("may use VAC"). No cache at all, or not VAC: no question.
+    /// </summary>
+    public static bool AsksVac(DetectedGame game) => game.Vac is GameVacStatus.Yes or GameVacStatus.Unknown;
+
     /// <summary>
     /// #364 (upstream 2.9.5 <c>ConfirmAntiCheatAsync</c>): the key of the anti-cheat warning of a frame generation unlock
     /// (one per mod, as upstream's <c>AntiCheatNoticesDismissed</c>), or null for a component that has none.
@@ -100,13 +132,15 @@ public sealed class InstallNoticePresenter
         ManagedComponentKind.Rtx40MfgStandalone => "AntiCheat.UniversalMfg",
         ManagedComponentKind.MfgAdaUnlock => "AntiCheat.MfgUnlock",
         ManagedComponentKind.Dlssg2030Unlock => "AntiCheat.Dlssg2030",
+        ManagedComponentKind.CustomDll => "AntiCheat.CustomDll", // upstream asks before a game's first custom DLL
         _ => null
     };
 
     /// <summary>#364: upstream's warning before a frame generation unlock goes into a game on RHI's anti-cheat list.</summary>
     public static DismissibleNotice AntiCheat(DetectedGame game, ManagedComponentKind kind, string displayName)
         => new(AntiCheatKey(kind) ?? kind.ToString(), T("Notice.AntiCheatTitle"),
-            [TF("Notice.AntiCheatOnList", game.Name), TF("Notice.AntiCheatBan", displayName)], T("Vm.Continue"));
+            [TF("Notice.AntiCheatOnList", game.Name),
+             TF("Notice.AntiCheatBan", kind == ManagedComponentKind.CustomDll ? Language.L("A custom DLL") : displayName)], T("Vm.Continue"));
 
     /// <summary>Whether the notice <paramref name="key"/> was dismissed ("Don't show this again").</summary>
     public bool IsDismissed(string key) => _store.IsDismissed(key);
@@ -127,7 +161,7 @@ public sealed class InstallNoticePresenter
         ArgumentNullException.ThrowIfNull(notice);
         if (_shell.ConfirmDismissibleAsync is not { } ask || SkipsDismissed(notice.Key)) return true;
         var answer = await ask(notice);
-        if (answer.DontShowAgain)
+        if (answer.DontShowAgain && (answer.Accepted || !notice.RememberOnlyWhenAccepted))
         {
             try { _store.Dismiss(notice.Key); }
             catch (JsonStoreUnavailableException ex) { _shell.StatusText = TF("Notice.DismissNotSaved", UiLocalizationService.Present(ex.Message)); }
@@ -149,8 +183,11 @@ public sealed class InstallNoticePresenter
         IReadOnlyCollection<ManagedComponentKind>? alsoInstalled = null)
     {
         ArgumentNullException.ThrowIfNull(game);
-        // #364: warn, don't block (upstream's decision; HSF has its own warning on its row).
-        if (game.OnAntiCheatList && AntiCheatKey(kind) is not null && !await ConfirmAsync(AntiCheat(game, kind, displayName)))
+        // #353: the VAC warning comes first, for every component; then #364's warning for a mod on RHI's anti-cheat list
+        // (upstream ConfirmAntiCheatAsync: ConfirmVacAsync, then the per-mod notice). Warn, don't block (upstream's decision;
+        // HSF has its own warning on its row).
+        if ((AsksVac(game) && !await ConfirmAsync(Vac(game)))
+            || (game.OnAntiCheatList && AntiCheatKey(kind) is not null && !await ConfirmAsync(AntiCheat(game, kind, displayName))))
         {
             _shell.StatusText = TF("Vm.InstallationCancelled", displayName);
             return false;

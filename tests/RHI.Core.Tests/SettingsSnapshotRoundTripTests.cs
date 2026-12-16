@@ -21,7 +21,7 @@ public sealed class SettingsSnapshotRoundTripTests
         7, 150, 60, 2, 12, 3u, 60u, 1u, 700.0, 1.5, 14.0,
         "Tabs", "Compact", "Nightly", "AMD", "0x2D", "45,0,0,0", "/tmp/rhi-shots", "F11", "Kiro", "Custom", "nightly", "overview",
         "310.2.1", "display", "#112233", "Extend", "620.73.04", // w15/driver-displays: a display layout, an NVIDIA driver version
-        "Right" // w15/spotlight (#339): SpotlightPageAlign keeps only Center, Left or Right
+        "Right" // w15/reshade #349 (ReShade menu position) and w15/spotlight #339 (SpotlightPageAlign): Default/Center, Left or Right
     ];
 
     /// <summary>Settings with every property but <see cref="Untouched"/> away from its default; the names that could be set.</summary>

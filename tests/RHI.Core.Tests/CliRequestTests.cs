@@ -313,4 +313,30 @@ public sealed class CliRequestTests : IDisposable
         Assert.Equal("gitc-uplift", ControlTargets.FindNrMethod("Uplift")!.Name);
         Assert.All(ControlAvailability.UpstreamCommands, c => Assert.True(ControlAvailability.Known(c)));
     }
+
+    // #349 (upstream 2.9.6.10): settings set --reshade-banner and reshade-write-all.
+    [Fact]
+    public async Task ReShadeBanner_IsASetting_AndReShadeWriteAll_WritesEveryGamesReShadeIni()
+    {
+        var game = WineGame("Cloudpunk");
+        var (fx, service) = await StartAsync(game);
+        using var _ = fx;
+        using var __ = service;
+        Assert.Equal("shown", (await Send("settings-get")).Result!["reshadeStartupBanner"]!.GetValue<string>());
+
+        Assert.Equal(ControlErrorCodes.Usage, (await Send("settings-set", options: new() { ["reshade-banner"] = "maybe" })).Error!.Code);
+        var set = await Send("settings-set", options: new() { ["reshade-banner"] = "hidden" });
+        Assert.True(set.Ok, set.Error?.Message);
+        Assert.Equal("hidden", set.Result!["updated"]!["reshadeStartupBanner"]!.GetValue<string>());
+        Assert.True(fx.Settings.Load().ReShadeStartupBannerHidden);
+
+        var ini = Path.Combine(game.BinaryDirectory!, "ReShade.ini");
+        File.WriteAllText(ini, "[OVERLAY]\nTutorialProgress=4\n");
+        fx.Records.Manage(fx.Vm.AllLibraryGames.Single(), ManagedComponentKind.ReShade);
+        var written = await Send("reshade-write-all");
+
+        Assert.True(written.Ok, written.Error?.Message);
+        Assert.Equal(1, written.Result!["written"]!.GetValue<int>());
+        Assert.Contains("TutorialProgress=5", File.ReadAllText(ini));
+    }
 }

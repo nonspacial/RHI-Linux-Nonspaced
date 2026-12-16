@@ -667,6 +667,43 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
         var cancel = _shaderPackPrefetchCancel.Token; // read here, not in the task: Dispose disposes the source
         var downloadAll = _settings.CacheAllShaders;
         ShaderPackPrefetch = StartShaderPackPrefetch(() => PrefetchShaderPacksAsync(downloadAll, cancel));
+        NoAddonReShadePass = RunNoAddonReShadeDefaultsAsync(); // #350
+    }
+
+    /// <summary>#350: the start-up pass of the manifest's anti-cheat No Addons defaults (tests await it).</summary>
+    internal Task? NoAddonReShadePass { get; private set; }
+
+    /// <summary>Which games run (a test seam; the real probe reads /proc).</summary>
+    internal IGameRunningProbe NoAddonRunningProbe { get; set; } = new LinuxGameRunningProbe();
+
+    /// <summary>
+    /// #350 (upstream 2.9.6.2 <c>ApplyManifestNoAddonReShade</c>): each listed game not marked yet gets ReShade without
+    /// add-ons once (<see cref="NoAddonReShadeDefaults"/>). Runs as one operation; when another is running it waits for the
+    /// next start, as a running game does.
+    /// </summary>
+    private async Task RunNoAddonReShadeDefaultsAsync()
+    {
+        try
+        {
+            if (_managedComponents.NoAddonReShade is not { } defaults) return;
+            var games = _library.AllGames.Where(defaults.IsPending).ToList();
+            if (games.Count == 0) return;
+            using var op = Operations.TryBegin("no-addon-reshade", cancellable: false);
+            if (op is null) return;
+            var results = await Task.Run(() => defaults.ApplyAsync(games, _managedComponents.IsReShadeManaged, NoAddonRunningProbe,
+                (game, options, token) => _managedComponents.ApplyReShadeAsync(game, options, token), _managedComponents.GetReShadeOptions, op.Token));
+            foreach (var (game, outcome, message) in results.Where(r => r.Outcome is NoAddonReShadeDefaults.Outcome.Swapped or NoAddonReShadeDefaults.Outcome.SwapFailed))
+            {
+                StatusText = outcome == NoAddonReShadeDefaults.Outcome.Swapped
+                    ? TF("Vm.NoAddonReShadeSwapped", game.Name)
+                    : TF("Vm.NoAddonReShadeSwapFailed", game.Name, UiLocalizationService.Present(message));
+                if (ReferenceEquals(SelectedGame, game)) await ReprobeKeepingStatusAsync(game);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            AppLog.Warn("no-addon-reshade", "The No Addons defaults pass failed", ex);
+        }
     }
 
     // #292: a start runs a pass at once only when the last one (kept between launches) is an interval or more ago.
@@ -1749,25 +1786,35 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
             warning.Warning)).ToList();
     }
 
-    // Upstream 2.8.0: user-initiated installs show the manifest's per-game warning first. On Linux an install can also add
-    // ReShade (add-ons, Luma, ShortFuse) or RE Framework (ReShade on RE Engine) automatically; their warnings are shown in
-    // the same dialog. Update All and the background pass go through LinuxUpdateAllService and never reach this prompt.
-    private async Task<bool> AcceptManifestInstallWarningsAsync(
+    /// <summary>
+    /// w15/reshade review S2: the one confirmation every user-started install or change of a game's files goes through —
+    /// a component's row, the ReShade ⚙'s Apply, the Shaders/Add-ons manager's install and Apply, ShortFuse, Luma, a
+    /// dropped or watched file (archive or alone, review round 2 S2), and rhi-cli through the row's step. First the
+    /// manifest's per-game warnings (upstream 2.8.0; with the ones of the components installed on the way, ReShade or RE
+    /// Framework), then the pre-install notices: Valve
+    /// Anti-Cheat (#353), and the closed-source and Universal MFG notices (#285, #278). Update All and the background pass
+    /// go through LinuxUpdateAllService and never reach it.
+    /// </summary>
+    internal async Task<bool> ConfirmUserInstallAsync(
         DetectedGame game,
         ManagedComponentKind target,
         string displayName,
         bool installsTarget,
-        IReadOnlyList<string>? indexedFiles)
+        IReadOnlyList<string>? indexedFiles,
+        IReadOnlyCollection<ManagedComponentKind>? alsoInstalled = null)
     {
-        if (ConfirmInstallWarningAsync is not { } confirm) return true;
-        // The dependency plan may index the game folder (RE Framework check on RE Engine games): keep it off the UI thread.
-        var pending = await Task.Run(() => _managedComponents.PendingAutoDependencies(game, target, indexedFiles));
-        var warnings = ManifestInstallWarning.ForInstall(game, target, installsTarget, pending);
-        if (warnings.Count == 0) return true;
-        if (await confirm(TF("Vm.InstallNote", game.Name), InstallWarningSections(warnings, displayName), T("Vm.Continue")))
-            return true;
-        StatusText = TF("Vm.InstallationCancelled", displayName);
-        return false;
+        if (ConfirmInstallWarningAsync is { } confirm)
+        {
+            // The dependency plan may index the game folder (RE Framework check on RE Engine games): keep it off the UI thread.
+            var pending = await Task.Run(() => _managedComponents.PendingAutoDependencies(game, target, indexedFiles));
+            var warnings = ManifestInstallWarning.ForInstall(game, target, installsTarget, pending);
+            if (warnings.Count > 0 && !await confirm(TF("Vm.InstallNote", game.Name), InstallWarningSections(warnings, displayName), T("Vm.Continue")))
+            {
+                StatusText = TF("Vm.InstallationCancelled", displayName);
+                return false;
+            }
+        }
+        return await InstallNotices.ConfirmBeforeInstallAsync(game, target, displayName, alsoInstalled); // Tune: its earlier installs
     }
 
     private IReadOnlyList<string>? ProbedFiles(DetectedGame game) => _session.CachedFiles(game);
@@ -2437,7 +2484,7 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
         if (op is null) return ComponentOperationResult.Fail(T("Vm.AnotherRHIOperationAlreadyRunning"));
         try
         {
-            if (!await AcceptManifestInstallWarningsAsync(game, ManagedComponentKind.LumaFramework, "Luma", installsTarget: true, ProbedFiles(game)))
+            if (!await ConfirmUserInstallAsync(game, ManagedComponentKind.LumaFramework, "Luma", installsTarget: true, ProbedFiles(game)))
                 return ComponentOperationResult.Fail(StatusText);
             StatusText = TF("Vm.InstallingLocalLumaPackage", game.Name);
             var result = await _managedComponents
@@ -2559,8 +2606,8 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
     Task IPanelHost.ReprobeGameAsync(DetectedGame game) => ReprobeGameAsync(game);
     Task IPanelHost.ReprobeKeepingStatusAsync(DetectedGame game) => ReprobeKeepingStatusAsync(game);
     Task IPanelHost.InvalidateAllAndReprobeSelectedAsync() => InvalidateAllAndReprobeSelectedAsync();
-    Task<bool> IPanelHost.AcceptManifestInstallWarningsAsync(DetectedGame game, ManagedComponentKind target, string displayName,
-        bool installsTarget, IReadOnlyList<string>? indexedFiles) => AcceptManifestInstallWarningsAsync(game, target, displayName, installsTarget, indexedFiles);
+    Task<bool> IPanelHost.ConfirmUserInstallAsync(DetectedGame game, ManagedComponentKind target, string displayName,
+        bool installsTarget, IReadOnlyList<string>? indexedFiles) => ConfirmUserInstallAsync(game, target, displayName, installsTarget, indexedFiles);
     bool IPanelHost.LibraryWritesPaused() => LibraryWritesPaused();
     bool IPanelHost.AdoptRestoredLibraryFile(bool reloadHdrControls) => AdoptRestoredLibraryFile(reloadHdrControls);
     void IPanelHost.NotifySelected() => NotifySelected();

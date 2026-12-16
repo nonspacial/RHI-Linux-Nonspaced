@@ -175,7 +175,7 @@ public sealed partial class LinuxManagedComponentService
             // instead of the DLL-name refusal the raw game ran into ("choose another DLL name" was wrong there).
             ManagedComponentKind.ReShade when !ReferenceEquals(ReShadeViewForDxvkHdr(game), game)
                 => Task.FromResult(ComponentOperationResult.Fail(ReShadeDependencyBesideDxvkHdrMessage)),
-            ManagedComponentKind.ReShade => InstallReShadeForShaderSetAsync(game, ReShadeDeploymentService.DefaultOptionsFor(game), update: false, cancellationToken), // w7/shader-sets hook (#179 review major 2)
+            ManagedComponentKind.ReShade => InstallReShadeForShaderSetAsync(game, _reshade.DefaultOptions(game), update: false, cancellationToken), // w7/shader-sets hook (#179 review major 2)
             ManagedComponentKind.REFramework => _reFramework.InstallAsync(game, cancellationToken),
             _ => Task.FromResult(ComponentOperationResult.Fail(
                 $"{DisplayDependencyName(dependency)} is declared as an automatic dependency but has no dependency installer."))

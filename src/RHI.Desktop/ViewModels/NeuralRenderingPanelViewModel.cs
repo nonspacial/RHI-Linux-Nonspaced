@@ -225,6 +225,11 @@ public sealed partial class NeuralRenderingPanelViewModel : PanelViewModel
         }
         try
         {
+            // w15/reshade: turning it on installs into the game: the one confirmation first (manifest warnings, VAC).
+            if (on && !_managed.NeuralSlidersInstalled(game)
+                && !await Host.ConfirmUserInstallAsync(game, ManagedComponentKind.NeuralSliders, LinuxManagedComponentService.NeuralSlidersDisplayName,
+                    installsTarget: true, Host.Session.CachedFiles(game)))
+                return;
             StatusText = on ? TF("Vm.Installing", LinuxManagedComponentService.NeuralSlidersDisplayName)
                             : TF("Vm.RemovingRHIManaged", LinuxManagedComponentService.NeuralSlidersDisplayName);
             var result = await _managed.SetNeuralSlidersAsync(game, on, op.Token);

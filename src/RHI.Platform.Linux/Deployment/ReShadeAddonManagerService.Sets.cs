@@ -17,7 +17,8 @@ public sealed partial class ReShadeAddonManagerService
     public GlobalShaderAddonStore? Sets { get; set; }
 
     /// <summary>
-    /// Off → none; Select → the game's own list; Global → the global add-ons. A game whose ReShade is the No Addons build
+    /// Off → none; Select → the game's own list; Global → the global add-ons; Global + Select (#349) → the global add-ons
+    /// and the game's extras. A game whose ReShade is the No Addons build
     /// (#91/#170) gets none and is held (its turned-off add-ons stay as they are). Null when no store is attached or its
     /// file cannot be read.
     /// </summary>
@@ -33,6 +34,7 @@ public sealed partial class ReShadeAddonManagerService
         {
             ShaderAddonMode.Off => [],
             ShaderAddonMode.Select => choice.AddonIds,
+            ShaderAddonMode.GlobalSelect => ReShadeShaderPackService.Union(globalSet, choice.AddonIds),
             _ => globalSet,
         };
 

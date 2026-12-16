@@ -276,14 +276,16 @@ public sealed class DroppedRenoDxPresenter(LinuxManagedComponentService componen
         ComponentOperationResult result;
         try
         {
+            // w15/reshade review S2: every dropped install (a RenoDX or Luma package from an archive or alone, any other
+            // add-on) asks through the one confirmation first: the manifest's warnings for what it installs (with ReShade
+            // or RE Framework added on the way), the VAC notice and the other notices. Cancel installs nothing.
+            var (target, targetName, firstInstall) = offer.IsLuma ? (ManagedComponentKind.LumaFramework, "Luma", components.GetLumaRecord(game) is null)
+                : offer.IsRenoDx ? (ManagedComponentKind.RenoDX, "RenoDX", components.GetRenoDxRecord(game) is null)
+                : (ManagedComponentKind.ReShadeAddonManager, offer.FileName, true);
+            if (!await ((IPanelHost)vm).ConfirmUserInstallAsync(game, target, targetName, installsTarget: firstInstall, vm.Session.CachedFiles(game)))
+                return false;
             if (offer is { Archive: { } archive, ArchiveAddon: { } addon })
-            {
-                // #216: the archive's Luma package goes through the same install warnings as a Luma package dropped alone.
-                if (offer.IsLuma && !await ((IPanelHost)vm).AcceptManifestInstallWarningsAsync(game, ManagedComponentKind.LumaFramework, "Luma",
-                        installsTarget: true, vm.Session.CachedFiles(game)))
-                    return false;
                 result = await components.InstallArchivedAddonAsync(game, archive, addon, op.Token);
-            }
             else
             {
                 result = offer.IsRenoDx

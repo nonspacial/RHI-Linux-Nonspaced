@@ -16,7 +16,9 @@ public sealed record ReShadeShaderPackInfo(
     string Description,
     string Category = "Extra",
     IReadOnlyList<string>? Requires = null,
-    bool IsCustom = false);
+    bool IsCustom = false,
+    // #351 (upstream 2.9.6.6): the pack's repository page for the Shader Picker's Details link (null: none).
+    string? RepositoryUrl = null);
 
 public sealed record ReShadeShaderPackFileInfo(
     string PackId,
@@ -172,7 +174,8 @@ public sealed class ReShadeShaderPackService
                 p.Description,
                 p.Category.ToString(),
                 p.Requires ?? Array.Empty<string>(),
-                p.IsCustom))
+                p.IsCustom,
+                p.IsCustom ? null : DeriveRepoUrl(p.Url)))
             .ToArray();
 
     /// <summary>A pack's name as Shaders/Add-ons lists it (its id when the catalogue no longer has it).</summary>
@@ -182,17 +185,33 @@ public sealed class ReShadeShaderPackService
     /// <summary>Test seam: the catalogue a test's packs come from (the built-in one otherwise).</summary>
     internal IReadOnlyList<ReShadeShaderPackDefinition> CatalogForTesting { set => _packs = value; }
 
-    /// <summary>#329 (rhi-cli shaders list): the pack's repository page (its GitHub repository for a GitHub source), or null.</summary>
+    /// <summary>#329 (rhi-cli shaders list) / #351 (Details): the pack's repository page, or null.</summary>
     public string? PackRepoUrl(string packId)
+        => DeriveRepoUrl(_packs.FirstOrDefault(p => p.Id.Equals(packId, StringComparison.OrdinalIgnoreCase))?.Url);
+
+    /// <summary>
+    /// #351 (upstream 2.9.6.6 <c>ShaderPackService.DeriveRepoUrl</c>): a browsable repository page from a pack's download
+    /// or GitHub Releases API URL: GitHub and GitLab over https only, anything else null.
+    /// </summary>
+    public static string? DeriveRepoUrl(string? downloadUrl)
     {
-        if (_packs.FirstOrDefault(p => p.Id.Equals(packId, StringComparison.OrdinalIgnoreCase))?.Url is not { Length: > 0 } url) return null;
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return null;
-        var parts = uri.AbsolutePath.Trim('/').Split('/');
-        if (uri.Host.Equals("api.github.com", StringComparison.OrdinalIgnoreCase) && parts.Length >= 3 && parts[0] == "repos")
-            return $"https://github.com/{parts[1]}/{parts[2]}";
-        if (uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase) && parts.Length >= 2)
-            return $"https://github.com/{parts[0]}/{parts[1]}";
-        return uri.GetLeftPart(UriPartial.Authority) + "/" + string.Join('/', parts.Take(2));
+        if (string.IsNullOrWhiteSpace(downloadUrl)
+            || !Uri.TryCreate(downloadUrl, UriKind.Absolute, out var uri)
+            || uri.Scheme != Uri.UriSchemeHttps)
+            return null;
+        var segments = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase) && segments.Length >= 2)
+            return $"https://github.com/{segments[0]}/{segments[1]}";
+        if (uri.Host.Equals("api.github.com", StringComparison.OrdinalIgnoreCase) && segments.Length >= 3
+            && segments[0].Equals("repos", StringComparison.OrdinalIgnoreCase))
+            return $"https://github.com/{segments[1]}/{segments[2]}";
+        if (uri.Host.Equals("gitlab.com", StringComparison.OrdinalIgnoreCase) && segments.Length >= 2)
+        {
+            var dash = Array.IndexOf(segments, "-");
+            var repo = dash >= 2 ? segments[..dash] : segments[..2];
+            return $"https://gitlab.com/{string.Join("/", repo)}";
+        }
+        return null;
     }
 
     /// <summary>#329 (rhi-cli shaders list): the pack is in RHI's cache, so an install needs no download.</summary>
@@ -784,8 +803,13 @@ public sealed class ReShadeShaderPackService
         {
             ShaderAddonMode.Off => [],
             ShaderAddonMode.Select => choice.ShaderPackIds,
+            ShaderAddonMode.GlobalSelect => Union(globalSet, choice.ShaderPackIds),
             _ => globalSet,
         };
+
+    /// <summary>#349: the global set, then the game's extras that are not in it (upstream <c>ReShadeModes.Union</c>).</summary>
+    internal static IReadOnlyList<string> Union(IEnumerable<string> first, IEnumerable<string> second)
+        => first.Concat(second).Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
 
     /// <summary>
     /// #179 hook for ReShade's install and update (every path: the ReShade row, a dependency install, profile Apply,

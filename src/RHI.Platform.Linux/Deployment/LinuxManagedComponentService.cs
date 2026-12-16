@@ -99,7 +99,11 @@ public sealed partial class LinuxManagedComponentService : ILinuxManagedUpdateBa
         _history = updateLog is null ? null : new ComponentUpdateRecorder(records, updateLog);
         _rows = new ManagedComponentRowDecorator(_records, _reshade, _renodx, _lumaFramework, _lumaPolicy, _dlssg2030,
             _dlssEnablerStandalone, _rtx40Mfg, _rtxEncore, _dxvkHdr, _updateInclusion);
-        _dependencies = new ManagedDependencyPlanner(_records, _lumaPolicy);
+        _dependencies = new ManagedDependencyPlanner(_records, _lumaPolicy)
+        {
+            // w15/reshade review S4: the ReShade a prerequisite install would put in (#350's No Addons default included)
+            NewReShadeLacksAddons = game => _reshade?.DefaultOptions(game) is { Channel: ReShadeChannel.NoAddons },
+        };
     }
 
     /// <summary>

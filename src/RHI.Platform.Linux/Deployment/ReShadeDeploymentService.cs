@@ -24,6 +24,17 @@ public sealed partial class ReShadeDeploymentService
     public const string NoAddonsBlocksAddonPrefix =
         "ReShade on this game is the No Addons build, which cannot load add-ons; choose Stable or Nightly in the ReShade ⚙ › Setup and apply it first: ";
 
+    /// <summary>
+    /// #350 (upstream 2.9.6.3 "Legacy No Addons…"): the No Addons channel with a legacy version is that older build
+    /// without add-on support, pinned like the Legacy channel (never offered an update). Not for the Vulkan layer.
+    /// </summary>
+    public static bool IsLegacyNoAddons(ReShadeInstallOptions options)
+        => options.Channel == ReShadeChannel.NoAddons && UpstreamRhiManifestService.IsReShadeVersion(options.LegacyVersion);
+
+    /// <summary>Fixed text when Legacy No Addons is asked for a Vulkan game (PT-BR presentation pair).</summary>
+    public const string LegacyNoAddonsNotVulkanMessage =
+        "Legacy No Addons is not available for Vulkan games: they share one ReShade layer. Choose another channel.";
+
     /// <summary>True when RHI's ReShade on this game is the No Addons build (#91): ReShade add-ons cannot load.</summary>
     public static bool LacksAddonSupport(LinuxDeploymentRecord? reShadeRecord)
         => reShadeRecord is not null && ParseChannel(reShadeRecord.Metadata.GetValueOrDefault(MetaChannel)) == ReShadeChannel.NoAddons;
@@ -178,7 +189,19 @@ public sealed partial class ReShadeDeploymentService
     }
 
     public Task<ComponentOperationResult> InstallAsync(DetectedGame game, CancellationToken cancellationToken = default)
-        => InstallAsync(game, DefaultOptionsFor(game), cancellationToken);
+        => InstallAsync(game, DefaultOptions(game), cancellationToken);
+
+    /// <summary>#350: the anti-cheat No Addons defaults and their once-per-game marks (set by the app's composition).</summary>
+    public NoAddonReShadeDefaults? NoAddonDefaults { get; set; }
+
+    /// <summary>
+    /// A fresh install's options: <see cref="DefaultOptionsFor"/>, or (#350) No Addons on a game the manifest lists for it,
+    /// unless the user picked another channel there; never for a Vulkan game (one shared ReShade layer, as upstream).
+    /// </summary>
+    public ReShadeInstallOptions DefaultOptions(DetectedGame game)
+        => NoAddonDefaults is { } defaults && !ReShadeVulkanLayer.IsVulkanTarget(game)
+            ? defaults.DefaultOptionsFor(game, DefaultOptionsFor(game))
+            : DefaultOptionsFor(game);
 
     /// <summary>
     /// The options of an install nobody chose a profile for (the ReShade row, a component that needs ReShade): Stable,
@@ -255,6 +278,8 @@ public sealed partial class ReShadeDeploymentService
 
         // #92: the Vulkan layer on request, and an installed layer stays one (Update All never switches the path).
         var installedRecord = _records.Find(game, ManagedComponentKind.ReShade);
+        if ((options.VulkanLayer || ReShadeVulkanLayer.IsLayerRecord(installedRecord)) && IsLegacyNoAddons(options))
+            return ComponentOperationResult.Fail(LegacyNoAddonsNotVulkanMessage); // #350, as upstream
         if (options.VulkanLayer || ReShadeVulkanLayer.IsLayerRecord(installedRecord))
             return await InstallVulkanLayerAsync(game, options, installedRecord, architecture, isUpdate, cancellationToken).ConfigureAwait(false);
 
@@ -704,7 +729,7 @@ public sealed partial class ReShadeDeploymentService
             else VerifiedDownload.Forget(metadata);
             metadata[MetaShaderPacks] = JsonSerializer.Serialize(shaderResult.PackIds);
             SetOrRemove(metadata, MetaCustomSource, options.Channel == ReShadeChannel.Custom ? staged.SourceUrl : null);
-            SetOrRemove(metadata, MetaLegacyVersion, options.Channel == ReShadeChannel.Legacy ? options.LegacyVersion?.Trim() : null);
+            SetOrRemove(metadata, MetaLegacyVersion, options.Channel == ReShadeChannel.Legacy || IsLegacyNoAddons(options) ? options.LegacyVersion?.Trim() : null);
             if (d3dCompilerPlan is not null)
                 SetOrRemove(metadata, MetaD3DCompilerSource, d3dCompilerPlan.UserSourcePath);
             WriteIniMetadata(metadata, iniResult);
@@ -1012,6 +1037,9 @@ public sealed partial class ReShadeDeploymentService
                     var update = !string.Equals(record.Version, latest.Version, StringComparison.OrdinalIgnoreCase);
                     return new(true, update, update ? $"Stable update available: {record.Version} → {latest.Version}." : $"Stable {record.Version} is current.", record.Version, latest.Version, channel);
                 }
+                case ReShadeChannel.NoAddons when UpstreamRhiManifestService.IsReShadeVersion(record.Metadata.GetValueOrDefault(MetaLegacyVersion)):
+                    // #350: Legacy No Addons is pinned, like the Legacy channel.
+                    return new(true, false, LegacyNoAddonsPinnedPrefix + record.Version + ".", record.Version, record.Version, channel);
                 case ReShadeChannel.NoAddons:
                 {
                     var latest = await GetLatestStableAsync(cancellationToken, addonBuild: false).ConfigureAwait(false);
@@ -1237,6 +1265,7 @@ public sealed partial class ReShadeDeploymentService
         => options.Channel switch
         {
             ReShadeChannel.Stable => await EnsureLatestStagedAsync(architecture, cancellationToken).ConfigureAwait(false),
+            ReShadeChannel.NoAddons when IsLegacyNoAddons(options) => await EnsureLegacyStagedAsync(options.LegacyVersion, architecture, cancellationToken, addonBuild: false).ConfigureAwait(false),
             ReShadeChannel.NoAddons => await EnsureLatestStagedAsync(architecture, cancellationToken, addonBuild: false).ConfigureAwait(false),
             ReShadeChannel.Nightly => await EnsureNightlyStagedAsync(architecture, cancellationToken).ConfigureAwait(false),
             ReShadeChannel.Legacy => await EnsureLegacyStagedAsync(options.LegacyVersion, architecture, cancellationToken).ConfigureAwait(false),
@@ -1315,14 +1344,21 @@ public sealed partial class ReShadeDeploymentService
             FallbackReason: reason);
     }
 
-    internal async Task<ReShadeStagedDll> EnsureLegacyStagedAsync(string? version, PeArchitecture architecture, CancellationToken cancellationToken = default)
+    /// <param name="addonBuild">False for #350's Legacy No Addons: reshade.me's <c>ReShade_Setup_&lt;v&gt;.exe</c> (no
+    /// add-on support), in its own cache folder, recorded as the No Addons channel with that version.</param>
+    internal async Task<ReShadeStagedDll> EnsureLegacyStagedAsync(string? version, PeArchitecture architecture, CancellationToken cancellationToken = default,
+        bool addonBuild = true)
     {
         version = version?.Trim();
         if (string.IsNullOrWhiteSpace(version) || !LegacyVersionRegex().IsMatch(version))
             throw new InvalidOperationException("Legacy channel needs an explicit numeric ReShade version such as 6.4.1.");
-        var url = StableSetupUrl(version);
-        return await EnsureSetupStagedAsync(version, url, architecture, Path.Combine("legacy", version), ReShadeChannel.Legacy, $"version:{version}", cancellationToken).ConfigureAwait(false);
+        var url = addonBuild ? StableSetupUrl(version) : NoAddonsSetupUrl(version);
+        return await EnsureSetupStagedAsync(version, url, architecture, Path.Combine(addonBuild ? "legacy" : "legacy-noaddons", version),
+            addonBuild ? ReShadeChannel.Legacy : ReShadeChannel.NoAddons, $"version:{version}", cancellationToken).ConfigureAwait(false);
     }
+
+    /// <summary>Fixed text before the version of a pinned Legacy No Addons ReShade's update check (PT-BR presentation pair).</summary>
+    public const string LegacyNoAddonsPinnedPrefix = "Legacy No Addons ReShade is pinned; RHI does not update it: ";
 
     /// <summary>Fixed text of a failed nightly lookup (PT-BR presentation pair).</summary>
     public const string NightlyLookupFailedMessage = "Could not look up the current ReShade nightly build on GitHub.";

@@ -67,6 +67,12 @@ public partial class MainWindowViewModel
         try
         {
             var installed = CustomDlls.Installed(game);
+            // w15/reshade: the game's first custom DLL asks first through the one confirmation (the manifest's warnings, the
+            // VAC notice, then the anti-cheat list's, as upstream's ConfirmAntiCheatAsync when records.Count == 0); Cancel
+            // changes nothing.
+            if (installed.Count == 0 && wanted.Any(choice => choice.Install)
+                && !await ConfirmUserInstallAsync(game, ManagedComponentKind.CustomDll, RHI.Desktop.Localization.Language.L("Custom DLLs"), installsTarget: true, ProbedFiles(game)))
+                return [StatusText];
             foreach (var choice in wanted)
             {
                 var current = installed.FirstOrDefault(i => i.Source.Equals(choice.Source, StringComparison.OrdinalIgnoreCase));

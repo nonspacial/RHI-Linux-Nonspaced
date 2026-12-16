@@ -48,6 +48,7 @@ public sealed partial class ReShadeChannelTests
                 {
                     ShaderAddonMode.Off => "",
                     ShaderAddonMode.Select => "Own",
+                    ShaderAddonMode.GlobalSelect => string.Join(",", globalSet.Split(',', StringSplitOptions.RemoveEmptyEntries).Append("Own")), // #349
                     _ => globalSet,
                 });
         return data;

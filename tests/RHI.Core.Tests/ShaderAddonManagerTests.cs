@@ -14,8 +14,8 @@ public sealed class ShaderAddonManagerTests : IDisposable
     [Fact]
     public void ShaderCatalog_MirrorsBundledUpstreamSourceCount()
     {
-        Assert.Equal(49, ReShadeShaderPackCatalog.DefaultPacks.Count);
-        Assert.Equal(49, ReShadeShaderPackCatalog.DefaultPacks.Select(x => x.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.Equal(72, ReShadeShaderPackCatalog.DefaultPacks.Count);
+        Assert.Equal(72, ReShadeShaderPackCatalog.DefaultPacks.Select(x => x.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count());
         Assert.Contains(ReShadeShaderPackCatalog.DefaultPacks, x => x.Id == "Lilium" && x.Category == ReShadeShaderPackCategory.Essential);
         Assert.Contains(ReShadeShaderPackCatalog.DefaultPacks, x => x.Id == "RenoFXHDRToolkit" && x.Category == ReShadeShaderPackCategory.Recommended);
     }

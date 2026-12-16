@@ -537,6 +537,7 @@ public sealed class SettingsLayoutParityTests
         nameof(LinuxAppSettings.NvidiaDriverNoticeDismissed) => "620.73.04",
         nameof(LinuxAppSettings.SettingsLastSection) => "Driver",
         nameof(LinuxAppSettings.GameSortOrder) => "LastPlayed", // w15/library #343: Name, LastPlayed or Platform
+        nameof(LinuxAppSettings.ReShadeMenuPosition) => "Right", // w15/reshade #349: Default, Left or Right
         nameof(LinuxAppSettings.SpotlightPageAlign) => "Right", // w15/spotlight #339: Center, Left or Right
         nameof(LinuxAppSettings.WhatsNewFontSize) => 16d,
         nameof(LinuxAppSettings.MainLayout) => "Tabs",

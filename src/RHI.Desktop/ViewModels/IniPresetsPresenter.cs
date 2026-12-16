@@ -1,4 +1,5 @@
 using RHI.Core.Models;
+using RHI.Core.Services;
 using RHI.Desktop.Localization;
 using RHI.Platform.Linux.Deployment;
 using RHI.Platform.Linux.Settings;
@@ -197,6 +198,52 @@ public sealed class IniPresetsPresenter(MainWindowViewModel vm, LinuxManagedComp
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
             return Report(UiLocalizationService.Format("Ini.DeployFailed", IniFileName(kind), UiLocalizationService.Present(ex.Message)));
+        }
+    }
+
+    // ── #349 (upstream 2.9.6.10): ReShade ⚙ › Files › Select ReShade.ini ─────────────────────────────────────────
+
+    /// <summary>The user's ReShade.ini folder (<c>inis/reshade-inis</c> in RHI's data folder).</summary>
+    public string ReShadeIniFolder => UserIniService.ReShadeIniLibraryFolder;
+
+    /// <summary>The files there now, by name.</summary>
+    public IReadOnlyList<string> ReShadeIniFiles() => UserIniService.ReShadeIniLibraryFiles(ReShadeIniFolder);
+
+    /// <summary>Creates the folder (Files › Open the folder); returns why not, or null.</summary>
+    public string? PrepareReShadeIniFolder()
+    {
+        try
+        {
+            Directory.CreateDirectory(ReShadeIniFolder);
+            return null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            AppLog.Warn("reshade-inis", "Could not create the ReShade.ini folder", ex);
+            return UiLocalizationService.Present(ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Puts <paramref name="fileName"/> in the selected game as its ReShade.ini (the old one kept as ReShade.ini.rhi-backup);
+    /// a game in a display mode keeps that mode's values, as upstream. Returns the status line.
+    /// </summary>
+    public async Task<string> SelectReShadeIniAsync(string fileName)
+    {
+        if (vm.SelectedGame is not { } game) return Report(UiLocalizationService.Text("Vm.SelectGameFirst"));
+        using var op = vm.Operations.TryBegin("reshade-ini-select", cancellable: false);
+        if (op is null) return Report(UiLocalizationService.Text("Vm.AnotherRHIOperationAlreadyRunning"));
+        var service = Service;
+        try
+        {
+            var result = await vm.DisplayModes.KeepingAsync([game], RHI.Platform.Linux.DisplayModes.DisplayModeItemKeys.ReShadeIniItems,
+                () => Task.Run(() => service.SelectReShadeIniAsync(game, fileName, ReShadeIniFolder, op.Token)));
+            return Report(UiLocalizationService.Present(result.Message));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            AppLog.Warn("reshade-inis", $"{game.Name}: Select ReShade.ini failed", ex);
+            return Report(UiLocalizationService.Format("Ini.SelectReShadeIniFailed", UiLocalizationService.Present(ex.Message)));
         }
     }
 

@@ -255,4 +255,26 @@ public sealed class ManifestInstallWarningTests
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
             => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") });
     }
+
+    // #353 (upstream 2.9.6.10 manifest): Path of Exile 2 warns before ReShade is installed, because it will probably get
+    // the account banned: on the ReShade row itself, and when another component installs ReShade on the way.
+    [Fact]
+    public async Task PathOfExile2_WarnsBeforeReShadeIsInstalled_AsUpstreamsManifestSays()
+    {
+        const string ban = "You'll probably get banned by installing this. The devs aren't messing around.";
+        var json = $$"""
+        { "version": 4, "installWarnings": { "Path of Exile 2": { "reshade": "{{ban}}" } } }
+        """;
+        using var http = new HttpClient(new JsonHandler(json));
+        var policy = new UpstreamGameLibraryPolicyService(new UpstreamRhiManifestService(http, "https://manifest.test/manifest.json"));
+        var game = (await policy.ApplyAsync([Game("Path of Exile 2"), Game("Path of Exile")])).ToDictionary(g => g.Name);
+
+        var reshade = Assert.Single(ManifestInstallWarning.ForInstall(game["Path of Exile 2"], ManagedComponentKind.ReShade, installsTarget: true, []));
+        Assert.Equal(ban, reshade.Warning.Text);
+        var viaRenoDx = Assert.Single(ManifestInstallWarning.ForInstall(game["Path of Exile 2"], ManagedComponentKind.RenoDX, installsTarget: true,
+            [ManagedComponentKind.ReShade]));
+        Assert.True(viaRenoDx.AddedAutomatically);
+        Assert.Equal(ManagedComponentKind.ReShade, viaRenoDx.Kind);
+        Assert.Empty(ManifestInstallWarning.ForInstall(game["Path of Exile"], ManagedComponentKind.ReShade, installsTarget: true, []));
+    }
 }

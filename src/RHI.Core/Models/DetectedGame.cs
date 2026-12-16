@@ -222,6 +222,17 @@ public sealed class DetectedGame
     /// 6.4.1, for RenoDX). Never changes an installed ReShade; the ReShade profile preselects it and the user may change it.
     /// </summary>
     public string? ManifestLegacyReShadeVersion { get; set; }
+    /// <summary>
+    /// #350 (upstream 2.9.6.2 manifest <c>noAddonReShadeGames</c>): the game's anti-cheat blocks add-on ReShade, so it gets
+    /// ReShade without add-on support by default, once (<c>NoAddonReShadeDefaults</c>); the user's later choice stays.
+    /// </summary>
+    public bool ManifestNoAddonReShade { get; set; }
+    /// <summary>
+    /// #353 (upstream 2.9.6.6), #386: what Steam's app cache says about Valve Anti-Cheat for the game (store category 8),
+    /// read offline. Installs warn first for <see cref="GameVacStatus.Yes"/> and <see cref="GameVacStatus.Unknown"/>, once
+    /// per game until "Don't show this again".
+    /// </summary>
+    public GameVacStatus Vac { get; set; }
     /// <summary>#186: manifest <c>reshadeGameInfo</c> note, shown in the ReShade profile, with its optional link.</summary>
     public string? ManifestReShadeNote { get; set; }
     public string? ManifestReShadeNoteUrl { get; set; }

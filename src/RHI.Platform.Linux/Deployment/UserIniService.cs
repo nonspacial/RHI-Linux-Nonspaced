@@ -1,4 +1,5 @@
 using RHI.Core.Deployment;
+using RHI.Platform.Linux.Paths;
 using RHI.Core.Models;
 using RHI.Core.Services;
 using RHI.Platform.Linux.Settings;
@@ -33,6 +34,12 @@ public sealed class UserIniService(UserIniTemplates templates, LinuxDeploymentRe
 {
     /// <summary>Fixed text before the game name when a game is not a Windows game (localisation key).</summary>
     public const string NativeGamePrefix = "INI files were not written: this is a native Linux game: ";
+
+    /// <summary>#349: fixed text before the game name when "Write these to all games" skips a running game (localisation key).</summary>
+    public const string RunningGamePrefix = "INI files were not written: the game is running (ReShade saves its own settings when it exits): ";
+
+    /// <summary>#349: which games are running ("Write these to all games" skips them); null: none are checked (tests).</summary>
+    public IGameRunningProbe? RunningProbe { get; set; }
 
     /// <summary>Fixed text before the folder when the game's binary folder is gone (localisation key).</summary>
     public const string NoFolderPrefix = "INI files were not written: the game's folder is not available: ";
@@ -102,6 +109,114 @@ public sealed class UserIniService(UserIniTemplates templates, LinuxDeploymentRe
         }
         await scope.CommitAsync().ConfigureAwait(false);
         return ComponentOperationResult.Ok(DeployedPrefix + result.Path, result.Path);
+    }
+
+    // ── #349 (upstream 2.9.6.10 ReShadeIniLibrary): the user's own ReShade.ini files ─────────────────────────────────
+
+    /// <summary>What the game's ReShade.ini it replaces is kept as, beside it (upstream's name).</summary>
+    public const string ReShadeIniBackupSuffix = ".rhi-backup";
+
+    /// <summary>The user's ReShade.ini files (any name): <c>&lt;RHI data&gt;/inis/reshade-inis</c>.</summary>
+    public static string ReShadeIniLibraryFolder => Path.Combine(LinuxPaths.RhiData, "inis", "reshade-inis");
+
+    /// <summary>Fixed text before the game name when the game runs (localisation key): ReShade would write its own file over it.</summary>
+    public const string SelectRunningPrefix = "ReShade.ini was not replaced: close the game first; ReShade saves its settings when the game closes: ";
+
+    /// <summary>Fixed text before the file name when it is not a readable file in the folder (localisation key).</summary>
+    public const string SelectNotInFolderPrefix = "ReShade.ini was not replaced: this file is not in your reshade-inis folder, or it cannot be read: ";
+
+    /// <summary>Fixed text before the file name after it replaced the game's ReShade.ini (localisation key).</summary>
+    public const string SelectedPrefix = "This game's ReShade.ini is now your file; the one it replaced is kept as ReShade.ini.rhi-backup: ";
+
+    /// <summary>The files in <paramref name="folder"/> (top level only, by name); empty when it does not exist.</summary>
+    public static IReadOnlyList<string> ReShadeIniLibraryFiles(string? folder = null)
+    {
+        folder ??= ReShadeIniLibraryFolder;
+        try
+        {
+            return Directory.Exists(folder)
+                ? Directory.EnumerateFiles(folder).Select(path => Path.GetFileName(path)).Order(StringComparer.OrdinalIgnoreCase).ToArray()
+                : [];
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            AppLog.Warn("reshade-inis", "Could not list the ReShade.ini folder", ex);
+            return [];
+        }
+    }
+
+    /// <summary>
+    /// ReShade ⚙ › Files › Select ReShade.ini: <paramref name="fileName"/> from <paramref name="folder"/> replaces the game's
+    /// ReShade.ini as it is; the file it replaces is kept beside it as <c>ReShade.ini.rhi-backup</c> (the same file again
+    /// keeps the earlier backup). Refused for a running game (ReShade writes its settings when the game closes), a name that
+    /// is not a file directly in the folder, or a file over 1 MiB. Where ReShade is RHI's, one journaled operation on its
+    /// record (the #203 rule for the new hash, as the Settings Apply); a ReShade RHI did not install is written unjournaled.
+    /// </summary>
+    public async Task<ComponentOperationResult> SelectReShadeIniAsync(DetectedGame game, string fileName, string? folder = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (Refusal(game) is { } refused) return ComponentOperationResult.Fail(refused);
+        if (RunningProbe?.IsRunning(game) == true) return ComponentOperationResult.Fail(SelectRunningPrefix + game.Name);
+        folder ??= ReShadeIniLibraryFolder;
+        if (string.IsNullOrWhiteSpace(fileName) || Path.GetFileName(fileName) != fileName || fileName is "." or "..")
+            return ComponentOperationResult.Fail(SelectNotInFolderPrefix + fileName);
+        var source = Path.Combine(folder, fileName);
+        byte[] bytes;
+        try
+        {
+            var info = new FileInfo(source);
+            if (!info.Exists || info.Length > UserIniTemplates.MaxTemplateBytes) return ComponentOperationResult.Fail(SelectNotInFolderPrefix + fileName);
+            bytes = await File.ReadAllBytesAsync(source, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            AppLog.Warn("reshade-inis", $"Could not read {source}", ex);
+            return ComponentOperationResult.Fail(SelectNotInFolderPrefix + fileName);
+        }
+
+        var bin = game.BinaryDirectory!;
+        var iniPath = XboxWriteGate.Checked(ReShadeIniManager.ResolveIniPath(bin));
+        var target = ReShadeIniManager.ResolveWriteTarget(iniPath, bin, game.InstallPath);
+        var backupPath = XboxWriteGate.Checked(iniPath + ReShadeIniBackupSuffix);
+        var writes = new List<IniFileWrite>();
+        if (File.Exists(target))
+        {
+            var current = await File.ReadAllBytesAsync(target, cancellationToken).ConfigureAwait(false);
+            if (current.AsSpan().SequenceEqual(bytes)) return ComponentOperationResult.Ok(SelectedPrefix + fileName, iniPath);
+            writes.Add(ReShadeIniManager.PlannedWrite(backupPath, IniLines.FromBytes(current), bin, game.InstallPath) with { Style = IniTextStyle.Of(current) });
+        }
+        writes.Add(ReShadeIniManager.PlannedWrite(iniPath, IniLines.FromBytes(bytes), bin, game.InstallPath) with { Style = IniTextStyle.Of(bytes) });
+        var targets = writes.Select(write => AtomicFile.ResolveUserFileTarget(write.Path, write.Policy)).ToList();
+
+        if (records.Find(game, ManagedComponentKind.ReShade) is not { } record)
+        {
+            _ = OperationCancellation.BeginWrites(cancellationToken);
+            IniLines.WriteAll(writes);
+            return ComponentOperationResult.Ok(SelectedPrefix + fileName, iniPath);
+        }
+        var (opened, journalRefusal) = await DeploymentScope.BeginAsync(journal, $"Select ReShade.ini: {game.Name}", game, ManagedComponentKind.ReShade, cancellationToken).ConfigureAwait(false);
+        if (journalRefusal is not null) return ComponentOperationResult.Fail(journalRefusal);
+        await using var scope = opened!;
+        cancellationToken = OperationCancellation.BeginWrites(cancellationToken);
+        try
+        {
+            await scope.TrackAllAsync(targets, cancellationToken).ConfigureAwait(false);
+            var hashBefore = File.Exists(target) ? FileHash.Sha256Hex(target) : null;
+            IniLines.WriteAll(writes);
+            foreach (var written in targets.Where(File.Exists))
+                await scope.DeclareWrittenContentAsync(written, cancellationToken).ConfigureAwait(false);
+            ReShadeDeploymentService.RecordSettingsWrite(record, iniPath, target, hashBefore);
+            records.Upsert(scope.Stamp(record));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            var rollback = await scope.RollbackAsync().ConfigureAwait(false);
+            if (rollback.Committed) return DeploymentScope.Landed("ReShade.ini", false, iniPath);
+            if (DeploymentScope.RollbackNote(rollback) is { Length: > 0 } note) throw new IOException(ex.Message + note, ex);
+            throw;
+        }
+        await scope.CommitAsync().ConfigureAwait(false);
+        return ComponentOperationResult.Ok(SelectedPrefix + fileName, iniPath);
     }
 
     /// <summary>Fixed text before the path after a deployed INI (localisation key).</summary>
@@ -323,14 +438,17 @@ public sealed class UserIniService(UserIniTemplates templates, LinuxDeploymentRe
         => AddonIniName(kind) is null ? 0 : DeployTargets(games, kind).Count(game => InspectAddonIni(game, kind) == AddonIniState.Changed);
 
     /// <summary>
-    /// "Apply to all games" (upstream <c>ApplyScreenshotPath_Click</c>): screenshot folder, hotkeys and effect list style
-    /// into every game whose ReShade RHI installed and that has a ReShade.ini (main and numbered files). A ReShade the
+    /// "Apply to all games" (upstream <c>ApplyScreenshotPath_Click</c>): screenshot folder, hotkeys, effect list style and
+    /// (#349) the built-in add-ons, menu position and startup banner into every game whose ReShade RHI installed and that has a ReShade.ini (main and numbered files). A ReShade the
     /// user installed is left alone (review finding 1). Each game is one journaled operation (<see cref="ApplyReShadeSettingsAsync"/>).
     /// </summary>
     public Task<IniBatchResult> ApplyReShadeSettingsToAllAsync(IReadOnlyList<DetectedGame> games, LinuxAppSettings settings, CancellationToken cancellationToken = default)
         => RunBatchAsync(
             ReShadeSettingsTargets(games),
-            (game, token) => ApplyReShadeSettingsAsync(game, settings, token),
+            // #349: a running game is skipped: ReShade writes its own ReShade.ini when the game exits.
+            (game, token) => RunningProbe?.IsRunning(game) == true
+                ? Task.FromResult(ComponentOperationResult.Fail(RunningGamePrefix + game.Name))
+                : ApplyReShadeSettingsAsync(game, settings, token),
             "reshade-settings", cancellationToken);
 
     /// <summary>

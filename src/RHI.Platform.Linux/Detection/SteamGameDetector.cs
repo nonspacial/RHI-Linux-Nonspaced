@@ -102,6 +102,7 @@ public sealed partial class SteamGameDetector : IGameDetector
                             LaunchExecutablePath = executable,
                             Runner = runner,
                             CompatibilityTool = nativeExecutable is null ? classifier.CompatTool(appId) : null,
+                            Vac = classifier.GameVac(appId), // #353, #386: Yes, No, Unknown (cache there, no answer) or NotRead (no cache)
                             LaunchCommand = appId is int launchId ? LaunchCommandFor(launchId, steamRoot, hostSteam) : null
                         };
                         games.Add(game);

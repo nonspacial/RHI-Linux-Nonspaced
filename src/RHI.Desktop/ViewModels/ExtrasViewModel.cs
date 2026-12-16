@@ -498,7 +498,7 @@ public sealed partial class ExtrasViewModel : PanelViewModel
         {
             var removing = _managedComponents.IsShortFuseManaged(game);
             // ShortFuse has no manifest key of its own, but installing it adds RHI-owned ReShade when absent.
-            if (!removing && !await Host.AcceptManifestInstallWarningsAsync(game, ManagedComponentKind.ShortFuse, "ShortFuse", installsTarget: true, Host.Session.CachedFiles(game))) return;
+            if (!removing && !await Host.ConfirmUserInstallAsync(game, ManagedComponentKind.ShortFuse, "ShortFuse", installsTarget: true, Host.Session.CachedFiles(game))) return;
             StatusText = removing
                 ? T("Vm.RemovingShortFuseRestoringPreviousStack")
                 : T("Vm.InstallingShortFuseDLSSFrameGenerationOrchestrat");

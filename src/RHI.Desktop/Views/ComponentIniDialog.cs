@@ -79,6 +79,65 @@ public static class ComponentIniDialog
         cog.AddContent(manageIni);
 
         FilesSection(cog, presenter, ManagedComponentKind.ReShade, openFolder); // its buttons are greyed while a file is missing
+        if (installed) ReShadeIniLibraryRows(cog, presenter, openFolder); // #349
+    }
+
+    /// <summary>
+    /// #349 (upstream 2.9.6.10): Files › Select ReShade.ini puts one of the user's own ReShade.ini files (any name, in
+    /// <c>inis/reshade-inis</c> in RHI's data folder) in the game, keeping the old one as ReShade.ini.rhi-backup; the folder
+    /// button opens (creating) that folder. The list is read when Select is pressed, so a file just added shows.
+    /// </summary>
+    private static void ReShadeIniLibraryRows(CogDialog cog, IniPresetsPresenter presenter, Func<string, string?> openFolder)
+    {
+        var select = CogDialog.StyledButton(Language.L("Select ReShade.ini"), CogButtonKind.Secondary, "ReShadeIniSelect");
+        CogLayout.Tip(select, Language.L("Replaces this game's ReShade.ini with one of your own. Put yours in the reshade-inis folder, under any name."));
+        var folder = CogDialog.StyledButton(T("Ini.OpenReShadeIniFolder"), CogButtonKind.Secondary, "ReShadeIniFolder");
+        CogLayout.Tip(folder, UiLocalizationService.Format("Ini.OpenReShadeIniFolderTip", presenter.ReShadeIniFolder));
+        folder.Click += (_, _) =>
+        {
+            if ((presenter.PrepareReShadeIniFolder() ?? openFolder(presenter.ReShadeIniFolder)) is { } error) cog.SetError(error);
+        };
+
+        var from = new TextBlock { Name = "ReShadeIniFrom", TextWrapping = TextWrapping.Wrap, Classes = { "cogNote" } };
+        var files = new ComboBox { Name = "ReShadeIniFiles", MinWidth = 260 };
+        var use = CogDialog.StyledButton(T("Win.Apply"), CogButtonKind.Primary, "ReShadeIniUse");
+        CogLayout.Tip(use, Language.L("Replaces this game's ReShade.ini. The one there now is kept as {0}.", "ReShade.ini" + UserIniService.ReShadeIniBackupSuffix));
+        var cancel = CogDialog.StyledButton(T("Win.Cancel"), CogButtonKind.Secondary, "ReShadeIniCancel");
+        var row = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 8, LineSpacing = 8 };
+        row.Children.Add(files);
+        row.Children.Add(use);
+        row.Children.Add(cancel);
+        var picker = new StackPanel { Name = "ReShadeIniPicker", Spacing = 6, IsVisible = false };
+        picker.Children.Add(from);
+        picker.Children.Add(row);
+
+        select.Click += (_, _) =>
+        {
+            var names = presenter.ReShadeIniFiles();
+            from.Text = names.Count == 0
+                ? Language.L("No ReShade.ini files found. They can have any name.") + " " + Language.L("Files from: ") + presenter.ReShadeIniFolder
+                : Language.L("Files from: ") + presenter.ReShadeIniFolder;
+            files.ItemsSource = names;
+            files.SelectedIndex = names.Count > 0 ? 0 : -1;
+            files.IsVisible = use.IsVisible = names.Count > 0;
+            picker.IsVisible = true;
+        };
+        cancel.Click += (_, _) => picker.IsVisible = false;
+        use.Click += async (_, _) => await UiExceptionGuard.RunAsync(async () =>
+        {
+            if (files.SelectedItem is not string name) return;
+            use.IsEnabled = false;
+            try
+            {
+                var line = await presenter.SelectReShadeIniAsync(name);
+                cog.SetStatus(line);
+                picker.IsVisible = false;
+            }
+            finally { use.IsEnabled = true; }
+        }, nameof(ComponentIniDialog));
+
+        cog.AddButtons(select, folder);
+        cog.AddContent(picker);
     }
 
     /// <summary>

@@ -18,7 +18,9 @@ public sealed record ReShadeAddonCatalogItem(
     bool IsCustom,
     bool ManagedByComponent,
     bool Supports32Bit,
-    bool Supports64Bit);
+    bool Supports64Bit,
+    // #351 (upstream 2.9.6.8 version badges): the release a pinned download names (a "releases/download/<tag>/" URL), else null.
+    string? Version = null);
 
 public sealed record ReShadeAddonManagerSnapshot(
     IReadOnlyList<ReShadeAddonCatalogItem> Catalog,
@@ -844,7 +846,17 @@ public sealed partial class ReShadeAddonManagerService : IGameStateStore
             definition.IsCustom ? !string.IsNullOrWhiteSpace(definition.CustomPath32) :
                 !string.IsNullOrWhiteSpace(definition.DownloadUrl32) || !string.IsNullOrWhiteSpace(definition.DownloadUrl) || !string.IsNullOrWhiteSpace(definition.ReleaseApiUrl),
             definition.IsCustom ? !string.IsNullOrWhiteSpace(definition.CustomPath64) :
-                !string.IsNullOrWhiteSpace(definition.DownloadUrl64) || !string.IsNullOrWhiteSpace(definition.DownloadUrl) || !string.IsNullOrWhiteSpace(definition.ReleaseApiUrl));
+                !string.IsNullOrWhiteSpace(definition.DownloadUrl64) || !string.IsNullOrWhiteSpace(definition.DownloadUrl) || !string.IsNullOrWhiteSpace(definition.ReleaseApiUrl),
+            definition.IsCustom ? null : PinnedVersion(definition));
+
+    /// <summary>#351: "v1.7.8.680" for an add-on whose download URL is a pinned GitHub release asset; null otherwise.</summary>
+    internal static string? PinnedVersion(ReShadeAddonDefinition definition)
+    {
+        foreach (var url in new[] { definition.DownloadUrl64, definition.DownloadUrl, definition.DownloadUrl32 })
+            if (!string.IsNullOrWhiteSpace(url) && ReleaseTagIn(url) is { Length: > 0 } tag)
+                return tag.StartsWith('v') || tag.StartsWith('V') ? "v" + tag[1..] : "v" + tag;
+        return null;
+    }
 
     // A recorded add-on path in both its forms: its own name and the No Addons name (#170).
     private static string[] Forms(string path)

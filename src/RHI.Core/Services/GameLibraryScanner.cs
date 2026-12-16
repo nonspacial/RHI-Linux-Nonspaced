@@ -296,6 +296,8 @@ public sealed class GameLibraryScanner
             first.UserArchitectureOverride ??= candidate.UserArchitectureOverride;
             // w5/reshade-core rows
             first.ManifestLegacyReShadeVersion ??= candidate.ManifestLegacyReShadeVersion;
+            first.ManifestNoAddonReShade |= candidate.ManifestNoAddonReShade; // #350
+            first.Vac = first.Vac.Merge(candidate.Vac); // #353, #386: the entry that warns more wins
             first.ManifestReShadeNote ??= candidate.ManifestReShadeNote;
             first.ManifestReShadeNoteUrl ??= candidate.ManifestReShadeNoteUrl;
             first.ManifestReShadeNoteUrlLabel ??= candidate.ManifestReShadeNoteUrlLabel;

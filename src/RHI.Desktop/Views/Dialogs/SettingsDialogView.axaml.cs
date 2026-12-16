@@ -152,7 +152,7 @@ public sealed partial class SettingsDialogView : UserControl
             current.OverlayHotkey = overlayHotkey.Value;
             current.ScreenshotHotkey = screenshotHotkey.Value;
         }, model.OpenFolder, Show);
-        model.Host(new(current => current.ReShadeVariableListUseTabs = iniRows.UseTabs, iniRows.Reset));
+        model.Host(new(iniRows.WriteLook, iniRows.Reset));
         var relimiterRows = new ReLimiterSettingsRows(settings, vm.IniPresets, Show); // #188
         model.Host(new(current =>
         {

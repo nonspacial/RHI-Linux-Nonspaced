@@ -717,6 +717,14 @@ RHI.Platform.Linux.Settings.GlobalShaderAddonStore.LedgerUnreadableMessage
 RHI.Platform.Linux.Settings.ShaderProfileArchive.NotAProfileMessage
 RHI.Platform.Linux.Settings.ShaderProfileArchive.TooLargeMessage
 RHI.Platform.Linux.Settings.ShaderProfileArchive.UnreadableProfileMessage
+RHI.Platform.Linux.Deployment.UserIniService.RunningGamePrefix
+RHI.Platform.Linux.Deployment.UserIniService.SelectRunningPrefix
+RHI.Platform.Linux.Deployment.UserIniService.SelectNotInFolderPrefix
+RHI.Platform.Linux.Deployment.UserIniService.SelectedPrefix
+RHI.Platform.Linux.Deployment.ReShadeDeploymentService.LegacyNoAddonsNotVulkanMessage
+RHI.Platform.Linux.Deployment.ReShadeDeploymentService.LegacyNoAddonsPinnedPrefix
+RHI.Platform.Linux.Deployment.NoAddonReShadeDefaults.SwapFailedMessage
+RHI.Platform.Linux.Deployment.ManagedDependencyPlanner.NewReShadeNoAddonsPrefix
 RHI.Platform.Linux.Deployment.UltimateAsiLoaderDeploymentService.AdoptedPrefix
 RHI.Platform.Linux.Deployment.UltimateAsiLoaderDeploymentService.BundledNewerPrefix
 RHI.Platform.Linux.Deployment.UltimateAsiLoaderDeploymentService.ModBackupExistsPrefix

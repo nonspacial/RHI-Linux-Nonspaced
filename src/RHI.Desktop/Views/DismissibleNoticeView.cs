@@ -39,7 +39,7 @@ internal static class DismissibleNoticeView
             root.Children.Add(link);
         }
 
-        var dontShow = new CheckBox { Name = "NoticeDontShowAgain", Content = UiLocalizationService.Text("Notice.DontShowAgain"), FontSize = 12 };
+        var dontShow = new CheckBox { Name = "NoticeDontShowAgain", Content = notice.DontShowText ?? UiLocalizationService.Text("Notice.DontShowAgain"), FontSize = 12 }; // #353: the VAC notice says "for this game"
         root.Children.Add(dontShow);
 
         var cancel = new Button { Name = "NoticeCancel", Content = UiLocalizationService.Text("Win.Cancel"), Padding = new Thickness(14, 7) };

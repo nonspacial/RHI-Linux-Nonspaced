@@ -559,7 +559,7 @@ build.
 - Ported (upstream `SelectedShaderPacks`, `GlobalShadersOff`/`UseCustomShaders`, `EnabledGlobalAddons`,
   `PerGameShaderMode`/`PerGameAddonMode`): a global shader set and global add-ons, and per game a choice for shaders and
   for add-ons. Layout (owner's pick, B): no new controls in the game's panel; the game's **Shaders/Add-ons** dialog starts
-  each tab with **Use the global set / Choose for this game / None** (upstream Global / Select / Off), the list below can
+  each tab with **Use the global set / Choose for this game / None** (upstream Global / Select / Off; since w15 #349 the row uses upstream's names, Global / Select / Global + Select / Off), the list below can
   be ticked only for Choose (it shows the global set, or nothing, otherwise); Settings → ReShade → **Global
   shaders and add-ons…** (under "Manage ReShade.ini search paths") opens the same dialog for the global set (Save global
   set), with its own Cancel while the Save brings the games up to date (the main window's busy overlay is behind
@@ -3260,14 +3260,14 @@ Not ported here:
 
 - **What you get.** `rhi-cli`, shipped beside RHI in the AppImage, the `.tar.gz`, the `.deb` and the `.rpm`, drives the running RHI the way upstream's `RHI.Cli.exe` does: one request, one JSON reply, the same commands, options, error codes and exit codes (0 ok, 1 error, 2 usage, 3 not running, 4 timeout, 5 busy / loading), and replies with upstream's field names, types and nesting (checked against fixtures written from upstream's code, `tests/RHI.Core.Tests/Fixtures/cli-contract`), so upstream's docs and agent skill carry over. RHI does the work through the code its buttons run (the component rows' questions, install and removal steps, Play, Remove from RHI, Edit game, Clear cache), behind the same operation gate (one change at a time; a second gets `busy`, and `ping` says what is running). `--start` starts RHI minimised (`RHI --minimized`) and waits until its game list is ready; `rhi-cli mcp --start` is the stdio MCP server with upstream's 54 tools under upstream's names and schemas; `rhi-cli skill --install` writes the agent skill (`skills/rhi-cli/SKILL.md`, stamped with the version and the command) to `~/.agents/skills` and, when they exist, Claude Code's (`$CLAUDE_CONFIG_DIR` or `~/.claude`), GitHub Copilot's (`~/.copilot`) and Cursor's (`~/.cursor`) skills folders, the same folders upstream uses (home-folder dotfolders on Linux too); `--uninstall` removes only a file whose front matter says `name: rhi-cli`. Settings › General › **RHI.Cli (scripts and agents)** (upstream's Off / On row, under Controller support) is on by default as upstream; Off stops the socket at once, and a request still waiting for RHI's window then never runs.
 - **What runs.** `ping`, `describe`, `list`, `status`, `report`; `install` / `uninstall` of upstream's components (reshade, renodx, luma, relimiter, display-commander, optiscaler, re-framework, dof-fix) and Extras (ultimate-asi-loader, hsf, rtx-encore, dlss-enabler, universal-mfg-unlocker, mfg-unlock, 20-30-fg-unlock) under upstream's names, plus RHI Linux's renodx-upgrade and dx9-hdr rows; `neural-rendering` with `--method` (gitc-uplift by default, shortfuse-dlss-tool, dlss5-tool, dlss5-feeder), one method at a time (see the deviations below); `bulk-install` / `bulk-uninstall` (a name that matches no game is one failed entry; the rest still run); `launch` (the Play button's own path: the reply says whether the game started; Play waits while rhi-cli is changing that game's files); `check-updates`, `update <game>`, `update --all` (hidden games left out, as Update All); `dlss versions | status | swap | quick-apply | restore | batch-deploy` (`latest` is the manifest's newest, Streamline's too; every version is checked before any file changes); `shaders list | select | deploy | remove`; `display-mode list | set | enable | disable | options | add | edit | rename | move | delete | custom` (2.9.6.3's "switch display modes from a script": one game or every game, `Off` included; an edit is checked whole before anything changes); `settings` and `settings set --language / --default-dlss-sr|rr|fg / --restart`; `game hide | unhide | pin | unpin | launch-args | add | size | remove | set-folder | reset-folder`; `refresh`; `cache clear staging`. As upstream, a bulk changed entry is the game, its store and the status (a component install adds its version and file). `game reset-folder` resets only the folder and patch target Edit game set (the launch command, name, wiki name and bitness stay; a game without a folder change is `changed: false`). `game remove --uninstall-components` refuses a running game, and when a removal is refused or fails the game stays in the library, the reply names what is left, and `uninstalled` lists only what was removed. Installs ask what the row asks first, for the OptiScaler version the row would install (the game's choice, else Settings › Components › OptiScaler › Default version) (manifest warnings, install notices, the DX9 HDR, F5 and Control UE confirmations, one shared step with the row): without `--force` the request replies `needs_confirmation` with RHI's question and nothing changes; with `--force` it goes ahead. No dialog opens for a request, and a click in RHI's window at the same moment still gets its own dialog (the request's answer is async-local). A component that is installed and current runs nothing (`changed: false`); one with an update is updated. Flags are `true` or `false` and nothing else (`usage`; the MCP server checks every argument against the tool's schema first and answers a wrong type with a JSON-RPC error, then carries on). Names match upstream's rule (case and anything that isn't a letter or digit ignored), and a game name must be the one RHI shows: a partial name is never acted on, the hint lists close names, and two stores need `--store`.
-- **Linux deviations.** Transport: a Unix domain socket `$XDG_RUNTIME_DIR/rhi-linux/control.sock` where upstream has a named pipe restricted to the Windows account. `$XDG_RUNTIME_DIR` must be set, ours and closed to everyone else (systemd's `/run/user/<uid>`, mode 0700), and the control folder exactly mode 0700; without such a folder RHI doesn't listen (the Settings row says why) and rhi-cli says why: no fallback to a persistent folder. The socket is mode 0600; both ends check the uid at the other end with `SO_PEERCRED`, so RHI serves only its own user and rhi-cli talks only to its own user's RHI (upstream's `PipeOptions.CurrentUserOnly`); a refused peer gets no reply at all. The listening RHI holds `control.lock` (flock) from before it binds until it has removed the socket: whoever holds it is the live listener, a socket nobody holds it for is stale and replaced, and a live RHI whose connection queue is full is `busy` (exit 5), as upstream's pipe with every instance taken. Upstream's other limits stay: a request is at most 64 KiB, read within 5 s, replies are written under their own timeout, at most 4 requests run at once (more get `busy`), and only one RHI per user listens. The reason the Settings row gives when RHI can't listen is shown in RHI's language (its phrases are `platform|` lines in the language files; the path stays as it is); rhi-cli prints it in English. Commands can't start programs (launch goes through the game's own Play path; `--start` starts only the RHI that ships with this rhi-cli: from an AppImage the image whose FUSE mount rhi-cli runs from, checked against the mount and its running runtime, otherwise the `RHI` beside rhi-cli, never an inherited path; changing rhi-cli's environment or `PATH` already takes running as this user, who can start any program anyway, so that is outside what this guards), and they only write into game folders and RHI's own data, through the same code as the buttons; `game add` and `game set-folder` take a game folder or `.exe` and refuse `$HOME`, `/` and the other roots Add game and Edit game refuse. `skill --install` writes through a randomly named temporary file created exclusively (O_EXCL), then renames it. `access_denied` means the socket isn't private (upstream: Admin Mode; RHI Linux never runs elevated). The executable is `rhi-cli` (`/usr/bin/rhi-cli` from the `.deb` / `.rpm`, `~/.local/bin/rhi-cli` from `install-user.sh`, `rhi-cli` in the `.tar.gz` folder, `RHI-Linux-….AppImage --cli` or a symlink to the AppImage named `rhi-cli`); `--start` from an AppImage starts the AppImage itself, since its mount goes away when rhi-cli exits. The skill's "finding the CLI" section and examples are Linux's (no PowerShell or registry). `report` returns RHI Linux's masked Markdown report in `report` (with `format: "markdown"`), where upstream returns its report as JSON. `dlss status` reports the game's DLSS presets from its own NVIDIA settings (RHI Linux passes them as launch variables), with `nvapiSupported: false` (no driver profile under Wine/Proton), and `dlss restore` leaves them as chosen (`presetsReset: false`). `settings` answers null for the settings RHI Linux doesn't have (beta updates, driver branch, ReShade's startup banner, Components to check, default render scales); `settings` reports the language in use; `settings set --language` takes a language file's code first (so a drop-in `pt.json` is `pt`), English by any of its codes (`en`, `en-US`), then upstream's names. A language that isn't the one RHI started in needs a restart, as Settings' Restart now says (`restartRequired: true`), and `--restart` then starts RHI again once the reply is sent (`restarting: true`), but never while an operation or an rhi-cli launch is running: then `restarting: false`, `problems` says what is running, and the saved language shows at the next start; the other settings apply at once and need none. `game set-folder` moves RHI's installed mods with the game only with `--move-mods`, as Edit game asks; RHI Linux can't leave them behind, so a game with RHI components needs it. `cache clear staging` empties RHI's download cache (Settings › Folders and logs › Clear cache). RHI's messages in replies are English, whatever language RHI's window uses, as upstream's CLI output.
+- **Linux deviations.** Transport: a Unix domain socket `$XDG_RUNTIME_DIR/rhi-linux/control.sock` where upstream has a named pipe restricted to the Windows account. `$XDG_RUNTIME_DIR` must be set, ours and closed to everyone else (systemd's `/run/user/<uid>`, mode 0700), and the control folder exactly mode 0700; without such a folder RHI doesn't listen (the Settings row says why) and rhi-cli says why: no fallback to a persistent folder. The socket is mode 0600; both ends check the uid at the other end with `SO_PEERCRED`, so RHI serves only its own user and rhi-cli talks only to its own user's RHI (upstream's `PipeOptions.CurrentUserOnly`); a refused peer gets no reply at all. The listening RHI holds `control.lock` (flock) from before it binds until it has removed the socket: whoever holds it is the live listener, a socket nobody holds it for is stale and replaced, and a live RHI whose connection queue is full is `busy` (exit 5), as upstream's pipe with every instance taken. Upstream's other limits stay: a request is at most 64 KiB, read within 5 s, replies are written under their own timeout, at most 4 requests run at once (more get `busy`), and only one RHI per user listens. The reason the Settings row gives when RHI can't listen is shown in RHI's language (its phrases are `platform|` lines in the language files; the path stays as it is); rhi-cli prints it in English. Commands can't start programs (launch goes through the game's own Play path; `--start` starts only the RHI that ships with this rhi-cli: from an AppImage the image whose FUSE mount rhi-cli runs from, checked against the mount and its running runtime, otherwise the `RHI` beside rhi-cli, never an inherited path; changing rhi-cli's environment or `PATH` already takes running as this user, who can start any program anyway, so that is outside what this guards), and they only write into game folders and RHI's own data, through the same code as the buttons; `game add` and `game set-folder` take a game folder or `.exe` and refuse `$HOME`, `/` and the other roots Add game and Edit game refuse. `skill --install` writes through a randomly named temporary file created exclusively (O_EXCL), then renames it. `access_denied` means the socket isn't private (upstream: Admin Mode; RHI Linux never runs elevated). The executable is `rhi-cli` (`/usr/bin/rhi-cli` from the `.deb` / `.rpm`, `~/.local/bin/rhi-cli` from `install-user.sh`, `rhi-cli` in the `.tar.gz` folder, `RHI-Linux-….AppImage --cli` or a symlink to the AppImage named `rhi-cli`); `--start` from an AppImage starts the AppImage itself, since its mount goes away when rhi-cli exits. The skill's "finding the CLI" section and examples are Linux's (no PowerShell or registry). `report` returns RHI Linux's masked Markdown report in `report` (with `format: "markdown"`), where upstream returns its report as JSON. `dlss status` reports the game's DLSS presets from its own NVIDIA settings (RHI Linux passes them as launch variables), with `nvapiSupported: false` (no driver profile under Wine/Proton), and `dlss restore` leaves them as chosen (`presetsReset: false`). `settings` answers null for the settings RHI Linux doesn't have (beta updates, driver branch, Components to check, default render scales; ReShade's startup banner since #349); `settings` reports the language in use; `settings set --language` takes a language file's code first (so a drop-in `pt.json` is `pt`), English by any of its codes (`en`, `en-US`), then upstream's names. A language that isn't the one RHI started in needs a restart, as Settings' Restart now says (`restartRequired: true`), and `--restart` then starts RHI again once the reply is sent (`restarting: true`), but never while an operation or an rhi-cli launch is running: then `restarting: false`, `problems` says what is running, and the saved language shows at the next start; the other settings apply at once and need none. `game set-folder` moves RHI's installed mods with the game only with `--move-mods`, as Edit game asks; RHI Linux can't leave them behind, so a game with RHI components needs it. `cache clear staging` empties RHI's download cache (Settings › Folders and logs › Clear cache). RHI's messages in replies are English, whatever language RHI's window uses, as upstream's CLI output.
 - **Linux deviations in what a request does** (review round 4: simpler and safe where upstream's behaviour needs undo RHI Linux can't give).
   - *An Extra already installed.* Upstream's `install <extra>` reinstalls an Extra that is already in the game (`reinstalled: true`), and `bulk-install --reinstall` does too. RHI Linux leaves an Extra its record says it installed exactly as it is and answers `changed: false` (bulk: `unchanged`); `update` updates it. Why: RHI Linux's Extras (HSF, RenoDX Upgrade, Ultimate ASI Loader, DLSS Enabler, RTX Encore, Universal MFG Unlocker and the others) have no in-place reinstall that is safe for every one of them, and a remove-then-install loses the Extra and its settings when the download then fails.
   - *Switching Neural Rendering method.* Upstream's `install neural-rendering --method X` removes the installed method and installs X. RHI Linux answers `usage` while another method is installed (a DX11 Bridge installed on its own counts), names it and says to run `uninstall neural-rendering` first, and changes nothing; `uninstall neural-rendering` removes the method and what came with it (the DLSS5 Tool's DX11 Bridge). Why: the switch needs a removal that can't be undone if the new method's install then fails. The window's Neural Rendering section is unchanged.
   - *Launches.* Upstream starts each `launch` as it comes. RHI Linux runs rhi-cli's launches one at a time: a second waits until the first has started (or failed), then finds its game in the library again (`not_found` if it was removed meanwhile). Why: a launch can switch the display (the resolution toggle), and two preparing at once would each record and put back the other's mode. Play in the window is unchanged.
   - *Deleting the Custom mode a game is in.* Upstream turns the game's mode off, then deletes its Custom mode and saves. RHI Linux saves display-modes.json first, as it will be without the mode, and only then turns the mode off and puts the game's settings back (in rhi-cli and in the game's ⚙ alike). If that save fails, the request fails and nothing has changed, in RHI or on disk. Why: a turn-off that ran before a failed save left the game's settings changed while the file still said it was in Custom.
 - **Linux additions in replies** (the contract test allows only these): `status` and each `list` entry add `nativeLinux` (a game that runs natively gets no Windows component: `refused`); `describe` adds `notAvailable` (the targets and commands below, with why) and `platform` ("linux"); `settings` adds `languages`, `reshadeChannel` and `configFolder`; `settings set --restart` adds a `note`, and `problems` when it didn't restart because something was running; `display-mode custom --delete` adds `restored` (false when the game was in its Custom mode and not every normal value could be written back, or they couldn't be saved in game-library.json, the reason then in `problems`: they stay pending, as in the window, and Off writes them again).
-- **Not available, answered under upstream's name** (error `not_available`, exit 1; `describe` lists them). Not on Linux: `driver-settings --reset` (there is no NVIDIA driver profile under Wine/Proton; RHI sets each game's NVIDIA settings as launch variables, #211) and `settings set --driver-branch` (the Linux driver comes from the distribution's packages); the `dxvk` Extra (Wine and Proton already run Direct3D 8–11 through DXVK; DX9 HDR is the DXVK HDR build). Not yet, each waiting for the wave-15 lane that ports the feature: `gyro4all` (#365), `zerohook` and `ultraplus-manager` (#368), `app-update` (#323), `game times | activity | changes | news | about | notes` (#338), `reshade-settings`, `reshade-write-all`, `addons` (#349), `optiscaler-settings` (#370), `game overrides` (#331), `dlss preset` and the batch's `--sr-preset` / `--rr-preset` / `--fg-preset` (DLSS presets are each game's NVIDIA settings in its ⚙), `cache clear nvidia-shaders`, the `bfi-presenter` (#360) and `dgvoodoo2` targets (`neural-sliders` and `install neural-rendering --addon-version / --nr-dll-version` run since lane nr-optiscaler, #369), and `settings set` options other than language, the default DLSS versions and `--restart`. `component-config` too: RHI Linux's ⚙ dialogs change those settings files one setting at a time, each with its own checks and journaled write, and have no Section.Key editor to share; a generic one would skip their checks. A lane that ports one removes its line from `ControlAvailability` and routes the command in `MainWindowViewModel.RunControlRequestCoreAsync`.
+- **Not available, answered under upstream's name** (error `not_available`, exit 1; `describe` lists them). Not on Linux: `driver-settings --reset` (there is no NVIDIA driver profile under Wine/Proton; RHI sets each game's NVIDIA settings as launch variables, #211) and `settings set --driver-branch` (the Linux driver comes from the distribution's packages); the `dxvk` Extra (Wine and Proton already run Direct3D 8–11 through DXVK; DX9 HDR is the DXVK HDR build). Not yet, each waiting for the wave-15 lane that ports the feature: `gyro4all` (#365), `zerohook` and `ultraplus-manager` (#368), `app-update` (#323), `game times | activity | changes | news | about | notes` (#338), `reshade-settings`, `addons` (#349 routed `reshade-write-all` and `settings set --reshade-banner`; these two wait for #387), `optiscaler-settings` (#370), `game overrides` (#331), `dlss preset` and the batch's `--sr-preset` / `--rr-preset` / `--fg-preset` (DLSS presets are each game's NVIDIA settings in its ⚙), `cache clear nvidia-shaders`, the `bfi-presenter` (#360) and `dgvoodoo2` targets (`neural-sliders` and `install neural-rendering --addon-version / --nr-dll-version` run since lane nr-optiscaler, #369), and `settings set` options other than language, the default DLSS versions, `--reshade-banner` and `--restart`. `component-config` too: RHI Linux's ⚙ dialogs change those settings files one setting at a time, each with its own checks and journaled write, and have no Section.Key editor to share; a generic one would skip their checks. A lane that ports one removes its line from `ControlAvailability` and routes the command in `MainWindowViewModel.RunControlRequestCoreAsync`.
 
 ## Parity notes (upstream 2.9.5–2.9.6.10, lane settings-ui)
 
@@ -3958,8 +3958,8 @@ Upstream's ReShade, RenoDX/Luma and Extras bug fixes from 2.9.5 to 2.9.6.10, eac
   Done, Didn't work and Skipped. Nothing changed = the game isn't marked tuned.
 - **Tune installs through each component's own step**: `ConfirmComponentInstallAsync` and `InstallComponentAsync` /
   `RemoveComponentAsync` in `MainWindowViewModel.ComponentActions.cs`, the ones the rows and rhi-cli use, so the
-  manifest warnings, the install notices, the DX9 HDR / F5 / Control UE questions and every refusal apply (and a VAC
-  notice once that step has one: RHI Linux's install step has no VAC detection yet, checked in ComponentActions). In
+  manifest warnings, the install notices, the DX9 HDR / F5 / Control UE questions and every refusal apply (with the
+  VAC notice since w15/reshade: each Tune step asks it, unless "Don't show this again for this game" was ticked). In
   the window each install asks as its row does; rhi-cli settles them all before anything changes (`needs_confirmation`,
   or `--force`). Tune never writes a component's files itself. DLSS / Streamline files go through Quick Apply
   (`LinuxDlssDefaultsService.ApplyDefaultsAsync`, one slot at a time) with its owner and stack rules.
@@ -4080,9 +4080,9 @@ Upstream's ReShade, RenoDX/Luma and Extras bug fixes from 2.9.5 to 2.9.6.10, eac
   - Files go beside the game's executable (the folder Wine loads proxies from), as RHI Linux's other proxy Extras do.
   - Every write is a journaled `DeploymentScope` step placed with `AtomicFile` (upstream copies and moves the file).
   - Native Linux games get no row.
-- Not ported yet: upstream's VAC / anti-cheat notice before a game's first custom DLL. RHI Linux has no VAC detection
-  (checked: neither `ConfirmComponentInstallAsync` nor `InstallNoticePresenter` asks one), so the row has nothing to ask
-  yet; it should ask the same notice once one exists.
+- Upstream's VAC / anti-cheat notice before a game's first custom DLL (`ConfirmAntiCheatAsync`, "A custom DLL"): since
+  w15/reshade the picker and rhi-cli `custom-dll-install` ask it through `ConfirmUserInstallAsync`, only while the game
+  has no custom DLL yet, as upstream.
 
 ## Parity notes (upstream 2.9.5–2.9.6.10, lane spotlight)
 
@@ -4258,6 +4258,174 @@ Linux deviations:
   - *Install failing when a newer release couldn't be downloaded*: Linux deviation, kept. Upstream installs the build it staged before; RHI Linux installs only the release it just resolved and verified, and changes nothing when GitHub can't be reached (`SwitchVersion_WithGitHubUnreachable_RemovesNothing`).
 - **Does not apply, Refresh deleting RHI's backups in OptiScaler games** (2.9.6.10). Refresh rescans; a `.original` backup is removed only by its component's own removal.
 
+## Parity notes (upstream 2.9.5–2.9.6.10, lane reshade)
+
+### #349 — Global + Select, your own ReShade.ini files, startup banner, menu position, built-in add-ons (2.9.5, 2.9.6.3, 2.9.6.10)
+
+What you get:
+
+- **Global + Select** (upstream 2.9.6.10 `ReShadeModes.GlobalSelect`) for shaders and for add-ons, in the ReShade ⚙ ›
+  Shaders and addons manager, under upstream's names and in its order: Global, Select, **Global + Select**, Off (the
+  row's labels since this lane; they were "Use the global set / Choose for this game / None"). The global packs and
+  add-ons show ticked and greyed; the game's own ticks are its extras. The game's own picks are saved, not the global
+  ones, so a later change to the global set reaches the game: the global set's batch updates Global and Global + Select
+  games alike. A game's effective set is the global set, then its own picks (`Union`, no duplicates).
+- **Select ReShade.ini** in the ReShade ⚙ › Files (upstream's place, 2.9.6.10 `ReShadeIniLibrary`): any file in
+  `inis/reshade-inis` in RHI's data folder (`LinuxPaths.RhiData`, so a Data folder beside RHI holds it too) replaces the
+  game's ReShade.ini as it is, line endings included; the one it replaces is kept beside it as `ReShade.ini.rhi-backup`
+  (the same file again keeps the earlier backup, as upstream). A game in a display mode keeps that mode's values.
+  **Open the reshade-inis folder** beside it creates and opens the folder. Refused, changing nothing, for a running game
+  (upstream's "Close the game first"), a name outside the folder, or a file over 1 MiB.
+- Settings › ReShade, RenoDX & Luma › Keys, screenshots and brightness, under Effect list style in upstream's order:
+  **Built-in add-ons** (Disabled / Enabled, 2.9.5), **ReShade menu position** (ReShade default / Left / Right, 2.9.6.3)
+  and **Startup banner** (Shown / Hidden, 2.9.6.10), with upstream's tooltips. A new install's ReShade.ini gets them
+  (the templates turn the add-ons off and show the banner, so an install writes only a change); **Write these to all
+  games** writes them both ways (the menu side only when Left or Right) into ReShade.ini and its numbered
+  `ReShadeN.ini` files, never `ReShadePreset.ini` (upstream 2.9.6.3's fix; RHI Linux never wrote presets there).
+- The keys: the banner is `[OVERLAY] TutorialProgress=5` (4 is "tutorial finished"; Shown only undoes 5 or more, a
+  tutorial part way through stays). Checked in ReShade's own source (`source/runtime_gui.cpp`, main branch):
+  `show_spinner = … || _tutorial_index >= 5`, and the banner's text is drawn only when `!show_spinner`; ReShade 6.8.0,
+  the newest tag, doesn't have it, so older versions still show the banner, as upstream's tooltip says. Built-in add-ons
+  edit only the two names in `[ADDON] DisabledAddons`. The menu position turns round ReShade's plain left / right
+  dock split in `[OVERLAY] Docking` (or writes ReShade's own default layout the other way round for a file without one);
+  a layout the user arranged another way is left alone (upstream `ReShadeOverlayDock`).
+- rhi-cli: `settings` reports `reshadeStartupBanner` (`shown` / `hidden`), `settings set --reshade-banner shown|hidden`
+  saves it, and `reshade-write-all` runs Write these to all games and answers `written` (games written).
+
+Linux deviations:
+
+- The choice is a row of upstream's names at the top of each tab of the game's Shaders/Add-ons manager (RHI Linux's
+  layout B, #179), opened from the ReShade ⚙ › Shaders and addons, where upstream has two dropdowns in the ⚙ that open
+  the picker: **Global, Select, Global + Select, Off** for both shaders and add-ons. Upstream's shader dropdown also has
+  **Custom** (only the user's own shader folder) between Global and Select; on Linux that is the global list's
+  "Custom Shaders (local)" entry (#179's layout B: the global list itself is upstream's global Off / Custom), so the
+  shader row has one choice fewer. Upstream's add-on dropdown is the same four.
+- A game's own pick that later becomes part of the global set stays the game's own in Global + Select (shown ticked
+  and greyed with the global ones), so taking it out of the global set again leaves it in the game. Upstream's
+  `Extras` drops such a pick when the game is saved again.
+- Upstream keeps the two DLSS 5 tools apart in Global + Select (`GlobalAddonsBeside`). On Linux the DLSS5 Tool and
+  ShortFuse are Neural Rendering components, never Addon Manager entries, so there is no pair to keep apart.
+- Write these to all games also skips a running game (counted as skipped): ReShade writes its own ReShade.ini when the
+  game exits, which would undo it (upstream asks you to close games first). "Locked" games are the ones RHI may not
+  write into now (no confirmed patch target, an Xbox title its installer is working on, records at a moved folder),
+  as for every INI write; upstream's per-game "Keep ReShade.ini updated" lock is still not ported (no Linux row, see
+  #181's notes). Hidden games are left out, as upstream.
+- Select ReShade.ini is journaled on ReShade's record where RHI installed ReShade (a rollback puts both files back), and
+  a ReShade.ini linked to `~/.config/ReShade` is written at its target under the one ReShade.ini link rule.
+- Upstream's fixes "Addons Off getting the global addons back at each start or Refresh" and "the DLL naming switch shown
+  off at startup" don't apply: RHI Linux has no start-up add-on sync outside the effective set (#179), which returns
+  none for Off, and its DLL name is a dropdown read from the record.
+
+Not ported:
+
+- rhi-cli `reshade-settings` (a game's channel, DLL name, shaders, presets and ReShade.ini) and `addons` (a game's
+  add-on mode and selection): upstream drives them through its ⚙'s shared methods; RHI Linux's ReShade ⚙ has no such
+  shared entry points yet, so they stay `not_available` with that reason. Follow-up: #387.
+
+### #350 — Legacy No Addons channel, add-on-free ReShade for anti-cheat games, ReShade 6.8.0 (2.9.6.2, 2.9.6.3, 2.9.6.10)
+
+What you get:
+
+- **Legacy No Addons…** last in the ReShade ⚙ › Setup › ReShade channel list (upstream's place; not in Settings' default
+  channel, as upstream keeps it per game): pick a version from the same legacy list and Apply. RHI downloads reshade.me's
+  `ReShade_Setup_<version>.exe` (the build without add-on support) into its own cache folder and keeps the game on it:
+  the update check says it is pinned and Update All leaves it, like Legacy. As with No Addons, the add-ons that need
+  add-on support (RenoDX, ReLimiter, Display Commander, Addon Manager add-ons) are switched off. Refused for the Vulkan
+  layer with upstream's reason.
+- **Anti-cheat games** (manifest `noAddonReShadeGames`, HELLDIVERS 2): once per game, at start after the first scan, an
+  add-on (Stable) ReShade RHI put there is reinstalled as No Addons (the add-ons go off with it) and the status line
+  says so; a game without RHI's ReShade gets No Addons when ReShade is installed (the ⚙ shows No Addons first); a game
+  on another channel, on the Vulkan layer, or not listed is only marked. A running game is tried again at the next
+  start. A channel you then pick in the ReShade ⚙ stays: the pass never touches a marked game again.
+- The Shaders/Add-ons manager's install on such a game without RHI's ReShade installs No Addons too (it starts from the
+  game's fresh-install options, as the ReShade row does).
+- **ReShade 6.8.0** in the Legacy list: it comes from upstream's manifest `legacyReShadeAvailable` (checked: 2.9.6.10's
+  manifest lists 6.8.0 last), which RHI Linux already reads (#186).
+
+Linux deviations:
+
+- Legacy No Addons is stored as the No Addons channel with a pinned version (one record shape), so every existing No
+  Addons rule applies to it unchanged; upstream writes the channel as "6.3.3 (No Addons)".
+- The swap's add-ons are switched off and kept (`.rhi-off`), as RHI Linux's No Addons switch always does (#91/#170),
+  where upstream removes RenoDX, ReLimiter and Display Commander.
+- The once-per-game marks are `no-addon-reshade.json` in RHI's state folder (applied / declined per game, keyed like the
+  ledger); upstream keeps `ManifestNoAddonApplied` in its name mappings. The pass runs as one operation and waits for the
+  next start when another operation is running.
+
+### #351 — Add-on lists like the Shader Picker; 23 new shader packs with Details links (2.9.6.6, 2.9.6.8)
+
+What you get:
+
+- The ReShade add-ons tab (the game's picker and the global one from Settings) as upstream 2.9.6.8's `AddonPickerUi`:
+  a toolbar that stays above the scrolling cards with **Search addons...**, **Open Custom Folder**, filter pills (All,
+  Enabled (n), then each category: HDR & Display, Shader Toggling (REST), Capture & Screenshots, 3D, VR & Depth,
+  Utilities & Input, Custom Addons, by upstream's rule) and "n of m enabled"; cards by category ("HDR & Display (1 / 4)"),
+  enabled first, in up to two columns of at least 350 px (upstream's `AutoFitGrid` 350 / 2), each with its switch,
+  version badge, architectures, description and Details link. The global set's ⚙ and the game's share it.
+- **REST Enhanced** by Pav-Osmolski comes from upstream's manifest `addonPacks` (where upstream put it), which the Addon
+  Manager already merges.
+- **23 new shader packs**: upstream hard-codes them in `ShaderPackService` (not the manifest), so they are in RHI Linux's
+  built-in catalogue with upstream's ids, names, descriptions and download links (Shades by JakobPCoder requires
+  iMMERSE, as upstream). Every pack has a **Details** link to its repository, by upstream's `DeriveRepoUrl` (GitHub and
+  GitLab over https; rhi-cli's `shaders list` `repoUrl` uses the same rule now). QD-OLED APL Fixer moves to Recommended
+  (upstream 2.9.6.6's manifest note; SD Shaders comes from the manifest already).
+
+Linux deviations:
+
+- Version badges show the release a pinned download names (REST Enhanced's `v1.7.8.680`) and "Local" for custom
+  add-ons; RHI Linux keeps no version cache for add-ons it hasn't downloaded yet, where upstream shows its staged
+  version.
+- The Custom folder button sits in the add-ons toolbar (upstream's place); the dialog's bottom row keeps Open Custom
+  Shaders only.
+
+### #352 — Prerequisites install themselves (2.9.6.4, 2.9.6.6)
+
+What you get:
+
+- Installing RenoDX HDR, ReLimiter, Display Commander, DOF Fix, MFG Unlock or Luma installs ReShade first, and RE
+  Framework before ReShade on RE Engine games (on Linux since #212, `ManagedDependencyPlanner`); the install-note dialog
+  names each component added on the way, and rhi-cli installs read the same plan through the shared confirmation step.
+  This lane adds tests of the order and corrects the FAQ line that said a component waits for ReShade.
+
+Linux deviations:
+
+- An external ReShade the user installed satisfies the ordinary add-ons and is never adopted; Luma and ShortFuse need
+  RHI's own ReShade (kept from #212).
+- On a game whose new ReShade would be the build without add-on support (#350's anti-cheat games), an add-on is refused
+  while planning, with the reason and the way out (choose Stable in the ReShade ⚙ first), and nothing is installed.
+  Upstream installs ReShade first and then finds the add-on can't load.
+
+### #353 — Valve Anti-Cheat warning before installing into a VAC game (2.9.6.6)
+
+What you get:
+
+- Steam's app cache is read offline for `appinfo › common › category › category_8` ("1", or a non-zero number: Steam's
+  store category 8, Valve Anti-Cheat), by the reader the library lane already has (`SteamAppInfo`, appinfo.vdf versions
+  27–29, and since #386 the `appinfo_XX.vdf` shards), not a second parser; the game carries `Vac`: `Yes`, `No`,
+  `Unknown` (Steam's app cache is there but has no readable entry for the game) or `NotRead` (no app cache at all).
+- Before RHI changes such a game's files at the user's request, upstream's **Valve Anti-Cheat (VAC)** notice asks
+  first: Continue / Cancel and **Don't show this again for this game**, remembered per game (keyed like the ledger) only
+  with Continue, as upstream. Every user-started install goes through the one confirmation (`ConfirmUserInstallAsync`:
+  the manifest's warnings, then this notice and the other pre-install notices): a component's row, the ReShade ⚙'s
+  Apply, the Shaders/Add-ons manager's install and Apply, ShortFuse, Luma, and every dropped or watched file (a RenoDX
+  or Luma package from an archive or alone, any other add-on). rhi-cli installs answer `needs_confirmation` for it
+  unless `--force`.
+- **Path of Exile 2** warns before ReShade is installed (upstream 2.9.6.10's manifest `installWarnings`: "You'll
+  probably get banned by installing this."), through the same confirmation, also when another component installs
+  ReShade on the way.
+
+Linux deviations:
+
+- Upstream asks before an install; RHI Linux also asks before the Shaders/Add-ons manager's Apply on a game that
+  already has RHI's ReShade, since that writes into the game folder too.
+- Current Steam clients write 256 shards `appcache/appinfo/appinfo_00.vdf` … `appinfo_ff.vdf` (magic `0x0756442A`)
+  instead of `appcache/appinfo.vdf`; upstream 2.9.6.10 reads only the old file, RHI Linux reads both (#386).
+- **Unknown asks too** (upstream has no unknown: an unreadable `appinfo.vdf` is "not VAC" there): when the game's Steam
+  has an app cache (`appinfo.vdf` or a shard) but RHI can't read an answer for the game from it, the same notice asks
+  with the same choices and the same per-game box, saying "RHI couldn't read whether {game} uses Valve Anti-Cheat
+  (VAC)…". With no app cache at all, nothing asks, as upstream. Two library entries for one game keep the one that
+  warns more.
+
 ## Parity notes (upstream 2.9.5–2.9.6.10, lane steam-appinfo)
 
 ### #386 — Steam's sharded app cache, `appcache/appinfo/appinfo_XX.vdf` (format 42, magic 0x0756442A)
@@ -4326,5 +4494,5 @@ Linux deviations:
   including `~/.var/app/com.valvesoftware.Steam/.local/share/Steam` (`FlatpakSteam_ShardsAreReadFromItsOwnRoot`).
 - **VAC (#353, lane reshade).** The reader takes `common/category/category_8` as upstream does. The fork had no
   "unknown" before #386: upstream 2.9.6.10 and w15/reshade both treat an unreadable `appinfo.vdf` as not VAC, so no
-  notice shows. This lane reports `Yes` / `No` / `Unknown`. What the notice does on `Unknown` is decided where
-  w15/reshade's VAC code is merged.
+  notice shows. This lane reports `Yes` / `No` / `Unknown`. Merged into w15/reshade: `Unknown` with an app cache
+  present asks a "may use Valve Anti-Cheat" notice; with no app cache at all, nothing (see #353).

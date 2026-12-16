@@ -551,6 +551,108 @@ public sealed class ReShadeNoAddonsChannelTests : IDisposable
             journal: journal);
     }
 
+    // ---- #350 (upstream 2.9.6.3 / 2.9.6.2) ------------------------------------------------------------------------
+
+    [Fact]
+    public async Task LegacyNoAddons_InstallsThatOlderBuildWithoutAddons_AndIsKeptOutOfUpdates()
+    {
+        var (game, store) = CreateGame("legacy-noaddons");
+        var handler = new Handler { AddonVersion = "6.8.0", NoAddonsVersion = "6.8.0" };
+        var service = NewService(store, handler);
+        var addon = SeedAddon(game, store, ManagedComponentKind.RenoDX, "renodx-game.addon64");
+
+        var result = await service.InstallAsync(game, new ReShadeInstallOptions { Channel = ReShadeChannel.NoAddons, LegacyVersion = "6.3.3", ManageIni = false });
+
+        Assert.True(result.Success, result.Message);
+        Assert.Contains(handler.Requests, u => u.EndsWith("/downloads/ReShade_Setup_6.3.3.exe", StringComparison.Ordinal));
+        Assert.DoesNotContain(handler.Requests, u => u.Contains("6.3.3_Addon", StringComparison.Ordinal));
+        Assert.Contains("NO-ADDON-BUILD", File.ReadAllText(Path.Combine(game.BinaryDirectory!, "dxgi.dll"), Encoding.Latin1));
+        Assert.Equal("6.3.3", store.Find(game, ManagedComponentKind.ReShade)!.Version);
+        Assert.True(ReShadeDeploymentService.LacksAddonSupport(store.Find(game, ManagedComponentKind.ReShade)));
+        Assert.True(ReShadeDeploymentService.IsLegacyNoAddons(service.GetInstalledOptions(game)));
+        Assert.False(File.Exists(addon)); // RenoDX needs add-ons: turned off, as the No Addons channel does
+        Assert.Equal(OptionLists.LegacyNoAddonsChannel, ReShadeProfileViewModel.ChannelValueOf(service.GetInstalledOptions(game)));
+
+        handler.NoAddonsVersion = "6.9.0"; // a newer build without add-ons: never offered to a pinned game
+        var check = await service.CheckUpdateAsync(game);
+        Assert.False(check.UpdateAvailable, check.Message);
+        Assert.StartsWith(ReShadeDeploymentService.LegacyNoAddonsPinnedPrefix, check.Message);
+
+        // Plain No Addons (no version) still follows the newest build without add-ons.
+        Assert.True((await service.InstallAsync(game, new ReShadeInstallOptions { Channel = ReShadeChannel.NoAddons, ManageIni = false })).Success);
+        Assert.False(ReShadeDeploymentService.IsLegacyNoAddons(service.GetInstalledOptions(game)));
+        Assert.Equal("6.9.0", store.Find(game, ManagedComponentKind.ReShade)!.Version);
+    }
+
+    [Fact]
+    public async Task LegacyNoAddons_IsRefusedForTheVulkanLayer()
+    {
+        var (game, store) = CreateGame("legacy-noaddons-vk");
+        var service = NewService(store, new Handler());
+        var result = await service.InstallAsync(game, new ReShadeInstallOptions { Channel = ReShadeChannel.NoAddons, LegacyVersion = "6.3.3", VulkanLayer = true, ManageIni = false });
+        Assert.False(result.Success);
+        Assert.Equal(ReShadeDeploymentService.LegacyNoAddonsNotVulkanMessage, result.Message);
+        Assert.Equal((ReShadeChannel.NoAddons, true), ReShadeProfileViewModel.ParseChannelValue(OptionLists.LegacyNoAddonsChannel));
+        Assert.Equal((ReShadeChannel.Legacy, true), ReShadeProfileViewModel.ParseChannelValue("Legacy"));
+        Assert.Equal((ReShadeChannel.NoAddons, false), ReShadeProfileViewModel.ParseChannelValue("NoAddons"));
+    }
+
+    private sealed class Running(params string[] names) : IGameRunningProbe
+    {
+        public HashSet<string> Names { get; } = [.. names];
+        public bool IsRunning(DetectedGame game) => Names.Contains(game.Name);
+    }
+
+    [Fact]
+    public async Task AntiCheatGames_GetReShadeWithoutAddons_OncePerGame_AndTheUsersLaterChoiceStays()
+    {
+        var (swap, store) = CreateGame("helldivers");
+        swap.ManifestNoAddonReShade = true;
+        var handler = new Handler { AddonVersion = "6.8.0", NoAddonsVersion = "6.8.0" };
+        var service = NewService(store, handler);
+        Assert.True((await service.InstallAsync(swap, new ReShadeInstallOptions { ManageIni = false })).Success); // add-on ReShade there
+        var renodx = SeedAddon(swap, store, ManagedComponentKind.RenoDX, "renodx-game.addon64");
+        var (fresh, _) = CreateGame("listed-fresh");
+        fresh.ManifestNoAddonReShade = true;
+        var (running, _) = CreateGame("listed-running");
+        running.ManifestNoAddonReShade = true;
+        var (plain, _) = CreateGame("not-listed");
+        var defaults = new NoAddonReShadeDefaults(Path.Combine(_root, "no-addon-reshade.json"));
+        service.NoAddonDefaults = defaults;
+        var probe = new Running(running.Name);
+        var reinstalls = new List<string>();
+        Task<IReadOnlyList<(DetectedGame Game, NoAddonReShadeDefaults.Outcome Outcome, string? Message)>> Pass() => defaults.ApplyAsync(
+            [swap, fresh, running, plain], game => store.Find(game, ManagedComponentKind.ReShade) is not null, probe,
+            (game, options, token) => { reinstalls.Add(game.Name); return service.InstallAsync(game, options, token); },
+            service.GetInstalledOptions);
+
+        var first = await Pass();
+
+        Assert.Equal([(swap.Name, NoAddonReShadeDefaults.Outcome.Swapped), (fresh.Name, NoAddonReShadeDefaults.Outcome.MarkedOnly), (running.Name, NoAddonReShadeDefaults.Outcome.Running)],
+            first.Select(r => (r.Game.Name, r.Outcome)));
+        Assert.Equal([swap.Name], reinstalls);
+        Assert.Contains("NO-ADDON-BUILD", File.ReadAllText(Path.Combine(swap.BinaryDirectory!, "dxgi.dll"), Encoding.Latin1));
+        Assert.False(File.Exists(renodx)); // RenoDX needs add-ons
+        Assert.Equal(ReShadeChannel.NoAddons, service.DefaultOptions(fresh).Channel); // the next install has no add-ons
+        Assert.Equal(ReShadeChannel.Stable, service.DefaultOptions(plain).Channel);
+
+        // The user switches the swapped game back to add-on ReShade: the next starts leave it so.
+        var back = new ReShadeInstallOptions { Channel = ReShadeChannel.Stable, ManageIni = false };
+        defaults.Decline(swap, back);
+        Assert.True((await service.InstallAsync(swap, back)).Success);
+        defaults.Decline(fresh, back);
+        probe.Names.Clear();
+
+        var second = await Pass();
+
+        Assert.Equal([(swap.Name, NoAddonReShadeDefaults.Outcome.AlreadyMarked), (fresh.Name, NoAddonReShadeDefaults.Outcome.AlreadyMarked), (running.Name, NoAddonReShadeDefaults.Outcome.MarkedOnly)],
+            second.Select(r => (r.Game.Name, r.Outcome)));
+        Assert.Equal([swap.Name], reinstalls); // never swapped again
+        Assert.Equal(ReShadeChannel.Stable, service.GetInstalledOptions(swap).Channel);
+        Assert.Equal(ReShadeChannel.Stable, service.DefaultOptions(fresh).Channel); // the user's choice stays
+        Assert.Equal(ReShadeChannel.NoAddons, service.DefaultOptions(running).Channel);
+    }
+
     private sealed class Handler : HttpMessageHandler
     {
         public string AddonVersion { get; set; } = "6.8.0";

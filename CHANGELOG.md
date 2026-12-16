@@ -260,6 +260,40 @@ Not on `main` yet: wave 15 (upstream RHI 2.9.5 to 2.9.6.10).
   Wine prefix, UE-Extended's, RenoDX's and Luma's Engine.ini settings went to the Game Pass copy's `WinGDK` folder. Game
   Pass copies now use `WinGDK`, the others `Windows` (#358).
 
+### ReShade, shaders and add-ons
+
+- **Global + Select** for a game's shaders and add-ons (upstream 2.9.6.10): in the ReShade ⚙ › Shaders and addons the
+  global ones show greyed out and ticked, and you tick extras for this game; later changes to the global set still
+  reach it. The choices now carry upstream's names: Global, Select, Global + Select, Off (#349).
+- **Use your own ReShade.ini files** (upstream 2.9.6.10): put any number in `inis/reshade-inis` in RHI's data folder
+  under any name, then pick one with ReShade ⚙ › Files › **Select ReShade.ini**. The game's old one is kept beside it as
+  `ReShade.ini.rhi-backup`; Files also opens the folder (#349).
+- **Settings › ReShade, RenoDX & Luma** has **Built-in add-ons** (keep ReShade's Generic Depth and Effect Runtime Sync
+  on), **ReShade menu position** (ReShade default, Left or Right) and **Startup banner** (Hidden needs ReShade 6.9).
+  New installs get them; **Write these to all games** writes them now, skipping hidden and running games and never
+  touching ReShadePreset.ini (#349).
+- **rhi-cli**: `settings set --reshade-banner shown|hidden` and `reshade-write-all` (#349).
+- **Legacy No Addons…** in the ReShade ⚙'s channel list: an older ReShade without add-on support, pinned and left out of
+  ReShade updates; RenoDX, ReLimiter and Display Commander are switched off with it. Not for Vulkan games (#350).
+- **Anti-cheat games get ReShade without add-ons** (upstream 2.9.6.2, HELLDIVERS 2 first): once per game, an add-on
+  ReShade RHI put there is swapped at start (a running game waits); a channel you pick later stays (#350).
+- **ReShade 6.8.0** can be picked as a Legacy version (upstream's manifest list, #350).
+- On such an anti-cheat game, RenoDX, ReLimiter and the other add-ons are refused up front with the reason (choose
+  Stable in the ReShade ⚙ first), and nothing is installed (#350).
+- **The add-on lists look like the Shader Picker** (upstream 2.9.6.8): cards in two columns by category, a search box
+  and filter pills that stay at the top, "n of m enabled", version badges, Details links and Open Custom Folder (#351).
+- **23 new shader packs** (upstream 2.9.6.6), among them potatoFX (PotatoFury), Shades by JakobPCoder, verfx, UniqFX,
+  NiceGuy-Shaders, MLUT, ZN_FX, QuarkFX, LXAA, RCAS, PSMAA, CRT-Standalone and Sony Megatron CRT; every pack has a
+  **Details** link to its repository. QD-OLED APL Fixer moves to Recommended (#351).
+- **Prerequisites install themselves**: RenoDX HDR, ReLimiter, Display Commander, DOF Fix, MFG Unlock and Luma install
+  ReShade first, and RE Framework before it on RE Engine games; the FAQ now says so (#352).
+- **Valve Anti-Cheat warning** (upstream 2.9.6.6): installing into a Steam game VAC protects (read offline from Steam's
+  app cache) asks first, with Continue / Cancel and "Don't show this again for this game"; rhi-cli answers
+  `needs_confirmation` for it. Every install path asks, the ReShade ⚙'s Apply and the Shaders/Add-ons manager too. When
+  Steam's app cache can't tell for a game, it asks whether the game may use VAC (#353, #386).
+- **Path of Exile 2** warns before ReShade is installed, because it will probably get you banned (upstream's manifest,
+  #353).
+
 ## 2.9.4 — 2026-11-17: level with upstream RHI 2.9.4
 
 - The third upstream level: the same downloads as 2.8.8 (AppImage, `.deb`, `.rpm`, `.tar.gz` and one `SHA256SUMS`).

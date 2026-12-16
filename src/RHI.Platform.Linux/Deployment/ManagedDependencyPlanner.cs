@@ -24,6 +24,16 @@ internal sealed class ManagedDependencyPlanner
         _lumaPolicy = lumaPolicy;
     }
 
+    /// <summary>
+    /// w15/reshade review S4: true when the ReShade a prerequisite install would put in has no add-on support (the game's
+    /// fresh-install options are No Addons: #350's anti-cheat games). Null: never (tests without a ReShade service).
+    /// </summary>
+    internal Func<DetectedGame, bool>? NewReShadeLacksAddons { get; init; }
+
+    /// <summary>Fixed text before the component's name when its ReShade prerequisite would be No Addons (PT-BR pair).</summary>
+    public const string NewReShadeNoAddonsPrefix =
+        "Nothing was installed: this game gets ReShade without add-on support (its anti-cheat blocks add-ons), which cannot load this add-on. To use it anyway, choose Stable in the ReShade ⚙ › Setup and apply it first: ";
+
     internal IReadOnlyList<string> BuildDependencyIndex(DetectedGame game, IReadOnlyList<string>? indexedFiles = null)
     {
         if (indexedFiles is not null) return indexedFiles;
@@ -143,6 +153,11 @@ internal sealed class ManagedDependencyPlanner
         // w3/dllnames (#91): a ReShade add-on cannot load in the No Addons build.
         if (LinuxComponentDependencyPolicy.IsReShadeAddon(target) && ReShadeDeploymentService.LacksAddonSupport(_records.Find(game, ManagedComponentKind.ReShade)))
             return ComponentOperationResult.Fail(ReShadeDeploymentService.NoAddonsBlocksAddonPrefix + DisplayDependencyName(target));
+        // S4: nor in the No Addons ReShade the prerequisite step would install (refused before anything is installed).
+        if (LinuxComponentDependencyPolicy.IsReShadeAddon(target) && _records.Find(game, ManagedComponentKind.ReShade) is null
+            && !(game.BinaryDirectory is { } bin && GitHubReShadeAddonDeploymentService.HasReShade(bin))
+            && NewReShadeLacksAddons?.Invoke(game) == true)
+            return ComponentOperationResult.Fail(NewReShadeNoAddonsPrefix + DisplayDependencyName(target));
 
         if (target == ManagedComponentKind.ReLimiter && _records.Find(game, ManagedComponentKind.DisplayCommander) is not null)
             return ComponentOperationResult.Fail("Display Commander já está ativo. ReLimiter e Display Commander são mutuamente exclusivos.");

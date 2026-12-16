@@ -30,7 +30,8 @@ internal interface IPanelHost
     Task ReprobeGameAsync(DetectedGame game);
     Task ReprobeKeepingStatusAsync(DetectedGame game);
     Task InvalidateAllAndReprobeSelectedAsync();
-    Task<bool> AcceptManifestInstallWarningsAsync(DetectedGame game, ManagedComponentKind target,
+    /// <summary>w15/reshade S2: the one confirmation of a user-started install (manifest warnings, VAC and the other notices).</summary>
+    Task<bool> ConfirmUserInstallAsync(DetectedGame game, ManagedComponentKind target,
         string displayName, bool installsTarget, IReadOnlyList<string>? indexedFiles);
     /// <summary>Says so and returns true while Repair after move rewrites the library file.</summary>
     bool LibraryWritesPaused();

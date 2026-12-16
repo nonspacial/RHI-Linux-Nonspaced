@@ -137,6 +137,7 @@ public partial class MainWindowViewModel
             "game-remove" => await ControlGameRemoveAsync(request, cancellationToken),
             "game-set-folder" or "game-reset-folder" => await ControlGameFolderAsync(command, request, cancellationToken),
             "cache-clear" => await ControlCacheClearAsync(request),
+            "reshade-write-all" => await ControlReShadeWriteAllAsync(cancellationToken), // #349
             "gyro4all" => await ControlGyro4AllAsync(request, cancellationToken), // #365
             "game-mods-back" => await ControlModsBackAsync(request), // w15/library (#342)
             "game-uninstall" => await ControlGameUninstallAsync(request), // w15/library (#341)
@@ -477,7 +478,22 @@ public partial class MainWindowViewModel
     /// #369 (upstream ChangeNeuralSlidersForControlAsync): install / uninstall neural-sliders, the section's toggle. Unchanged
     /// when it is already so; refused with the reason when it can't go into the game.
     /// </summary>
-    private async Task<ControlReply> ControlNeuralSlidersAsync(DetectedGame game, bool install, CancellationToken cancellationToken)
+    private async Task<ControlReply> ControlNeuralSlidersAsync(DetectedGame game, bool install, CancellationToken cancellationToken,
+        bool force = false)
+    {
+        // w15/reshade: an install asks the window's question first (VAC, manifest); --force answers it, else needs_confirmation.
+        if (install && !_managedComponents.NeuralSlidersInstalled(game))
+        {
+            using var prompts = ControlPromptScope.Begin(force);
+            if (!await ConfirmUserInstallAsync(game, ManagedComponentKind.NeuralSliders, LinuxManagedComponentService.NeuralSlidersDisplayName, installsTarget: true, null))
+                return prompts.Asked.Count > 0
+                    ? ControlErrors.NeedsConfirmation("install-warning", string.Join(" ", prompts.Asked.Select(En)))
+                    : ControlErrors.Failed("The neural-sliders install was cancelled.");
+        }
+        return await ControlNeuralSlidersChangeAsync(game, install, cancellationToken);
+    }
+
+    private async Task<ControlReply> ControlNeuralSlidersChangeAsync(DetectedGame game, bool install, CancellationToken cancellationToken)
         => await ControlChangeAsync($"{(install ? "install" : "uninstall")} neural-sliders {game.DisplayName()}", [game], cancellationToken, async token =>
         {
             if (_managedComponents.NeuralSlidersInstalled(game) == install) return ControlReply.Success(ControlSlidersJson(game, changed: false));
@@ -513,7 +529,7 @@ public partial class MainWindowViewModel
         if (FindControlGame(request, out var game) is { } error) return error;
         var force = ControlFlag(request, "force");
         if (target.Kind == ControlTargets.Kind.NeuralRendering) return await ControlNeuralRenderingAsync(request, game, install, force, cancellationToken);
-        if (target.Kind == ControlTargets.Kind.NeuralSliders) return await ControlNeuralSlidersAsync(game, install, cancellationToken); // #369
+        if (target.Kind == ControlTargets.Kind.NeuralSliders) return await ControlNeuralSlidersAsync(game, install, cancellationToken, force); // #369
         var kind = target.Managed!.Value;
         return await ControlChangeAsync($"{verb} {target.Name} {game.DisplayName()}", [game], cancellationToken, async token =>
         {
@@ -1314,6 +1330,24 @@ public partial class MainWindowViewModel
     }
 
     /// <summary>C3: Settings › Folders and logs › Clear cache (upstream's staging cache: RHI's downloads).</summary>
+    /// <summary>
+    /// #349 (upstream 2.9.6.10 <c>reshade-write-all</c>): Settings' "Write these to all games" — the screenshot folder, keys,
+    /// effect list style, built-in add-ons, menu position and startup banner into every game's ReShade.ini where RHI
+    /// installed ReShade; hidden and running games are skipped, ReShadePreset.ini is never written. Reply: games written.
+    /// </summary>
+    private async Task<ControlReply> ControlReShadeWriteAllAsync(CancellationToken cancellationToken)
+    {
+        var service = IniPresets.Service; // the button's own service
+        var games = UnattendedLibraryGames.ToList();
+        return await ControlChangeAsync("reshade-write-all", games, cancellationToken, async token =>
+        {
+            var settings = _settingsStore.Load();
+            var result = await DisplayModes.KeepingAsync(games, RHI.Platform.Linux.DisplayModes.DisplayModeItemKeys.GameFileItems,
+                () => Task.Run(() => service.ApplyReShadeSettingsToAllAsync(games, settings, token)));
+            return ControlReply.Success(new JsonObject { ["written"] = result.Updated });
+        });
+    }
+
     private async Task<ControlReply> ControlCacheClearAsync(ControlRequest request)
     {
         var what = ControlTargets.Normalize(request.Value ?? "");

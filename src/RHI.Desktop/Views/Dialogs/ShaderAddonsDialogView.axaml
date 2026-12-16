@@ -2,10 +2,11 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:RHI.Desktop.ViewModels"
              xmlns:l="using:RHI.Desktop.Localization"
+             xmlns:views="using:RHI.Desktop.Views"
              x:Class="RHI.Desktop.Views.Dialogs.ShaderAddonsDialogView"
              x:DataType="vm:ShaderAddonsDialogViewModel">
   <!-- Shaders/Add-ons (epic #89). The shader-profile panel (#93) is the parity lane's control (code-behind).
-       #179 layout B: each tab starts with the game's choice (Use the global set / Choose for this game / None) above
+       #179 layout B: each tab starts with the game's choice (Global / Select / Global + Select / Off) above
        the list, which can be ticked only for Choose; in the global dialog the line says what the list is. The choice
        stays put while the list scrolls under it. -->
   <Grid RowDefinitions="*,Auto" Margin="8">
@@ -16,6 +17,7 @@
             <WrapPanel x:Name="ShaderChoice" ItemSpacing="18" LineSpacing="2" IsVisible="{Binding HasShaderChoice}">
               <RadioButton GroupName="ShaderSetMode" Content="{l:T Sets.UseGlobal}" IsChecked="{Binding ShaderUseGlobal}"/>
               <RadioButton GroupName="ShaderSetMode" Content="{l:T Sets.Choose}" IsChecked="{Binding ShaderChoose}"/>
+              <RadioButton x:Name="ShaderGlobalSelect" GroupName="ShaderSetMode" Content="{l:T Sets.GlobalSelect}" IsChecked="{Binding ShaderGlobalSelect}"/>
               <RadioButton GroupName="ShaderSetMode" Content="{l:T Sets.None}" IsChecked="{Binding ShaderNone}"/>
             </WrapPanel>
             <TextBlock Classes="muted" Text="{Binding ShaderHint}" TextWrapping="Wrap"/>
@@ -37,9 +39,14 @@
                   </DataTemplate>
                   <DataTemplate DataType="vm:ShaderPackRow">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                      <CheckBox Content="{Binding DisplayName}" IsChecked="{Binding IsChecked}" Margin="0,2" ToolTip.Tip="{Binding Tooltip}"/>
-                      <Button Grid.Column="1" Content="{l:T Win.Files}" Padding="10,4" VerticalAlignment="Center"
-                              ToolTip.Tip="{l:T Win.SelectShadersTexturesIndividuallySelectionSaved}" Command="{Binding FilesCommand}"/>
+                      <CheckBox Content="{Binding DisplayName}" IsChecked="{Binding IsChecked}" IsEnabled="{Binding CanToggle}" Margin="0,2" ToolTip.Tip="{Binding Tooltip}"/>
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <!-- #351 (upstream 2.9.6.6): every pack links to its repository -->
+                        <Button Content="{l:T Win.Details}" Padding="10,4" IsVisible="{Binding HasDetails}"
+                                ToolTip.Tip="{l:T Win.DetailsTip}" Command="{Binding DetailsCommand}"/>
+                        <Button Content="{l:T Win.Files}" Padding="10,4"
+                                ToolTip.Tip="{l:T Win.SelectShadersTexturesIndividuallySelectionSaved}" Command="{Binding FilesCommand}"/>
+                      </StackPanel>
                     </Grid>
                   </DataTemplate>
                 </ItemsControl.DataTemplates>
@@ -49,31 +56,95 @@
         </Grid>
       </TabItem>
       <TabItem Header="{l:T Win.ReShadeAddOns}">
-        <Grid RowDefinitions="Auto,*">
+        <!-- #351 (upstream 2.9.6.8 AddonPickerUi): the choice, then a toolbar that stays at the top (search, Open Custom
+             Folder, filter pills, "n of m enabled"), then the cards by category in up to two columns. -->
+        <Grid RowDefinitions="Auto,Auto,*">
           <StackPanel Margin="12,8,12,0" Spacing="6" IsVisible="{Binding ShowAddonHint}">
             <WrapPanel x:Name="AddonChoice" ItemSpacing="18" LineSpacing="2" IsVisible="{Binding HasAddonChoice}">
               <RadioButton GroupName="AddonSetMode" Content="{l:T Sets.UseGlobal}" IsChecked="{Binding AddonUseGlobal}"/>
               <RadioButton GroupName="AddonSetMode" Content="{l:T Sets.Choose}" IsChecked="{Binding AddonChoose}"/>
+              <RadioButton x:Name="AddonGlobalSelect" GroupName="AddonSetMode" Content="{l:T Sets.GlobalSelect}" IsChecked="{Binding AddonGlobalSelect}"/>
               <RadioButton GroupName="AddonSetMode" Content="{l:T Sets.None}" IsChecked="{Binding AddonNone}"/>
             </WrapPanel>
             <TextBlock Classes="muted" Text="{Binding AddonHint}" TextWrapping="Wrap"/>
             <TextBlock Classes="muted" Text="{l:T Sets.AddonsBehind}" IsVisible="{Binding AddonsBehind}" TextWrapping="Wrap"/>
-            <Border Height="1" Background="{DynamicResource RhiBorderBrush}" Margin="0,2,0,0"/>
           </StackPanel>
-          <ScrollViewer Grid.Row="1">
-            <ItemsControl ItemsSource="{Binding Addons}" Margin="12" IsEnabled="{Binding AddonsEditable}">
-              <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate>
-                  <StackPanel Spacing="8"/>
-                </ItemsPanelTemplate>
-              </ItemsControl.ItemsPanel>
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="vm:AddonRow">
-                  <CheckBox Content="{Binding Label}" IsChecked="{Binding IsChecked}" IsEnabled="{Binding IsEnabled}" Margin="0,2"
-                            ToolTip.Tip="{Binding Tooltip}"/>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
+          <StackPanel x:Name="AddonToolbar" Grid.Row="1" Margin="12,8,12,0" Spacing="8">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBox x:Name="AddonSearchBox" Text="{Binding AddonSearch}" PlaceholderText="{l:T Win.SearchAddons}" VerticalAlignment="Center"/>
+              <Button x:Name="OpenCustomAddonFolder" Grid.Column="1" Content="{l:T Win.OpenCustomFolder}" Padding="10,6" VerticalAlignment="Center"
+                      ToolTip.Tip="{l:T Win.OpenCustomFolderTip}" Command="{Binding OpenCustomAddonsCommand}"/>
+            </Grid>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+              <ItemsControl x:Name="AddonFilterPills" ItemsSource="{Binding AddonFilters}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <WrapPanel ItemSpacing="6" LineSpacing="6"/>
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:AddonFilterPill">
+                    <ToggleButton Content="{Binding Label}" IsChecked="{Binding IsActive, Mode=OneWay}" Command="{Binding SelectCommand}"
+                                  Padding="10,3" CornerRadius="12"/>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock x:Name="AddonSummaryText" Grid.Column="1" Classes="muted" Text="{Binding AddonSummary}" VerticalAlignment="Top" Margin="0,5,0,0"/>
+            </Grid>
+            <Border Height="1" Background="{DynamicResource RhiBorderBrush}" Opacity="0.6"/>
+          </StackPanel>
+          <ScrollViewer Grid.Row="2">
+            <StackPanel Margin="12" Spacing="12" IsEnabled="{Binding AddonsEditable}">
+              <TextBlock Classes="muted" Text="{l:T Win.NoAddonsMatchFilter}" IsVisible="{Binding NoAddonMatches}" TextWrapping="Wrap"/>
+              <ItemsControl x:Name="AddonSectionList" ItemsSource="{Binding AddonSections}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <StackPanel Spacing="14"/>
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:AddonSection">
+                    <StackPanel Spacing="8" IsVisible="{Binding IsVisible}">
+                      <TextBlock Text="{Binding Heading}" FontWeight="SemiBold" Foreground="{DynamicResource RhiAccentBrush}"/>
+                      <ItemsControl ItemsSource="{Binding Cards}">
+                        <ItemsControl.ItemsPanel>
+                          <ItemsPanelTemplate>
+                            <views:AutoFitPanel MinColumnWidth="350" MaxColumns="2" Spacing="10"/>
+                          </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:AddonRow">
+                            <Border Classes="addonCard" Classes.addonCardOn="{Binding IsChecked}" IsVisible="{Binding IsVisible}"
+                                    BorderThickness="1" CornerRadius="8" Padding="12,10" ToolTip.Tip="{Binding Tooltip}">
+                              <StackPanel Spacing="6">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                  <StackPanel Spacing="4">
+                                    <TextBlock Text="{Binding Label}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                    <WrapPanel ItemSpacing="6" LineSpacing="4">
+                                      <Border Classes="addonBadge" IsVisible="{Binding HasBadge}" CornerRadius="9" Padding="7,1">
+                                        <TextBlock Text="{Binding Badge}" FontSize="11"/>
+                                      </Border>
+                                      <Border Classes="addonBadge" CornerRadius="9" Padding="7,1">
+                                        <TextBlock Text="{Binding Architectures}" FontSize="11"/>
+                                      </Border>
+                                    </WrapPanel>
+                                  </StackPanel>
+                                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding IsChecked}" IsEnabled="{Binding CanToggle}"
+                                                OnContent="" OffContent="" VerticalAlignment="Top"/>
+                                </Grid>
+                                <TextBlock Classes="muted" Text="{Binding Description}" TextWrapping="Wrap" FontSize="12" MaxLines="4" TextTrimming="CharacterEllipsis"/>
+                                <Button Content="{l:T Win.Details}" Padding="0,2" HorizontalAlignment="Left" IsVisible="{Binding HasDetails}"
+                                        ToolTip.Tip="{l:T Win.DetailsTip}" Command="{Binding DetailsCommand}"/>
+                              </StackPanel>
+                            </Border>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
           </ScrollViewer>
         </Grid>
       </TabItem>
@@ -84,7 +155,6 @@
     <Grid Grid.Row="1" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="6">
       <WrapPanel ItemSpacing="8" LineSpacing="6">
         <Button Content="{l:T Win.OpenCustomShaders}" Padding="12,6" Command="{Binding OpenCustomShadersCommand}"/>
-        <Button Content="{l:T Win.OpenCustomAddOns}" Padding="12,6" Command="{Binding OpenCustomAddonsCommand}"/>
       </WrapPanel>
       <!-- w7 follow-up B16: the global Save runs from a dialog over Settings, so the main window's busy overlay (and its
            Cancel) is out of reach: the dialog shows its own Cancel while that Save runs. -->

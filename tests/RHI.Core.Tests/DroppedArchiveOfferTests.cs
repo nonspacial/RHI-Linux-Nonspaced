@@ -563,4 +563,35 @@ public sealed class DroppedArchiveOfferTests(ITestOutputHelper output) : IDispos
         Assert.NotEqual(UiLocalizationService.UnlocalizedFallbackFor("pt-BR"), pt);
         Assert.Equal(message, UiLocalizationService.PresentFor("en-US", message));
     }
+
+    // w15/reshade review round 2, S2: every dropped install asks through the one confirmation (manifest warnings, the VAC
+    // notice): a RenoDX archive, a RenoDX add-on dropped alone, and a standalone add-on; on Cancel nothing installs.
+    [Fact]
+    public async Task DroppedInstalls_IntoAVacGame_AskTheVacQuestion_AndCancelInstallsNothing()
+    {
+        var (fx, game) = await StartAsync();
+        using var _ = fx;
+        game.Vac = GameVacStatus.Yes;
+        var asked = new List<string>();
+        fx.Vm.ConfirmDismissibleAsync = notice => { asked.Add(notice.Key); return Task.FromResult(new DismissibleNoticeAnswer(false, false)); };
+        var drop = Folder(fx, "Downloads");
+
+        var zip = Zip(Path.Combine(drop, "Foo Game HDR.zip"), ("renodx-foogame.addon64", AddonBytes()));
+        var archived = Assert.Single((await fx.Vm.DroppedRenoDx.OfferForArchiveAsync(fx.Vm, zip)).Offer!.AddOns);
+        Assert.False(await fx.Vm.DroppedRenoDx.InstallAsync(fx.Vm, archived, game));
+
+        var alone = (await fx.Vm.DroppedRenoDx.OfferForAsync(fx.Vm, RenoDxLocalAddonTests.Addon(drop, "renodx-foogame.addon64")))!;
+        Assert.False(await fx.Vm.DroppedRenoDx.InstallAsync(fx.Vm, alone, game));
+
+        var other = (await fx.Vm.DroppedRenoDx.OfferForAsync(fx.Vm, RenoDxLocalAddonTests.Addon(drop, "ShaderToggler.addon64")))!;
+        Assert.False(other.IsRenoDx);
+        Assert.False(await fx.Vm.DroppedRenoDx.InstallAsync(fx.Vm, other, game));
+
+        Assert.Equal(3, asked.Count);
+        Assert.All(asked, key => Assert.Equal(InstallNoticePresenter.VacKey(game), key));
+        Assert.Null(fx.Records.Find(game, ManagedComponentKind.RenoDX));
+        Assert.False(File.Exists(Path.Combine(game.BinaryDirectory!, "renodx-foogame.addon64")));
+        Assert.False(File.Exists(Path.Combine(game.BinaryDirectory!, "ShaderToggler.addon64")));
+        Assert.True(ScratchIsEmpty(fx));
+    }
 }

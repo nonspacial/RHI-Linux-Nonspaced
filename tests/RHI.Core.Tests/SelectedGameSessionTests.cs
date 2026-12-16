@@ -213,6 +213,7 @@ public sealed class SelectedGameSessionTests
             // w5/reshade-core rows
             nameof(DetectedGame.ManifestLegacyReShadeVersion), nameof(DetectedGame.ManifestReShadeNote),
             nameof(DetectedGame.ManifestReShadeNoteUrl), nameof(DetectedGame.ManifestReShadeNoteUrlLabel),
+            nameof(DetectedGame.ManifestNoAddonReShade), nameof(DetectedGame.Vac), // w15/reshade (#350, #353): library facts
             // w7/smalls rows
             // w7/reshade rows
             nameof(DetectedGame.ManifestXnaGacFolder),

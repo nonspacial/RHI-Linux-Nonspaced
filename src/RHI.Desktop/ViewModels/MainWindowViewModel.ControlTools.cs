@@ -571,7 +571,7 @@ public partial class MainWindowViewModel
                 ["rrRenderScale"] = null,
             },
             ["selectedShaderPackCount"] = (_managedComponents.ShaderSets?.GlobalShaderPackIds ?? []).Count,
-            ["reshadeStartupBanner"] = null,
+            ["reshadeStartupBanner"] = _settings.ReShadeStartupBannerHidden ? "hidden" : "shown", // #349
             ["checkDxvkUpdates"] = null,
             ["checkLumaUpdates"] = null,
             ["globalBackgroundFpsLimit"] = _settings.GlobalBackgroundFpsLimit, // #373: gamescope's unfocused rate on Linux
@@ -586,10 +586,10 @@ public partial class MainWindowViewModel
     private ControlReply ControlSettingsSet(ControlRequest request)
     {
         var options = request.Options ?? [];
-        if (options.Count == 0) return ControlErrors.Usage("Specify at least one setting: --language, --default-dlss-sr, --default-dlss-rr, --default-dlss-fg, --global-bg-fps, --restart.");
+        if (options.Count == 0) return ControlErrors.Usage("Specify at least one setting: --language, --default-dlss-sr, --default-dlss-rr, --default-dlss-fg, --global-bg-fps, --reshade-banner, --restart.");
         if (options.ContainsKey("driver-branch"))
             return ControlErrors.NotOnLinux("settings set --driver-branch", "the NVIDIA driver comes from the distribution's packages, not from NVIDIA's Game Ready / Studio downloads");
-        var supported = new[] { "language", "default-dlss-sr", "default-dlss-rr", "default-dlss-fg", "restart", "global-bg-fps" };
+        var supported = new[] { "language", "default-dlss-sr", "default-dlss-rr", "default-dlss-fg", "restart", "global-bg-fps", "reshade-banner" };
         if (options.Keys.FirstOrDefault(k => !supported.Contains(k, StringComparer.OrdinalIgnoreCase)) is { } other)
             return ControlErrors.NotYet($"settings set --{other}");
         var saved = _settingsStore.Load();
@@ -631,6 +631,14 @@ public partial class MainWindowViewModel
             else return ControlErrors.Usage($"DLSS {version} isn't in RHI's list.", "rhi-cli dlss versions lists them; 'off' clears the default.");
             set(value);
             updated[reply] = value;
+        }
+        if (ControlOption(request, "reshade-banner") is { } banner) // #349 (upstream TryParseStartupBanner)
+        {
+            var value = banner.Trim().ToLowerInvariant();
+            if (value is not ("hidden" or "off" or "shown" or "on"))
+                return ControlErrors.Usage($"Invalid --reshade-banner '{banner}'. Use shown or hidden.");
+            saved.ReShadeStartupBannerHidden = value is "hidden" or "off";
+            updated["reshadeStartupBanner"] = saved.ReShadeStartupBannerHidden ? "hidden" : "shown";
         }
         if (ControlOption(request, "global-bg-fps") is { } bg) // #373 (upstream 2.9.6.8)
         {

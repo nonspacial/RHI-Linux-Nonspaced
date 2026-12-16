@@ -107,6 +107,7 @@ public sealed class ShaderAddonSetAddonTests : IDisposable
                 {
                     ShaderAddonMode.Off => "",
                     ShaderAddonMode.Select => "own",
+                    ShaderAddonMode.GlobalSelect => globalEmpty ? "own" : "01,02,own", // #349: the global set plus the extras
                     _ => globalEmpty ? "" : "01,02",
                 });
         return data;
@@ -311,5 +312,44 @@ public sealed class ShaderAddonSetAddonTests : IDisposable
 
         Assert.Empty(s.Sets.AdoptFromLedger(s.Manager));
         Assert.False(s.Sets.ChoiceFor(game)!.Saved);
+    }
+
+    // ---- #349 Global + Select -----------------------------------------------------------------------
+
+    [Fact]
+    public async Task GlobalSelect_GetsTheGlobalAddOnsPlusTheGamesExtras_AndFollowsALaterGlobalChange()
+    {
+        var s = Fixture();
+        var game = Game(s, "global-select", 41);
+        var select = Game(s, "plain-select", 42);
+        s.Sets.SetGlobalAddonIds(["01"]);
+        s.Sets.SetAddonMode(game, ShaderAddonMode.GlobalSelect, ["02"]);
+        s.Sets.SetAddonMode(select, ShaderAddonMode.Select, ["02"]);
+
+        Assert.Equal(["01", "02"], s.Managed.EffectiveAddons(game)!.Ids);
+        Assert.Equal(ShaderSetOutcome.Changed, (await s.Managed.ApplyAddonSetAsync(game)).Outcome);
+        Assert.True(File.Exists(Setup.Addon(game, "one")));
+        Assert.True(File.Exists(Setup.Addon(game, "two")));
+        Assert.Equal(ShaderSetOutcome.Changed, (await s.Managed.ApplyAddonSetAsync(select)).Outcome);
+
+        // The global add-ons change: the Global + Select game follows (its extra stays), the Select game does not.
+        s.Sets.SetGlobalAddonIds([]);
+        var result = await new ShaderAddonSetBatch(s.Managed, new NeverRunning()).ApplyAsync([game, select], ShaderAddonSetPart.Addons, CancellationToken.None);
+
+        Assert.Equal(1, result.Changed);
+        Assert.Equal(["02"], s.Managed.EffectiveAddons(game)!.Ids);
+        Assert.False(File.Exists(Setup.Addon(game, "one")));
+        Assert.True(File.Exists(Setup.Addon(game, "two")));
+        Assert.True(File.Exists(Setup.Addon(select, "two")));
+        Assert.Equal(["02"], s.Sets.ChoiceFor(game)!.AddonIds); // only the extra is saved for the game
+    }
+
+    [Fact]
+    public void GlobalSelect_ShaderPacks_AreTheGlobalSetThenTheExtras_WithoutDuplicates()
+    {
+        var choice = new ShaderAddonGameChoice(ShaderAddonMode.GlobalSelect, ["Prod80", "lilium"], ShaderAddonMode.Global, [], true);
+        Assert.Equal(["Lilium", "SweetFX", "Prod80"], ReShadeShaderPackService.EffectivePackIds(choice, ["Lilium", "SweetFX"]));
+        Assert.Equal(["Prod80", "lilium"], ReShadeShaderPackService.EffectivePackIds(choice with { ShaderMode = ShaderAddonMode.Select }, ["Lilium", "SweetFX"]));
+        Assert.Equal(ShaderAddonMode.GlobalSelect, GlobalShaderAddonStore.ParseMode("GlobalSelect"));
     }
 }

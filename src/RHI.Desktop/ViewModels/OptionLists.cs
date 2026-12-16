@@ -158,6 +158,13 @@ public static class OptionLists
         new("Custom", "Ui.OptionCustom", null, "Personalizado"),
         new("NoAddons", "Names.OptionNoAddons", null, "No Addons", "Sem add-ons")); // w3/dllnames (#91)
 
+    /// <summary>#350's value for upstream 2.9.6.3's "Legacy No Addons…" (a game's ReShade ⚙ only; Settings' default has none).</summary>
+    public const string LegacyNoAddonsChannel = "LegacyNoAddons";
+
+    /// <summary>The game's ReShade ⚙ › Setup › ReShade channel: Settings' channels, then Legacy No Addons… (upstream's order).</summary>
+    public static readonly OptionList<string> ReShadeGameChannel = new("Stable", StringComparer.OrdinalIgnoreCase,
+        [.. ReShadeChannel.Entries, new OptionEntry<string>(LegacyNoAddonsChannel, "Ui.OptionLegacyNoAddons")]);
+
     /// <summary>w3/dllnames (#97): the GPU an OptiScaler INI template is for; brand names, not translated (upstream's list).</summary>
     public static readonly OptionList<string> OptiScalerGpuType = new("NVIDIA", StringComparer.OrdinalIgnoreCase,
         new("NVIDIA", null, "NVIDIA"),
@@ -265,6 +272,19 @@ public static class OptionLists
     public static readonly OptionList<bool> ReShadeEffectListStyle = new(true, null,
         new(true, "Ini.EffectListTabs"),
         new(false, "Ini.EffectListTree"));
+    /// <summary>#349: ReShade's built-in add-ons (Generic Depth, Effect Runtime Sync): Disabled (RHI default) or Enabled.</summary>
+    public static readonly OptionList<bool> ReShadeBuiltInAddons = new(false, null,
+        new(false, "Ui.OptionDisabled"),
+        new(true, "Ui.OptionEnabled"));
+    /// <summary>#349: the side ReShade's menu is docked on (upstream 2.9.6.3).</summary>
+    public static readonly OptionList<ReShadeMenuPosition> ReShadeMenuPositions = new(ReShadeMenuPosition.Default, null,
+        new(ReShadeMenuPosition.Default, "Ini.MenuPositionDefault"),
+        new(ReShadeMenuPosition.Left, "Ini.MenuPositionLeft"),
+        new(ReShadeMenuPosition.Right, "Ini.MenuPositionRight"));
+    /// <summary>#349: ReShade 6.9's startup banner: Shown or Hidden (upstream 2.9.6.10).</summary>
+    public static readonly OptionList<bool> ReShadeStartupBanner = new(false, null,
+        new(false, "Ini.BannerShown"),
+        new(true, "Ui.Hidden"));
     /// <summary>#189: Luma's HDR on first boot: Default (Luma decides), Off, On.</summary>
     public static readonly OptionList<LumaHdrMode> LumaHdrMode = new(RHI.Platform.Linux.Deployment.LumaHdrMode.Default, null,
         new(RHI.Platform.Linux.Deployment.LumaHdrMode.Default, "Ini.LumaHdrDefault"),

@@ -16,6 +16,11 @@ public enum ShaderAddonMode
     Select,
     /// <summary>None: RHI's shader packs (or Addon Manager add-ons) are taken out of the game.</summary>
     Off,
+    /// <summary>
+    /// #349 (upstream 2.9.6.10 <c>ReShadeModes.GlobalSelect</c>, "Global + Select"): the global set plus the game's own
+    /// extras. The game's saved list holds only the extras, so the game keeps following later changes to the global set.
+    /// </summary>
+    GlobalSelect,
 }
 
 /// <summary>A game's shader and add-on choice as resolved now (adopted from the ledger when the game has no entry yet).</summary>

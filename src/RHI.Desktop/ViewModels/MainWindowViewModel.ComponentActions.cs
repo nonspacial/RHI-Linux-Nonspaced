@@ -18,10 +18,10 @@ public partial class MainWindowViewModel
         DetectedGame game, ManagedComponentKind kind, string displayName, IReadOnlyList<string>? files, OptiScalerVariant optiScalerVariant,
         IReadOnlyCollection<ManagedComponentKind>? alsoInstalled = null)
     {
-        if (!await AcceptManifestInstallWarningsAsync(game, kind, displayName, installsTarget: true, files)) return (false, null);
+        // S2: manifest, VAC and the other notices, through the one confirmation (Tune's earlier installs included).
+        if (!await ConfirmUserInstallAsync(game, kind, displayName, installsTarget: true, files, alsoInstalled)) return (false, null);
         if (kind == ManagedComponentKind.DxvkHdr && !await DxvkHdr.ConfirmInstallAsync(game)) return (false, null); // w7/dxvk-hdr hook (#200)
         if (kind == ManagedComponentKind.OptiScaler && !await F5Driver.ConfirmInstallAsync(game, optiScalerVariant)) return (false, null); // w11/nr-gpu hook (#231)
-        if (!await InstallNotices.ConfirmBeforeInstallAsync(game, kind, displayName, alsoInstalled)) return (false, null); // w14/extras-fg hook (#285, #278)
 
         // Upstream 2.7.9: Control Ultimate Edition's RenoDX mod is an RR fix with extra steps; confirm first. Since 2.8.1
         // the confirmation also offers OptiScaler FG and "Using HDR?" (w3/dllnames #136; a plain confirmation = FG No).

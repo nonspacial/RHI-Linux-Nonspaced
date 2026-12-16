@@ -195,6 +195,7 @@ public sealed class UpstreamGameLibraryPolicyService(
         // w5/reshade-core rows
         if (TryGet(policy.LegacyReShadeVersions, canonical, out var legacyReShade))
             game.ManifestLegacyReShadeVersion = legacyReShade;
+        game.ManifestNoAddonReShade = policy.NoAddonReShadeGames.Contains(canonical); // #350
         if (TryGet(policy.ReShadeGameInfo, canonical, out var reShadeNote))
         {
             game.ManifestReShadeNote = reShadeNote.Notes;

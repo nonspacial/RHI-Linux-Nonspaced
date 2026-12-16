@@ -1,3 +1,4 @@
+using RHI.Core.Models;
 using RHI.Core.Services;
 
 namespace RHI.Platform.Linux.Detection;
@@ -24,10 +25,12 @@ internal sealed class SteamAppClassifier
     private readonly IReadOnlyDictionary<int, string> _compatTools;
     private readonly string? _defaultCompatTool;
     private readonly IReadOnlyDictionary<uint, string> _shortcutTools;
+    private readonly bool _appCachePresent;
 
     private SteamAppClassifier(IReadOnlyDictionary<int, SteamAppInfo.Entry> appInfo, IReadOnlyDictionary<int, string> compatTools, string? defaultCompatTool,
-        IReadOnlyDictionary<uint, string> shortcutTools)
+        IReadOnlyDictionary<uint, string> shortcutTools, bool appCachePresent)
     {
+        _appCachePresent = appCachePresent;
         _appInfo = appInfo;
         _compatTools = compatTools;
         _defaultCompatTool = defaultCompatTool;
@@ -60,7 +63,7 @@ internal sealed class SteamAppClassifier
         // #386: the single appcache/appinfo.vdf of older clients or the appcache/appinfo/appinfo_XX.vdf shards of current ones.
         var appInfo = cache.ReadFor(steamRoot, appIds);
         var (tools, defaultTool, shortcutTools) = ReadMapping(Path.Combine(steamRoot, "config", "config.vdf"));
-        return new SteamAppClassifier(appInfo, tools, defaultTool, shortcutTools);
+        return new SteamAppClassifier(appInfo, tools, defaultTool, shortcutTools, SteamAppInfoCache.Present(steamRoot));
     }
 
     /// <summary>Bit 4 of <c>StateFlags</c> is "fully installed"; a missing value is not held against the app.</summary>
@@ -73,6 +76,9 @@ internal sealed class SteamAppClassifier
             return NonGameTypes.Contains(entry.Type.Trim());
         return DetectionHelpers.IsKnownSteamTool(name, installDir);
     }
+
+    /// <summary>#353: Steam's own cache says Valve Anti-Cheat protects the app (read offline, upstream 2.9.6.6).</summary>
+    public bool IsVac(int? appId) => appId is int id && _appInfo.TryGetValue(id, out var entry) && entry.IsVac;
 
     /// <summary>
     /// #346 (upstream 2.9.5 b3bc5a8 <c>FixPlaceholderNames</c>): Steam writes <c>appid_&lt;id&gt;</c> (or no name) into a
@@ -114,6 +120,17 @@ internal sealed class SteamAppClassifier
         => appId is int id && _appInfo.TryGetValue(id, out var entry)
             ? entry.IsVac ? SteamAppInfo.VacStatus.Yes : SteamAppInfo.VacStatus.No
             : SteamAppInfo.VacStatus.Unknown;
+
+    /// <summary>
+    /// w15/reshade (#353 × #386): the game's VAC status: <see cref="Vac"/>, except that Unknown with no app cache at all is
+    /// <see cref="GameVacStatus.NotRead"/> (no notice, as upstream) and Unknown with one is the "may use VAC" notice.
+    /// </summary>
+    public GameVacStatus GameVac(int? appId) => Vac(appId) switch
+    {
+        SteamAppInfo.VacStatus.Yes => GameVacStatus.Yes,
+        SteamAppInfo.VacStatus.No => GameVacStatus.No,
+        _ => _appCachePresent ? GameVacStatus.Unknown : GameVacStatus.NotRead,
+    };
 
     /// <summary>The tool Steam will run the app with: its own mapping, else the global default for Windows-only apps.</summary>
     public string? CompatTool(int? appId)

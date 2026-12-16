@@ -62,7 +62,11 @@ public static class ReShadeGlobalSettingsApplier
             ScreenshotSavePath = ScreenshotSavePath(settings, game),
             OverlayHotkey = overlay == DefaultOverlayHotkey ? null : overlay,
             ScreenshotHotkey = screenshot == DefaultScreenshotHotkey ? null : screenshot,
-            VariableListUseTabs = settings.ReShadeVariableListUseTabs ? null : false
+            VariableListUseTabs = settings.ReShadeVariableListUseTabs ? null : false,
+            // #349: the templates turn the built-in add-ons off and show the banner, so an install writes only a change.
+            BuiltInAddonsEnabled = settings.ReShadeBuiltInAddonsEnabled ? true : null,
+            MenuPosition = ReShadeIniLook.ParsePosition(settings.ReShadeMenuPosition),
+            StartupBannerHidden = settings.ReShadeStartupBannerHidden ? true : null
         };
     }
 
@@ -119,7 +123,11 @@ public static class ReShadeGlobalSettingsApplier
         ScreenshotSavePath = ScreenshotSavePath(settings, game),
         OverlayHotkey = UserIniTemplates.IsRdr2Template(game.Name) ? null : LinuxAppSettings.NormalizeHotkey(settings.OverlayHotkey, DefaultOverlayHotkey),
         ScreenshotHotkey = LinuxAppSettings.NormalizeHotkey(settings.ScreenshotHotkey, DefaultScreenshotHotkey),
-        VariableListUseTabs = settings.ReShadeVariableListUseTabs
+        VariableListUseTabs = settings.ReShadeVariableListUseTabs,
+        // #349: "Write these to all games" writes the built-in add-ons and the banner both ways; the menu side when set.
+        BuiltInAddonsEnabled = settings.ReShadeBuiltInAddonsEnabled,
+        MenuPosition = ReShadeIniLook.ParsePosition(settings.ReShadeMenuPosition),
+        StartupBannerHidden = settings.ReShadeStartupBannerHidden
     };
 
     /// <summary><c>ReShade2.ini</c>, <c>ReShade3.ini</c> … beside the main file (any case), never <c>ReShadePreset.ini</c>.</summary>

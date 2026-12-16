@@ -390,6 +390,7 @@ internal sealed class ViewModelFixture : IDisposable
             dllNames: new DllNamePreferenceStore(Path.Combine(Path.GetDirectoryName(cacheDir)!, "config", "dll-names.json")), shaderPacks: shaderPacks, // w3/dllnames: per fixture
             // w8 final review 1: journaled on the fixture's ledger, as in the app, when a test needs a ReShade change to land
             journal: journaledReShade ? SimulatedDeath.NewJournal(Path.Combine(Path.GetDirectoryName(cacheDir)!, "reshade-journal"), records).Journal : null);
+        reshade.NoAddonDefaults = new NoAddonReShadeDefaults(Path.Combine(Path.GetDirectoryName(cacheDir)!, "state", "no-addon-reshade.json")); // #350, as the app
         var renodxCatalog = new RenoDxCatalogService(http, upstreamManifest);
         var dlss = new DlssManagerService(http, deployment, cacheDir);
         var renodx = new RenoDxDeploymentService(http, records, renodxCatalog, upstreamManifest: upstreamManifest,

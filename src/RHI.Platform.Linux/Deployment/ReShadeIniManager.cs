@@ -48,6 +48,15 @@ public sealed record ReShadeIniDefaults
     /// <summary><c>[OVERLAY] VariableListUseTabs</c>: true = Tabs, false = Tree.</summary>
     public bool? VariableListUseTabs { get; init; }
 
+    /// <summary>#349: true hides ReShade 6.9's startup banner, false undoes a hidden one, null leaves it (<see cref="ReShadeIniLook.SetStartupBanner"/>).</summary>
+    public bool? StartupBannerHidden { get; init; }
+
+    /// <summary>#349: true keeps ReShade's built-in add-ons on, false turns them off, null leaves them (<see cref="ReShadeIniLook.SetBuiltInAddons"/>).</summary>
+    public bool? BuiltInAddonsEnabled { get; init; }
+
+    /// <summary>#349: the side ReShade's menu is docked on; null or Default leaves the layout (<see cref="ReShadeIniLook.SetMenuPosition"/>).</summary>
+    public ReShadeMenuPosition? MenuPosition { get; init; }
+
     /// <summary>
     /// #206: the preset RHI selected in this game (<c>[GENERAL] PresetPath=.\&lt;name&gt;</c>), written only into a NEW
     /// ReShade.ini: an update or a shader change regenerates RHI's unchanged file from the template, and the regenerated
@@ -187,6 +196,9 @@ internal static class ReShadeIniManager
         if (defaults.OverlayHotkey is { Length: > 0 } overlay) IniLines.Set(lines, "INPUT", "KeyOverlay", overlay);
         if (defaults.ScreenshotHotkey is { Length: > 0 } screenshot) IniLines.Set(lines, "INPUT", "KeyScreenshot", screenshot);
         if (defaults.VariableListUseTabs is { } tabs) IniLines.Set(lines, "OVERLAY", "VariableListUseTabs", tabs ? "1" : "0");
+        if (defaults.BuiltInAddonsEnabled is { } builtIn) ReShadeIniLook.SetBuiltInAddons(lines, builtIn);
+        if (defaults.MenuPosition is { } position) ReShadeIniLook.SetMenuPosition(lines, position);
+        if (defaults.StartupBannerHidden is { } hidden) ReShadeIniLook.SetStartupBanner(lines, hidden);
     }
 
     // #206: a new file (RHI's regenerated one) gets RHI's preset selection back.

@@ -6,6 +6,7 @@ using RHI.Core.Models;
 using RHI.Desktop.Diagnostics;
 using RHI.Desktop.Localization;
 using RHI.Desktop.ViewModels;
+using RHI.Platform.Linux.Deployment;
 using RHI.Platform.Linux.Settings;
 
 namespace RHI.Desktop.Views;
@@ -19,6 +20,9 @@ namespace RHI.Desktop.Views;
 internal sealed class ReShadeIniSettingsRows
 {
     private readonly ComboBox _effectList;
+    private readonly ComboBox _builtInAddons;
+    private readonly ComboBox _menuPosition;
+    private readonly ComboBox _startupBanner;
 
     /// <param name="readReShadeControls">Copies the dialog's screenshot folder, per-game folder and hotkey controls into the
     /// settings given (the rest of the dialog is saved by Save, as before).</param>
@@ -30,7 +34,7 @@ internal sealed class ReShadeIniSettingsRows
         {
             var current = presenter.SavedSettings();
             readReShadeControls(current);
-            current.ReShadeVariableListUseTabs = UseTabs;
+            WriteLook(current);
             return current;
         }
 
@@ -41,6 +45,11 @@ internal sealed class ReShadeIniSettingsRows
             SelectedItem = OptionLists.ReShadeEffectListStyle.Display(settings.ReShadeVariableListUseTabs),
             MinWidth = 190
         };
+        // #349 (upstream 2.9.5 / 2.9.6.3 / 2.9.6.10): under Effect list style, in upstream's order.
+        _builtInAddons = Combo("ReShadeBuiltInAddons", OptionLists.ReShadeBuiltInAddons.Items, OptionLists.ReShadeBuiltInAddons.Display(settings.ReShadeBuiltInAddonsEnabled));
+        _menuPosition = Combo("ReShadeMenuPosition", OptionLists.ReShadeMenuPositions.Items,
+            OptionLists.ReShadeMenuPositions.Display(ReShadeIniLook.ParsePosition(settings.ReShadeMenuPosition)));
+        _startupBanner = Combo("ReShadeStartupBanner", OptionLists.ReShadeStartupBanner.Items, OptionLists.ReShadeStartupBanner.Display(settings.ReShadeStartupBannerHidden));
 
         var applyAll = Button("ReShadeApplyAll", UiLocalizationService.Text("Ini.ApplyToAllGames"), UiLocalizationService.Text("Ini.ApplyToAllGamesTip"));
         async Task ApplyAll()
@@ -143,6 +152,9 @@ internal sealed class ReShadeIniSettingsRows
         // and brightness; the INI templates and the deploy buttons in Tools & Maintenance › Tools › Deploy to many games.
         var keys = new StackPanel { Spacing = 8 };
         keys.Children.Add(SettingsLayout.Row(UiLocalizationService.Text("Ini.EffectListStyle"), _effectList, tip: UiLocalizationService.Text("Set.EffectListStyleTip")));
+        keys.Children.Add(SettingsLayout.Row(UiLocalizationService.Text("Ini.BuiltInAddons"), _builtInAddons, tip: UiLocalizationService.Text("Ini.BuiltInAddonsTip")));
+        keys.Children.Add(SettingsLayout.Row(UiLocalizationService.Text("Ini.MenuPosition"), _menuPosition, tip: UiLocalizationService.Text("Ini.MenuPositionTip")));
+        keys.Children.Add(SettingsLayout.Row(UiLocalizationService.Text("Ini.StartupBanner"), _startupBanner, tip: UiLocalizationService.Text("Ini.StartupBannerTip")));
         applyAll.Classes.Add("settingsPrimary");
         keys.Children.Add(SettingsLayout.Block(applyAll));
         keys.Children.Add(applyAllConfirm.Control);
@@ -195,8 +207,25 @@ internal sealed class ReShadeIniSettingsRows
 
     public bool UseTabs => OptionLists.ReShadeEffectListStyle.Value(_effectList.SelectedItem?.ToString());
 
+    /// <summary>Copies this card's ReShade looks (effect list, #349 built-in add-ons, menu position, startup banner) into <paramref name="settings"/>.</summary>
+    public void WriteLook(LinuxAppSettings settings)
+    {
+        settings.ReShadeVariableListUseTabs = UseTabs;
+        settings.ReShadeBuiltInAddonsEnabled = OptionLists.ReShadeBuiltInAddons.Value(_builtInAddons.SelectedItem?.ToString());
+        settings.ReShadeMenuPosition = OptionLists.ReShadeMenuPositions.Value(_menuPosition.SelectedItem?.ToString()).ToString();
+        settings.ReShadeStartupBannerHidden = OptionLists.ReShadeStartupBanner.Value(_startupBanner.SelectedItem?.ToString());
+    }
+
     public void Reset(LinuxAppSettings defaults)
-        => _effectList.SelectedItem = OptionLists.ReShadeEffectListStyle.Display(defaults.ReShadeVariableListUseTabs);
+    {
+        _effectList.SelectedItem = OptionLists.ReShadeEffectListStyle.Display(defaults.ReShadeVariableListUseTabs);
+        _builtInAddons.SelectedItem = OptionLists.ReShadeBuiltInAddons.Display(defaults.ReShadeBuiltInAddonsEnabled);
+        _menuPosition.SelectedItem = OptionLists.ReShadeMenuPositions.Display(ReShadeIniLook.ParsePosition(defaults.ReShadeMenuPosition));
+        _startupBanner.SelectedItem = OptionLists.ReShadeStartupBanner.Display(defaults.ReShadeStartupBannerHidden);
+    }
+
+    private static ComboBox Combo(string name, IReadOnlyList<string> items, string selected)
+        => new() { Name = name, ItemsSource = items, SelectedItem = selected, MinWidth = 190 };
 
     private static Button Button(string name, string text, string? tip)
     {

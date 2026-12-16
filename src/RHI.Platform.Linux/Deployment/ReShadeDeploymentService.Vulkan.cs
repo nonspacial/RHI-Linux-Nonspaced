@@ -232,7 +232,7 @@ public sealed partial class ReShadeDeploymentService
             SetOrRemove(metadata, ReShadeVulkanLayer.MetaLoaderVersion, loaderVersion);
             metadata[MetaShaderPacks] = JsonSerializer.Serialize(shaderResult.PackIds);
             SetOrRemove(metadata, MetaCustomSource, options.Channel == ReShadeChannel.Custom ? staged.SourceUrl : null);
-            SetOrRemove(metadata, MetaLegacyVersion, options.Channel == ReShadeChannel.Legacy ? options.LegacyVersion?.Trim() : null);
+            SetOrRemove(metadata, MetaLegacyVersion, options.Channel == ReShadeChannel.Legacy ? options.LegacyVersion?.Trim() : null); // #350: never Legacy No Addons (refused above)
             WriteIniMetadata(metadata, iniResult);
 
             var record = scope.Stamp(new LinuxDeploymentRecord

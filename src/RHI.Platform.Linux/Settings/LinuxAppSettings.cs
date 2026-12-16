@@ -59,6 +59,13 @@ public sealed partial class LinuxAppSettings
     // w5/ini-presets rows
     // #181: ReShade's effect list as Tabs (true, upstream default) or a Tree ([OVERLAY] VariableListUseTabs).
     public bool ReShadeVariableListUseTabs { get; set; } = true;
+    // #349 (upstream 2.9.5 / 2.9.6.3 / 2.9.6.10): Settings › ReShade, RenoDX & Luma › Keys, screenshots and brightness.
+    /// <summary>Keep ReShade's Generic Depth and Effect Runtime Sync on (upstream "Built-in add-ons: Enabled").</summary>
+    public bool ReShadeBuiltInAddonsEnabled { get; set; }
+    /// <summary>ReShade menu position: Default (leave each game's layout), Left or Right.</summary>
+    public string ReShadeMenuPosition { get; set; } = nameof(RHI.Platform.Linux.Deployment.ReShadeMenuPosition.Default);
+    /// <summary>Hide ReShade 6.9's startup banner ([OVERLAY] TutorialProgress=5).</summary>
+    public bool ReShadeStartupBannerHidden { get; set; }
     // #188: ReLimiter settings "Apply to all games" writes into every relimiter.ini and the template (upstream defaults).
     public string ReLimiterOsdHotkey { get; set; } = RHI.Platform.Linux.Deployment.ReLimiterIniEditor.DefaultOsdHotkey;
     public bool ReLimiterSharedPresets { get; set; }
@@ -196,6 +203,8 @@ public sealed partial class LinuxAppSettings
             "NoAddons" => "NoAddons", // w3/dllnames (#91)
             _ => "Stable"
         };
+        // #349: ReShade menu position is Default, Left or Right (anything else reads as Default, as the Settings row shows it).
+        ReShadeMenuPosition = RHI.Platform.Linux.Deployment.ReShadeIniLook.ParsePosition(ReShadeMenuPosition).ToString();
         ScreenshotPath = ScreenshotPath?.Trim() ?? "";
         OverlayHotkey = NormalizeHotkey(OverlayHotkey, "36,0,0,0");
         ScreenshotHotkey = NormalizeHotkey(ScreenshotHotkey, "44,0,0,0");

@@ -317,6 +317,17 @@
     <Style Selector=":is(TextBlock).headingText">
       <Setter Property="Foreground" Value="{DynamicResource RhiHeadingBrush}"/>
     </Style>
+    <!-- #351 (upstream 2.9.6.8 AddonPickerUi): add-on cards, highlighted when on, and their badges. -->
+    <Style Selector="Border.addonCard">
+      <Setter Property="Background" Value="{DynamicResource RhiControlBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource RhiBorderBrush}"/>
+    </Style>
+    <Style Selector="Border.addonCard.addonCardOn">
+      <Setter Property="BorderBrush" Value="{DynamicResource RhiAccentBrush}"/>
+    </Style>
+    <Style Selector="Border.addonBadge">
+      <Setter Property="Background" Value="{DynamicResource RhiBorderBrush}"/>
+    </Style>
     <Style Selector="Border.divider">
       <Setter Property="Background" Value="{DynamicResource RhiBorderBrush}"/>
     </Style>

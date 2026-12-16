@@ -126,9 +126,10 @@ public sealed class ShaderAddonSetBatch(LinuxManagedComponentService managed, IG
         return new(changed, unchanged, held, runningGames.Count, failed, notRun, cancelled, failures, runningGames, excluded, landed);
     }
 
-    // True when the game's choice for this part is Global; null when the choices cannot be read.
+    // True when the game's choice for this part follows the global set (Global, or #349 Global + Select); null when the
+    // choices cannot be read.
     private bool? Follows(DetectedGame game, ShaderAddonSetPart part)
         => managed.ShaderSets?.ChoiceFor(game) is { } choice
-            ? (part == ShaderAddonSetPart.Shaders ? choice.ShaderMode : choice.AddonMode) == ShaderAddonMode.Global
+            ? (part == ShaderAddonSetPart.Shaders ? choice.ShaderMode : choice.AddonMode) is ShaderAddonMode.Global or ShaderAddonMode.GlobalSelect
             : null;
 }

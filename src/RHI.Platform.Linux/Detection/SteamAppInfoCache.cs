@@ -84,6 +84,17 @@ internal sealed class SteamAppInfoCache
         public static ShardState Broken(FileStamp stamp) => new(stamp, FrozenDictionary<int, Location>.Empty, 0, 0, 0, 0, new Dictionary<int, SteamAppInfo.Entry?>());
     }
 
+    /// <summary>
+    /// w15/reshade (#353 × #386): whether Steam under <paramref name="steamRoot"/> has an app cache at all (the files
+    /// <see cref="ReadFor"/> reads: <c>appcache/appinfo.vdf</c> or an <c>appcache/appinfo/appinfo_XX.vdf</c> shard). An app
+    /// it can't tell about is then Unknown ("may use VAC"); without a cache, upstream shows nothing.
+    /// </summary>
+    public static bool Present(string steamRoot)
+    {
+        var appcache = Path.Combine(steamRoot, "appcache");
+        return File.Exists(Path.Combine(appcache, "appinfo.vdf")) || ListShards(Path.Combine(appcache, "appinfo")).Count > 0;
+    }
+
     /// <summary>The entries Steam's cache under <paramref name="steamRoot"/> has for <paramref name="appIds"/>; an app left out is unknown.</summary>
     public IReadOnlyDictionary<int, SteamAppInfo.Entry> ReadFor(string steamRoot, IReadOnlySet<int> appIds)
     {

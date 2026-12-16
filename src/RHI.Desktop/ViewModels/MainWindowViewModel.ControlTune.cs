@@ -341,6 +341,14 @@ public partial class MainWindowViewModel
         if (current is not null && current.InstalledAs.Equals(target, StringComparison.OrdinalIgnoreCase))
             return ControlReply.Success(await ControlCustomDllResultAsync(game, changed: false));
         if (Updates.UpdateAll.IsRunning(game)) return ControlErrors.GameRunning(game.DisplayName());
+        if (current is null && service.Installed(game).Count == 0) // w15/reshade: the window's question before the game's first custom DLL, answered by --force or replied as needs_confirmation
+        {
+            using var prompts = ControlPromptScope.Begin(ControlFlag(request, "force"));
+            if (!await ConfirmUserInstallAsync(game, ManagedComponentKind.CustomDll, "Custom DLLs", installsTarget: true, null))
+                return prompts.Asked.Count > 0
+                    ? ControlErrors.NeedsConfirmation("install-warning", string.Join(" ", prompts.Asked.Select(En)))
+                    : ControlErrors.Failed($"The {file} install was cancelled.");
+        }
         return await ControlChangeAsync($"custom-dll-install {file} {game.DisplayName()}", [game], cancellationToken, async token =>
         {
             ComponentOperationResult result;

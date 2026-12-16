@@ -27,7 +27,7 @@ public sealed partial class ReShadeProfileViewModel : PanelViewModel
         => _components = components;
 
     // Labels and values of every option list come from OptionLists (one mapping, shared with the dialogs; Refs #87).
-    public ObservableCollection<string> ReShadeChannels { get; } = [.. OptionLists.ReShadeChannel.Items];
+    public ObservableCollection<string> ReShadeChannels { get; } = [.. OptionLists.ReShadeGameChannel.Items];
     [ObservableProperty] private string selectedReShadeChannel = UiLocalizationService.Text("Ui.OptionStable");
     [ObservableProperty] private string reShadeLegacyVersion = "6.4.1";
     [ObservableProperty] private string reShadeCustomDllPath = "";
@@ -61,7 +61,7 @@ public sealed partial class ReShadeProfileViewModel : PanelViewModel
     internal void RefreshLocalized()
     {
         var channel = ReShadeChannelValue(SelectedReShadeChannel);
-        OptionLists.ReShadeChannel.Fill(ReShadeChannels);
+        OptionLists.ReShadeGameChannel.Fill(ReShadeChannels);
         SelectedReShadeChannel = ReShadeChannelDisplay(channel);
         ReShadeUpdateText = UiLocalizationService.Format("Ui.ReShadeGlobalDefault", ReShadeChannelDisplay(Host.Settings.ReShadeChannel));
     }
@@ -102,11 +102,23 @@ public sealed partial class ReShadeProfileViewModel : PanelViewModel
             { SteamAppId: null, PrefixPath: not null } => T("Vm.StandaloneSystemWineTargetWinetricksRuns"),
             _ => T("Vm.NoInitializedWineProtonPrefixWas")
         };
-    private static string ReShadeChannelDisplay(string value) => OptionLists.ReShadeChannel.Display(value);
+    private static string ReShadeChannelDisplay(string value) => OptionLists.ReShadeGameChannel.Display(value);
 
-    private static string ReShadeChannelValue(string? display) => OptionLists.ReShadeChannel.Value(display);
+    private static string ReShadeChannelValue(string? display) => OptionLists.ReShadeGameChannel.Value(display);
 
-    public bool IsReShadeLegacy => ReShadeChannelValue(SelectedReShadeChannel).Equals("Legacy", StringComparison.OrdinalIgnoreCase);
+    /// <summary>The legacy version row shows for Legacy and (#350) Legacy No Addons.</summary>
+    public bool IsReShadeLegacy => ReShadeChannelValue(SelectedReShadeChannel) is var value
+        && (value.Equals("Legacy", StringComparison.OrdinalIgnoreCase) || value.Equals(OptionLists.LegacyNoAddonsChannel, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>#350: the saved profile as the channel list shows it (No Addons pinned to a version is Legacy No Addons).</summary>
+    internal static string ChannelValueOf(ReShadeInstallOptions profile)
+        => ReShadeDeploymentService.IsLegacyNoAddons(profile) ? OptionLists.LegacyNoAddonsChannel : profile.Channel.ToString();
+
+    /// <summary>#350: the options a picked channel value stands for (Legacy No Addons is No Addons with the legacy version).</summary>
+    internal static (ReShadeChannel Channel, bool Pinned)? ParseChannelValue(string value)
+        => value.Equals(OptionLists.LegacyNoAddonsChannel, StringComparison.OrdinalIgnoreCase) ? (ReShadeChannel.NoAddons, true)
+            : Enum.TryParse<ReShadeChannel>(value, true, out var channel) && Enum.IsDefined(channel) ? (channel, channel == ReShadeChannel.Legacy)
+            : null;
     public bool IsReShadeCustom => ReShadeChannelValue(SelectedReShadeChannel).Equals("Custom", StringComparison.OrdinalIgnoreCase);
 
     partial void OnSelectedReShadeChannelChanged(string value)
@@ -173,7 +185,7 @@ public sealed partial class ReShadeProfileViewModel : PanelViewModel
             return;
         }
 
-        if (!Enum.TryParse<ReShadeChannel>(ReShadeChannelValue(SelectedReShadeChannel), true, out var channel))
+        if (ParseChannelValue(ReShadeChannelValue(SelectedReShadeChannel)) is not var (channel, pinned))
         {
             StatusText = T("Vm.UnknownReShadeChannel");
             return;
@@ -188,7 +200,7 @@ public sealed partial class ReShadeProfileViewModel : PanelViewModel
         var options = new ReShadeInstallOptions
         {
             Channel = channel,
-            LegacyVersion = ReShadeLegacyVersion,
+            LegacyVersion = pinned ? ReShadeLegacyVersion : null, // #350: only Legacy and Legacy No Addons are pinned
             CustomDllPath = ReShadeCustomDllPath,
             D3DCompiler47Path = ReShadeD3DCompiler47Path,
             ManageIni = ReShadeManageIni,
@@ -201,9 +213,10 @@ public sealed partial class ReShadeProfileViewModel : PanelViewModel
         {
             // Applying a profile installs ReShade when it is not there yet (Available or Unknown), and RE Framework on an
             // RE Engine game when that is missing; those are the installs the manifest warns about.
-            if (!await Host.AcceptManifestInstallWarningsAsync(game, ManagedComponentKind.ReShade, component.DisplayName,
+            if (!await Host.ConfirmUserInstallAsync(game, ManagedComponentKind.ReShade, component.DisplayName,
                     installsTarget: ManifestInstallWarning.IsFirstInstall(component.Availability), probe.Files)) return;
             StatusText = TF("Vm.ApplyingReShadeProfile", channel);
+            _components.NoAddonReShade?.Decline(game, options); // #350: the user's channel on an anti-cheat game stays
             var result = await _components.ApplyReShadeAsync(game, options, op.Token);
             StatusText = OutcomeText(op, result.Success, result.Message);
             ReShadeUpdateText = UiLocalizationService.Present(result.Message);
@@ -307,10 +320,13 @@ public sealed partial class ReShadeProfileViewModel : PanelViewModel
         var profile = _components.GetReShadeOptions(game);
         // #186: a game the RHI manifest pins to a legacy ReShade (Max Payne 3 → 6.4.1) starts on that version until ReShade
         // is installed; an installed ReShade always shows its own profile.
-        var pin = managed ? null : ReShadeDeploymentService.DefaultOptionsFor(game) is { Channel: ReShadeChannel.Legacy } pinned ? pinned.LegacyVersion : null;
+        var fresh = managed ? null : _components.DefaultReShadeOptions(game);
+        var pin = fresh is { Channel: ReShadeChannel.Legacy } pinned ? pinned.LegacyVersion : null;
         var legacyVersion = pin ?? (string.IsNullOrWhiteSpace(profile.LegacyVersion) ? UpstreamRhiManifestService.DefaultLegacyReShadeVersion : profile.LegacyVersion);
         Shell.ReShadeLegacy.Offer(legacyVersion); // the dropdown's option exists before it is selected
-        SelectedReShadeChannel = ReShadeChannelDisplay(managed ? profile.Channel.ToString() : pin is not null ? nameof(ReShadeChannel.Legacy) : Host.Settings.ReShadeChannel);
+        // #350: an anti-cheat game the manifest lists starts on No Addons until the user picks another channel.
+        SelectedReShadeChannel = ReShadeChannelDisplay(managed ? ChannelValueOf(profile) : pin is not null ? nameof(ReShadeChannel.Legacy)
+            : fresh is { Channel: ReShadeChannel.NoAddons } ? nameof(ReShadeChannel.NoAddons) : Host.Settings.ReShadeChannel);
         ReShadeLegacyVersion = legacyVersion;
         ReShadeCustomDllPath = profile.CustomDllPath ?? "";
         ReShadeD3DCompiler47Path = profile.D3DCompiler47Path ?? "";
@@ -324,7 +340,7 @@ public sealed partial class ReShadeProfileViewModel : PanelViewModel
         ShaderMaxG2D = packs.Contains("MaxG2DSimpleHDR");
         ReShadeUpdateText = pin is not null // #186: the version a fresh install will use
             ? TF("Vm.Profile", ReShadeChannelDisplay(nameof(ReShadeChannel.Legacy)), $" {pin}")
-            : TF("Vm.Profile", ReShadeChannelDisplay(profile.Channel.ToString()), string.IsNullOrWhiteSpace(profile.LegacyVersion) ? "" : $" {profile.LegacyVersion}");
+            : TF("Vm.Profile", ReShadeChannelDisplay(ChannelValueOf(profile)), string.IsNullOrWhiteSpace(profile.LegacyVersion) ? "" : $" {profile.LegacyVersion}");
     }
 
     private void ResetReShadeProfile()
@@ -406,6 +422,10 @@ public sealed partial class ReShadeProfileViewModel : PanelViewModel
         var game = SelectedGame;
         using var op = BeginOperation("shaders-addons", linkedToken: cancellationToken);
         if (op is null) return ComponentOperationResult.Fail(T("Vm.AnotherRHIOperationAlreadyRunning"));
+        // S2: changing the packs and add-ons of a game with RHI's ReShade asks first too (VAC); an install asks below.
+        if (_components.IsReShadeManaged(game)
+            && !await Host.ConfirmUserInstallAsync(game, ManagedComponentKind.ReShade, "ReShade", installsTarget: false, Host.Session.CachedFiles(game)))
+            return ComponentOperationResult.Fail(StatusText);
         if (Sets is not null
             && (_components.RecordExplicitShaderChoice(game, shaderIds) ?? _components.RecordExplicitAddonChoice(game, addonIds)) is { } notSaved)
             return ComponentOperationResult.Fail(ShowStatus(UiLocalizationService.Present(notSaved)));
@@ -423,7 +443,7 @@ public sealed partial class ReShadeProfileViewModel : PanelViewModel
                 (Host.Session.TryGetCached(game, out var probe)
                     ? probe.Components.FirstOrDefault(c => c.Kind == ManagedComponentKind.ReShade) is not { } row || ManifestInstallWarning.IsFirstInstall(row.Availability)
                     : true);
-            if (!await Host.AcceptManifestInstallWarningsAsync(game, ManagedComponentKind.ReShade, "ReShade", installsReShade, Host.Session.CachedFiles(game)))
+            if (!await Host.ConfirmUserInstallAsync(game, ManagedComponentKind.ReShade, "ReShade", installsReShade, Host.Session.CachedFiles(game)))
                 return ComponentOperationResult.Fail(StatusText);
 
             var options = _components.GetReShadeOptions(game);

@@ -16,10 +16,26 @@ public sealed partial class LinuxManagedComponentService
     {
         var record = _records.Find(game, ManagedComponentKind.ReShade);
         // #186: a new install takes the manifest's legacy version for the game; an installed ReShade keeps its own profile.
-        var options = record is null ? ReShadeDeploymentService.DefaultOptionsFor(game) : _reshade.GetInstalledOptions(game);
-        options.VulkanLayer = ReShadeVulkanLayer.IsLayerRecord(record) || (record is null && ReShadeVulkanLayer.IsVulkanTarget(game));
+        var options = record is null ? _reshade.DefaultOptions(game) : _reshade.GetInstalledOptions(game); // #350: or No Addons
+        options.VulkanLayer = ReShadeRowTakesVulkanLayer(game, record);
         return options;
     }
+
+    /// <summary>
+    /// #92: whether the row's install takes the Vulkan layer: an installed layer stays one, a fresh install on a Vulkan game
+    /// becomes one. Apply needs only this, not the row's options, so a refused Apply touches no ReShade service.
+    /// </summary>
+    private bool ReShadeRowTakesVulkanLayer(DetectedGame game, LinuxDeploymentRecord? record = null)
+    {
+        record ??= _records.Find(game, ManagedComponentKind.ReShade);
+        return ReShadeVulkanLayer.IsLayerRecord(record) || (record is null && ReShadeVulkanLayer.IsVulkanTarget(game));
+    }
+
+    /// <summary>#350: a fresh install's ReShade options for the game (the profile shows them before ReShade is installed).</summary>
+    public ReShadeInstallOptions DefaultReShadeOptions(DetectedGame game) => _reshade.DefaultOptions(game);
+
+    /// <summary>#350: the anti-cheat No Addons defaults (null in tests without them).</summary>
+    public NoAddonReShadeDefaults? NoAddonReShade => _reshade.NoAddonDefaults;
 
     /// <summary>#186: the versions the ReShade profile's Legacy channel offers (the RHI manifest's list, else 6.4.1).</summary>
     public Task<IReadOnlyList<string>> LegacyReShadeVersionsAsync(CancellationToken cancellationToken = default)
@@ -76,24 +92,30 @@ public sealed partial class LinuxManagedComponentService
     /// game gets now (#179, its effective set; review major 1: a new game's empty record would otherwise read as an explicit
     /// "no packs" choice and turn it into Select on an untouched Apply).
     /// </summary>
+    /// <remarks>w15/reshade review S1: a game without RHI's ReShade starts from its fresh-install options (#186's legacy pin,
+    /// #350's No Addons for an anti-cheat game), so the Shaders/Add-ons manager's install never puts add-on ReShade there.</remarks>
     public ReShadeInstallOptions GetReShadeOptions(DetectedGame game)
     {
-        var options = _reshade.GetInstalledOptions(game);
+        var options = _records.Find(game, ManagedComponentKind.ReShade) is null ? _reshade.DefaultOptions(game) : _reshade.GetInstalledOptions(game);
         if (EffectiveShaderPacks(game) is { } effective) options.ShaderPackIds = effective.ToArray(); // w7/shader-sets hook (#179)
         return options;
     }
+
+    /// <summary>Test seam: stands in for ReShade's own install inside <see cref="ApplyReShadeAsync"/> (VM tests run offline).</summary>
+    internal Func<DetectedGame, ReShadeInstallOptions, CancellationToken, Task<ComponentOperationResult>>? ReShadeApplyForTesting { get; set; }
 
     public async Task<ComponentOperationResult> ApplyReShadeAsync(
         DetectedGame game,
         ReShadeInstallOptions options,
         CancellationToken cancellationToken = default)
     {
+        if (ReShadeApplyForTesting is { } seam) return await seam(game, options, cancellationToken).ConfigureAwait(false);
         var guard = InstallGuard(game);
         if (guard is not null) return guard;
         if (RecordExplicitShaderChoice(game, options.ShaderPackIds) is { } notSaved) return ComponentOperationResult.Fail(notSaved); // w7/shader-sets hook (#179): a changed list makes the game Select
         game = ReShadeViewForDxvkHdr(game); // w7/dxvk-hdr hook (#200): ReShade beside DX9 HDR takes the Vulkan layer
         // w5/reshade-core (#92): Apply on a Vulkan game is the explicit layer choice too; its shaders need no D3DCompiler.
-        options.VulkanLayer = options.VulkanLayer || ReShadeRowOptions(game).VulkanLayer;
+        options.VulkanLayer = options.VulkanLayer || ReShadeRowTakesVulkanLayer(game);
         return await Track(game, ManagedComponentKind.ReShade, ComponentUpdateAction.Install, () => InstallWithManagedDependenciesAsync(
             game,
             ManagedComponentKind.ReShade,

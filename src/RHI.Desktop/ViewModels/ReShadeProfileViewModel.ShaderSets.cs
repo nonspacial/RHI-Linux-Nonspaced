@@ -8,8 +8,8 @@ using RHI.Platform.Linux.Settings;
 namespace RHI.Desktop.ViewModels;
 
 /// <summary>
-/// The game's shader and add-on choice as the Shaders/Add-ons dialog shows it (#179, layout B): per tab "Use the global
-/// set / Choose for this game / None", the game's own lists, the global lists, and whether the deployed files lag behind
+/// The game's shader and add-on choice as the Shaders/Add-ons dialog shows it (#179, layout B): per tab "Global / Select /
+/// Global + Select / Off" (upstream's names), the game's own lists, the global lists, and whether the deployed files lag behind
 /// the choice (review minor 4).
 /// </summary>
 public sealed record ShaderAddonSetChoices(
@@ -68,21 +68,29 @@ public sealed partial class ReShadeProfileViewModel
         if (Sets is not { } sets) return await ApplyShaderAddonManagerAsync(selection.Shaders, selection.Addons, cancellationToken);
         using var op = BeginOperation("shaders-addons", linkedToken: cancellationToken);
         if (op is null) return ComponentOperationResult.Fail(T("Vm.AnotherRHIOperationAlreadyRunning"));
+        // S2: the picker's Apply changes the game's files (and installs ReShade when RHI's isn't there): it asks first, through
+        // the one confirmation (manifest warnings, VAC), before anything is saved.
+        var managed = _components.IsReShadeManaged(game);
+        if (!await Host.ConfirmUserInstallAsync(game, ManagedComponentKind.ReShade, "ReShade", installsTarget: !managed && InstallsReShade(game),
+                Host.Session.CachedFiles(game)))
+            return ComponentOperationResult.Fail(StatusText);
         if (TryPersist(() =>
             {
+                // #349 Global + Select saves the game's own picks as the dialog gives them (its extras, and review S3: its
+                // picks the global set also has now), so the game follows later global changes and keeps its own picks.
                 sets.SetShaderMode(game, selection.ShaderMode, selection.ShaderMode switch
                 {
-                    ShaderAddonMode.Select => selection.Shaders,
+                    ShaderAddonMode.Select or ShaderAddonMode.GlobalSelect => selection.Shaders,
                     ShaderAddonMode.Global => [],
                     _ => null,
                 });
                 if (selection.AddonMode is { } addonMode)
-                    sets.SetAddonMode(game, addonMode, addonMode == ShaderAddonMode.Select ? selection.Addons : null);
+                    sets.SetAddonMode(game, addonMode, addonMode is ShaderAddonMode.Select or ShaderAddonMode.GlobalSelect ? selection.Addons : null);
             }, "Sets.WhatChoice", sessionOnly: false) is { } refused)
             return ComponentOperationResult.Fail(ShowStatus(refused));
         try
         {
-            var result = _components.IsReShadeManaged(game) ? await SyncChoicesAsync(game, op, null) : await InstallWithChoicesAsync(game, op);
+            var result = managed ? await SyncChoicesAsync(game, op, null) : await InstallWithChoicesAsync(game, op);
             if (result.Success) await ReprobeGameAsync(game);
             ShowEffectivePacks(game);
             return result;
@@ -120,12 +128,7 @@ public sealed partial class ReShadeProfileViewModel
     // No RHI ReShade yet: Apply installs it (warning first) with the game's set; its add-ons follow.
     private async Task<ComponentOperationResult> InstallWithChoicesAsync(DetectedGame game, OperationScope op)
     {
-        var installsReShade = !Host.Session.TryGetCached(game, out var probe)
-                              || probe.Components.FirstOrDefault(c => c.Kind == ManagedComponentKind.ReShade) is not { } row
-                              || ManifestInstallWarning.IsFirstInstall(row.Availability);
-        if (!await Host.AcceptManifestInstallWarningsAsync(game, ManagedComponentKind.ReShade, "ReShade", installsReShade, Host.Session.CachedFiles(game)))
-            return ComponentOperationResult.Fail(StatusText);
-        StatusText = T("Vm.ApplyingShaderPackSelection");
+        StatusText = T("Vm.ApplyingShaderPackSelection"); // asked in ApplyShaderAddonChoicesAsync (S2)
         var shaderResult = await _components.ApplyReShadeAsync(game, _components.GetReShadeOptions(game), op.Token);
         if (!shaderResult.Success)
         {
@@ -140,6 +143,12 @@ public sealed partial class ReShadeProfileViewModel
                 TF("Vm.ShadersAppliedButAddOnsFailed", UiLocalizationService.Present(addons.Message)), shaderResult)));
         return ComponentOperationResult.Ok(ShowStatus(LandedLine.With(LandedLine.With(AppliedLine(game, shaderResult.FromCachedSource), shaderResult), addons)));
     }
+
+    // A first install of ReShade (what the manifest's warnings are about), as the row reads it.
+    private bool InstallsReShade(DetectedGame game)
+        => !Host.Session.TryGetCached(game, out var probe)
+           || probe.Components.FirstOrDefault(c => c.Kind == ManagedComponentKind.ReShade) is not { } row
+           || ManifestInstallWarning.IsFirstInstall(row.Availability);
 
     private string AppliedLine(DetectedGame game, bool fromCache)
         => UiLocalizationService.ShaderAddonAppliedFor(UiLocalizationService.CurrentLanguage,

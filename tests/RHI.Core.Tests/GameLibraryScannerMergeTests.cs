@@ -239,6 +239,7 @@ public sealed class GameLibraryScannerMergeTests : IDisposable
         // w5/shell-launch rows
         if (t == typeof(DetectedWikiName)) return new DetectedWikiName("x");
         // w5/reshade-core rows
+        if (t == typeof(GameVacStatus)) return GameVacStatus.Unknown; // w15/reshade (#353, #386)
         // w7/smalls rows
         // w7/reshade rows
         // w7/shader-sets rows

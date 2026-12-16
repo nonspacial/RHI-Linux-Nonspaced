@@ -309,6 +309,7 @@ internal sealed class AppComposition
         // w5/ini-presets rows
         // #181: the user's INI templates (beside the OptiScaler ones) feed ReShade.ini, relimiter.ini and DisplayCommander.ini at install.
         var userIniTemplates = new UserIniTemplates(Path.Combine(settingsStore.ConfigRoot, "inis"));
+        reshade.NoAddonDefaults = new NoAddonReShadeDefaults(); // #350: manifest noAddonReShadeGames, once per game
         reshade.IniDefaults = (game, vulkan) => ReShadeGlobalSettingsApplier.InstallDefaults(settingsStore.Load(), game, userIniTemplates, vulkan);
         relimiter.IniTemplates = userIniTemplates;
         displayCommander.IniTemplates = userIniTemplates;
@@ -451,7 +452,7 @@ internal sealed class AppComposition
         parity.ComponentInfo = new ComponentInfoPresenter(new ComponentInfoCatalogue(http, upstreamManifest, renodxCatalog, lumaCatalog,
             new OptiScalerWikiCatalogue(http), renodxUnrealDatabase, renodxUnityDatabase, parity.GameLinks.Links));
         // w5/ini-presets rows
-        managedComponents.UserIni = new UserIniService(userIniTemplates, records, managedComponents.IniWriteRefusal, journal); // #181: deploys journaled
+        managedComponents.UserIni = new UserIniService(userIniTemplates, records, managedComponents.IniWriteRefusal, journal) { RunningProbe = new LinuxGameRunningProbe() }; // #181: deploys journaled; #349: write-to-all skips running games
         managedComponents.ReShadePresets = new ReShadePresetService(records, journal, managedComponents.IniWriteRefusal); // #180
         managedComponents.FolderMoveJournal = journal; // #293 install folder moves are journaled
         managedComponents.LumaSettings = new LumaSettingsService(records, journal, managedComponents.IniWriteRefusal); // #189
