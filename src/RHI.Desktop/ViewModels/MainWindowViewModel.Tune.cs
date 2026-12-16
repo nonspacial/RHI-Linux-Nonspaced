@@ -73,6 +73,7 @@ public partial class MainWindowViewModel
         OnPropertyChanged(nameof(ShowTuneButton));
         OnPropertyChanged(nameof(SelectedGameTuned));
         OnPropertyChanged(nameof(TuneButtonText));
+        OnPropertyChanged(nameof(TuneHeaderText)); // #334
         OnPropertyChanged(nameof(TuneButtonTip));
         OnPropertyChanged(nameof(CanTune));
     }

@@ -62,6 +62,7 @@ public sealed partial class SettingsDialogViewModel : ObservableObject
         showMotdOnStartup = settings.ShowMotdOnStartup;
         showHdrLaunchButton = settings.ShowHdrLaunchButton; // #312
         showResLaunchButton = settings.ShowResLaunchButton;
+        minimiseWhileGameRuns = settings.MinimiseWhileGameRuns; // #336
         lastSection = SettingsSections.Restore(settings.SettingsLastSection); // #296
         tabbed = settings.SettingsTabbed;
         DefaultDlss = Choice(shell.Dlss.DlssSrVersions, settings.DefaultDlssVersion);
@@ -101,7 +102,7 @@ public sealed partial class SettingsDialogViewModel : ObservableObject
         nameof(SelectedLanguage), nameof(ReShadeChannel), nameof(ManageIni), nameof(ScreenshotPath), nameof(PerGameScreenshots),
         nameof(AddonWatchFolder), nameof(CacheAllShaders), nameof(VerboseLogging), nameof(AutoUpdateComponents), nameof(DeferUpdatesWhileGaming),
         nameof(AddonWatcherEnabled), nameof(ViewMode), nameof(TrayIconEnabled), nameof(CloseToTray), nameof(ShowMotdOnStartup),
-        nameof(ShowHdrLaunchButton), nameof(ShowResLaunchButton), nameof(Tabbed),
+        nameof(ShowHdrLaunchButton), nameof(ShowResLaunchButton), nameof(Tabbed), nameof(MinimiseWhileGameRuns),
     ];
 
     private Action<Action>? _schedule;
@@ -161,6 +162,8 @@ public sealed partial class SettingsDialogViewModel : ObservableObject
     /// <summary>#312 (upstream 2.9.3): Display &amp; HDR › the HDR and Resolution rows on game pages, Show or Hide.</summary>
     [ObservableProperty] private bool showHdrLaunchButton;
     [ObservableProperty] private bool showResLaunchButton;
+    /// <summary>#336 (upstream 2.9.6.3): Launch &amp; presets › When a game starts › Minimise while a game runs.</summary>
+    [ObservableProperty] private bool minimiseWhileGameRuns;
 
     /// <summary>Settings is closing: a pending change is saved, and the section in view is remembered when it changed.</summary>
     public void Closing(string? sectionInView)
@@ -303,12 +306,14 @@ public sealed partial class SettingsDialogViewModel : ObservableObject
             ShowMotdOnStartup = ShowMotdOnStartup,
             ShowHdrLaunchButton = ShowHdrLaunchButton, // #312
             ShowResLaunchButton = ShowResLaunchButton,
+            MinimiseWhileGameRuns = MinimiseWhileGameRuns, // #336
             SettingsLastSection = LastSection, // #296
             SettingsTabbed = Tabbed,
             WhatsNewNavHidden = Settings.WhatsNewNavHidden, // #309: What's New's own choices, kept as they are
             WhatsNewFontSize = Settings.WhatsNewFontSize,
             ColourTheme = _shell.Theme.ThemeId, // #301: the theme is saved as it changes; the save keeps the one in use
             CustomThemeColours = _shell.Theme.SavedCustomColours,
+            SavedThemes = RHI.Core.Services.SavedThemes.Copy(_shell.Theme.Saved), // #332: saved as they change; kept as in use
             GlobalFpsLimit = Settings.GlobalFpsLimit, // #310: the view's FPS Limit row writes its value over this
             GlobalBackgroundFpsLimit = Settings.GlobalBackgroundFpsLimit, // #373: the view's background FPS row writes over this
             DisplayLayoutDefault = Settings.DisplayLayoutDefault, // #372: the view's Display layout row writes over this
@@ -319,6 +324,7 @@ public sealed partial class SettingsDialogViewModel : ObservableObject
             UiScale = _shell.UiScale,
             TopBarScale = _shell.TopBarScale,
             GameListScale = _shell.GameListScale,
+            SectionScales = _shell.SectionScalesSaved, // #332: Ctrl + mouse wheel's part sizes, saved as they change; kept as in use
             // w14/layouts-b rows (#305 #307 #308): Spotlight's sizes and places are saved as they change, kept as in use; the
             // achievements and controller switches are the Achievements and General rows' (hosted rows write over these).
             SpotlightHeroHeight = _shell.SpotlightSettings.SpotlightHeroHeight,
@@ -416,6 +422,7 @@ public sealed partial class SettingsDialogViewModel : ObservableObject
         ShowMotdOnStartup = defaults.ShowMotdOnStartup;
         ShowHdrLaunchButton = defaults.ShowHdrLaunchButton; // #312
         ShowResLaunchButton = defaults.ShowResLaunchButton;
+        MinimiseWhileGameRuns = defaults.MinimiseWhileGameRuns; // #336
         CacheAllShaders = defaults.CacheAllShaders;
         VerboseLogging = defaults.VerboseLogging;
         AutoUpdateComponents = defaults.AutoUpdateComponents;

@@ -2569,6 +2569,7 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
         OnPropertyChanged(nameof(PatchTargetStatusText));
         OnPropertyChanged(nameof(SelectedLaunchExecutable));
         OnPropertyChanged(nameof(SelectedInstallPath));
+        RefreshFolderSize(); // w15/settings-ui-rest (#334): the header's game folder size
         OnPropertyChanged(nameof(SelectedPrefix));
         OnPropertyChanged(nameof(SelectedExecutable));
         OnPropertyChanged(nameof(SelectedBinaryDirectory));

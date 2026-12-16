@@ -339,7 +339,9 @@ public sealed partial class TuneDesktopTests : IDisposable
         // Classic+: both are docked right in the title's DockPanel, so the one declared first is rightmost (after the ⚙)
         Assert.True(axaml.IndexOf("x:Name=\"TuneButton\"", StringComparison.Ordinal) < axaml.IndexOf("x:Name=\"GameSettingsButton\"", StringComparison.Ordinal));
         Assert.True(axaml.IndexOf("x:Name=\"TabsGameSettings\"", StringComparison.Ordinal) < axaml.IndexOf("x:Name=\"TabsTune\"", StringComparison.Ordinal));
-        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(axaml, "AutomationProperties.Name=\"\\{Binding TuneButtonText\\}\" Click=\"Tune_Click\"").Count);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(axaml, "AutomationProperties.Name=\"\\{Binding TuneButtonText\\}\" Click=\"Tune_Click\""));
+        // w15/settings-ui-rest (#334, upstream 2.9.6.10): the Tabs / Spotlight header's button reads "Tune game" until the game is tuned.
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(axaml, "AutomationProperties.Name=\"\\{Binding TuneHeaderText\\}\" Click=\"Tune_Click\""));
         Assert.True(axaml.IndexOf("<views:HsfRow/>", StringComparison.Ordinal) < axaml.IndexOf("<views:CustomDllsRow/>", StringComparison.Ordinal));
     }
 }

@@ -21,7 +21,9 @@ public sealed partial class ThemeColourRow(string key, string label, bool isStat
 /// Custom, applied live (no restart) and saved at once, as upstream; Custom edits nine colours (the first time it starts
 /// from the theme that was showing), warns when text would be hard to read (contrast under 4.5:1 against the background
 /// or the panels), starts from a built-in theme, resets to the default colours, and shares or imports an
-/// <c>RHI-THEME:</c> code (upstream's format). UI thread only.
+/// <c>RHI-THEME:</c> code (upstream's format). #332 (upstream 2.9.6.3 <c>SettingsHandler.ThemeSaved</c>): Save theme… keeps
+/// Custom's colours under a name, imported codes are saved too, and saved themes are listed in the Theme list after the
+/// built-in ones (showing by name while Custom has exactly their colours) and in Start from a theme…. UI thread only.
 /// </summary>
 public sealed partial class ThemeSettingsPresenter : ObservableObject
 {
@@ -47,11 +49,17 @@ public sealed partial class ThemeSettingsPresenter : ObservableObject
         Load();
     }
 
-    /// <summary>The theme list: the built-in themes in upstream's order, then Custom.</summary>
-    public IReadOnlyList<string> ThemeNames { get; } = ThemePresets.All.Select(p => Label(p.Id)).Append(Label(ThemePresets.CustomId)).ToList();
+    /// <summary>The theme list: the built-in themes in upstream's order, then the saved themes, then Custom (upstream).</summary>
+    public IReadOnlyList<string> ThemeNames => ThemePresets.All.Select(p => Label(p.Id)).Concat(Saved.Select(t => t.Name)).Append(Label(ThemePresets.CustomId)).ToList();
 
     /// <summary>The built-in themes Custom can start from.</summary>
     public IReadOnlyList<string> PresetNames { get; } = ThemePresets.All.Select(p => Label(p.Id)).ToList();
+
+    /// <summary>#332: the saved themes, in the order they were saved (the settings in use; never changed in place).</summary>
+    public IReadOnlyList<SavedTheme> Saved => _settings().SavedThemes;
+
+    /// <summary>The saved theme last picked or saved: preferred in the Theme list when two have the same colours (upstream).</summary>
+    private string? _shownSavedTheme;
 
     public ObservableCollection<ThemeColourRow> CustomColours { get; } = [];
 
@@ -104,7 +112,9 @@ public sealed partial class ThemeSettingsPresenter : ObservableObject
         try
         {
             var id = ThemeId;
-            var index = id == ThemePresets.CustomId ? ThemePresets.All.Count : IndexOf(id);
+            OnPropertyChanged(nameof(ThemeNames));
+            OnPropertyChanged(nameof(Saved));
+            var index = id == ThemePresets.CustomId ? CustomIndex() : IndexOf(id);
             SelectedThemeIndex = index < 0 ? 0 : index;
             IsCustom = id == ThemePresets.CustomId;
             ShowCustom(CustomPalette);
@@ -115,10 +125,20 @@ public sealed partial class ThemeSettingsPresenter : ObservableObject
     partial void OnSelectedThemeIndexChanged(int value)
     {
         if (_syncing || value < 0) return;
+        var savedIndex = value - ThemePresets.All.Count;
+        if (savedIndex >= 0 && savedIndex < Saved.Count)
+        {
+            UseSaved(Saved[savedIndex].Name); // #332: a saved theme's colours become Custom's
+            return;
+        }
         var custom = value >= ThemePresets.All.Count;
         var id = custom ? ThemePresets.CustomId : ThemePresets.All[value].Id;
         var previous = ThemeId;
-        if (id == previous) return;
+        if (id == previous)
+        {
+            if (custom && SelectedThemeIndex != CustomIndex()) Load(); // Custom picked while a saved theme showed: nothing changes
+            return;
+        }
         var refused = _save(s =>
         {
             // First time on Custom: start from the theme that was showing (upstream).
@@ -156,17 +176,112 @@ public sealed partial class ThemeSettingsPresenter : ObservableObject
     public bool StartFrom(int presetIndex)
         => presetIndex >= 0 && presetIndex < ThemePresets.All.Count && SaveCustom(ThemePresets.All[presetIndex].Palette);
 
+    /// <summary>#332: "Start from a theme…" › a saved theme (listed after a line, upstream).</summary>
+    public bool StartFromSaved(string name)
+        => SavedThemes.Find(Saved, name) is { } theme && SaveCustom(SavedThemes.PaletteOf(theme));
+
+    // ---- #332 saved themes ----------------------------------------------------------------------------------------
+
+    /// <summary>Save theme…'s box: the saved theme showing now, else "My theme" (or "My theme 2" when taken).</summary>
+    public string SaveThemeInitialName()
+        => FindShown(SavedCustomColours) is { } shown ? shown.Name : SavedThemes.UniqueName(Saved, Language.L("My theme"), Language.L("My theme"));
+
+    /// <summary>The note under Save theme…'s box: the saved theme a name replaces, or null.</summary>
+    public string? SaveThemeNote(string? typed)
+        => SavedThemes.Find(Saved, SavedThemes.CleanName(typed)) is { } existing ? Language.L("Replaces the colours saved as \"{0}\".", existing.Name) : null;
+
+    /// <summary>Save theme…: Custom's colours under a name (an existing one's colours are replaced). The refusal, or null.</summary>
+    public string? SaveTheme(string? typed)
+    {
+        var name = SavedThemes.CleanName(typed);
+        if (name.Length == 0) return Language.L("Type a name for the theme.");
+        var palette = CustomPalette;
+        var refused = SaveList(list => _shownSavedTheme = SavedThemes.AddOrReplace(list, name, palette).Name);
+        if (refused is null) AppLog.Warn("theme", $"Saved theme '{name}'");
+        return refused;
+    }
+
+    /// <summary>Saved themes › Use (and the Theme list): the saved theme's colours become Custom's.</summary>
+    public bool UseSaved(string name)
+    {
+        if (SavedThemes.Find(Saved, name) is not { } theme) return false;
+        _shownSavedTheme = theme.Name;
+        return SaveCustom(SavedThemes.PaletteOf(theme));
+    }
+
+    /// <summary>Saved themes › Rename. The refusal (empty, or another saved theme has the name), or null.</summary>
+    public string? RenameSaved(string oldName, string? typed)
+    {
+        var name = SavedThemes.CleanName(typed);
+        if (name.Length == 0) return Language.L("Type a name for the theme.");
+        string? taken = null;
+        var refused = SaveList(list =>
+        {
+            if (SavedThemes.Find(list, oldName) is not { } theme) return;
+            if (!SavedThemes.TryRename(list, theme, name)) { taken = Language.L("You already have a saved theme called \"{0}\".", name); return; }
+            if (string.Equals(_shownSavedTheme, oldName, StringComparison.OrdinalIgnoreCase)) _shownSavedTheme = theme.Name;
+        }, () => taken is null);
+        return taken ?? refused;
+    }
+
+    /// <summary>Saved themes › Delete: the colours showing now stay as they are (upstream). The refusal, or null.</summary>
+    public string? DeleteSaved(string name)
+    {
+        var refused = SaveList(list => list.RemoveAll(t => string.Equals(t.Name, name, StringComparison.OrdinalIgnoreCase)));
+        if (refused is null && string.Equals(_shownSavedTheme, name, StringComparison.OrdinalIgnoreCase)) _shownSavedTheme = null;
+        return refused;
+    }
+
+    /// <summary>Changes a copy of the saved list and saves it (only when <paramref name="keep"/> agrees); the refusal, or null.</summary>
+    private string? SaveList(Action<List<SavedTheme>> change, Func<bool>? keep = null)
+    {
+        var list = SavedThemes.Copy(Saved);
+        change(list);
+        if (keep is not null && !keep()) return null;
+        var refused = _save(s => s.SavedThemes = list);
+        if (refused is not null) { Status = refused; return refused; }
+        Load();
+        return null;
+    }
+
+    /// <summary>The saved theme with exactly these colours (the one last picked first), or null.</summary>
+    private SavedTheme? FindShown(string? customColours)
+    {
+        if (_shownSavedTheme is not null && SavedThemes.Find(Saved, _shownSavedTheme) is { } preferred && SavedThemes.Matches(preferred, customColours))
+            return preferred;
+        return Saved.FirstOrDefault(t => SavedThemes.Matches(t, customColours));
+    }
+
+    /// <summary>Custom's place in the Theme list: a saved theme's while Custom has exactly its colours (upstream), else Custom.</summary>
+    private int CustomIndex()
+    {
+        var shown = FindShown(SavedCustomColours);
+        var saved = Saved;
+        for (var i = 0; shown is not null && i < saved.Count; i++)
+            if (ReferenceEquals(saved[i], shown)) return ThemePresets.All.Count + i;
+        return ThemePresets.All.Count + saved.Count;
+    }
+
     /// <summary>"Reset to default": Custom's colours back to RHI's default colours.</summary>
     public bool ResetCustom() => SaveCustom(ThemePalette.Default);
 
     /// <summary>Share theme: the code for Custom's colours (upstream's <c>RHI-THEME:</c> format).</summary>
     public string ShareCode => CustomPalette.ToShareCode();
 
-    /// <summary>Import theme: a pasted code (text around it is fine) becomes Custom's colours and the theme.</summary>
-    public (bool Imported, string Message) Import(string? pasted)
+    /// <summary>
+    /// Import theme: a pasted code (text around it is fine) becomes Custom's colours and the theme; #332: and, unless
+    /// <paramref name="addToSaved"/> is off, a saved theme under the typed name ("Imported theme" when blank; a taken name
+    /// gets a number on the end).
+    /// </summary>
+    public (bool Imported, string Message) Import(string? pasted, string? name = null, bool addToSaved = true)
     {
         if (!ThemePalette.TryParseShareCode(pasted, out var palette))
             return (false, UiLocalizationService.Text("Theme.ImportNotACode"));
+        if (addToSaved)
+        {
+            var saveAs = SavedThemes.UniqueName(Saved, SavedThemes.CleanName(name) is { Length: > 0 } typed ? typed : Language.L("Imported theme"), Language.L("Imported theme"));
+            if (SaveList(list => _shownSavedTheme = SavedThemes.AddOrReplace(list, saveAs, palette).Name) is { } refusedList) return (false, refusedList);
+        }
         if (!SaveCustom(palette)) return (false, Status);
         Status = UiLocalizationService.Text("Theme.Imported");
         return (true, Status);

@@ -44,6 +44,7 @@ public partial class MainWindowViewModel
         settings.Normalize();
         _settings.ColourTheme = settings.ColourTheme;
         _settings.CustomThemeColours = settings.CustomThemeColours;
+        _settings.SavedThemes = settings.SavedThemes; // #332
         return null;
     }
 

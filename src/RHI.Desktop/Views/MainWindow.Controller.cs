@@ -34,7 +34,6 @@ public sealed partial class MainWindow
     private DispatcherTimer? _padTimer;
     private bool _padActive;
     private PadStyle _padStyle;
-    private CancellationTokenSource? _returnWatch;
     private WeakReference<Window>? _padWindow;
 
     private const int PadFastMs = 16, PadSlowMs = 250; // upstream: polled fast while RHI is active, slowly otherwise
@@ -48,14 +47,12 @@ public sealed partial class MainWindow
         Closed += (_, _) =>
         {
             _padTimer?.Stop();
-            _returnWatch?.Cancel();
             _pad?.Dispose();
             _pad = null;
         };
         DataContextChanged += (_, _) =>
         {
             if (DataContext is not MainWindowViewModel vm) return;
-            vm.GameLaunched += OnGameLaunched;
             vm.ControllerSettingChanged += UpdateControllerRunning;
         };
     }
@@ -221,9 +218,9 @@ public sealed partial class MainWindow
                 PressFocused(focused);
                 break;
             case PadAction.Back:
-                if (_panelCog is not null) CloseSpotlightCog();
-                else if (vm.Layout.PanelKey is not null) vm.Layout.ClosePanel();
-                else FocusSelectedCover();
+                // Round 1 C7 (#333): B closes the same layers as Esc, in the same order (MainWindow.NavHistory.cs CloseInPageLayer);
+                // with none open it goes back to the covers, as before.
+                if (!CloseInPageLayer()) FocusSelectedCover();
                 break;
             case PadAction.Launch:
                 if (vm.LaunchCommand.CanExecute(null)) vm.LaunchCommand.Execute(null);
@@ -361,23 +358,6 @@ public sealed partial class MainWindow
     }
 
     // ---- back to the front after a game ------------------------------------------------------------------------------
-
-    private void OnGameLaunched(DetectedGame game)
-    {
-        if (!_spotOn || _spotVm is not { } vm || !vm.SpotlightSettings.ControllerSupport) return;
-        _returnWatch?.Cancel();
-        var cancel = _returnWatch = new CancellationTokenSource();
-        _ = Task.Run(async () =>
-        {
-            if (!await GameExitWatcher.WaitForCloseAsync(() => vm.IsGameRunning(game), Task.Delay, cancel.Token)) return;
-            await Task.Delay(800, cancel.Token).ConfigureAwait(false); // let the game's window finish closing (upstream)
-            Dispatcher.UIThread.Post(() =>
-            {
-                if (cancel.IsCancellationRequested || !IsVisible || IsActive) return;
-                if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
-                Activate();
-                AppLog.Warn("controller", $"'{game.Name}' closed: asked to bring RHI to the front");
-            });
-        }, CancellationToken.None);
-    }
+    // Round 1 S2: one coordinator for every return after a game (MainWindow.MinimiseForGame.cs): Spotlight's controller asks for
+    // it there (ControllerWanted), so it never comes back while another launched game runs.
 }

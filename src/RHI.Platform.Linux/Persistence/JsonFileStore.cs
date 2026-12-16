@@ -419,6 +419,17 @@ public sealed class JsonFileStore<T> where T : class
             throw new JsonStoreUnavailableException(Path.GetFullPath(FilePath), current.QuarantinePath);
     }
 
+    /// <summary>
+    /// Writes the file only where none is (round 2 S1 / C6, <see cref="AtomicFile.PublishNew"/>): true when this call created it;
+    /// false when a file was already there, left as it was (load it).
+    /// </summary>
+    public bool TryCreate(T value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        ForgetCachedBytes();
+        return AtomicFile.PublishNew(FilePath, _serialize(value));
+    }
+
     /// <summary>Atomically replaces the file. Refused while unreadable user data is on disk.</summary>
     public void Save(T value)
     {

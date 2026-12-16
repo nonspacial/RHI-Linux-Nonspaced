@@ -88,6 +88,14 @@ public sealed class GitHubTokenSettingsService
         }
     }
 
+    /// <summary>#335: checks <paramref name="token"/> with GitHub and saves nothing (the welcome saves it into the folder chosen).</summary>
+    public async Task<GitHubTokenStatus> CheckOnlyAsync(string? token, CancellationToken cancellationToken = default)
+    {
+        var candidate = token?.Trim();
+        if (!SecretFileStore.IsWellFormed(candidate)) return new GitHubTokenStatus(GitHubTokenCheck.Malformed);
+        return await CheckAsync(candidate!, cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>Checks the saved token with GitHub.</summary>
     public async Task<GitHubTokenStatus> CheckSavedAsync(CancellationToken cancellationToken = default)
     {

@@ -94,7 +94,7 @@ public sealed partial class GitHubTokenPresenter : ObservableObject
             ? T(key) + " " + TF("Parity.GitHubTokenLimit", remaining, limit)
             : T(key);
 
-    private static string FailureText(GitHubTokenStatus status, bool saving) => status.Result switch
+    internal static string FailureText(GitHubTokenStatus status, bool saving) => status.Result switch
     {
         GitHubTokenCheck.Rejected => T(saving ? "Parity.GitHubTokenRejectedNotSaved" : "Parity.GitHubTokenSavedRejected"),
         GitHubTokenCheck.Malformed => T(saving ? "Parity.GitHubTokenMalformed" : "Parity.GitHubTokenSavedMalformed"),

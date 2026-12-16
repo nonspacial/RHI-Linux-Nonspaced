@@ -430,18 +430,22 @@
       <Setter Property="Background" Value="{DynamicResource RhiNavyPanelBrush}"/>
       <Setter Property="BorderBrush" Value="{DynamicResource RhiNavyCardBorderBrush}"/>
     </Style>
+    <!-- w15/settings-ui-rest (#334, upstream 2.9.6.5): framed like the buttons beside them, so they read as buttons. -->
     <Style Selector="Button.topNav">
-      <Setter Property="Background" Value="Transparent"/>
-      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Background" Value="{DynamicResource RhiNavyPanelBrush}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource RhiNavyCardBorderBrush}"/>
       <Setter Property="Foreground" Value="{DynamicResource RhiNavySecondaryTextBrush}"/>
       <Setter Property="FontSize" Value="14"/>
-      <Setter Property="Padding" Value="14,8"/>
+      <Setter Property="Padding" Value="14,7"/>
       <Setter Property="CornerRadius" Value="8"/>
     </Style>
     <Style Selector="Button.topNav:pointerover">
       <Setter Property="Background" Value="{DynamicResource RhiNavyNavHoverBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource RhiAccentBorderBrush}"/>
       <Setter Property="Foreground" Value="{DynamicResource RhiNavyTextBrush}"/>
     </Style>
+
     <Style Selector="Button.topNav TextBlock">
       <Setter Property="Foreground" Value="{Binding $parent[Button].Foreground}"/>
     </Style>
@@ -700,6 +704,35 @@
       <Setter Property="Padding" Value="0"/>
       <Setter Property="Foreground" Value="{DynamicResource RhiNavyLinkBrush}"/>
       <Setter Property="FontSize" Value="13"/>
+    </Style>
+    <!-- w15/settings-ui-rest (#334, upstream ApplyActionLook): Tune game and Screenshots in the size and shape of the tags above. -->
+    <Style Selector="Button.headerChip">
+      <Setter Property="Height" Value="26"/>
+      <Setter Property="MinHeight" Value="26"/>
+      <Setter Property="Padding" Value="10,0"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <!-- w15/settings-ui-rest (#335, upstream SetupWindow): the welcome's choice tiles and its footer. -->
+    <Style Selector="ToggleButton.welcomeChoice">
+      <Setter Property="Background" Value="{DynamicResource RhiNavyPanelBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource RhiNavyCardBorderBrush}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="10"/>
+    </Style>
+    <Style Selector="ToggleButton.welcomeChoice:checked">
+      <Setter Property="Background" Value="{DynamicResource RhiControlPressedBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource RhiAccentBrush}"/>
+      <Setter Property="BorderThickness" Value="1.5"/>
+    </Style>
+    <Style Selector="ToggleButton.welcomeChoice:checked /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource RhiControlPressedBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource RhiAccentBrush}"/>
+    </Style>
+    <Style Selector="Border.welcomeFooter">
+      <Setter Property="Background" Value="{DynamicResource RhiStatusBarBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource RhiBorderBrush}"/>
     </Style>
     <Style Selector="Button.tabsLink:pointerover">
       <Setter Property="Background" Value="Transparent"/>

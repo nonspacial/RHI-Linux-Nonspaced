@@ -299,6 +299,9 @@ public sealed partial class MainWindow
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, button));
     }
 
+    /// <summary>#332: a dialog content that scrolls itself once its template is applied (Settings in its scale box).</summary>
+    internal const string OwnsScrollClass = "ownsScroll";
+
     /// <summary>Caps a dialog to the main window (width − 32 px, height) and lets its content scroll vertically.</summary>
     private void FitDialogToOwner(Window dialog)
     {
@@ -311,7 +314,7 @@ public sealed partial class MainWindow
         dialog.MinHeight = Math.Min(dialog.MinHeight, maxHeight);
         if (!double.IsNaN(dialog.Height)) dialog.Height = Math.Min(dialog.Height, maxHeight);
         // Dialogs that already own a scroll region keep it (their footers stay pinned); the rest scroll as a whole.
-        if (dialog.Content is Control content and not ScrollViewer
+        if (dialog.Content is Control content and not ScrollViewer && !content.Classes.Contains(OwnsScrollClass)
             && !content.GetLogicalDescendants().Any(d => d is ScrollViewer or TabControl))
         {
             dialog.Content = null;
@@ -328,12 +331,14 @@ public sealed partial class MainWindow
     {
         if (TryShowCogInline(dialog, out var inline)) return inline; // w14/layouts-a (#304): Tabs shows a ⚙ on the page
         FitDialogToOwner(dialog);
+        DialogDismiss.Attach(dialog); // #333: mouse Back closes it (a click behind it can't: DialogDismiss says why)
         return dialog.ShowDialog(this);
     }
 
     private Task<T> ShowFittedDialogAsync<T>(Window dialog)
     {
         FitDialogToOwner(dialog);
+        DialogDismiss.Attach(dialog); // #333
         return dialog.ShowDialog<T>(this);
     }
 }

@@ -431,8 +431,10 @@
             </MenuFlyout>
           </Button.Flyout>
         </Button>
+        <!-- w15/settings-ui-rest (#334): upstream's divider and its ZeroHook / Ultra+ Mod Manager buttons are not ported (neither tool
+             runs under Wine or Proton, #368); with nothing after the divider it is left out too. -->
 
-        <TextBlock x:Name="TopBarCheckedText" Text="{Binding TopBar.CheckedText}" Classes="topChecked" VerticalAlignment="Center"
+        <TextBlock x:Name="TopBarCheckedText" views:ToolbarPanel.Collapsible="True" Text="{Binding TopBar.CheckedText}" Classes="topChecked" VerticalAlignment="Center"
                    ToolTip.Tip="{DynamicResource Top.CheckedTip}"/>
         <Button x:Name="TopBarRefresh" Classes="rhi topIcon" Content="⟳" Click="TopBarRefresh_Click"
                 ToolTip.Tip="{DynamicResource Top.RefreshTip}" AutomationProperties.Name="{DynamicResource Ui.Refresh}"/>
@@ -733,27 +735,18 @@
                display modes and (Spotlight) the achievements strip. A narrow page puts the right column under the left. -->
           <StackPanel x:Name="TabsHeader" Spacing="10" IsVisible="False">
             <views:HeaderColumnsPanel x:Name="TabsHeaderColumns" Spacing="20" LeftMinWidth="340">
+              <!-- w15/settings-ui-rest (#334, upstream 2.9.6.10 DetailLayoutHost.Header): one thing per line: the name with the star
+                   and the game's ⚙; the tags; Tune game and Screenshots (the tags' size); the path and the game folder's size; the
+                   folders; the links. Hide is in the game's right-click menu only. -->
               <StackPanel x:Name="TabsHeaderLeft" Spacing="10">
-                <DockPanel>
-                  <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                    <Button x:Name="TabsFavourite" Classes="tabsStar" Classes.on="{Binding SelectedGameIsFavourite}" Content="★"
-                            Command="{Binding ToggleFavouriteCommand}" IsEnabled="{Binding HasSelectedGame}" ToolTip.Tip="{Binding FavouriteActionTip}"/>
-                    <Button x:Name="TabsHide" Classes="rhi" Content="{Binding HideActionText}" Command="{Binding ToggleHiddenCommand}" IsEnabled="{Binding HasSelectedGame}"/>
-                    <!-- w14/layouts-b (#305, upstream 2.9.3): Spotlight's Screenshots (the side panel), beside the Game settings ⚙. -->
-                    <Button x:Name="SpotlightScreenshots" Classes="rhi" Padding="10,4" IsVisible="False" IsEnabled="{Binding HasSelectedGame}"
-                            Click="SpotlightScreenshots_Click" ToolTip.Tip="{DynamicResource Spot.Screenshots}" AutomationProperties.Name="{DynamicResource Spot.Screenshots}">
-                      <PathIcon Width="15" Height="15" Data="M3,5 H21 V19 H3 Z M5,17 L10,11 L13,14 L16,10 L19,17 Z M7,8.5 A1.5,1.5 0 1 0 7.01,8.5"/>
-                    </Button>
-                    <Button x:Name="TabsGameSettings" Classes="rhi" Content="⚙" Padding="10,4" IsVisible="{Binding ShowGameSettings}"
-                            ToolTip.Tip="{Binding GameSettingsTitle}" Click="GameSettings_Click"/>
-                    <!-- w15/tune (#347, upstream DetailLayoutHost.Header): Tune after the ⚙ in Tabs and Spotlight. -->
-                    <Button x:Name="TabsTune" Classes="rhi tune" Classes.tuned="{Binding SelectedGameTuned}" Content="{Binding TuneButtonText}" Padding="12,4"
-                            IsVisible="{Binding ShowTuneButton}" IsEnabled="{Binding CanTune}" ToolTip.Tip="{Binding TuneButtonTip}"
-                            AutomationProperties.Name="{Binding TuneButtonText}" Click="Tune_Click"/>
-                  </StackPanel>
+                <WrapPanel x:Name="TabsTitleRow" Orientation="Horizontal" ItemSpacing="12" LineSpacing="8">
                   <TextBlock x:Name="TabsTitle" Text="{Binding SelectedTitle}" FontSize="28" FontWeight="SemiBold" Foreground="{DynamicResource RhiTextBrush}"
-                             TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding SelectedTitle}" VerticalAlignment="Center"/>
-                </DockPanel>
+                             TextWrapping="Wrap" ToolTip.Tip="{Binding SelectedTitle}" VerticalAlignment="Center"/>
+                  <Button x:Name="TabsFavourite" Classes="tabsStar" Classes.on="{Binding SelectedGameIsFavourite}" Content="★" VerticalAlignment="Center"
+                          Command="{Binding ToggleFavouriteCommand}" IsEnabled="{Binding HasSelectedGame}" ToolTip.Tip="{Binding FavouriteActionTip}"/>
+                  <Button x:Name="TabsGameSettings" Classes="rhi" Content="⚙" Padding="10,4" IsVisible="{Binding ShowGameSettings}" VerticalAlignment="Center"
+                          ToolTip.Tip="{Binding GameSettingsTitle}" AutomationProperties.Name="{Binding GameSettingsTitle}" Click="GameSettings_Click"/>
+                </WrapPanel>
                 <ItemsControl x:Name="TabsTags" ItemsSource="{Binding HeaderTags}">
                   <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate><WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="6"/></ItemsPanelTemplate>
@@ -764,11 +757,25 @@
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                <!-- w15/tune (#347): Tune after the ⚙; #334: on its own line with Spotlight's Screenshots (the side panel). -->
+                <WrapPanel x:Name="TabsHeaderActions" Orientation="Horizontal" ItemSpacing="6" LineSpacing="6">
+                  <Button x:Name="TabsTune" Classes="rhi tune headerChip" Classes.tuned="{Binding SelectedGameTuned}" Content="{Binding TuneHeaderText}"
+                          IsVisible="{Binding ShowTuneButton}" IsEnabled="{Binding CanTune}" ToolTip.Tip="{Binding TuneButtonTip}"
+                          AutomationProperties.Name="{Binding TuneHeaderText}" Click="Tune_Click"/>
+                  <Button x:Name="SpotlightScreenshots" Classes="rhi headerChip" IsVisible="False" IsEnabled="{Binding HasSelectedGame}"
+                          Content="{DynamicResource Spot.Screenshots}" Click="SpotlightScreenshots_Click"/>
+                </WrapPanel>
+                <Grid x:Name="TabsPathRow" ColumnDefinitions="*,Auto" HorizontalAlignment="Left">
                   <views:MiddleEllipsisText FullText="{Binding SelectedInstallPath}" Classes="muted" WrapNonPath="False" VerticalAlignment="Center"/>
-                  <Button Grid.Column="1" Classes="rhi" Content="{DynamicResource Ui.OpenFolder}" Command="{Binding OpenGameFolderCommand}" IsEnabled="{Binding HasConfirmedPatchTarget}"/>
-                  <Button Grid.Column="2" Classes="rhi" Content="{DynamicResource Ui.OpenPrefix}" Command="{Binding OpenPrefixCommand}" IsEnabled="{Binding HasSelectedGame}"/>
+                  <TextBlock x:Name="TabsFolderSize" Grid.Column="1" Classes="muted" Text="{Binding FolderSize.Text}" ToolTip.Tip="{Binding FolderSize.Tip}"
+                             VerticalAlignment="Center"/>
                 </Grid>
+                <WrapPanel x:Name="TabsFolderLinks" Orientation="Horizontal" ItemSpacing="16" LineSpacing="4">
+                  <Button x:Name="TabsOpenGameFolder" Classes="tabsLink" Content="{l:T Hdr.OpenGameFolder}" Command="{Binding OpenGameFolderCommand}"
+                          IsEnabled="{Binding HasConfirmedPatchTarget}"/>
+                  <Button x:Name="TabsOpenPrefix" Classes="tabsLink" Content="{DynamicResource Ui.OpenPrefix}" Command="{Binding OpenPrefixCommand}"
+                          IsEnabled="{Binding HasSelectedGame}"/>
+                </WrapPanel>
                 <ItemsControl x:Name="TabsLinks" ItemsSource="{Binding HeaderLinks}" IsVisible="{Binding HasHeaderLinks}">
                   <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate><WrapPanel Orientation="Horizontal" ItemSpacing="14" LineSpacing="4"/></ItemsPanelTemplate>

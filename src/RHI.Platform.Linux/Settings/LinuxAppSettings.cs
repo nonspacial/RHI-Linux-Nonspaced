@@ -167,8 +167,12 @@ public sealed partial class LinuxAppSettings
     /// <summary>#343 (upstream 2.9.6.5 GameSortOrder): the game list's order, "Name" (A-Z), "LastPlayed" or "Platform".</summary>
     public string GameSortOrder { get; set; } = "Name";
     // w14/layouts-a rows
-    /// <summary>#303 (upstream 2.9.0 MainLayout): the game page layout, "Classic" (Classic+), "Tabs" or "Spotlight".</summary>
+    /// <summary>#303 (upstream 2.9.0 MainLayout): the game page layout, "Classic" (Classic+), "Tabs" or "Spotlight". New installs start in
+    /// Tabs (#334): the welcome writes it, and a first run without the welcome sets it (NewInstallLayout).</summary>
     public string MainLayout { get; set; } = "Classic";
+
+    /// <summary>#334 (upstream 2.9.6.6): the layout a new install starts in.</summary>
+    public const string NewInstallLayout = "Tabs";
     /// <summary>#304 (upstream DetailSelectedTab): the Tabs layout's tab, remembered ("" = Overview).</summary>
     public string DetailSelectedTab { get; set; } = "";
     /// <summary>#306 (upstream 2.9.0 UiScale): the interface size in percent, 50–200 (100 = normal).</summary>
@@ -304,6 +308,7 @@ public sealed partial class LinuxAppSettings
         SpotlightHeroHeight = double.IsFinite(SpotlightHeroHeight) && SpotlightHeroHeight > 0 ? Math.Clamp(Math.Round(SpotlightHeroHeight), 200, 900) : 0; // #305
         SpotlightCoverScale = double.IsFinite(SpotlightCoverScale) && SpotlightCoverScale > 0 ? Math.Clamp(Math.Round(SpotlightCoverScale, 3), 0.6, 2.0) : 1.0;
         NormalizeSpotlight(); // w15/spotlight (#337–#340), LinuxAppSettings.Spotlight.cs
+        NormalizeSettingsUiRest(); // w15/settings-ui-rest (#332, #336), LinuxAppSettings.SettingsUiRest.cs
         return this;
     }
 
@@ -398,6 +403,17 @@ public sealed class LinuxSettingsStore
         ArgumentNullException.ThrowIfNull(settings);
         settings.Normalize();
         _file.Save(settings);
+    }
+
+    /// <summary>
+    /// Round 2 (S1 / C6): a new install's settings, written only where no settings file is, in one step. True when these were
+    /// written; false when settings were already there (another RHI's, an existing user's): they are kept as they are.
+    /// </summary>
+    public bool TryInitialize(LinuxAppSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        settings.Normalize();
+        return _file.TryCreate(settings);
     }
 
     /// <summary>

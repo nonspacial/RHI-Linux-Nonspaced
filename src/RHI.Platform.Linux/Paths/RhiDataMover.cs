@@ -223,8 +223,7 @@ public sealed class RhiDataMover
 
         {
             var temp = Marker + ".tmp";
-            File.WriteAllText(temp, "RHI self-contained mode: RHI keeps all of its data in the Data folder beside it.\n"
-                + "Switch in Settings › Tools & Maintenance › Data location to go back to the user folders.\n");
+            File.WriteAllText(temp, RhiDataLocation.MarkerText);
             File.Move(temp, Marker, overwrite: true);
         }
         else File.Delete(Marker);

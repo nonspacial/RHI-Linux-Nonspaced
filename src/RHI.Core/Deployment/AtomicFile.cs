@@ -129,6 +129,108 @@ public static class AtomicFile
     public static void WriteNew(string path, ReadOnlySpan<byte> bytes, UnixFileMode? mode = null)
         => WriteNew(path, bytes, mode, null);
 
+    /// <summary>
+    /// w15/settings-ui-rest round 2 (S1 / C6): publishes a complete file at <paramref name="path"/> only while nothing is there, in one
+    /// step: the bytes go to a temp file beside it (fsynced and verified), which is then hard-linked in (link(2) refuses a name that
+    /// exists), and the folder is fsynced. Nobody ever reads a half-written file and an existing one is never replaced. Round 4: where
+    /// the file system has no hard links (FAT, exFAT: a Data folder on a USB stick; FUSE) the temp file is renamed in without
+    /// replacing (renameat2 RENAME_NOREPLACE), and where that isn't there either, renamed in after a look for the name: callers hold
+    /// the first-run lock (<c>FirstRunLock</c>), so no other first-run writer comes between. True when this call published it;
+    /// false when a file was already there (left byte for byte as it was).
+    /// </summary>
+    public static bool PublishNew(string path, ReadOnlySpan<byte> bytes, UnixFileMode? mode = null)
+    {
+        RemovalDryRun.ThrowIfActive("a file write");
+        var target = Path.GetFullPath(path);
+        var directory = Path.GetDirectoryName(target) ?? throw new IOException(NoFolderPrefix + target);
+        CreateDirectoryDurable(directory);
+        if (File.Exists(target) || Directory.Exists(target)) return false;
+        var temp = TempPathFor(target);
+        WriteNew(temp, bytes, mode);
+        try
+        {
+            var simulated = Simulated.Value;
+            var linked = simulated?.NoHardLinks == true ? null : Link(temp, target);
+            if (linked is null) // no hard links here: the whole file renamed in, never replacing
+            {
+                linked = simulated?.NoRenameNoReplace == true ? null : RenameNoReplace(temp, target);
+                if (linked is null) // no renameat2 either: a look, then rename(2), under the caller's first-run lock
+                {
+                    if (File.Exists(target) || Directory.Exists(target)) return false;
+                    try { File.Move(temp, target); }
+                    catch (IOException) when (File.Exists(target)) { return false; }
+                    linked = true;
+                }
+            }
+            if (linked == false) return false;
+            FsyncDirectory(directory);
+            return true;
+        }
+        finally
+        {
+            try { File.Delete(temp); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
+    private sealed record Simulation(bool NoHardLinks, bool NoRenameNoReplace);
+
+    private static readonly AsyncLocal<Simulation?> Simulated = new();
+
+    /// <summary>Test seam: <see cref="PublishNew"/> as on a file system without hard links (and without renameat2), for this flow.</summary>
+    internal static IDisposable SimulateForTesting(bool noHardLinks, bool noRenameNoReplace)
+    {
+        var before = Simulated.Value;
+        Simulated.Value = new Simulation(noHardLinks, noRenameNoReplace);
+        return new Undo(() => Simulated.Value = before);
+    }
+
+    private sealed class Undo(Action undo) : IDisposable
+    {
+        public void Dispose() => undo();
+    }
+
+    /// <summary>renameat2(RENAME_NOREPLACE): true renamed in, false the name exists, null not there (kernel, file system or C library).</summary>
+    private static bool? RenameNoReplace(string from, string to)
+    {
+        const int AT_FDCWD = -100, RENAME_NOREPLACE = 1, EEXIST = 17, EINVAL = 22, ENOSYS = 38, EOPNOTSUPP = 95;
+        int result;
+        try { result = Libc.renameat2(AT_FDCWD, from, AT_FDCWD, to, RENAME_NOREPLACE); }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
+        {
+            try { result = Glibc.renameat2(AT_FDCWD, from, AT_FDCWD, to, RENAME_NOREPLACE); }
+            catch (Exception inner) when (inner is DllNotFoundException or EntryPointNotFoundException) { return null; }
+        }
+        if (result == 0) return true;
+        var errno = Marshal.GetLastPInvokeError();
+        return errno switch
+        {
+            EEXIST => false,
+            EINVAL or ENOSYS or EOPNOTSUPP => null,
+            _ => throw new IOException($"Could not publish {to} (errno {errno})"),
+        };
+    }
+
+    /// <summary>link(2): true linked, false the name exists, null this file system (or C library) has no hard links.</summary>
+    private static bool? Link(string from, string to)
+    {
+        const int EEXIST = 17, EPERM = 1, EOPNOTSUPP = 95, EMLINK = 31;
+        int result;
+        try { result = Libc.link(from, to); }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
+        {
+            try { result = Glibc.link(from, to); }
+            catch (Exception inner) when (inner is DllNotFoundException or EntryPointNotFoundException) { return null; }
+        }
+        if (result == 0) return true;
+        var errno = Marshal.GetLastPInvokeError();
+        return errno switch
+        {
+            EEXIST => false,
+            EPERM or EOPNOTSUPP or EMLINK => null,
+            _ => throw new IOException($"Could not publish {to} (errno {errno})"),
+        };
+    }
+
     /// <param name="wrapOutput">Test seam: wraps the file stream (e.g. to fail mid-write like a full disk).</param>
     internal static void WriteNew(string path, ReadOnlySpan<byte> bytes, UnixFileMode? mode, Func<Stream, Stream>? wrapOutput)
     {
@@ -737,6 +839,13 @@ public static class AtomicFile
 
         [DllImport("libc", SetLastError = true)]
         public static extern int rename([MarshalAs(UnmanagedType.LPUTF8Str)] string from, [MarshalAs(UnmanagedType.LPUTF8Str)] string to);
+
+        [DllImport("libc", SetLastError = true)]
+        public static extern int renameat2(int oldDirectory, [MarshalAs(UnmanagedType.LPUTF8Str)] string from, int newDirectory,
+            [MarshalAs(UnmanagedType.LPUTF8Str)] string to, uint flags);
+
+        [DllImport("libc", SetLastError = true)]
+        public static extern int link([MarshalAs(UnmanagedType.LPUTF8Str)] string from, [MarshalAs(UnmanagedType.LPUTF8Str)] string to);
     }
 
     private static class Glibc
@@ -755,6 +864,13 @@ public static class AtomicFile
 
         [DllImport("libc.so.6", SetLastError = true)]
         public static extern int rename([MarshalAs(UnmanagedType.LPUTF8Str)] string from, [MarshalAs(UnmanagedType.LPUTF8Str)] string to);
+
+        [DllImport("libc.so.6", SetLastError = true)]
+        public static extern int renameat2(int oldDirectory, [MarshalAs(UnmanagedType.LPUTF8Str)] string from, int newDirectory,
+            [MarshalAs(UnmanagedType.LPUTF8Str)] string to, uint flags);
+
+        [DllImport("libc.so.6", SetLastError = true)]
+        public static extern int link([MarshalAs(UnmanagedType.LPUTF8Str)] string from, [MarshalAs(UnmanagedType.LPUTF8Str)] string to);
     }
 }
 

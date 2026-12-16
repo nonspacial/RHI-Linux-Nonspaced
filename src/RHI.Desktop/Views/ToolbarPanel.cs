@@ -131,6 +131,8 @@ public sealed class ToolbarPanel : Panel
         public required Control[] Absent;
         public required Control[] LeadingOverflows;
         public required double[] LeadingOverflowWidths;
+        /// <summary>#334: the right group's collapsible texts (the last-checked time), with the spacing before each.</summary>
+        public required double CollapsibleItemsWidth;
     }
 
     private Estimates Estimate()
@@ -139,19 +141,21 @@ public sealed class ToolbarPanel : Panel
         var leading = new List<Control>();
         var trailing = new List<Control>();
         var absent = new List<Control>();
+        var collapsibleItems = new List<Control>(); // #334: a text on the right that goes first (never into the menu)
         Control? overflow = null;
         foreach (var c in Children)
         {
             switch (GetSlot(c))
             {
                 case ToolbarSlot.Item when GetIsAbsent(c): absent.Add(c); break;
+                case ToolbarSlot.Item when GetCollapsible(c): collapsibleItems.Add(c); break;
                 case ToolbarSlot.Item: items.Add(c); break;
                 case ToolbarSlot.Leading: leading.Add(c); break;
                 case ToolbarSlot.Trailing: trailing.Add(c); break;
                 case ToolbarSlot.Overflow: overflow ??= c; break;
             }
         }
-        var collapsible = leading.SelectMany(c => c.GetVisualDescendants().OfType<Control>().Prepend(c)).Where(GetCollapsible).ToArray();
+        var collapsible = leading.SelectMany(c => c.GetVisualDescendants().OfType<Control>().Prepend(c)).Where(GetCollapsible).Concat(collapsibleItems).ToArray();
         var leadingOverflows = leading.Where(GetOverflows).ToArray();
         var owned = new HashSet<Control>(items.Concat(absent).Concat(leadingOverflows));
         if (overflow is not null) owned.Add(overflow);
@@ -186,7 +190,8 @@ public sealed class ToolbarPanel : Panel
             Collapsible = collapsible,
             Absent = absent.ToArray(),
             LeadingOverflows = leadingOverflows,
-            LeadingOverflowWidths = leadingOverflows.Select(compactLeading.Estimate).ToArray()
+            LeadingOverflowWidths = leadingOverflows.Select(compactLeading.Estimate).ToArray(),
+            CollapsibleItemsWidth = collapsibleItems.Select(full.Estimate).Where(w => w > 0).Sum(w => w + Spacing)
         };
     }
 
@@ -209,19 +214,24 @@ public sealed class ToolbarPanel : Panel
             double allItems = 0;
             foreach (var w in e.ItemWidths) allItems += w;
             allItems += Spacing * Math.Max(0, e.ItemWidths.Length - 1);
-            if (allItems <= RightBudget(e.LeadingFull))
+            if (allItems + e.CollapsibleItemsWidth <= RightBudget(e.LeadingFull))
             {
                 Apply(e, e.Items.Length, compact: false, e.LeadingOverflows.Length);
             }
             else
             {
-                var kept = ToolbarOverflow.VisibleCount(e.ItemWidths, e.Separators, Spacing, RightBudget(e.LeadingCompact), e.OverflowWidth);
-                // Every item gone and still too wide (a narrow window at a large size): the leading group's overflowable
-                // children follow them into the menu, from the right end, so nothing overlaps the '…' and Settings.
-                var leadingKept = kept > 0 || e.Items.Length == 0 && e.Overflow is null
-                    ? e.LeadingOverflows.Length
-                    : ToolbarOverflow.LeadingKept(e.LeadingCompact, e.LeadingOverflowWidths, LeadingSpacing, RightBudget(0) - e.OverflowWidth);
-                Apply(e, kept, compact: true, leadingKept);
+                // w15/settings-ui-rest (#334, upstream 2.9.6.5 ChromeFit): the collapsible texts go first (the last-checked time,
+                // the subtitle), then the leading group's links move into the '…' menu from the right end, and only then the
+                // items on the right.
+                var leadingKept = ToolbarOverflow.LeadingKeptBeforeItems(e.LeadingCompact, e.LeadingOverflowWidths, LeadingSpacing,
+                    allItems, Spacing, e.Overflow is null ? double.PositiveInfinity : e.OverflowWidth, RightBudget);
+                if (leadingKept is { } linksKept) Apply(e, e.Items.Length, compact: true, linksKept);
+                else
+                {
+                    var leadingWidth = ToolbarOverflow.LeadingWidthKeeping(e.LeadingCompact, e.LeadingOverflowWidths, LeadingSpacing, 0);
+                    var kept = ToolbarOverflow.VisibleCount(e.ItemWidths, e.Separators, Spacing, RightBudget(leadingWidth), e.OverflowWidth);
+                    Apply(e, kept, compact: true, 0);
+                }
             }
         }
 

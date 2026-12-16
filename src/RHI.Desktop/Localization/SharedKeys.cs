@@ -9,6 +9,8 @@ internal static class SharedKeys
 {
     internal static readonly (string Key, string Upstream)[] Rows =
     [
+        // w15/settings-ui-rest (#334): the Tabs / Spotlight header's folder link.
+        ("Hdr.OpenGameFolder", "Open game folder"),
         // w15/extras-fg (#361–#365): upstream 2.9.5–2.9.6.10's Extras text.
         ("Extras.RemoveFirst", "Remove {0} first"),
         ("Notice.AntiCheatTitle", "Anti-cheat game"),

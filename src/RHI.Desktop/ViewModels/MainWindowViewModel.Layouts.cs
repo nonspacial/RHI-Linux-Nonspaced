@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.Input;
 using RHI.Core.Models;
+using RHI.Core.Services;
 using RHI.Desktop.Localization;
 using RHI.Platform.Linux.Paths;
 using RHI.Platform.Linux.Settings;
@@ -21,6 +22,7 @@ public partial class MainWindowViewModel
     private GameLayoutPresenter WithManagementFollow(GameLayoutPresenter layout)
     {
         layout.Changed += () => OnPropertyChanged(nameof(ShowResetInstallFolder)); // the tiles leave it out for a game added by hand
+        layout.Changed += RefreshFolderSize; // #334: the header's folder size shows in Tabs and Spotlight only
         return layout;
     }
 
@@ -46,6 +48,7 @@ public partial class MainWindowViewModel
         _settings.UiScale = settings.UiScale;
         _settings.TopBarScale = settings.TopBarScale;
         _settings.GameListScale = settings.GameListScale;
+        _settings.SectionScales = settings.SectionScales; // #332
         // w14/layouts-b (#305, #307, #308): Spotlight's own fields, saved the same way.
         _settings.SpotlightHeroHeight = settings.SpotlightHeroHeight;
         _settings.SpotlightCoverScale = settings.SpotlightCoverScale;
@@ -82,7 +85,74 @@ public partial class MainWindowViewModel
         var next = InterfaceSize.Next(_settings.UiScale, larger);
         if (next == _settings.UiScale) return;
         if (SetUiScale(next) is { } refused) { StatusText = refused; return; }
-        StatusText = TF("Size.Status", next);
+        StatusText = Language.L("{0} size: {1}%", Language.L("Interface"), next); // upstream 2.9.6.10 SetInterfaceSize
+    }
+
+    // ---- #332 the size of each part (upstream 2.9.6.10 MainWindow.SectionScales) ------------------------------------
+
+    /// <summary>#336: Settings › Launch &amp; presets › When a game starts › Minimise while a game runs (the settings in use).</summary>
+    public bool MinimiseWhileGameRuns => _settings.MinimiseWhileGameRuns;
+
+    /// <summary>Every part's size as saved ("key=110;key=80").</summary>
+    public string SectionScalesSaved => _settings.SectionScales;
+
+    /// <summary>A part's size in percent (100 when it has none of its own).</summary>
+    public int PartPercent(WindowPart part)
+        => part == WindowPart.TopBar ? _settings.TopBarScale // the top bar and the game list keep their older settings (upstream)
+            : part == WindowPart.GameList ? _settings.GameListScale
+            : SectionScales.Parse(_settings.SectionScales).Percent(part.Key);
+
+    /// <summary>A part's size as a factor (1 = 100%).</summary>
+    public double PartFactor(WindowPart part) => PartPercent(part) / 100.0;
+
+    /// <summary>Sets one part's size (Ctrl + mouse wheel, Ctrl + 0); the status bar says it (upstream). The refusal, or null.</summary>
+    public string? SetPartPercent(WindowPart part, int percent)
+    {
+        percent = Math.Clamp(percent, SectionScales.Min, SectionScales.Max);
+        var refused = part == WindowPart.TopBar ? SetTopBarScale(percent)
+            : part == WindowPart.GameList ? SetGameListScale(percent)
+            : SetSize(percent, PartPercent(part), s =>
+            {
+                var sizes = SectionScales.Parse(s.SectionScales);
+                sizes.Set(part.Key, percent);
+                s.SectionScales = sizes.ToString();
+            });
+        StatusText = refused ?? Language.L("{0} size: {1}%", part.Name, percent);
+        return refused;
+    }
+
+    /// <summary>Ctrl + Shift + 0: the whole window back to 100%; the status bar says it. The refusal, or null.</summary>
+    public string? ResetInterfaceSize()
+    {
+        var refused = SetUiScale(InterfaceSize.Normal);
+        StatusText = refused ?? Language.L("{0} size: {1}%", Language.L("Interface"), InterfaceSize.Normal);
+        return refused;
+    }
+
+    /// <summary>Ctrl + mouse wheel over a part: one step (on a multiple of 5) larger or smaller.</summary>
+    public void StepPart(WindowPart part, bool larger)
+    {
+        var now = PartPercent(part);
+        var next = SectionScales.Next(now, larger);
+        if (next != now) SetPartPercent(part, next);
+    }
+
+    /// <summary>Settings › Language and appearance › Reset all sizes: every part and the whole window back to 100% (upstream).</summary>
+    public string? ResetAllSizes()
+    {
+        if (_settings.UiScale == InterfaceSize.Normal && _settings.TopBarScale == InterfaceSize.Normal && _settings.GameListScale == InterfaceSize.Normal
+            && string.IsNullOrEmpty(_settings.SectionScales)) return null;
+        var refused = SaveLayoutSettings(s =>
+        {
+            s.UiScale = s.TopBarScale = s.GameListScale = InterfaceSize.Normal;
+            s.SectionScales = "";
+        });
+        if (refused is not null) return refused;
+        OnPropertyChanged(nameof(UiScale));
+        OnPropertyChanged(nameof(TopBarScale));
+        OnPropertyChanged(nameof(GameListScale));
+        SizesChanged?.Invoke();
+        return null;
     }
 
     private string? SetSize(int percent, int current, Action<LinuxAppSettings> change)

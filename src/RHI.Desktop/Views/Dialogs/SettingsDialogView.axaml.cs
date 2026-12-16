@@ -52,9 +52,55 @@ public sealed partial class SettingsDialogView : UserControl
     private readonly List<(Visual Target, Control Adorner)> _flashes = [];
     private DispatcherTimer? _flashTimer;
 
+    // #333 (upstream 2.9.6.6): Back / Forward through the sections jumped to (the mouse's Back / Forward buttons, Alt + Left / Right);
+    // Back past the first one closes Settings, as upstream's Back goes from the Settings page to the games.
+    private readonly NavigationHistory<string> _sectionHistory = new();
+
+    /// <summary>The section showing (tests, the controller).</summary>
+    internal string? CurrentSection => _current;
+
+    /// <summary>One section back or forward; false when there is none.</summary>
+    internal bool StepSection(bool back)
+    {
+        var target = _sectionHistory.Step(back, key => _sections.Any(s => s.Key == key), (entry, current) => entry != current);
+        if (target is null) return false;
+        ClearSearch();
+        ShowSection(target, scroll: true);
+        return true;
+    }
+
+    private void SectionHistory_PointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        var props = e.GetCurrentPoint(this).Properties;
+        if (props.IsXButton1Pressed && StepSection(back: true)) e.Handled = true; // none left: DialogDismiss closes Settings
+        else if (props.IsXButton2Pressed) { StepSection(back: false); e.Handled = true; }
+    }
+
+    private void SectionHistory_KeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.KeyModifiers != KeyModifiers.Alt || e.Key is not (Key.Left or Key.Right)) return;
+        e.Handled = true;
+        var back = e.Key == Key.Left;
+        if (!StepSection(back) && back && TopLevel.GetTopLevel(this) is Window settings) settings.Close();
+    }
+
     public SettingsDialogView()
     {
         AvaloniaXamlLoader.Load(this);
+        TopLevel? historyTop = null;
+        AttachedToVisualTree += (_, _) =>
+        {
+            if (TopLevel.GetTopLevel(this) is not { } top) return;
+            historyTop = top;
+            top.AddHandler(PointerPressedEvent, SectionHistory_PointerPressed, RoutingStrategies.Tunnel, handledEventsToo: true);
+            top.AddHandler(KeyDownEvent, SectionHistory_KeyDown, RoutingStrategies.Tunnel);
+        };
+        DetachedFromVisualTree += (_, _) =>
+        {
+            historyTop?.RemoveHandler(PointerPressedEvent, SectionHistory_PointerPressed);
+            historyTop?.RemoveHandler(KeyDownEvent, SectionHistory_KeyDown);
+            historyTop = null;
+        };
         DataContextChanged += (_, _) =>
         {
             if (!_composed && DataContext is SettingsDialogViewModel model) Compose(model);
@@ -83,6 +129,25 @@ public sealed partial class SettingsDialogView : UserControl
     }
 
     private static string T(string key) => UiLocalizationService.Text(key);
+
+    /// <summary>#332 (upstream 2.9.6.10 AddSectionSizesHelp): what Ctrl + mouse wheel does, and the button that puts every size back.</summary>
+    internal static Control SectionSizesHelp(MainWindowViewModel vm)
+    {
+        var panel = new StackPanel { Spacing = 8 };
+        panel.Children.Add(new TextBlock
+        {
+            Text = Language.L("Hold Ctrl and turn the mouse wheel over any part of RHI (games list, game page, slide-out panel, cards, top bar, bottom bar, Settings) to size just that part. Ctrl + 0 puts the part under the mouse back to 100%. Ctrl + Shift + wheel sizes everything."),
+            TextWrapping = TextWrapping.Wrap, Classes = { "muted" }, Name = "SectionSizesHelp",
+        });
+        var reset = new Button { Classes = { "rhi" }, Content = Language.L("Reset all sizes"), Name = "ResetAllSizes", HorizontalAlignment = HorizontalAlignment.Left };
+        ToolTip.SetTip(reset, Language.L("Puts the interface size and the size of every part of RHI back to 100%."));
+        reset.Click += (_, _) =>
+        {
+            if (vm.ResetAllSizes() is { } refused) vm.StatusText = refused;
+        };
+        panel.Children.Add(reset);
+        return panel;
+    }
 
     private void Compose(SettingsDialogViewModel model)
     {
@@ -286,6 +351,7 @@ public sealed partial class SettingsDialogView : UserControl
                 SettingsLayout.Row(T("Size.Interface"), SizeChoice("UiScale", nameof(vm.UiScale), () => vm.UiScale, vm.SetUiScale), tip: T("Size.InterfaceTip")),
                 SettingsLayout.Row(T("Size.TopBar"), SizeChoice("TopBarScale", nameof(vm.TopBarScale), () => vm.TopBarScale, vm.SetTopBarScale), tip: T("Size.TopBarTip")),
                 SettingsLayout.Row(T("Size.GameList"), SizeChoice("GameListScale", nameof(vm.GameListScale), () => vm.GameListScale, vm.SetGameListScale), tip: T("Size.GameListTip")),
+                SettingsLayout.Block(SectionSizesHelp(vm)), // #332 (upstream 2.9.6.10 AddSectionSizesHelp): Ctrl + wheel's help, Reset all sizes
             ]));
 
         // ── Accounts & Data ── (upstream: Accounts and mod data — GitHub token | Nexus Mods; Artwork)
@@ -378,6 +444,14 @@ public sealed partial class SettingsDialogView : UserControl
                     nameof(model.ShowResLaunchButton), "ShowResLaunchButton"), tip: T("Set.ResButtonTip")),
                 // w15/driver-displays (#372, upstream 2.9.6.4): Display layout, with Save current layout
                 SettingsLayout.Row(T("Dd.DisplayLayout"), layoutRow.Control, T("Dd.DisplayLayoutHelp"), T("Dd.LayoutDefaultTip")),
+            ],
+            [
+                // w15/settings-ui-rest (#336, upstream 2.9.6.3 SettingsHandler.MinimiseForGame): the right column, "RHI's window".
+                SettingsLayout.SubHeading(Language.L("RHI's window")),
+                SettingsLayout.Row(Language.L("Minimise while a game runs"),
+                    SettingsLayout.OnOff(() => model.MinimiseWhileGameRuns, v => model.MinimiseWhileGameRuns = v, model, nameof(model.MinimiseWhileGameRuns), "MinimiseWhileGameRuns"),
+                    MinimiseForGame.CanMinimise(Environment.GetEnvironmentVariable) ? null : T("Win.MinimiseGamescope"),
+                    Language.L("RHI minimises when you launch a game from it, and comes back as it was (normal or maximised) when the game closes.\nIf you bring RHI back or close it to the tray while the game runs, it's left as you put it.")),
             ]));
         // w14/display-modes (#311): Display modes, after When a game starts (upstream 2.9.6.4 moved it here from Display).
         cards[SettingsSections.Launch].Add(new DisplayModesSettingsCard(vm.DisplayModes, () => TopLevel.GetTopLevel(this) as Window).Control);
@@ -714,6 +788,7 @@ public sealed partial class SettingsDialogView : UserControl
     {
         if (_scroll is null || _content is null) return;
         _current = Shown(SettingsSections.Restore(key));
+        _sectionHistory.Record(_current, DateTime.UtcNow); // #333: a jump to a section is a step (a step back is already the current one)
         var tabbed = _model?.Tabbed == true;
         foreach (var section in _sections) section.Panel.IsVisible = !tabbed || section.Key == _current;
         SetHighlight(_current);

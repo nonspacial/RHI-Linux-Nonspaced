@@ -170,7 +170,7 @@ public sealed class ResponsiveLayoutLogicTests
     }
 
     [Fact]
-    public void ToolbarPanel_ANarrowRow_MovesTheLeadingNavButtonsIntoTheMenu_AfterEveryItem_SoNothingOverlaps()
+    public void ToolbarPanel_ANarrowRow_MovesTheLeadingNavButtonsIntoTheMenu_BeforeTheItems_SoNothingOverlaps()
     {
         static Avalonia.Controls.Border Box(double width, RHI.Desktop.Views.ToolbarSlot slot, string name, bool overflows = false)
         {
@@ -199,11 +199,13 @@ public sealed class ResponsiveLayoutLogicTests
         }
 
         Assert.Equal(["Brand", "Mods", "Shaders", "Refresh", "Settings"], Shown(600));
-        Assert.Equal(["Brand", "Mods", "Shaders", "More", "Settings"], Shown(450)); // Refresh goes first
-        Assert.Equal(["Refresh"], panel.OverflowItems.Select(c => c.Name));
-        Assert.Equal(["Brand", "Mods", "More", "Settings"], Shown(330)); // then Shaders & Addons
-        Assert.Equal(["Shaders", "Refresh"], panel.OverflowItems.Select(c => c.Name)); // listed first in the menu
-        Assert.Equal(["Brand", "More", "Settings"], Shown(220));
+        // w15/settings-ui-rest (#334, upstream 2.9.6.5 ChromeFit): the links go into More first, from the right end, then the items.
+        Assert.Equal(["Brand", "Mods", "Refresh", "More", "Settings"], Shown(450)); // Shaders & Addons goes first
+        Assert.Equal(["Shaders"], panel.OverflowItems.Select(c => c.Name));
+        Assert.Equal(["Brand", "Refresh", "More", "Settings"], Shown(330)); // then Available Mods
+        Assert.Equal(["Mods", "Shaders"], panel.OverflowItems.Select(c => c.Name));
+        Assert.Equal(["Brand", "More", "Settings"], Shown(220)); // and only then the items
+        Assert.Equal(["Mods", "Shaders", "Refresh"], panel.OverflowItems.Select(c => c.Name)); // the links listed first in the menu
         Assert.Equal(["Brand", "Mods", "Shaders", "Refresh", "Settings"], Shown(600)); // and back
         Assert.Empty(panel.OverflowItems);
     }

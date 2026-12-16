@@ -74,6 +74,30 @@ Not on `main` yet: wave 15 (upstream RHI 2.9.5 to 2.9.6.10).
   game from scratch (its store, engine, graphics API, DLSS files, its components against the disk) and leaves its
   settings and your other games alone. rhi-cli: `refresh "<game>" --full`.
 
+### Look, sizes and navigation
+
+- **Welcome on one page** (#335, upstream 2.9.5–2.9.6.6): a new install starts with the language, how RHI handles
+  ReShade, where it keeps its data (your user folders or a Data folder beside RHI), an optional GitHub token (with a
+  link to make one) and Get started, or **Restore from a backup** from another PC. New installs start in the **Tabs**
+  layout (#334).
+- **Saved themes** (#332, upstream 2.9.6.3): **Save theme...** keeps Custom's colours under a name; imported theme
+  codes are saved too. Saved themes come after the built-in ones in the Theme list and in Start from a theme...;
+  **Saved themes** under the buttons lets you use, rename or delete each one.
+- **Size each part of RHI** (#332, upstream 2.9.6.10): hold **Ctrl** and turn the mouse wheel over the games list, the
+  game page, Spotlight's panel or a card, the top bar, the bottom bar or Settings to size only that part; **Ctrl + 0**
+  puts it back to 100%, **Ctrl + Shift + wheel** sizes everything. **Reset all sizes** is in Language and appearance.
+- **Back and Forward** (#333, upstream 2.9.6.6): the mouse's Back / Forward buttons and Alt + Left / Right move
+  through games, Tabs tabs, Spotlight panels and Settings sections. **Esc** closes a ⚙ on the page, then Spotlight's
+  panel; Left / Right step through Spotlight's sections; mouse Back closes a dialog.
+- **Tidier game header** (#334, upstream 2.9.6.10): in Tabs and Spotlight the name, tags, Tune game / Screenshots,
+  path, folders and links each have their own line, and the game folder's size shows after its path. Hide is in the
+  game's right-click menu.
+- **Top bar** (#334, upstream 2.9.6.5): Available Mods and Shaders & Addons are framed like buttons. As the window
+  narrows, the last-checked time and the subtitle go first, then the links move into the … menu.
+- **Minimise while a game runs** (#336, upstream 2.9.6.3): Settings › Launch & presets › When a game starts. RHI
+  comes back as it was once the game closes and no game it launched still runs; under gamescope it stays as it is.
+- Fixed a component ⚙ opened by a screen reader or AT-SPI in Tabs appearing on Overview, out of view (#389).
+
 ### Spotlight
 
 - **Arrange Spotlight's page your way** (#337, upstream 2.9.6.10): the games list's ⚙ › **Edit layout**, then drag the

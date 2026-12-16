@@ -347,7 +347,7 @@ public sealed class LayoutsTests : IDisposable
 
         fx.Vm.StepUiScale(larger: true);
         Assert.Equal(105, fx.Vm.UiScale);
-        Assert.StartsWith("Interface size 105%", fx.Vm.StatusText); // a pending notice may follow
+        Assert.StartsWith("Interface size: 105%", fx.Vm.StatusText); // #332: upstream 2.9.6.10's "{0} size: {1}%"; a pending notice may follow
         Assert.Null(fx.Vm.SetTopBarScale(80));
         Assert.Null(fx.Vm.SetGameListScale(130));
         Assert.Equal(3, raised);

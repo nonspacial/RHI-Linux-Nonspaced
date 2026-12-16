@@ -1,3 +1,4 @@
+using RHI.Core.Deployment;
 using RHI.Core.Services;
 using RHI.Platform.Linux.Network;
 
@@ -26,6 +27,9 @@ public static class RhiDataLocation
     /// <summary>The four folder names, in the order <see cref="Folders"/> lists them.</summary>
     public static readonly string[] FolderNames = [ConfigFolder, DataFolder, CacheFolder, StateFolder];
 
+    /// <summary>The places of the four folders in <see cref="FolderNames"/> and <see cref="FoldersOf"/>.</summary>
+    public const int ConfigIndex = 0, DataIndex = 1, CacheIndex = 2, StateIndex = 3;
+
     private static readonly AsyncLocal<Resolved?> FlowOverride = new();
     private static readonly Lazy<Resolved> Process = new(() => Resolve(AppInstallation.Current));
 
@@ -38,6 +42,14 @@ public static class RhiDataLocation
     public static string? AppFolder => (FlowOverride.Value ?? Process.Value).AppFolder;
 
     public static RhiDataMode Mode => PortableRoot is null ? RhiDataMode.UserFolders : RhiDataMode.SelfContained;
+
+    /// <summary>
+    /// w15/settings-ui-rest round 5 (S12): the place portable.mode beside <paramref name="appFolder"/> says now, as a start resolves it.
+    /// A start compares it with the place it resolved (<see cref="Mode"/>) under the first-run lock: a welcome that finished into
+    /// another place meanwhile means a restart into that place.
+    /// </summary>
+    public static RhiDataMode ModeOnDisk(string? appFolder)
+        => ResolveFolder(appFolder).PortableRoot is null ? RhiDataMode.UserFolders : RhiDataMode.SelfContained;
 
     /// <summary>Test seam: this async flow sees <paramref name="appFolder"/> as the app's folder (self-contained when its marker is there).</summary>
     public static IDisposable UseAppFolderInThisFlow(string? appFolder)
@@ -88,4 +100,30 @@ public static class RhiDataLocation
     internal static string Current(int index) => PortableRoot is { } root ? Path.Combine(root, FolderNames[index]) : FoldersOf(RhiDataMode.UserFolders, null)[index];
 
     public static string PortableRootFor(string appFolder) => Path.Combine(appFolder, DataFolderName);
+
+    /// <summary>What portable.mode says to someone who opens it.</summary>
+    public const string MarkerText = "RHI self-contained mode: RHI keeps all of its data in the Data folder beside it.\n"
+        + "Switch in Settings › Tools & Maintenance › Data location to go back to the user folders.\n";
+
+    /// <summary>
+    /// #335 (upstream 2.9.6.6 RhiPaths.CommitFirstRunChoice): the first-run welcome's data location. Self-contained puts the marker
+    /// beside RHI (AtomicFile, with an explanation inside, as the data move writes it); the user folders take an existing marker
+    /// away. The folder is fsynced either way. RHI starts again when the choice differs from the folders this run uses (every
+    /// folder is resolved once a run). Returns the four folders (config, data, cache, state) to write to.
+    /// </summary>
+    public static IReadOnlyList<string> CommitFirstRunChoice(RhiDataMode mode, string? appFolder)
+    {
+        if (mode == RhiDataMode.SelfContained)
+        {
+            ArgumentNullException.ThrowIfNull(appFolder);
+            AtomicFile.WriteAllText(Path.Combine(appFolder, MarkerFileName), MarkerText);
+            AtomicFile.FsyncDirectory(appFolder);
+        }
+        else if (appFolder is not null && File.Exists(Path.Combine(appFolder, MarkerFileName)))
+        {
+            File.Delete(Path.Combine(appFolder, MarkerFileName));
+            AtomicFile.FsyncDirectory(appFolder);
+        }
+        return FoldersOf(mode, appFolder);
+    }
 }

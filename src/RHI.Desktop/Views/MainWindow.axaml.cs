@@ -65,6 +65,9 @@ public sealed partial class MainWindow : Window
         AvaloniaXamlLoader.Load(this);
         InitializeTopBar(); // w14/layouts-a (#303/#306): top bar, game list switch, sizes
         InitializeInlineCogs(); // w14/layouts-a (#304): a ⚙ opens under its component in Tabs
+        InitializeSectionScales(); // w15/settings-ui-rest (#332): Ctrl + mouse wheel sizes the part under the pointer
+        InitializeNavHistory(); // w15/settings-ui-rest (#333): Back / Forward, Esc out of the page's layers
+        InitializeMinimiseForGame(); // w15/settings-ui-rest (#336): Minimise while a game runs
         InitializeSpotlight(); // w14/layouts-b (#305): Spotlight's strip, banner, tiles and side panel
         InitializeController(); // w14/layouts-b (#308): a game controller in Spotlight
         // #329 S34: rhi-cli's settings set --restart starts RHI again the way Restart now does
@@ -210,6 +213,8 @@ public sealed partial class MainWindow : Window
         model.OpenDlssBatch = () => BatchDlss_Click(null, new RoutedEventArgs()); // #296: DLSS / Streamline › Batch deploy
         model.Restart = RestartIntoSettings; // #328: Language › Restart now
         // #296: upstream's Settings is a full page; here a window the size of the main window (fitted to the screen).
+        // #332: in a scale box of its own (Ctrl + mouse wheel sizes Settings, upstream's Settings part); its page scrolls itself.
+        var settingsScale = new LayoutTransformControl { Child = new ContentControl { Content = model }, Name = "SettingsScaleBox", Classes = { OwnsScrollClass } };
         var dialog = new Window
         {
             Title = model.WindowTitle,
@@ -218,8 +223,9 @@ public sealed partial class MainWindow : Window
             MinWidth = 460,
             MinHeight = 400,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Content = model
+            Content = settingsScale
         };
+        AttachSettingsScale(dialog, settingsScale);
         dialog.Closing += (_, _) => model.Closing(null); // a pending change is saved; Settings reopens on this section
         SetSettingsLit(true); // w14/layouts-a (#303): the top bar's ⚙ is lit while Settings is open
         try { await ShowFittedDialogAsync(dialog); }

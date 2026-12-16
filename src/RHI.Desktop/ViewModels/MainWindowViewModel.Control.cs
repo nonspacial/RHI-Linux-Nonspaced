@@ -1151,33 +1151,14 @@ public partial class MainWindowViewModel
         if (FindControlGame(request, out var game) is { } error) return error;
         if (string.IsNullOrWhiteSpace(game.InstallPath) || !Directory.Exists(game.InstallPath))
             return ControlErrors.FolderMissing(game.DisplayName(), game.InstallPath);
-        var bytes = await Task.Run(() =>
-        {
-            long total = 0;
-            // #64: never into a symlinked folder (a prefix's z: -> /); a symlinked file isn't the game's own bytes either
-            foreach (var path in SafeFileEnumeration.Files(game.InstallPath, ignoreInaccessible: true))
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                var file = new FileInfo(path);
-                if (file.LinkTarget is null) total += file.Length;
-            }
-            return total;
-        }, cancellationToken);
+        // #64: never into a symlinked folder (a prefix's z: -> /); the header's folder size measures the same way (#334)
+        var bytes = await Task.Run(() => GameFolderSize.Measure(game.InstallPath, cancellationToken) ?? 0, cancellationToken);
         return ControlReply.Success(new JsonObject
         {
-            ["game"] = game.DisplayName(), ["store"] = game.Source, ["folder"] = game.InstallPath, ["bytes"] = bytes, ["size"] = ControlSize(bytes),
+            ["game"] = game.DisplayName(), ["store"] = game.Source, ["folder"] = game.InstallPath, ["bytes"] = bytes, ["size"] = GameFolderSize.Format(bytes),
         });
     }
 
-    /// <summary>A size as upstream writes it ("12.3 GB").</summary>
-    internal static string ControlSize(long bytes)
-    {
-        string[] units = ["B", "KB", "MB", "GB", "TB"];
-        double value = bytes;
-        var unit = 0;
-        while (value >= 1024 && unit < units.Length - 1) { value /= 1024; unit++; }
-        return unit == 0 ? $"{bytes} B" : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{value:0.#} {units[unit]}");
-    }
 
     /// <summary>
     /// S4: the game is being written to by rhi-cli (a removal, a folder move): Play refuses it until the scope ends.

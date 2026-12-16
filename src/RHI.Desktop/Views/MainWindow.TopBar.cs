@@ -188,6 +188,7 @@ public sealed partial class MainWindow
             host.LayoutTransform = vm.UiScale == InterfaceSize.Normal ? null : new ScaleTransform(_uiScale, _uiScale);
         ApplyTopBarScale(vm.TopBarScale);
         ApplyGameListScale(vm.GameListScale);
+        ApplySectionScales(); // #332
     }
 
     private void ApplyTopBarScale(int percent)
@@ -207,12 +208,15 @@ public sealed partial class MainWindow
         ApplyLibraryLayout();
     }
 
-    /// <summary>Ctrl + mouse wheel steps the interface size by 5%, like browser zoom (upstream), anywhere in the window.</summary>
+    /// <summary>
+    /// #332 (upstream 2.9.6.10): Ctrl + mouse wheel sizes the part of the window under the pointer by 5%; Ctrl + Shift + wheel
+    /// steps the interface size, like browser zoom (MainWindow.SectionScales.cs).
+    /// </summary>
     private void UiScaleWheel_Changed(object? sender, PointerWheelEventArgs e)
     {
-        if (!e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.Delta.Y == 0 || _layoutsVm is not { } vm) return;
+        if (!e.KeyModifiers.HasFlag(KeyModifiers.Control) || (e.Delta.Y == 0 && e.Delta.X == 0) || _layoutsVm is not { } vm) return;
         e.Handled = true;
-        vm.StepUiScale(e.Delta.Y > 0);
+        StepPartUnder(e, vm);
     }
 
     /// <summary>The top bar's bottom edge and the game list's right edge: drag to resize, double-click to reset.</summary>

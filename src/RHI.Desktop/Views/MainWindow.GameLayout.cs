@@ -24,7 +24,8 @@ public sealed partial class MainWindow
     private static readonly FuncTemplate<Panel?> RowsPanel = new(() => new StackPanel());
     private static readonly FuncTemplate<Panel?> CardsPanel = new(() => new AutoFitPanel { MinColumnWidth = 260, Spacing = 12 });
 
-    private Control? _lastPressed;
+    /// <summary>#389, round 1 C4: the ⚙ button whose own click opened (or is opening) a ⚙; see <see cref="TakeInvokingButton"/>.</summary>
+    private readonly CogOpenerTracker _cogOpener = new();
     private InlineCog? _inlineCog;
     private bool _cardsShown;
     private bool _cardsHooked;
@@ -106,6 +107,7 @@ public sealed partial class MainWindow
         if (layout.ShowsOverview) RebuildGlance(vm);
         if (_inlineCog is { } open && (!tabs || open.Host.Parent is not Control { IsEffectivelyVisible: true })) CloseInlineCog(false);
         ApplySpotlightLayout(vm); // w14/layouts-b (#305)
+        ApplySectionScales(); // #332: the page's size is per layout
     }
 
     /// <summary>Management's actions in the look's order and colours (upstream: <see cref="ViewModels.ManagementActions"/>).</summary>
@@ -190,15 +192,29 @@ public sealed partial class MainWindow
 
     // ---- the ⚙ on the page (Tabs) -------------------------------------------------------------------------------------
 
-    /// <summary>Remembers the control a click started on, so a ⚙ that opens can go under it.</summary>
+    /// <summary>
+    /// #389: remembers the button whose Click runs, so a ⚙ that opens can go under it. Click is raised for a mouse click, Enter or
+    /// Space, a controller, and a screen reader or AT-SPI (the button's automation peer), and a class handler runs before the
+    /// button's own handlers and its command, so the ⚙ never goes by an older pointer or key press.
+    /// </summary>
     private void InitializeInlineCogs()
     {
-        AddHandler(PointerPressedEvent, (_, e) => _lastPressed = e.Source as Control, RoutingStrategies.Tunnel, handledEventsToo: true);
-        AddHandler(KeyDownEvent, (_, e) =>
-        {
-            if (e.Key is Key.Enter or Key.Space) _lastPressed = FocusManager?.GetFocusedElement() as Control;
-        }, RoutingStrategies.Tunnel, handledEventsToo: true);
+        InvokedButtons.Watch();
+        InvokedButtons.Clicked += OnButtonInvoked;
+        Closed += (_, _) => InvokedButtons.Clicked -= OnButtonInvoked;
     }
+
+    private void OnButtonInvoked(Control clicked)
+    {
+        // A menu item lives in a popup of its own: any menu item click forgets the ⚙ (round 1 C4).
+        if (ReferenceEquals(TopLevel.GetTopLevel(clicked), this) || clicked is MenuItem) _cogOpener.Note(clicked, DateTime.UtcNow);
+    }
+
+    /// <summary>#389: the tab to show before a ⚙ with no button to go by opens at the end of Components (Overview), or null when it shows.</summary>
+    internal static string? FallbackTab(string selectedTab) => selectedTab == GamePageSections.TabOf(GamePageSections.Components) ? null : GamePageSections.TabOf(GamePageSections.Components);
+
+    /// <summary>The ⚙ button whose own click opened the ⚙ being shown, once; null when a menu or anything else opened it.</summary>
+    private Button? TakeInvokingButton() => _cogOpener.Take(DateTime.UtcNow);
 
     /// <summary>
     /// Tabs (upstream 2.9.0): a component's ⚙ opens on the page under it instead of in a window; clicking the same ⚙ again,
@@ -209,7 +225,7 @@ public sealed partial class MainWindow
         shown = Task.CompletedTask;
         if (TryShowCogInSpotlightPanel(dialog, out shown)) return true; // w14/layouts-b (#305): a ⚙ in Spotlight's side panel
         if (dialog is not CogHostWindow cog || DataContext is not MainWindowViewModel { Layout.CogsOpenInline: true } vm) return false;
-        var source = _lastPressed?.FindAncestorOfType<Button>(includeSelf: true);
+        var source = TakeInvokingButton(); // #389: the ⚙ clicked, by any input method
         if (_inlineCog is { } open)
         {
             var same = source is not null && ReferenceEquals(open.Source, source);
@@ -220,9 +236,16 @@ public sealed partial class MainWindow
                 return true;
             }
         }
-        var section = source?.GetVisualAncestors().OfType<Border>().FirstOrDefault(b => b.Tag is string key && FindSectionContainer(key) == b)
-                      ?? FindSectionContainer(GamePageSections.Components) as Border;
+        var section = source?.GetVisualAncestors().OfType<Border>().FirstOrDefault(b => b.Tag is string key && FindSectionContainer(key) == b);
+        if (section is null)
+        {
+            // #389: no button to go by (a menu item, or nothing found): the end of Components, on the Overview tab, which is shown
+            // first so the ⚙ is not opened out of view.
+            if (FallbackTab(vm.Layout.SelectedTab) is { } tab && vm.Layout.SelectTab(tab) is { } refused) vm.StatusText = refused;
+            section = FindSectionContainer(GamePageSections.Components) as Border;
+        }
         if (section?.Child is not Panel panel || cog.Content is not Control frame) return false;
+        NoteTransientLayerOpened(); // #333: Forward goes when a ⚙ opens on the page
         cog.Content = null;
         var close = new Button { Classes = { "rhi", "inlineCogClose" }, Content = "✕", HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 10, 12, 0) };
         ToolTip.SetTip(close, T("Cog.CloseInline"));

@@ -92,7 +92,10 @@ public sealed partial class MainWindow
         Grid.SetRow(content, 1);
         grid.Children.Add(head);
         grid.Children.Add(content);
-        var root = new Border { Classes = { "pageCard" }, Tag = key, Name = "Card" + key, Child = grid };
+        // #332: each card has its own size (Ctrl + mouse wheel over it).
+        var scaleBox = new LayoutTransformControl { Child = grid, Name = "CardScale" + key };
+        Scale(scaleBox, vm.PartFactor(WindowPart.Card(key)));
+        var root = new Border { Classes = { "pageCard" }, Tag = key, Name = "Card" + key, Child = scaleBox };
         AutomationProperties.SetName(root, SpotlightLayoutEditor.CardTitle(key));
         return new CardView { Key = key, Root = root, Body = body, Scroll = scroll };
     }

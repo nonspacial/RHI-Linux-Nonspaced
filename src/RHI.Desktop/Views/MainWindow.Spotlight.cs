@@ -84,13 +84,7 @@ public sealed partial class MainWindow
                 if (this.FindControl<Border>("SpotlightPanelSheet") is { } sheet && _spotVm is { } panelVm)
                     sheet.Width = panelVm.Spotlight.PanelWidth(e.NewSize.Width); // #339: dragged, else upstream's automatic width
             };
-        AddHandler(KeyDownEvent, (_, e) =>
-        {
-            if (e.Key != Key.Escape || _spotVm?.Layout.PanelKey is null) return;
-            if (_panelCog is not null) CloseSpotlightCog();
-            else _spotVm.Layout.ClosePanel();
-            e.Handled = true;
-        }, RoutingStrategies.Tunnel);
+        // Esc closes the panel's ⚙, then the panel: MainWindow.NavHistory.cs (#333, with the rest of the page's layers).
         ThemeResources.Changed += ApplyHeroFades;
         HookPanelGrip(); // w15/spotlight (#339)
         Closing += (_, _) => FlushNotes(); // #338: notes typed just before closing are saved
@@ -131,6 +125,7 @@ public sealed partial class MainWindow
             _pickKind = kind;
             if (!ReferenceEquals(vm.SelectedGame, game)) vm.SelectedGame = game;
             vm.Layout.ClosePanel();
+            NoteTransientLayerOpened(); // #333: the artwork picker is a passing layer
             vm.Layout.OpenPanel(SpotlightPresenter.ArtworkPickerKey);
         };
     }
@@ -812,8 +807,9 @@ public sealed partial class MainWindow
         shown = Task.CompletedTask;
         if (dialog is not CogHostWindow cog || !_spotOn || _panelShown is null || cog.Content is not Control frame) return false;
         if (this.FindControl<Border>("SpotlightPanelSheet") is not { } sheet || this.FindControl<Border>("SpotlightPanelCogHost") is not { } cogHost) return false;
-        var source = _lastPressed;
+        var source = TakeInvokingButton(); // #389: the ⚙ that was clicked, whatever the input method
         if (source is null || !sheet.IsVisualAncestorOf(source)) return false;
+        NoteTransientLayerOpened(); // #333
         var titleBefore = _panelCog?.TitleBefore ?? this.FindControl<TextBlock>("SpotlightPanelTitle")?.Text ?? "";
         if (_panelCog is not null) CloseSpotlightCog();
         cog.Content = null;

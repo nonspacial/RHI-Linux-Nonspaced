@@ -254,6 +254,39 @@ public sealed class UpdateAll29610Tests : IDisposable
         Assert.True(watch.AnyRunning());
     }
 
+    // Round 4 S10 (w15/settings-ui-rest): two looks overlap (Defer while gaming's and Minimise's): the older one's "not running",
+    // answered after a newer one saw the game running, never ends the launch. Mutant: applying every look's answer as it comes
+    // back closes it here.
+    [Fact]
+    public async Task LaunchedGameWatch_AnOlderNotRunning_AnsweredAfterANewerRunning_LeavesTheLaunchRunning()
+    {
+        var now = new DateTime(2026, 12, 16, 20, 0, 0, DateTimeKind.Utc);
+        var game = new DetectedGame { Name = "Quick", InstallPath = "/g/quick" };
+        var looks = 0;
+        using var olderStarted = new ManualResetEventSlim();
+        using var olderMayAnswer = new ManualResetEventSlim();
+        var probe = new CallbackProbe(_ =>
+        {
+            switch (Interlocked.Increment(ref looks))
+            {
+                case 1: return true; // seen running
+                case 2: olderStarted.Set(); olderMayAnswer.Wait(); return false; // read /proc a moment before the game's process was found again
+                default: return true;
+            }
+        });
+        var watch = new LaunchedGameWatch(g => g.Name, probe, () => now);
+        watch.Launched(game);
+        var launch = watch.Latest(game)!.Value;
+        Assert.Equal(LaunchState.Running, watch.Follow(launch));
+        var older = Task.Run(() => watch.Follow(launch));
+        olderStarted.Wait();
+        Assert.Equal(LaunchState.Running, watch.Follow(launch)); // the newer look
+        olderMayAnswer.Set();
+        Assert.NotEqual(LaunchState.Closed, await older);
+        Assert.Equal(LaunchState.Running, watch.Follow(launch));
+        Assert.True(watch.AnyRunning());
+    }
+
     private sealed class CallbackProbe(Func<DetectedGame, bool> running) : IGameRunningProbe
     {
         public bool IsRunning(DetectedGame game) => running(game);

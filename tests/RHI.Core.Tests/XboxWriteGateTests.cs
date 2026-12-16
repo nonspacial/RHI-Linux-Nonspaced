@@ -379,6 +379,7 @@ public sealed class XboxWriteGateTests : IDisposable
             "CanCreateFilesIn", // asks access(2); writes nothing
             "UserFileWriteRefusal", // S13 (#341): ReplaceUserFile's refusal, asked before a removal's first write; writes nothing
             "WriteStoreFile", "WriteNew", // RHI's own store files and quarantine copies
+            "PublishNew", // w15/settings-ui-rest round 2: a new install's settings, published only where none are (RHI's own store)
             "WriteAllTextAsync", "ReplaceUserFileLines" // delegate to WriteAllBytesAsync / ReplaceUserFile
         ];
         var members = typeof(AtomicFile).GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)

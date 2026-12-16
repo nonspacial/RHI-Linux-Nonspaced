@@ -3297,7 +3297,7 @@ Linux deviations:
 
 Not ported (Windows-only, or a later lane):
 
-- Upstream's Windows HDR / Change resolution / Minimise while a game runs / Display layout rows of When a game starts (Windows display APIs; Minimise is the platform lane's), Driver updates and Profiles (NVIDIA's Windows driver installer and NVAPI profiles), the RHI overlay card (no RHI overlay on Linux), ZeroHook (a Windows PowerShell tool) and Data location (the platform lane, #321–#326). Each has its place in the table below.
+- Upstream's Windows HDR / Change resolution rows of When a game starts (Windows display APIs; its Minimise while a game runs came with lane settings-ui-rest, #336, and Display layout with lane driver-displays, #372), Driver updates and Profiles (NVIDIA's Windows driver installer and NVAPI profiles), the RHI overlay card (no RHI overlay on Linux), ZeroHook (a Windows PowerShell tool) and Data location (the platform lane, #321–#326). Each has its place in the table below.
 
 Where cards from other lanes go (so they slot in when they merge):
 
@@ -3305,7 +3305,9 @@ Where cards from other lanes go (so they slot in when they merge):
 | --- | --- | --- |
 | RHI.Cli (scripts and agents) row | CLI (#329) | General › Windows, right column, under Controller support (upstream `SettingsHandler.ControlPipe`: the row under Controller support) — merged |
 | Update rows (Get beta updates, Back to stable, Update Now, install note) | platform (#323) | General › Updates, left column, in the RHI-Linux updates block — merged |
-| Minimise while a game runs | platform | Launch & presets › When a game starts, right column (upstream: "RHI's window") |
+| Saved themes, Save theme… (and the import's name / Add to saved themes) | settings-ui-rest (#332) | General › Language and appearance, left column: Save theme… after Reset to default; Saved themes under the theme buttons (upstream `SettingsHandler.ThemeSaved`) — merged |
+| Ctrl + mouse wheel help, Reset all sizes | settings-ui-rest (#332) | General › Language and appearance, right column, under Game list size (upstream `AddSectionSizesHelp`) — merged |
+| Minimise while a game runs | settings-ui-rest (#336) | Launch & presets › When a game starts, right column under "RHI's window" (upstream `SettingsHandler.MinimiseForGame`) — merged |
 | Data location | platform (#321) | Tools & Maintenance, after Game library, before Tools, in two columns as upstream — merged |
 | Backup and restore | platform-rest (#322) | Tools & Maintenance, after Game library, before Data location — merged |
 | ZeroHook | — | Not ported (#368, lane experimental): it doesn't start under Wine or Proton (upstream: Tools & Maintenance, after Backup and restore) |
@@ -4264,6 +4266,97 @@ Linux deviations:
   - *Install failing when a newer release couldn't be downloaded*: Linux deviation, kept. Upstream installs the build it staged before; RHI Linux installs only the release it just resolved and verified, and changes nothing when GitHub can't be reached (`SwitchVersion_WithGitHubUnreachable_RemovesNothing`).
 - **Does not apply, Refresh deleting RHI's backups in OptiScaler games** (2.9.6.10). Refresh rescans; a `.original` backup is removed only by its component's own removal.
 
+## Parity notes (upstream 2.9.5–2.9.6.10, lane settings-ui-rest)
+
+### #332 — Saved themes, per-part sizing (Ctrl + wheel), Reset all sizes, Component Updates follows the theme (2.9.6.3, 2.9.6.10)
+
+What you get:
+
+- **Saved themes** (2.9.6.3 `715b6aea`, `SavedThemes` ported to RHI.Core): Custom shows **Save theme...** after Reset to default; it names the colours ("My theme", or the saved theme showing) and warns when a name replaces one. Imported codes are saved too, under the name typed in the import row (blank: "Imported theme", a taken name gets a number), unless **Add to saved themes** is unticked. Saved themes come after the built-in ones in the Theme list (a saved theme shows by name while Custom has exactly its colours) and after a line in Start from a theme.... **Saved themes** under the buttons lists each one with a strip of its colours, Use, Rename (refuses another theme's name, case aside) and Delete (the colours showing stay). Setting `SavedThemes`, normalised as upstream's `Parse` (nameless, colourless and later duplicate names dropped).
+- **Per-part sizing** (2.9.6.10 `5fc9d956`, `SectionScales` ported): Ctrl + mouse wheel sizes only the part under the pointer: the top bar and the Classic+ / Tabs game list (their older settings), Spotlight's covers (`List.Spotlight`), the game page per layout (`Page.<layout>`), Spotlight's slide-out panel, each Spotlight card (`Card.<key>`), the bottom bar and Settings; Ctrl + Shift + wheel sizes the whole window (Interface size); Ctrl + 0 puts the part under the mouse back to 100%, Ctrl + Shift + 0 the whole window; AltGr (Ctrl + Alt) is typing. The status line says "Bottom bar size: 110%". Settings › General › Language and appearance has upstream's help line and **Reset all sizes**. Setting `SectionScales` ("key=percent;…", parts at 100% not kept).
+- Settings' save copy (`SettingsDialogViewModel.Read`) keeps `SavedThemes`, `SectionScales` and `MinimiseWhileGameRuns`, which `SettingsLayoutParityTests` and `SettingsSnapshotRoundTripTests` cover.
+
+Linux deviations:
+
+- Settings is its own window on Linux: its part is the window's content in a scale box of its own, sized on top of the interface size (upstream's Settings page is inside the window, under the interface size), and Ctrl + wheel / Ctrl + 0 work inside that window.
+- Upstream's achievements card beside the game page and the panel side come with the same upstream commit; on Linux they are lane spotlight's (#339), not this one.
+- X11 sends Shift + wheel as a horizontal wheel on some systems: Ctrl + Shift + wheel reads either direction.
+
+Already so on Linux:
+
+- **Component Updates follows the colour theme** (2.9.6.10 `ba7fbc16`): upstream's window was drawn in fixed dark colours. RHI Linux's Component Updates is built from the theme's brushes only (the Window and Button styles in App.axaml, no colour in code), which `ColourThemeTests.NoCodeBuiltView_HoldsALiteralColour` keeps so. Shown in the nested-KWin proof under a custom theme (Help › Update log is a menu item, which Avalonia exposes to AT-SPI without an action, so a proof-only build opened it at start).
+
+### #333 — Back / Forward, Esc out of the page's layers, mouse Back closes dialogs (2.9.6.6)
+
+What you get:
+
+- **Back / Forward** (2.9.6.6 `aa4763d8`, `6cc72d83`, issue #208): the mouse's Back / Forward buttons and Alt + Left / Alt + Right move through games, Tabs tabs and Spotlight panels (`NavigationHistory`: up to 50 steps; arrowing through the games list with the keyboard within 600 ms replaces the step instead of adding one, mouse clicks always add one; a new step after Back drops Forward; a game that is gone or filtered out is skipped; the artwork picker is never a step). Back first closes a ⚙ shown on the page or in the side panel, or the artwork picker; opening one drops Forward, so Back and then Forward never jump to an older game.
+- **Settings sections**: Back / Forward (mouse buttons, Alt + arrows) step through the sections jumped to (the index, the tabs, a search result); Back past the first one closes Settings, as upstream's Back goes from the Settings page to the games.
+- **Esc** (2.9.6.6 `940a268a`, `EscapeOrder`): one layer per press: Spotlight's Edit layout, a ⚙ on the page (Tabs; focus goes back to the ⚙ button), a ⚙ in Spotlight's side panel, the side panel. Only an Esc nothing else used (an open drop-down closes itself).
+- **Left / Right** step between Spotlight's panel sections while one is open and the focus isn't in a text box, slider, scroll bar, drop-down or number box.
+- **Mouse Back closes a dialog** (`DialogDismiss`): every dialog the main window opens closes on the mouse's Back button anywhere in it, unless the dialog used the press (Settings stepping a section). A dialog that must stay open (a data move in progress) already refuses to close.
+- The controller (wave 14) keeps working: its B goes through the same closer as Esc (`CloseInPageLayer`), in the same order, then back to the covers as before. A click right after an arrow key is a Back step of its own (only arrowing within 600 ms replaces the step).
+
+Linux deviations:
+
+- Mouse buttons 8 / 9 (X11 and Wayland's Back / Forward) are Avalonia's XButton1 / XButton2.
+- **Not ported: click outside a dialog to close it.** Upstream's dialogs sit inside its window over a dimmed page; RHI Linux's are windows of their own. A click on RHI's window behind one goes to the desktop (KWin raises the dialog), and Avalonia reports it only to its own code: checked in Avalonia 12.1.2's API, `IWindowImpl.GotInputWhenDisabled` is internal and `Window.OnGotInputWhenDisabled` is private (neither is in `Avalonia.Controls.xml`'s public members). Mouse Back and each dialog's own Close cover it.
+- Settings has its own section history (upstream's one history covers the Settings page as a page).
+
+#389 — a component ⚙ opened by a screen reader or AT-SPI in Tabs appeared on Overview:
+
+- The ⚙ on the page now goes by the ⚙ button whose own **Click** opened it (`InvokedButtons`: class handlers on `Button.Click` and `MenuItem.Click`, which run before the control's own handlers and its command, for a pointer, Enter / Space, the controller, and an automation peer's Invoke; `CogOpenerTracker`: only a ⚙ button's click is kept, and any other button or menu item click forgets it). The last pointer or key press is no longer used, in Tabs or in Spotlight's side panel. With no ⚙ button to go by (a menu item, another button clicked first), the ⚙ opens at the end of Components with the Overview tab shown first. Tests: `NavigationTests.AButtonInvokedByAScreenReader_IsReported_BeforeItsOwnClickHandlersRun`, `AGearOpenedFromAMenu_AfterAnotherButtonWasClicked_GoesToOverview_NotUnderThatButton`, `AGearWithNoButtonToGoBy_OpensOnTheOverviewTab`.
+
+### #334 — Game header and top bar: tidier header, game folder size, framed links, narrow window, Tabs default (2.9.6.4–2.9.6.10)
+
+What you get:
+
+- **The Tabs / Spotlight header** (2.9.6.10 `2f66f8b6`), one thing per line: the name with the star and the game's ⚙; the tags; **Tune game** (Tuned / Working once it is) and Spotlight's **Screenshots**, in the tags' size; the install path and the whole game folder's size; Open game folder and Open prefix as links; the site links. The Launch split button, HDR, resolution and display modes stay on the right. **Hide** left the header: it is in the game's right-click menu (as upstream). Every control of the header kept its place in upstream's order: Tune after the ⚙ (lane tune), Uninstall game and safe mode in the right-click and Launch menus (lane library), sort in the games list (lane library).
+- **Game folder size** (`GameFolderSize`, ported): measured 400 ms after a game is shown, stopped when another is, kept for 10 minutes; "  ·  12.3 GB" after the path with "Size of the whole game folder: …" as its tooltip. Classic+ shows no header line, so it reads nothing there. rhi-cli's `game size` now measures the same way.
+- **Top bar** (2.9.6.5 `f3880d11`): Available Mods and Shaders & Addons are framed like the buttons beside them.
+- **Narrow window** (2.9.6.5 `ad95a7fa`): the last-checked time and the RHI subtitle go first, then the links (Available Mods, Shaders & Addons) move into the … menu from the right end (listed first there), and only then the buttons on the right (Refresh, Update All, the layout switch, Help).
+- **New installs start in Tabs** (2.9.6.6): the welcome (#335) writes it; existing installs keep their layout (`MainLayout`'s default stays Classic+, as a settings file without the key is an existing user's).
+
+Not ported:
+
+- **ZeroHook and Ultra+ Mod Manager in the top bar**, and the divider before them (2.9.6.5 `5fa9a4f4`, `23f4c0b6`; 2.9.6.6 `c9850b0d`): neither runs under Wine or Proton, see #368 (lane experimental checked both: ZeroHook needs Windows PowerShell 5.1, and Ultra+ Manager's WinUI 3 app aborts on a missing `ntdll.NtCreateWaitCompletionPacket`). With no tools after it, the divider is left out too; the header has no slot for them either.
+
+Linux deviations:
+
+- Upstream's "Open config folder" (the game's AppData) is Open prefix on Linux (the game's Wine prefix, where its config lives).
+- The header's Screenshots and Tune game are Avalonia buttons in the tags' size (`headerChip`), not upstream's TabsTheme looks.
+
+### #335 — The first-run welcome on one page (2.9.5, 2.9.6.4, 2.9.6.6)
+
+What you get:
+
+- A first run (no settings file at all; an unreadable one is an existing user's, never overwritten) opens the welcome before the main window: **Welcome to RHI** with the language beside it (when RHI has more than English; picking one builds the page again in it, keeping what was entered, and the main window opens in it), **How should RHI handle ReShade?** (Manage it for me, recommended / I'll manage it myself), **Where should RHI store its data?**, **Add a GitHub token** (the steps, Make a token on GitHub, the box and Check and save: GitHub checks it, and it is saved when finishing, into the folder chosen), **Coming from another PC, or a reformat?** (Restore from a backup), and a footer with Get started that stays in view while the page scrolls. The window is resizable and never taller than the screen.
+- I'll manage it myself turns off ReShade updates and the shader cache (upstream's GlobalSkipRsUpdates and CacheAllShaders); upstream's GlobalShadersOff is already so on Linux, whose global shader list starts empty (nothing ticked = Off).
+- New installs start in the Tabs layout.
+
+- **Restore from a backup** is w15/platform-rest's restore (#322, `WelcomeBackupRestore`): the card picks a .rhibackup file and says when it was made and what it holds, as Settings › Backup and restore does; a file this RHI can't restore is said so and not kept. With a backup chosen, the ReShade card is greyed (the backup brings that choice back) and Get started reads Restore and get started. The backup is then restored the way Settings restores one: staged (`RhiRestore.Stage`) in the place chosen, under the restore's start-up barrier, and RHI starts again; that start applies it before any store opens, and once the games are found it lists the installs to restore. The welcome writes no settings then. A staged restore in either place counts as not a first run.
+
+Linux deviations:
+
+- **Data location** (lane platform #321's two places): "User folders" (the XDG folders' rhi-linux) or "Data folder beside RHI", offered only where RHI can keep one (the AppImage's or the .tar.gz's folder; a package has none, as Settings › Data location). RHI resolves its folders once a run, so the Data folder beside RHI takes one restart: the welcome writes `portable.mode` (written aside and moved in, as the data move) and the choices into the Data folder, then starts RHI again; this first run's log stays in the user folders.
+- The token is checked with a call that saves nothing (`GitHubTokenSettingsService.CheckOnlyAsync`) and written into the chosen config folder at the end, as upstream's ValidateOnlyAsync and SaveToken.
+- **One first-run lock** (`FirstRunLock`: `$XDG_CONFIG_HOME/rhi-linux/first-run.lock`, the same file for a desktop or an SSH session; never the runtime folder, never the place being chosen; its folder made 0700 when missing). The welcome's Get started and every start take it around the whole setup: portable.mode written or taken away, the look for settings or a staged restore in either place, the settings published or the backup staged, and the restart decided. It is always the outer lock: a start takes it before the restore's start-up barrier and gives it back once the start is decided, and nothing takes it while holding the barrier. The welcome holds it only while it finishes, never while it waits for the user. Under it RHI looks again: when another window finished first, its choices stay, nothing of this window's is written, and RHI starts again in that window's place when it differs from the one this start resolved (before any service opens; the status line says so after a welcome). A lock not free within two minutes is a refusal: the start says so, writes nothing and ends with exit code 75. Where the file system has no hard links (a Data folder on FAT / exFAT, FUSE) the settings file is written aside and renamed in (renameat2 RENAME_NOREPLACE, else a plain rename under the lock), so a start never reads it partial.
+- **A first run's restore that fails** (the staged backup can't be read at the start, and the restore is put back): with no settings and nothing staged left in either place, RHI shows the welcome again with the reason instead of a main window on no settings; finishing it starts RHI again.
+- With a backup restored from the welcome, RHI uses the backup's settings as they are, its language included: a language picked on the welcome is used on the welcome only (upstream's picked language wins), since the restore runs at the next start. A token checked on the welcome is still saved, as backups never hold secrets.
+- The welcome is skipped when RHI is started minimised (rhi-cli `--start`) or handed a link by another RHI; that first run starts in Tabs too. A first run is no settings file in either place RHI can keep one (the user folders, and the Data folder beside RHI when it has one); settings found where the welcome finishes (a Data folder whose `portable.mode` went missing, another RHI that finished its own welcome) are kept, never replaced. The data choice starts on the folders this run uses; choosing the user folders takes `portable.mode` away, and any change from this run's folders takes the one restart. A token whose box changed while GitHub answered is dropped.
+
+### #336 — Minimise while a game runs (2.9.6.3)
+
+What you get:
+
+- Settings › Launch & presets › When a game starts, right column, **RHI's window › Minimise while a game runs** (Off / On, upstream's tooltip; saved with the page). On: a launch from RHI minimises it, and it comes back as it was (normal or maximised) when the last game it launched closes (`MinimiseForGame`, counting launches as upstream). Left alone when RHI was in the tray or minimised already, or the user brought it back or closed it to the tray meanwhile.
+- One coordinator for every return after a game: Minimise while a game runs, and Spotlight's controller bringing RHI to the front (its own exit watcher is gone), so neither comes back while another watched game runs, and a minimised RHI comes back maximised when it was. Only launches made while one of the two is on are watched, each until its own end. Each launch is followed with `LaunchedGameWatch` (w15/platform-rest's watch for Defer while gaming) by its rules: from the launch until the game closes, or until it hasn't shown up within three minutes; a relaunch of the same game is followed as the newer launch.
+
+Linux deviations:
+
+- **gamescope**: never minimised under gamescope (its own session, or a Steam Deck's Game Mode), where a window can't be minimised. Checked: `/usr/bin/gamescope` names `GAMESCOPE_WAYLAND_DISPLAY` (set for the programs it runs) and `XDG_CURRENT_DESKTOP`; RHI reads both. The row says so there.
+- **A launch whose game doesn't show up within three minutes** (Steam still preparing, a launcher's update): the watch forgets it, as Defer while gaming does; RHI says so in the status line and stays minimised (bring it back from the taskbar or the tray). RHI comes back only when a game it saw running closes; a launch that failed is never watched. Upstream restores at once on the watch's end and brings RHI to the front.
+- X11 and KWin Wayland (through XWayland) accept Avalonia's `WindowState.Minimized`; the state RHI comes back to is the one Avalonia reported when it minimised.
 ## Parity notes (upstream 2.9.5–2.9.6.10, lane renodx-luma)
 
 ### #355 — Luma's standalone builds, Luma without ReShade first, peak brightness for Luma, the Luma card (2.9.6.4)
@@ -4527,8 +4620,6 @@ Linux deviations:
 
 Not ported:
 
-- Restore from a backup on the welcome screen: RHI Linux has no first-run welcome yet (#335); it calls the same
-  `BackupPresenter.RestoreAsync`.
 - NVIDIA driver settings: there is no NVIDIA driver profile under Wine/Proton; each game's NVIDIA settings are RHI's own
   launch-variable settings (#211, #373), in the library and settings, so they come back with the per-game choices.
 

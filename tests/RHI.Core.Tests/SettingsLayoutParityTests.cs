@@ -539,6 +539,8 @@ public sealed class SettingsLayoutParityTests
         nameof(LinuxAppSettings.GameSortOrder) => "LastPlayed", // w15/library #343: Name, LastPlayed or Platform
         nameof(LinuxAppSettings.ReShadeMenuPosition) => "Right", // w15/reshade #349: Default, Left or Right
         nameof(LinuxAppSettings.SpotlightPageAlign) => "Right", // w15/spotlight #339: Center, Left or Right
+        nameof(LinuxAppSettings.SavedThemes) => new List<RHI.Core.Services.SavedTheme> { new() { Name = "Dusk", Colors = "Background=#101010;Text=#F0F0F0" } }, // #332
+        nameof(LinuxAppSettings.SectionScales) => "Footer=120;Page.Tabs=90", // #332: Ctrl + mouse wheel's part sizes
         nameof(LinuxAppSettings.WhatsNewFontSize) => 16d,
         nameof(LinuxAppSettings.MainLayout) => "Tabs",
         nameof(LinuxAppSettings.DetailSelectedTab) => "Extras",
