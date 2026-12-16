@@ -105,6 +105,9 @@ public sealed class NotesAutosave
     /// <summary>The notes file can't be read: the box shows nothing and is read-only.</summary>
     public bool Unreadable => _store.IsUnreadable;
 
+    /// <summary>Whether typed text of <paramref name="gameKey"/> waits to be saved.</summary>
+    public bool IsPending(string gameKey) => _pending.ContainsKey(gameKey);
+
     /// <summary>A game's notes as they are now: its waiting text, else the saved one.</summary>
     public string Text(string gameKey) => _pending.TryGetValue(gameKey, out var waiting) ? waiting : _store.Get(gameKey);
 
@@ -169,4 +172,87 @@ public sealed class NotesCardState(NotesAutosave autosave)
         autosave.Typed(text);
         return true;
     }
+
+    /// <summary>
+    /// w15/overlay (fix round 1, S8): the notes were saved elsewhere (the overlay's box). The text the box must show now, or null:
+    /// the box shows another game, has typed text waiting, or already shows them (<paramref name="boxText"/>, trailing space aside).
+    /// </summary>
+    public string? Changed(string gameKey, string? boxText)
+    {
+        if (BoxGame is null || !string.Equals(BoxGame, gameKey, StringComparison.OrdinalIgnoreCase) || autosave.IsPending(gameKey)) return null;
+        var saved = autosave.Text(gameKey);
+        return saved == (boxText ?? "").TrimEnd() ? null : saved;
+    }
 }
+
+/// <summary>
+/// w15/overlay (#403, fix round 1, S8): the overlay's notes box, the same notes as Spotlight's Notes card. It saves only text
+/// typed into it: a box left as it was never writes, so it can't put back an older text over a newer edit in Spotlight (on
+/// reopen, on closing, on RHI's shutdown). While nothing is typed in it, a save elsewhere (<see cref="GameNotesStore.NotesChanged"/>)
+/// is shown in it (<see cref="Refresh"/>; the box sets that text without it counting as typing). Detached when the overlay
+/// closes: after that it neither saves nor follows.
+/// </summary>
+public sealed class OverlayNotesEditor
+{
+    private readonly GameNotesStore _store;
+    private string _text;
+    private string _shown;
+    private bool _attached = true;
+
+    /// <summary>Opens the box for a game: Spotlight's waiting text is saved first, so the box starts from the newest notes.</summary>
+    public OverlayNotesEditor(GameNotesStore store, NotesAutosave spotlight, string gameKey)
+    {
+        _store = store;
+        GameKey = gameKey;
+        spotlight.Flush();
+        _text = _shown = store.Get(gameKey);
+        store.NotesChanged += OnChanged;
+    }
+
+    public string GameKey { get; }
+
+    /// <summary>The text the box starts with.</summary>
+    public string Text => _text;
+
+    /// <summary>Typed text not saved yet.</summary>
+    public bool Dirty => _attached && _text != _shown;
+
+    /// <summary>A save elsewhere while the box was unchanged: the text the box shows now (raised on the saving thread).</summary>
+    public event Action<string>? Refresh;
+
+    /// <summary>The box's text changed by typing (the box's own programmatic updates are not passed here).</summary>
+    public void Typed(string text)
+    {
+        if (_attached) _text = text;
+    }
+
+    /// <summary>Saves typed text; nothing when nothing was typed. False when the file could not be written.</summary>
+    public bool Save()
+    {
+        if (!Dirty) return true;
+        var text = _text;
+        if (!_store.Set(GameKey, text)) return false;
+        _shown = text;
+        return true;
+    }
+
+    /// <summary>The overlay closed: what was typed is saved, then the box neither saves nor follows any more.</summary>
+    public bool Detach()
+    {
+        var saved = Save();
+        _attached = false;
+        _store.NotesChanged -= OnChanged;
+        Refresh = null;
+        return saved;
+    }
+
+    private void OnChanged(string gameKey)
+    {
+        if (!_attached || Dirty || !string.Equals(gameKey, GameKey, StringComparison.OrdinalIgnoreCase)) return;
+        var now = _store.Get(gameKey);
+        if (now == _text.TrimEnd()) return;
+        _text = _shown = now;
+        Refresh?.Invoke(now);
+    }
+}
+

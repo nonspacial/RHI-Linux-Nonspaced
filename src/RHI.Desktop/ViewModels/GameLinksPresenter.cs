@@ -80,6 +80,20 @@ public sealed class GameLinksPresenter
         return items;
     }
 
+    /// <summary>
+    /// w15/overlay (#403, upstream's overlay Links card, 20a4fee3; fix round 1, C3): the game's pages the overlay's Links card
+    /// shows, each where the game has it (https only): PCGamingWiki, Nexus Mods, the ultrawide fix, Ultra+ and the RenoDX
+    /// discussion page — the same pages the card menu lists. A list still loading is joined, never awaited.
+    /// </summary>
+    public OverlayPages OverlayPagesFor(DetectedGame game)
+    {
+        Links?.Prefetch();
+        var links = Links;
+        if (links is not null && links.PcgwPageFor(game) is null) links.ResolvePcgwInBackground(game);
+        return new OverlayPages(links?.PcgwPageFor(game), PageFor(game, Games), links?.UltrawideFixPageFor(game),
+            links?.UltraPlusPageFor(game), DiscussionPageFor(game));
+    }
+
     /// <summary>#183: the discussion / instructions page of the RenoDX mod RHI matched to the game (https, on GitHub), else null.</summary>
     public string? DiscussionPageFor(DetectedGame? game)
         => game is not null && RenoDx is { } renoDx && renoDx.TryGetResolvedMatch(game, out var mod)
@@ -203,3 +217,6 @@ public sealed class GameLinksPresenter
         foreach (var path in download.Installable) await OfferFile(path);
     }
 }
+
+/// <summary>The game's pages for the overlay's Links card (<see cref="GameLinksPresenter.OverlayPagesFor"/>); null where it has none.</summary>
+public sealed record OverlayPages(string? Pcgw, string? Nexus, string? UltrawideFix, string? UltraPlus, string? Discussion);

@@ -10,6 +10,13 @@ internal static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        // w15/overlay (fix round 1, S2): the pause's watchdog, RHI's own binary in its watchdog mode (one record); nothing
+        // else runs in it (no log, no update work, no window).
+        if (args is [RHI.Platform.Linux.Overlay.PauseWatchdog.Flag, var pauseRecord])
+        {
+            Environment.ExitCode = RHI.Platform.Linux.Overlay.PauseWatchdog.Run(pauseRecord);
+            return;
+        }
         // The one app log: failures the UI only summarises (detectors, upstream data, store writes) and, through
         // UiExceptionGuard (the only unhandled-exception hook, installed by App), every unexpected exception.
         // #323/#321: an RHI update a crash cut short puts the Data folder and portable.mode back beside RHI first, since they

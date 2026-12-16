@@ -689,10 +689,8 @@ public sealed class DisplayModeSwitcher
         try
         {
             var stat = File.ReadAllText(Path.Combine(procRoot, pid.ToString(CultureInfo.InvariantCulture), "stat"));
-            var afterName = stat.LastIndexOf(')');
-            if (afterName < 0) return null;
-            var fields = stat[(afterName + 2)..].Split(' ');
-            return fields.Length > 19 && long.TryParse(fields[19], NumberStyles.None, CultureInfo.InvariantCulture, out var ticks) ? ticks : null;
+            // One stat reader (w15/overlay fix round 1, C16): field 22, read after the name's last ')'
+            return Overlay.LinuxProcessTable.Parse(pid, stat) is { } entry ? (long)entry.StartTime : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }

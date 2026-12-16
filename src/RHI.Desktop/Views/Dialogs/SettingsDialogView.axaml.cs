@@ -519,7 +519,12 @@ public sealed partial class SettingsDialogView : UserControl
             ]));
         cards[SettingsSections.Components].Add(gitcUplift.Control);
 
-        // ── Overlay & Achievements ── (upstream 2.9.5: RHI overlay; Achievements. The RHI overlay is not on Linux.)
+        // ── Overlay & Achievements ── (upstream 2.9.5: RHI overlay; Achievements.)
+        // w15/overlay (#315, upstream SettingsHandler.Overlay): the RHI overlay card first, saved at once.
+        var overlayCard = new RhiOverlaySettingsCard(settings, vm.Overlay, vm.OpenDesktopShortcutsAsync);
+        overlayCard.Changed += model.SaveSoon;
+        model.Host(new(overlayCard.WriteTo, overlayCard.Reset));
+        cards[SettingsSections.Overlay].Add(overlayCard.Control);
         // w14/layouts-b (#307, upstream 2.9.2): Steam (off by default) and Show hidden, saved at once.
         cards[SettingsSections.Overlay].Add(SettingsLayout.Card(T("Ach.Section"), T("Ach.StoresHelp"), null,
             [

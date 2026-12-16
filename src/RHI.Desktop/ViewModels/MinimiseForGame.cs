@@ -149,7 +149,10 @@ public sealed class MinimiseForGame(IMinimisableWindow window, Func<bool> enable
     /// window at a time and ignores the request. Read from the session's environment: gamescope sets GAMESCOPE_WAYLAND_DISPLAY for
     /// the programs it runs, and its session names itself in XDG_CURRENT_DESKTOP.
     /// </summary>
-    public static bool CanMinimise(Func<string, string?> env)
-        => string.IsNullOrEmpty(env("GAMESCOPE_WAYLAND_DISPLAY"))
-           && !(env("XDG_CURRENT_DESKTOP") ?? "").Contains("gamescope", StringComparison.OrdinalIgnoreCase);
+    public static bool CanMinimise(Func<string, string?> env) => !InGamescope(env);
+
+    /// <summary>A gamescope session (Steam's Game Mode, a gamescope desktop), the one test the RHI overlay uses too (C16).</summary>
+    public static bool InGamescope(Func<string, string?> env)
+        => !string.IsNullOrEmpty(env("GAMESCOPE_WAYLAND_DISPLAY"))
+           || (env("XDG_CURRENT_DESKTOP") ?? "").Contains("gamescope", StringComparison.OrdinalIgnoreCase);
 }

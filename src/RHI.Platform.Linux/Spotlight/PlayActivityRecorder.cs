@@ -41,10 +41,12 @@ public static class SteamRunningApps
     }
 
     /// <summary>The AppID a reaper command line (NUL-separated arguments) runs, or null for any other process.</summary>
-    public static int? AppIdOf(byte[] cmdline)
+    public static int? AppIdOf(byte[] cmdline) => AppIdOf(System.Text.Encoding.UTF8.GetString(cmdline).Split('\0'));
+
+    /// <summary>The AppID a reaper's arguments (<c>reaper SteamLaunch AppId=&lt;id&gt; …</c>) run, or null for any other process.</summary>
+    public static int? AppIdOf(IReadOnlyList<string> args)
     {
-        var args = System.Text.Encoding.UTF8.GetString(cmdline).Split('\0');
-        if (args.Length < 3 || !string.Equals(Path.GetFileName(args[0]), "reaper", StringComparison.Ordinal)) return null;
+        if (args.Count < 3 || !string.Equals(Path.GetFileName(args[0]), "reaper", StringComparison.Ordinal)) return null;
         if (args[1] != "SteamLaunch" || !args[2].StartsWith("AppId=", StringComparison.Ordinal)) return null;
         return int.TryParse(args[2].AsSpan(6), NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0 ? id : null;
     }

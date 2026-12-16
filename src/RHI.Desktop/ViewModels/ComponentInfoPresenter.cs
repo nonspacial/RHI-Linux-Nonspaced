@@ -52,6 +52,10 @@ public sealed class ComponentInfoPresenter(ComponentInfoCatalogue catalogue)
     /// <summary>True while an ⓘ dialog is open (loading or showing notes).</summary>
     public bool IsOpen => _open is not null;
 
+    /// <summary>The overlay's Mod notes (fix round 1, C2): a component's notes from the shared lists, no per-game request.</summary>
+    public Task<ComponentInfo> ResolveListedAsync(DetectedGame game, ManagedComponentKind kind, CancellationToken cancel = default)
+        => catalogue.ResolveListedAsync(game, kind, cancel);
+
     /// <summary>Whether a row gets the ⓘ button: a component upstream has an Info button for, on a row that applies.</summary>
     public static bool HasInfo(ManagedComponentKind kind, ComponentAvailability availability)
         => ComponentInfoCatalogue.HasInfo(kind) && availability != ComponentAvailability.Unsupported;

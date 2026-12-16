@@ -540,7 +540,23 @@ public sealed partial class MainWindow
         box.LostFocus += (_, _) => FlushNotes();
         _notesBox = box;
         vm.SpotlightCards.NotesCard.NewBox(); // a new box shows nothing yet: ShowNotes fills it
+        if (!_notesFollowing)
+        {
+            // w15/overlay (fix round 1, S8): notes saved in the overlay show here too, while nothing typed here waits.
+            _notesFollowing = true;
+            vm.SpotlightCards.Notes.NotesChanged += key => Dispatcher.UIThread.Post(() => FollowNotes(key));
+        }
         return box;
+    }
+
+    private bool _notesFollowing;
+
+    private void FollowNotes(string gameKey)
+    {
+        if (_notesBox is null || _spotVm is not { } vm || vm.SpotlightCards.NotesCard.Changed(gameKey, _notesBox.Text) is not { } text) return;
+        _notesSetting = true;
+        _notesBox.Text = text;
+        _notesSetting = false;
     }
 
     private void NotesTimer_Tick(object? sender, EventArgs e) => FlushNotes();

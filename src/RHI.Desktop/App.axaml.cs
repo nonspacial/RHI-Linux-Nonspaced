@@ -329,6 +329,8 @@ public sealed class App : Application
                 parity.AppUpdate.RestartInto = Restart;
                 UiExceptionGuard.Forget(parity.AppUpdate.NotifyAtStartupAsync(vm.Initialization, vm.ReportParityNotice), "AppUpdateCheck");
                 parity.GameLinks.Prefetch(); // #174/#183: the lists behind the card menu's web pages (Nexus, PCGamingWiki, Ultra+, …; 24 h caches)
+                // w15/overlay (#404, upstream UltraPlusData.FetchAsync): Ultra+ Manager's setting names, only with unlock_extra.txt
+                if (RHI.Platform.Linux.UltraPlus.DevUnlock.IsExtraUnlocked) UiExceptionGuard.Forget(RHI.Platform.Linux.UltraPlus.UltraPlusData.FetchAsync(http), "UltraPlusData");
                 if (services.NewModsSources is { } newMods) UiExceptionGuard.Forget(vm.NewMods.CheckAsync(vm.Initialization, newMods), "NewMods"); // #185
                 var handoff = RHI.Platform.Linux.Ux.InstanceHandoff.Listen(request =>
                     Dispatcher.UIThread.Post(() => UiExceptionGuard.Forget(parity.HandleHandoffAsync(vm, request), "handoff")));

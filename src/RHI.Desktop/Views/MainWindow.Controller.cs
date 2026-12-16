@@ -159,7 +159,7 @@ public sealed partial class MainWindow
         }
         Owned(this); // Settings and the dialogs shown over the main window (a dialog's own dialogs after it)
         if (Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime desktop)
-            list.AddRange(desktop.Windows.Where(w => w.IsVisible && !list.Contains(w)));
+            list.AddRange(desktop.Windows.Where(w => w.IsVisible && !list.Contains(w) && w is not Overlay.OverlayWindow)); // w15/overlay: it reads the pad itself
         return list;
     }
 

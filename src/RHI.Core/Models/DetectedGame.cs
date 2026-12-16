@@ -40,6 +40,9 @@ public sealed class DetectedGame
     public bool PatchTargetFolderMissing { get; set; }
     public string LibraryBadge => (IsFavourite ? "★" : "") + (IsHidden ? "◌" : "") + (GameRootNotAllowed || FolderMissing ? "⚠" : "");
     public int? SteamAppId { get; set; }
+
+    /// <summary>w15/overlay (fix round 1, C17): the Steam AppID of a game Steam installed (Source Steam, a real AppID), else null.</summary>
+    public int? SteamStoreAppId => SteamAppId is > 0 and var id && string.Equals(Source, "Steam", StringComparison.OrdinalIgnoreCase) ? id : null;
     /// <summary>Upstream Steam AppID policy metadata without changing a non-Steam launcher's identity.</summary>
     public int? ManifestSteamAppIdOverride { get; set; }
     public string? EpicCatalogNamespace { get; set; }

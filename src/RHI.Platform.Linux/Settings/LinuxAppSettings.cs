@@ -320,6 +320,7 @@ public sealed partial class LinuxAppSettings
         SpotlightCoverScale = double.IsFinite(SpotlightCoverScale) && SpotlightCoverScale > 0 ? Math.Clamp(Math.Round(SpotlightCoverScale, 3), 0.6, 2.0) : 1.0;
         NormalizeSpotlight(); // w15/spotlight (#337–#340), LinuxAppSettings.Spotlight.cs
         NormalizeSettingsUiRest(); // w15/settings-ui-rest (#332, #336), LinuxAppSettings.SettingsUiRest.cs
+        NormalizeOverlay(); // w15/overlay (#315), LinuxAppSettings.Overlay.cs
         return this;
     }
 

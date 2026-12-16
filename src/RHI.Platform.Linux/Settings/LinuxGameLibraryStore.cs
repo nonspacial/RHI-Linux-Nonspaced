@@ -219,6 +219,13 @@ public sealed class LinuxGameLibraryState
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<string, RHI.Platform.Linux.Hdr.GameDriverDisplaySettings>? DriverDisplay { get; set; }
 
+    /// <summary>
+    /// w15/overlay (#315, upstream OverlayDisabledGames): the games with the RHI overlay switched off in their ⚙, by library
+    /// key. Null when none, so the file keeps its older shape.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public HashSet<string>? OverlayDisabledGames { get; set; }
+
     /// <summary>#300: the collection the game list shows (remembered across launches), or null.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ActiveCollection { get; set; }
@@ -281,6 +288,8 @@ public sealed class LinuxGameLibraryState
             if ((driverDisplay[key] ?? new()).Normalize() is { } settings && !settings.IsDefault()) driverDisplay[key] = settings;
             else driverDisplay.Remove(key);
         DriverDisplay = driverDisplay.Count == 0 ? null : driverDisplay;
+        var overlayOff = new HashSet<string>((OverlayDisabledGames ?? []).Where(k => !string.IsNullOrWhiteSpace(k)), StringComparer.OrdinalIgnoreCase);
+        OverlayDisabledGames = overlayOff.Count == 0 ? null : overlayOff; // w15/overlay (#315)
         return this;
     }
 
@@ -338,6 +347,7 @@ public sealed class LinuxGameLibraryState
             if (string.Equals(old, key, StringComparison.OrdinalIgnoreCase)) continue;
             if (FavouriteGames.Remove(old)) { FavouriteGames.Add(key); changed = true; }
             if (HiddenGames.Remove(old)) { HiddenGames.Add(key); changed = true; }
+            if (OverlayDisabledGames?.Remove(old) == true) { OverlayDisabledGames.Add(key); changed = true; } // w15/overlay (#315)
             changed |= Move(GameEdits, old, key);
             changed |= Move(HdrProfiles, old, key);
         }

@@ -395,6 +395,18 @@ Not on `main` yet: wave 15 (upstream RHI 2.9.5 to 2.9.6.10).
   Steam's app cache can't tell for a game, it asks whether the game may use VAC (#353, #386).
 - **Path of Exile 2** warns before ReShade is installed, because it will probably get you banned (upstream's manifest,
   #353).
+- **The RHI overlay** (#315): a key (default Ctrl + Alt + G) or holding View + Menu opens RHI full screen over the game
+  you play; the key, Esc, B or Back to game closes it. Settings › Overlay & Achievements › RHI overlay turns it on.
+- **The overlay's key goes through your desktop** (#315): the GlobalShortcuts portal (Plasma asks once), else
+  KGlobalAccel; a key another program holds is refused with the reason, and the controller still opens it. A key an
+  RHI that crashed left held is let go when RHI next starts.
+- **RHI overlay On / Off per game** in the game's ⚙ › Overlay and display (#315); off, the key goes to the game.
+- **Pause the game while open** (#315): freezes a game RHI launched while the overlay is open; it runs again on every
+  way out, also when RHI is killed or crashes.
+- **The overlay's panels** (#403): session, playtime, HDR, battery, achievements, screenshots with a large view, what
+  RHI installed with the DLSS / Streamline versions and presets, your notes, RenoDX and Luma notes and the game's links.
+- **Ultra+ settings in the overlay** (#404, with unlock_extra.txt): a panel beside the running game to change a game's
+  Ultra+ settings live, with presets, Restore defaults and Undo.
 
 ## 2.9.4 — 2026-11-17: level with upstream RHI 2.9.4
 

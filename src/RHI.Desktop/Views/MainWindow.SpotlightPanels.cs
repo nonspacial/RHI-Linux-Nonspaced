@@ -172,17 +172,7 @@ public sealed partial class MainWindow
     }
 
     /// <summary>Copy to clipboard: the picture and the file (so both image editors and file managers can paste it).</summary>
-    private async Task CopyShotAsync(MainWindowViewModel vm, string path)
-    {
-        if (Clipboard is not { } clipboard) { vm.StatusText = T("Win.ClipboardUnavailableSession"); return; }
-        var item = new DataTransferItem();
-        if (await Task.Run(() => DecodeImage(path, 3840)) is { } bitmap) item.SetBitmap(bitmap);
-        if (await StorageProvider.TryGetFileFromPathAsync(path) is { } storageFile) item.SetFile(storageFile);
-        var transfer = new DataTransfer();
-        transfer.Add(item);
-        await clipboard.SetDataAsync(transfer);
-        vm.StatusText = TF("Shots.Copied", Path.GetFileName(path));
-    }
+    private Task CopyShotAsync(MainWindowViewModel vm, string path) => ShotFiles.CopyAsync(this, vm, path);
 
     // ---- Artwork › Set custom cover / banner ------------------------------------------------------------------------
 

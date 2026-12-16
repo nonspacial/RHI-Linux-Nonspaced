@@ -2862,8 +2862,8 @@ Remove from RHI: upstream's Classic+ keeps it in the **Management** section (`De
 Copy Report) — Management is not Tabs-only. Linux has no Management section yet, so until it is ported Remove from RHI
 is the second row of the ⚙ panel (a red "Remove from RHI…" button that closes the panel and asks with the existing
 confirmation and uninstall offer), rather than staying a header action beside Favourite / Hide, which upstream never
-had. Upstream 2.9.3's RHI overlay row is not ported (no overlay here); its Display modes row came with #311 (lane
-display-modes).
+had. Upstream 2.9.3's RHI overlay row came with lane overlay (#315, first in Overlay and display); its Display modes row came
+with #311 (lane display-modes).
 
 ### #317 follow-up — a DLSS5 Tool install brings the game's DLSS to the newest
 
@@ -3075,7 +3075,7 @@ yet".
 - **Artwork.** The game menu has upstream's **Artwork** submenu in Spotlight: Set custom cover…, Set custom banner…, Browse covers…, Browse banners…, and Use Steam cover / Use Steam banner once a custom one is set. The picked file is copied into RHI's data folder (`~/.local/share/rhi-linux/artwork/custom/`; the user's file is only read; JPEG, PNG, WebP or BMP checked by their first bytes, 32 MB at most). Steam art comes from Steam's CDN, then from the store API's hashed paths (`IStoreBrowseService/GetItems`, no key; pinned real answer in the tests), cached in `~/.cache/rhi-linux/artwork/{appid}/`, downloaded only while Spotlight shows; a miss is remembered for a week. The AppID: the manifest's override, the Steam library's, then PCGamingWiki's data by name with upstream's store-suffix rules (" - Windows", "(PC)", "for Windows", bare " PC", editions, the year PCGamingWiki adds, demos and playtests use the full game's; `StoreNameSuffix`, `PcgwCentralData.TryLookup` steps 6–8, also for the store badge and graphics data). Linux addition: Steam's own library cache (`appcache/librarycache`, native or Flatpak Steam) is used before any download.
 - **SteamGridDB** (upstream 853c16f, 2.9.5 beta, pulled into this wave as asked): Spotlight › Artwork shows Cover | Banner, the game's Steam art first (picking it goes back to Steam's), then SteamGridDB's static, safe images page by page (by Steam AppID, else a name search; lists cached a day; thumbnails cached; the full image only when picked). Settings › Accounts & Data › **SteamGridDB API key**: paste a free key (checked with SteamGridDB before it is saved), Get a free API key, Remove. Linux deviations: the key is a 0600 secret file (`~/.config/rhi-linux/steamgriddb_api.txt`, as the GitHub token) and is masked in support bundles; it is sent only to www.steamgriddb.com, never to the image servers; WebP needs no conversion (Avalonia shows it).
 - **Screenshots** (upstream 2.9.3, the picture button beside the Game settings ⚙): the game's ReShade screenshots, newest first, 30 at a time; folder from ReShade.ini's `[SCREENSHOT] SavePath` (beside the executable here), else Settings › ReShade › Screenshot folder (per game when that is on), else the game folder; a shared folder shows only files named after the game's executable. Linux: a Windows SavePath is mapped (`Z:\…` to `/…`, `C:\…` to the prefix's drive). Click opens the file in the desktop's viewer; right-click: Open, Set as banner (not for .jxr), Copy to clipboard (the picture and the file), Show in folder (the file manager's ShowItems call, else the folder), **Delete (to the Trash)**: the freedesktop.org Trash specification 1.0 — the home trash, or on another drive that drive's `.Trash/$uid` (sticky) or `.Trash-$uid`, with its `.trashinfo`; never copied across drives, never deleted outright. HDR .jxr files show their type instead of a picture (no decoder).
-- Linux deviations: the hero holds the Linux Tabs header (Open prefix for Config folder, the HDR mode dropdown, #304's notes); Game settings is the Linux ⚙'s rows (Block Steam updates, display modes), not upstream's RHI overlay row (overlay parked, #315); the side panel is not a WinUI pane transition but a short slide and fade.
+- Linux deviations: the hero holds the Linux Tabs header (Open prefix for Config folder, the HDR mode dropdown, #304's notes); Game settings is the Linux ⚙'s rows (Block Steam updates, display modes, and since lane overlay the RHI overlay row, #315); the side panel is not a WinUI pane transition but a short slide and fade.
 - Download policies (docs/download-trust.md): `SteamArtwork`, `SteamWebApi`, `SteamGridDbApi`, `SteamGridDbImages`.
 
 ### #307 — Steam achievements (2.9.2 / 2.9.3)
@@ -3297,7 +3297,7 @@ Linux deviations:
 
 Not ported (Windows-only, or a later lane):
 
-- Upstream's Windows HDR / Change resolution rows of When a game starts (Windows display APIs; its Minimise while a game runs came with lane settings-ui-rest, #336, and Display layout with lane driver-displays, #372), Driver updates and Profiles (NVIDIA's Windows driver installer and NVAPI profiles), the RHI overlay card (no RHI overlay on Linux), ZeroHook (a Windows PowerShell tool) and Data location (the platform lane, #321–#326). Each has its place in the table below.
+- Upstream's Windows HDR / Change resolution rows of When a game starts (Windows display APIs; its Minimise while a game runs came with lane settings-ui-rest, #336, and Display layout with lane driver-displays, #372), Driver updates and Profiles (NVIDIA's Windows driver installer and NVAPI profiles), ZeroHook (a Windows PowerShell tool) and Data location (the platform lane, #321–#326); the RHI overlay card came with lane overlay (#315). Each has its place in the table below.
 
 Where cards from other lanes go (so they slot in when they merge):
 
@@ -3315,7 +3315,7 @@ Where cards from other lanes go (so they slot in when they merge):
 | Tune presets | tune (#347) | Launch & presets, after Display modes — merged |
 | Custom DLLs (opens the custom DLL folder) | tune (#348) | Tools & Maintenance › Tools, after Open data — merged |
 | Driver updates / Profiles | — | Driver Settings, before / after Driver defaults |
-| RHI overlay | — | Overlay & Achievements, before Achievements |
+| RHI overlay | overlay (#315) | Overlay & Achievements, before Achievements — merged |
 | Luma (Install ReShade with Luma, menu key) | — | ReShade, RenoDX & Luma, last (after ReShade defaults (Linux)) |
 | Runner, Wine DLL overrides, launch variables | per game | the game's ⚙ › Launching (#331), never Settings |
 | Steam / Heroic / Lutris library folders, Xbox folders | — | Tools & Maintenance › Game library, left column |
@@ -3356,7 +3356,7 @@ Not ported:
 - Upstream's **DLSS indicator** and **Dynamic multi frame generation (RTX 50)** (DLSS / Streamline › Updates and options, left column): they set NVIDIA's global driver profile, which has no Wine/Proton equivalent (no NVIDIA driver profile under Wine; checked: RHI Linux writes NVIDIA settings only as DXVK-NVAPI launch variables per game). Each game's NVIDIA settings (#211) have the indicator and RTX 50 frame generation per game. On Linux the card is upstream's right column: Automatic updates, then Batch deploy.
 - **Display Commander's DLL name**: on Linux Display Commander is a ReShade add-on (`.addon64` beside ReShade), not a proxy DLL, so there is no name to pick (checked: `DisplayCommanderDllNameOverride` is parsed from the manifest and used by nothing). OptiScaler's ⚙ already had its DLL name.
 - The ReShade ⚙'s per-game Hotkeys group: RHI Linux sets ReShade's keys in Settings for every game only.
-- The RHI overlay row in Overlay and display is not on Linux. Upstream's Controller group (Gyro4All) is, since lane extras-fg (#365).
+- The RHI overlay row in Overlay and display is on Linux since lane overlay (#315). Upstream's Controller group (Gyro4All) is, since lane extras-fg (#365).
 
 ## Parity notes (upstream 2.9.5–2.9.6.10, lane driver-displays)
 
@@ -3528,7 +3528,7 @@ Plasma with kscreen-doctor; elsewhere the cards and rows say so.
 - **Linux deviations.** RHI Linux never wrote the machine name: there is no `Machine:` line to remove, and no code reads the host name. The user name is masked only as a folder in a path, never as a word in a sentence, because a user named `root` would otherwise turn every "game root" in the log into `[user]`. Upstream also masks profile folders only. Upstream's account ids are Windows SIDs, which don't exist on Linux; the Linux account id in Steam's files is the SteamID64, masked instead. Upstream's `\\pc\share` network path is, on Linux, a GVFS mount (`smb-share:server=<pc>`) or an `smb://<pc>/` link, and the computer in either is masked. Upstream's shortened Xbox package names (`WindowsApps`) have no Linux path; Copy logs keeps masking the private Xbox installer app's name. The per-launch logs (`logs/launch/*.log`) are the game's own output, written by the launch shell and not by RHI, so they stay raw on disk. Copy logs masks them as before.
 - **Checked, does not apply here** (the reason and the evidence for each):
   - *Interrupted download installed* (2.9.5) and *Nexus download cut short* (2.9.6.4): every payload download goes through `TrustedDownload.DownloadToTempAsync`, which writes a temporary file beside the target and deletes it on any failure. Only a complete, verified file is moved into place. Over a real socket, .NET reports a body that ends before its `Content-Length` as `HttpIOException` ("The response ended prematurely"). That was checked with a loopback server, and `Download_CutShort_IsRefused_AndLeavesNoFileToInstall` covers it. *Nexus file name from the server:* RHI Linux names a download from Nexus's file metadata or the link's own file name, through `NexusDownloadService.SafeFileName`, in a folder per mod and file. It never uses `Content-Disposition`. *Nexus keys in the log:* nothing in RHI Linux logs the download-link request or its URL.
-  - *Notes, playtime, shader profiles and OptiScaler preset slots wiped by a bad read* (2.9.5): these stores go through `JsonFileStore`, which refuses to save over user data it cannot read (`APresetSaveThatIsRefused_ChangesNoSlot_AndALaterSaveDoesNotCarryIt`). Overlay notes and playtime are not in RHI Linux (#315).
+  - *Notes, playtime, shader profiles and OptiScaler preset slots wiped by a bad read* (2.9.5): these stores go through `JsonFileStore`, which refuses to save over user data it cannot read (`APresetSaveThatIsRefused_ChangesNoSlot_AndALaterSaveDoesNotCarryIt`). The overlay's notes and playtime (#315, #403) are the same stores: its notes are Spotlight's (`GameNotesStore`, a `JsonFileStore`), and its playtime is `PlaySessionStore`'s.
   - *SharpCompress ≥ 1.0* (2.9.6.4, security): RHI Linux has no SharpCompress (checked in every `packages.lock.json`). Archives are opened with the host's 7-Zip or bsdtar through `ExternalArchiveRunner`, which bounds what the tool may write and refuses any link the extraction made. `.zip` files use .NET's `System.IO.Compression`, each entry name checked by its caller.
   - *Automatic updates installing the same updates again after a quick restart* (2.9.5): upstream restored a saved "update available" snapshot. RHI Linux saves none. Every Update All pass and background pass checks the installed payload against the latest release.
   - *Atomic writes* (2.9.6.3) and *a game's file lost when its backup fails* (2.9.6.3): every write goes through `AtomicFile` (the raw-write contract tests enforce it). Every change to a game file first takes a verified copy into the operation's journal (`DeploymentJournal.TrackFileAsync`), and the write does not run when that copy fails.
@@ -4185,7 +4185,7 @@ Linux deviations:
   installed comes from its deployment records (one cached file), the games' builds are read every tenth minute (they
   list folders), and only games that changed are written. The shown game's DLSS / Streamline files are noted when it is
   shown. The same look is used both ways, so they never disagree.
-- Notes are RHI Linux's own store: the RHI overlay, which shares them upstream, is parked (#315).
+- Notes are RHI Linux's own store, which the RHI overlay shares as upstream (lane overlay, #403).
 
 ### #339 — Spotlight list on any side, cover size, Last played headings, the side panel, Filters (2.9.6 / 2.9.6.10)
 
@@ -5173,3 +5173,290 @@ available on Linux" and why.
   ntdll.dll.NtCreateWaitCompletionPacket" from `CoreMessagingXP.dll`. No `ntdll.dll` here has that function (system Wine
   11.23, GE-Proton11-18, Proton Experimental 11.0-20261112). "Open in this game's prefix" waits until Wine has it.
 - The Ultra+ mod pages (Available Mods' count, the game's Ultra+ link) are unchanged.
+
+## Parity notes (upstream 2.9.5–2.9.6.10, lane overlay)
+
+The RHI overlay (upstream 2.9.3 and later, as 2.9.6.10 has it: `RenoDXCommander/Overlay/*`, `MainWindow.Overlay.cs`,
+`MainWindow.Overlay.Passthrough.cs`, `SettingsHandler.Overlay.cs`), parked on 2026-11-16 and ported in full now. Earlier
+notes that said "not ported (no overlay here)" (lanes settings-ui, spotlight and #311's ⚙ row) are superseded below.
+Each Linux fact was checked against the source of the version on the owner's machine (xdg-desktop-portal 1.22.1,
+xdg-desktop-portal-kde 6.8.4, KWin 6.8.4, kglobalacceld 6.8.4, gamescope 3.17.0) and, where it can be, run in a nested
+virtual KWin on llvmpipe with its own D-Bus (proof in `.scratch/w15/proof/overlay/`, never the desktop's session).
+
+### #315 — the overlay's shell: the window over the game, the key, the controller, the game, Settings, pause, passthrough
+
+What you get (upstream's behaviour and names):
+
+- **Opening it.** The key chosen in Settings (default Ctrl + Alt + G, a Linux deviation below) or holding
+  **View + Menu** on a controller for half a second opens RHI full screen over the game being played; the same key,
+  Esc, B or Back to game closes it, and so do the
+  game closing and clicking another window (then the game isn't brought back). It opens only over a game in RHI's
+  library, never over RHI itself or another program. Top bar: RHI OVERLAY, the game, its store, the clock, Back to game;
+  the hint line says the key (or the controller's buttons once the pad is used).
+- **Settings › Overlay & Achievements › RHI overlay**, first in the section before Achievements (the placement table's
+  row): RHI overlay Off / On and Controller (hold View + Menu) on the left, Hotkey (click, then press the key with Ctrl or
+  Alt, or Shift with an F key; Backspace puts back the default) and Pause the game while open on the right, and upstream's
+  status line. Saved as upstream's `RhiOverlayOn`, `RhiOverlayHotkey` ("vk,ctrl,shift,alt"), `RhiOverlayController`,
+  `RhiOverlayPauseGame`, with upstream's defaults (off; controller on; pause off) except the key. Reset settings puts them
+  back.
+- **The game's ⚙ › Overlay and display › RHI overlay** On / Off, the group's first row as upstream. Off: the key and the
+  chord don't open it there, and the key goes to the game (passthrough). Kept in the library file by the game's key
+  (`OverlayDisabledGames`), so it follows the game when it moves, like favourite and hidden. Reset this game's settings
+  turns it back on ("RHI overlay (on again)").
+- **Pause the game while open** (upstream `GamePauser`): the game freezes while the overlay is open and runs again on
+  every way out. Upstream's notes carry through in the tooltip (online games may lose their connection, anti-cheat may
+  object, single-player games only).
+
+Linux design (what was checked, per part):
+
+- **The window over the game.** An Avalonia window with no decorations, keep-above (`Topmost`), full screen on the
+  game's monitor (the X screen the game's window is on, from its geometry), not in the taskbar, then activated. Checked
+  in KWin 6.8.4's `Window::belongsToLayer()` / `isActiveFullScreen()`: a fullscreen window sits in ActiveLayer, above
+  every keep-above window (AboveLayer), only while it is the active window or the active window is on another output;
+  so keep-above alone leaves the overlay under a fullscreen game, and the overlay must become active, after which the game
+  drops to NormalLayer. KWin doesn't minimise it. When KWin's focus stealing prevention keeps RHI's own activation out
+  (nothing was pressed in RHI), RHI asks KWin by a one-line script (org.kde.kwin.Scripting `loadScript` / `run`) to
+  activate the window of RHI's process with the overlay's caption (upstream taps Alt for the same reason). Run in the
+  nested KWin: the overlay opened over a fullscreen XWayland stand-in game (`_NET_WM_STATE_FULLSCREEN`, focused), became
+  `_NET_ACTIVE_WINDOW`, the game stayed full screen under it, and Back to game made the game's window active again.
+- **gamescope.** The window also gets `GAMESCOPE_EXTERNAL_OVERLAY` = 1 (a cardinal on its X window, as MangoApp's).
+  Checked in gamescope 3.17.0's `steamcompmgr.cpp`: such windows are painted over the focused app with their own opacity
+  and their app id cleared, but input focus stays on the focus window (or a `STEAM_OVERLAY` with `STEAM_INPUT_FOCUS`, which
+  is Steam's own), so in gamescope the keyboard and mouse stay with the game: the controller drives the overlay there.
+  gamescope has no GlobalShortcuts portal or KGlobalAccel, so the key is refused there with that reason. Not run
+  (gamescope's headless backend crashes on this NVIDIA machine, and this lane may not use the GPU).
+- **Other desktops.** Keep-above and full screen are asked for; EWMH lets a focused fullscreen window stay above
+  keep-above ones, so whether the overlay comes over a fullscreen game is the window manager's call. Not run.
+- **The key.** Through the XDG desktop portal's GlobalShortcuts first, KGlobalAccel second, else refused with a reason.
+  - On this machine the portal is there at version 2 (`busctl get-property … GlobalShortcuts version` → 2).
+  - xdg-desktop-portal 1.22.1 refuses a session without an app id ("An app id is required"). A host app has one from its
+    systemd scope (`app-<id>-….scope` with that desktop file) or by calling `org.freedesktop.host.portal.Registry.Register`
+    first on its connection ("Registered too late" otherwise) with an id that has a desktop file. RHI registers
+    `rhi-linux` (packaging/rhi-linux.desktop, which install-user.sh and the packages install) on a private connection
+    (Avalonia's own connection has already talked to the portal). Run: "Registered with the desktop portal as
+    'rhi-linux'".
+  - xdg-desktop-portal-kde 6.8.4 asks the user the first time ("RHI Linux wants to register the following shortcut:
+    Open the RHI overlay — Alt+`"); later binds keep the key the desktop stored (`preferred_trigger` is only a
+    suggestion), so after the first time the key is the desktop's: the status line shows the desktop's key and
+    **Desktop shortcut settings…** opens it (`ConfigureShortcuts`, portal version 2). Run: OK gave "held through the
+    portal (version 2): Ctrl+Alt+O"; Cancel gave "the desktop's dialog was declined" and the Settings line says so.
+  - **Never another program's key.** The dialog marks a key another program holds but its OK stays enabled (checked
+    through AT-SPI in the nested session; the QML binding meant to disable it doesn't take), and kglobalacceld 6.8.4's
+    `setShortcutKeys` doesn't refuse a key another component holds (it only logs that it "may not be triggered"): the
+    other program keeps it and RHI's would never fire. So RHI asks KGlobalAccel `isGlobalShortcutAvailable` itself, before
+    offering a key to the portal and again for the key the dialog left, and before taking one through KGlobalAccel; a held
+    key is refused ("Another program is using {0}. Pick a different key."). **Upstream's default Alt + ` is KWin's "Walk
+    Through Windows of Current Application"** on Plasma (checked read-only on this machine: `isGlobalShortcutAvailable`
+    → false, `action` → kwin), so on Plasma upstream's default would be refused.
+  - **Linux deviation: the default key is Ctrl + Alt + G** ("71,1,0,1" in upstream's format; KGlobalAccel's `Ctrl+Alt+G`,
+    the portal's trigger `CTRL+ALT+g`), the owner's decision on 2026-12-16. Upstream's Alt + ` is KDE's (above), and the
+    backtick key moves around on non-US layouts; Ctrl + Alt + G is free in the shipped defaults of Plasma 6, GNOME
+    46–48, Cinnamon, XFCE, MATE, Budgie, COSMIC, Hyprland, Sway and i3 and of Steam's, MangoHud's, ReShade's and
+    vkBasalt's keys (sources: kwin's and plasma-workspace's default shortcuts, MangoHud's `src/overlay_params.cpp`,
+    vkBasalt's `toggleKey`, this machine's `kglobalshortcutsrc`; `.scratch/w15/overlay-key-research.md`). Any key can be picked,
+    Alt + ` too, in upstream's format. No released RHI Linux build stored the key, so nothing is migrated.
+  - KGlobalAccel (Plasma 6.8 runs it inside KWin) is used when the portal can't open a session (RHI's desktop file not
+    installed): `doRegister`, the availability check, `setShortcut` with SetPresent | NoAutoloading, and
+    `globalShortcutPressed` on RHI's component; `setInactive` lets the key go.
+  - Neither there (gamescope, GNOME before 48, X11 window managers): refused with "This desktop gives RHI no key that
+    works in every program…"; the controller chord still opens the overlay.
+  - **Passthrough** (upstream: RegisterHotKey takes the key from every program, so it is let go while a game with the
+    overlay off is in front, and taken back otherwise): the portal session is closed or KGlobalAccel's action set
+    inactive while such a game's window is in front, and the key bound again when another window comes to the front.
+    The window in front is looked at every 300 ms while the overlay is on and a game has it off (upstream: a WinEvent
+    hook); RHI's own windows change nothing.
+- **The controller chord.** RHI's SDL reader (wave 14) opens SDL with `SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS=1`, and SDL's
+  Linux joystick code reads the device itself (evdev / hidraw), not through a window, so the pad is read while the game
+  has the focus. The overlay reads it on its own timer (upstream: 100 ms idle, 16 ms while open, 500 ms without a pad),
+  separate from Spotlight's controller code, which keeps the pad while an RHI window is active; Spotlight's code no
+  longer counts the overlay as one of RHI's windows. While it's open: D-pad / left stick move, A selects, B goes back,
+  LB / RB jump between columns (screenshots in the viewer), right stick scrolls, View and Menu do nothing alone. Not
+  proven with a real pad (none in the nested session; a virtual uinput pad would be seen by the user's own programs).
+- **The game being played.** Upstream takes the foreground window's process and matches its exe against each game's
+  folders. On Linux the window in front is EWMH's `_NET_ACTIVE_WINDOW` on the X root (Proton games are XWayland windows,
+  so this sees them on Plasma's Wayland session too), and its process from `_NET_WM_PID` (Wine sets it) or, without it,
+  the X server's own record (X-Resource `XResQueryClientIds`, which Xwayland has: checked with `xdpyinfo`). That process,
+  or one it runs under, belongs to a game when an argument names the game's executable (its Linux path, or Wine's `Z:`
+  path) or a file in the game's folder, the deepest folder winning as upstream. No X11 window active (a Wayland app in
+  front): KWin is asked for its active window's process (a one-off script that calls back to RHI's own bus name; only an
+  answer from KWin's bus name counts) and that is matched the same way. Where nothing says (gamescope, a compositor that
+  isn't KWin) it is the game RHI launched that still runs (`LaunchedGameWatch`, newest launch first). Launched games are
+  told apart by their library key (`GameKey`), so a library reload during play keeps pause on.
+- **Pause.** SIGSTOP and SIGCONT instead of NtSuspendProcess / NtResumeProcess, on the game's processes only: inside the
+  launch's own tree (what RHI started, and Steam's reaper for the game's AppID), those whose arguments name the game's
+  executable, the deepest of them (a Proton launch nests the runtime's entry point, Proton's script and its steam.exe
+  wrapper above the game) with everything under it; never RHI or what RHI runs under, `wineserver` (shared by the
+  prefix), zombies, or a process outside the launch that names the same file. Only a game RHI launched and still sees
+  running is paused (upstream pauses any library game in front); another game in front opens the overlay without
+  pausing. Each signal goes through a pidfd (`pidfd_open`, `pidfd_send_signal`) opened first and checked against the
+  process's start time (`/proc/<pid>/stat` field 22), so a number the kernel gave to another program is never
+  signalled. Every way out resumes it: the key, Esc, B, Back to game, clicking away, the game closing, RHI quitting
+  (`ProcessExit`, and the main window closing), an exception that ends RHI (UiExceptionGuard's one hook, now with a
+  `Terminating` event), and a kill or crash RHI can't run code for: each pause writes its own record before the first
+  SIGSTOP (`overlay-pauses/<pid>-<id>.txt` in RHI's state folder, mode 600: the RHI that paused by pid, start time and
+  id, then each process), and a watchdog started with the pause (RHI's own binary with `--rhi-overlay-watchdog
+  <record>`, waiting on a pidfd of its RHI) resumes that record's processes, if they are still the same and stopped, as
+  soon as that RHI is gone. The next start of any RHI reads the records of RHIs that are gone (another running RHI's are
+  its own). A process whose SIGCONT failed stays paused and in its record: every later resume (the next close, RHI's
+  exit hooks, the next pause), the watchdog and the next start try it again. A process that is gone, reused or already
+  running again counts as resolved, and then the next pause goes ahead; while one is really still stopped, no new pause
+  replaces that record or its watchdog, and the overlay says the game isn't paused and why. A record that can't be written stops nothing. Upstream's line
+  "If RHI is ended in Task Manager while the game is paused, the game stays frozen" becomes "the game runs again within a
+  second (or when RHI next starts)". Run in the nested KWin: the stand-in was `T` while the overlay was open and `S`
+  after Back to game; with RHI killed by SIGKILL while it was paused, the watchdog had it running again within 3 s and
+  removed the record.
+
+Not ported / not proven:
+
+- A real Proton game on the GPU (window stacking over a Vulkan fullscreen swapchain, Steam's overlay beside it, a game
+  that minimises itself on focus loss): not run, this lane may not use the GPU. The owner's test.
+- gamescope and desktops other than Plasma: read from source only (above).
+- Esc and B in the real app: the nested session takes no keyboard or pad input (AT-SPI clicks only). Both run the same
+  GoBack → Close → Resume as Back to game, which was run. The controller chord and pad navigation likewise (no pad; a
+  virtual uinput pad would reach the user's own programs).
+
+Found in the nested KWin and handled:
+
+- RHI's own activation was kept out by focus stealing prevention when the key opened the overlay; the KWin script
+  fallback made it active ("The overlay did not get the focus: asking KWin"). Each such script has its own plugin name
+  and is unloaded when it has run; while loaded it has a record file of its own (its RHI's pid and start time) in
+  `$XDG_RUNTIME_DIR/rhi-linux/kwin-scripts/`, and a start unloads only the plugins whose RHI is gone.
+- kglobalacceld 6.8.4's `isGlobalShortcutAvailable` counts the asking component's own actions too
+  (`Component::isShortcutAvailable` checks the component's own context), so after passthrough RHI's own earlier binding
+  read as taken. RHI now asks `action(key)` who holds it, and RHI's own `rhi-linux / rhi-overlay` counts as free.
+- Passthrough run: the overlay switched off in the game's ⚙ → `OverlayDisabledGames` in the library file; with that game in
+  front "key passed to the game" and the pressed key opened nothing; switched on → "Key back" and held again.
+- A kill -9 or crash of RHI left KGlobalAccel holding the key (its component active, the key grabbed: KGlobalAccel has no
+  watch on its clients). Each start of RHI now lets go of a key an earlier one left held (`setInactive` on rhi-linux /
+  rhi-overlay, only when the component is still active, before the first bind); a bind that fails halfway lets go of it
+  again. The action is the desktop session's, not one install's (a portable copy has its own data folder, a copy started
+  without XDG_RUNTIME_DIR is still on the same bus), so the session bus decides: the RHI holding the key, through either
+  backend, owns the well-known name `io.github.nonspacial.RhiLinux.OverlayKey` (asked for with DO_NOT_QUEUE; the bus frees
+  it when that RHI dies). Another RHI neither binds the key nor runs the clean-up while the name is owned ("Another RHI in
+  this desktop session holds the overlay key"), and the clean-up runs only while owning it, checked with the bus right
+  before it acts. A dropped connection or NameLost ends the ownership at once: that RHI lets go of the key and connects
+  again on its next try. Run: after kill -9 the key stayed grabbed until RHI started again, then the
+  component was inactive. Between the crash and that start the key stays with the dead RHI. Through the portal the key
+  goes with the session, which closes when RHI's bus connection does. Cancelling a bind (the overlay turned off while
+  the portal's dialog is open) closes the portal's request and the session it asked for, and KGlobalAccel isn't tried.
+- Opening the overlay closes the main window's open flyouts, menus and drop-downs (upstream's are light-dismiss and
+  close when the main window loses the focus); on X11 they are windows of their own and stayed above the overlay.
+- Pause, every way out run: Back to game, clicking away, the game closing, RHI ended by SIGTERM, RHI killed (the watchdog),
+  RHI and the watchdog both killed (the next start: "Resumed 1 game process(es) RHI left paused when it closed
+  unexpectedly").
+
+### #403 — the overlay's panels: session, playtime, HDR, battery, achievements, screenshots, This game, notes, links, backdrop
+
+What you get (upstream's dashboard: columns that adapt to the width — three from 1350 layout units, two from 860 — each
+scrolling on its own, rebuilt each time the overlay opens):
+
+- **Home**: Session (time played and since when), Total playtime, HDR, Battery, as tiles.
+- **Achievements**: progress, Search achievements, Show hidden (Spotlight's setting), then Locked (most earned first when
+  rarity is known) and Unlocked rows with icons, descriptions, rarity and unlock dates, added in chunks.
+- **Screenshots**: the count, the folder, Open folder, thumbnails in the monitor's shape, Show more; the large view with
+  Back to screenshots, Previous, Next, Copy, Delete (click again), Open and Show in folder; new screenshots appear while it
+  is open.
+- **This game**: what RHI installed, then DLSS and Streamline with versions, presets and render scale, values wrapping as
+  whole parts so no line starts with "·" (upstream #195).
+- **Info and links**: Your notes (saved as you type and when the overlay closes), Mod notes, and the Links card (upstream
+  20a4fee3). A link closes the overlay and opens the browser.
+
+Each panel reuses what RHI Linux already has, never a second copy:
+
+- Total playtime: Steam's own total as Spotlight's Play activity last read it from Steam's `localconfig.vdf` ("On Steam,
+  not counting this session"), else what RHI itself counted while the game ran ("Counted by RHI while the game runs,
+  since …"; upstream counts while the game is in front).
+- Achievements: Spotlight's `SteamAchievementService` and Settings › Overlay & Achievements › Achievements (Steam, Show
+  hidden). Steam games only: Xbox achievements don't apply on Linux (#313), so the messages name Steam only.
+- Screenshots: Spotlight's Screenshots panel's listing (`FindScreenshots`: the per-game ReShade folder, Steam's, or the
+  folder chosen with Choose folder), decoded at the thumbnail's width (`Bitmap.DecodeToWidth`, upstream 6ba5d913's fix:
+  never every full screenshot in memory); Delete goes to the Trash and Copy puts the picture and the file on the
+  clipboard, as Spotlight's.
+- This game: the install records (`LinuxDeploymentRecordStore`, upstream's Installed / Update rows; the Update available
+  pill is left out: RHI Linux checks updates on the game page, not per record), the DLSS / Streamline section's file
+  search (`DetectTargets`, with the game page's file index when there is one) and the files' PE versions
+  (`PeVersionReader`), and the game's own NVIDIA settings (#211) for presets and render scale. Upstream reads the
+  presets from the game's NVIDIA driver profile; there is none under Wine/Proton, and RHI's own settings are what the game
+  gets at launch through Proton's NVAPI, so the note says so.
+- Notes: Spotlight's notes (`GameNotesStore`, the same key), so the overlay and Spotlight's Notes card show the same text;
+  what waits in Spotlight's box is saved first. The overlay's box saves only text typed into it (`OverlayNotesEditor`), so
+  a box left as it was never puts an older text back over a newer Spotlight edit, and each box shows the other's saves
+  while nothing is typed in it (`NotesChanged`). Closed, the box is let go and never saves again.
+- Mod notes: RenoDX's notes and, in Luma mode, Luma's, as their ⓘ dialogs find them (`ComponentInfoCatalogue`: the
+  manifest's note, else the wiki's; only the shared lists, no per-game request while the game runs), each under its own
+  heading when both are there, as upstream.
+- Links, in upstream's order and with its labels: PCGamingWiki, Nexus Mods, Steam Community, Ultrawide fix, Ultra+, Mod
+  notes (RenoDX notes in Luma mode), Luma notes, Discord; each only where the game has it, https only. The pages come
+  from `GameLinksPresenter`, the note pages and Discord from the Mod notes' ⓘ data.
+
+Linux deviations:
+
+- **HDR**: upstream asks Windows for the window's advanced-colour info. On Linux it is KDE Plasma's output under the
+  overlay, read as Settings › Displays › Monitors reads it (kscreen-doctor through `MonitorService`): On / Off and
+  "HDR is on on DP-1", "HDR is off on …" or "… can't show HDR". No peak brightness (kscreen-doctor's output has none to
+  read). No tile where the outputs can't be read (other desktops; it also crashed with exit code 134 in the nested
+  llvmpipe KWin, so the tile is proven by tests only).
+- **Battery**: UPower's display device on the system bus (`IsPresent`, `Type` battery, `Percentage`, `State` charging)
+  instead of GetSystemPowerStatus; no tile without one.
+- **Backdrop** (upstream `OverlayBackdrop`: Windows' thin acrylic with a faint tint under a page dimmed at 0x40): two
+  layers as upstream. The page keeps its 0x40 dim; under it the backdrop is about 0x52 while the game is blurred
+  (standing in for acrylic's tint and luminosity), else opaque. Linux deviation: upstream's 0xB0 fallback (about 0xC4
+  with the page) left the game's own header text readable through RHI's in the nested KWin, so without a blur the page
+  is opaque. Avalonia asks for the compositor's blur behind the window (on KWin X11,
+  `_KDE_NET_WM_BLUR_BEHIND_REGION`) and reports Blur whenever KWin offers it, even with its blur effect off, so blurred
+  means both: Avalonia's level is Blur and KWin says the effect is loaded (`org.kde.kwin.Effects
+  isEffectLoaded("blur")`); the colours are worked out again when the level changes. Checked: loaded on the owner's
+  Plasma 6.8.4; supported but not loaded in the nested KWin on llvmpipe.
+
+Proven in the nested KWin (`.scratch/w15/proof/overlay/p1/`): over a fullscreen stand-in for a Steam game (app 331670
+with RHI's achievement test fixtures, three Steam screenshots), the overlay showed Session, This game, Your notes, Links
+(PCGamingWiki page, Steam Community), 3 screenshots and Achievements (3 of 20, 15%, locked sorted by rarity, icons);
+a note typed through AT-SPI was in `game_notes.json` a moment later; a thumbnail opened the large view.
+
+### #404 — Ultra+ settings in the overlay (2.9.4 and later, developer-only)
+
+What you get (upstream's, behind upstream's `unlock_extra.txt`): **Ultra+ settings** in This game for a game with Ultra+
+(UE4SS's UltraPlusExtensions) turns the overlay into a panel on the right of the game's monitor, the game running (and
+resumed if paused) beside it so changes show live: search, the category list (All settings, Changed from default,
+Ultra+ Manager's groups with counts), Descriptions and Numbers (Slider / List) switches, Apply a preset (Ultra+'s presets,
+then yours), Save as preset, Restore defaults with Undo, and per setting a slider or list, Game default, Reset, the
+performance cost and the in-game key. Full overlay / Esc / B go back to the dashboard. AutoApplyConfig is turned on when
+it is off (Ultra+ only reloads live with it). Changes made to the file outside RHI show while the panel is open.
+Upstream fc2b2a07 carries through: closing the overlay from the panel leaves its content in place, the next open puts the
+dashboard back (or comes back to the panel for the same game), and RHI stays running.
+
+RHI Linux had no Ultra+ settings code (only the Ultra+ pages: card menu, Available mods), so upstream's
+`Services/UltraPlus` is ported into `RHI.Platform.Linux/UltraPlus/`, with upstream's (Ultra+ Manager's) file rules:
+
+- `UltraPlusConfig`: as upstream (schema, values, presets, numbers, the text edit that changes only the matching
+  Key=value lines and keeps inline comments). Preset names keep Windows' file name rules (the game reads the folder
+  through Wine; .NET's Linux rules forbid only `/` and NUL).
+- `UltraPlusFiles`: UltraPlusConfig.ini is replaced through `AtomicFile.ReplaceUserFile` (a whole new file renamed over
+  the old one, never a half-written settings file): a file the user made read-only is refused, and a symlink is followed
+  only to a file of the same name inside the game's folder; that refusal is checked before the first backup is made. The
+  backup once with `WriteNew`; Latin-1 so every byte RHI doesn't change stays. Writes to one file run one at a time in the
+  order they were made (one queue per file, whatever the path's spelling), each reading, merging, backing up and
+  replacing inside it. A write that fails is tried five times 200 ms apart (a refusal isn't), then nothing changed and the
+  row says Not applied. The panel keeps what the file holds apart from the changes still waiting in the queue
+  (`UltraPlusEdits`): a write that fails drops only its own change, so the rows never show a value that was not saved.
+  The writes' results are applied in the order the writes were made, whatever order they reach the panel in. The `config_modified` flag is tried on its own after the file is replaced; without it the panel
+  says the change is saved but Ultra+ wasn't told to reload it. Every read or write that finishes after the panel was
+  left, or for another open or config file, is dropped. The only files RHI writes there are UltraPlusConfig.ini (the values the user changes), its
+  `.rhi-backup`, Ultra+'s `config_modified` flag and the user's own presets (`;custom_preset`, UPM's format); a preset
+  Ultra+ shipped is never overwritten or deleted. Folder names are matched without regard to case (Windows installs spell
+  `ue4ss` / `UE4SS`, `scripts` / `Scripts` both ways).
+- `UltraPlusData`: Ultra+ Manager's names, descriptions, categories and costs from its GitLab repository, fetched at start
+  only with unlock_extra.txt, through a new download policy (`UltraPlusManagerData`: gitlab.com, only the four files'
+  exact paths, 2 MiB, JSON checked
+  before it replaces the cached copy in `~/.cache/rhi-linux/ultraplus/`; docs/download-trust.md).
+- `DevUnlock.IsExtraUnlocked`: `unlock_extra.txt` in RHI's config folder (`~/.config/rhi-linux/`; upstream:
+  %LocalAppData%\RHI). The panel's own view choices (`ui.json`) are in that cache folder.
+
+Linux deviation: the panel is placed after the window has left full screen (KWin puts back the size and place it had
+before full screen once the state changes; placing it in the same step left it on the left in the nested KWin).
+
+Proven in the nested KWin (f3, f4): the panel on the right with the game running beside it, AutoApplyConfig turned on,
+Restore defaults (only the two changed lines rewritten, backup and flag made) and Undo, closing from the panel with RHI
+running, reopening into it. Not proven: a real Ultra+ install in a real game (the files were made for the test).
+
+Proof write-up for the whole lane: `.scratch/w15/proof/overlay/proof.md`.

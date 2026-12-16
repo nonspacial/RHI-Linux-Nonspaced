@@ -127,6 +127,13 @@ public sealed partial class ComponentInfoCatalogue
         => ResolveCoreAsync(game, kind, installedVersion, perGameFetches: true, cancellationToken);
 
     /// <summary>
+    /// w15/overlay (#403, fix round 1, C2): the content from the shared lists only (no per-game request), for the overlay's
+    /// Mod notes card, which opens over a running game and must not wait on the network.
+    /// </summary>
+    public Task<ComponentInfo> ResolveListedAsync(DetectedGame game, ManagedComponentKind kind, CancellationToken cancellationToken = default)
+        => ResolveCoreAsync(game, kind, installedVersion: null, perGameFetches: false, cancellationToken);
+
+    /// <summary>
     /// The dialog's content; with <paramref name="perGameFetches"/> off (#210, the ⓘ highlight) only the shared lists are
     /// read (manifest, RenoDX/Luma catalogues, OptiScaler wiki, HDR Gaming Database): no per-game request (Nexus Mods
     /// summary, change log, UE-Extended/Unity comment), which never changes the source tier upstream highlights by.

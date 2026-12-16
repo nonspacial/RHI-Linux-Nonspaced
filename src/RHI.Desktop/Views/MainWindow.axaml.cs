@@ -70,6 +70,7 @@ public sealed partial class MainWindow : Window
         InitializeMinimiseForGame(); // w15/settings-ui-rest (#336): Minimise while a game runs
         InitializeSpotlight(); // w14/layouts-b (#305): Spotlight's strip, banner, tiles and side panel
         InitializeController(); // w14/layouts-b (#308): a game controller in Spotlight
+        InitializeRhiOverlay(); // w15/overlay (#315): the RHI overlay's key, controller chord and pause
         // #329 S34: rhi-cli's settings set --restart starts RHI again the way Restart now does
         DataContextChanged += (_, _) => { if (DataContext is MainWindowViewModel model) model.ControlRestart = () => RestartRhi(""); };
         _detailLayoutStore = new DetailSectionLayoutStore();

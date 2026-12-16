@@ -72,6 +72,7 @@ public static class BackupStores
         new(BackupRoot.Config, "tune-presets.json", KeepFromThisPc: ["Games"]),
         new(BackupRoot.Config, "extras-view.json"), // #365: the Extras view (Detailed / Compact and the rest)
         new(BackupRoot.Config, "rtx-encore-presets.json"), // #364: RTX Encore presets
+        new(BackupRoot.Config, "unlock_extra.txt"), // w15/overlay (#404): the user's own gate for upstream's developer-only Ultra+ settings
         // The library, notes, play time, presets, custom builds and artwork (data)
         new(BackupRoot.Data, "game-library.json", HasPaths: true), // favourites, hidden, collections, edits, launch arguments, FPS limits
         new(BackupRoot.Data, "game_notes.json"),
@@ -121,6 +122,11 @@ public static class BackupStores
         ["state/restore-pending.rhibackup"] = "a restore waiting for the next start (RHI's own)",
         ["state/restore-transaction.json"] = "a restore being applied (RHI's own)",
         ["state/before-restore"] = "RHI's copy of the data a restore replaced",
+        // w15/overlay (#315): a pause record names game processes RHI froze on this PC in one run; a restore must never bring
+        // one back (the next start would take it for a game to resume)
+        ["state/overlay-pauses"] = "the overlay's pause records: this PC's frozen game processes, for this run's recovery only",
+        ["state/overlay-paused.txt"] = "the overlay's pause record in its first form: this PC's frozen game processes, this run only",
+        ["config/kwin-scripts"] = "the KWin scripts this PC's desktop session has loaded (only without a runtime folder)",
     };
 
     /// <summary>The store <paramref name="entry"/> belongs to ("rhi/config/inis/x.ini" → inis), or null when a backup never carries it.</summary>

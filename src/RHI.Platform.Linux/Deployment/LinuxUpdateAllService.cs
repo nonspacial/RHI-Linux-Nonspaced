@@ -165,17 +165,8 @@ public sealed class LinuxGameRunningProbe : IGameRunningProbe
                 if (bytes.Length == 0) continue;
                 var args = System.Text.Encoding.UTF8.GetString(bytes)
                     .Split('\0', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-                foreach (var arg in args)
-                {
-                    if (arg.Length == 0) continue;
-                    if (string.Equals(arg, expected, StringComparison.Ordinal)) return true;
-                    if (!Path.IsPathRooted(arg)) continue;
-                    try
-                    {
-                        if (string.Equals(Path.GetFullPath(arg), expected, StringComparison.Ordinal)) return true;
-                    }
-                    catch { }
-                }
+                // One rule with the overlay (w15/overlay fix round 1, C16): the Linux path, or Wine's Z:\ spelling of it
+                if (Overlay.GameProcessTree.Names(args, expected)) return true;
             }
             catch { }
         }

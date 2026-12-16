@@ -175,6 +175,18 @@ public static class ThemeResources
     public static Color ToAvalonia(ThemeColor c) => Color.FromArgb(c.A, c.R, c.G, c.B);
 
     /// <summary>
+    /// w15/overlay (#315, upstream's overlay tints: the page dimmed at 0x40, cards at 0xE6): a theme brush's colour at
+    /// <paramref name="alpha"/>, so the game shows through. Built again by the caller after <see cref="Changed"/>.
+    /// </summary>
+    public static IBrush Tint(string key, double alpha)
+    {
+        var colour = Application.Current?.Resources.TryGetResource(key, null, out var value) == true && value is ISolidColorBrush brush
+            ? brush.Color
+            : ToAvalonia(new ThemeColorMapper(Current).Map(ThemePalette.Hex(Defaults.First(d => d.Key == key).Hex)));
+        return new SolidColorBrush(Color.FromArgb((byte)Math.Round(Math.Clamp(alpha, 0, 1) * 255), colour.R, colour.G, colour.B));
+    }
+
+    /// <summary>
     /// w14/layouts-b (#305, upstream Spotlight's hero fades): a gradient of a theme brush's colour at the given opacities, so
     /// the text over Spotlight's art stays readable in every theme. Built again by the caller after <see cref="Changed"/>.
     /// </summary>

@@ -190,6 +190,25 @@ public sealed class PlaySessionStore
         }
     }
 
+    /// <summary>
+    /// w15/overlay (#403, upstream's Total playtime from Steam's records): Steam's own total for the app as RHI last read it
+    /// from Steam's local files, in minutes; null when Steam has none.
+    /// </summary>
+    public int? SteamTotalMinutes(int appId)
+    {
+        lock (_gate) return Load().SteamMinutes.TryGetValue(appId, out var minutes) && minutes > 0 ? minutes : null;
+    }
+
+    /// <summary>w15/overlay (#403): the time RHI itself counted the game running, and since when (null when none).</summary>
+    public (TimeSpan Time, DateTime Since)? CountedByRhi(string gameKey)
+    {
+        lock (_gate)
+        {
+            if (Load().Games.GetValueOrDefault(gameKey) is not { Count: > 0 } list) return null;
+            return (TimeSpan.FromSeconds(list.Sum(s => s.Seconds)), list[0].Start);
+        }
+    }
+
     /// <summary>When RHI last counted the game running, or null.</summary>
     public DateTime? LastEnd(string gameKey)
     {

@@ -374,7 +374,8 @@
         "dependencies": {
           "HtmlAgilityPack": "[1.11.71, )",
           "RHI.Core": "[2.9.4, )",
-          "Silk.NET.SDL": "[2.23.0, )"
+          "Silk.NET.SDL": "[2.23.0, )",
+          "Tmds.DBus.Protocol": "[0.94.1, )"
         }
       }
     },

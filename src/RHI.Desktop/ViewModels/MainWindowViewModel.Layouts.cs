@@ -303,6 +303,11 @@ public partial class MainWindowViewModel
             return DriverDisplays.Save(game, s => { s.LodBias = null; s.Anisotropy = 0; s.BackgroundFps = null; s.DisplayLayout = null; }) is { } refused
                 ? throw new IOException(refused) : true;
         });
+        Step("Mgmt.RhiOverlay", () => // w15/overlay (#315, upstream ResetGameSettings: "Turn the RHI overlay back on")
+        {
+            if (!IsOverlayDisabled(game)) return false;
+            return SetOverlayDisabled(game, false) is { } refused ? throw new IOException(refused) : true;
+        });
         if (DllNamePicker.CanReset)
         {
             try

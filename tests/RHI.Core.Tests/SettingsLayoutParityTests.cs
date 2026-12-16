@@ -516,6 +516,7 @@ public sealed class SettingsLayoutParityTests
         nameof(LinuxAppSettings.ReShadeChannel) => "Nightly",
         nameof(LinuxAppSettings.OverlayHotkey) => "45,0,0,0",
         nameof(LinuxAppSettings.ScreenshotHotkey) => "46,1,0,0",
+        nameof(LinuxAppSettings.RhiOverlayHotkey) => "79,1,0,1", // w15/overlay: Ctrl + Alt + O, a key Normalize keeps
         nameof(LinuxAppSettings.ViewMode) => "Compact",
         nameof(LinuxAppSettings.UpdateCheckIntervalHours) => 6,
         nameof(LinuxAppSettings.OptiScalerGpuType) => "AMD",

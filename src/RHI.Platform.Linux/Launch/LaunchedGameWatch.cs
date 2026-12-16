@@ -55,6 +55,19 @@ public sealed class LaunchedGameWatch
     }
 
     /// <summary>
+    /// w15/overlay (#315): the games RHI launched that run now (seen running, not only starting), newest launch first: the
+    /// game the overlay opens over when the desktop doesn't say what is in front, and the only games its pause may stop.
+    /// Reads /proc: call it off the UI thread.
+    /// </summary>
+    public IReadOnlyList<DetectedGame> RunningGames()
+    {
+        List<(string Key, DetectedGame Game, DateTime Since)> launched;
+        lock (_gate) launched = _launched.Select(entry => (entry.Key, entry.Value.Game, entry.Value.Since)).ToList();
+        return launched.Where(l => Look(l.Key, l.Game, l.Since) == LaunchState.Running)
+            .OrderByDescending(l => l.Since).Select(l => l.Game).ToList();
+    }
+
+    /// <summary>
     /// w15/settings-ui-rest (#336, Minimise while a game runs): the launch just made of <paramref name="game"/>, to follow with
     /// <see cref="Follow"/>. Null when it isn't watched (never launched, or already forgotten).
     /// </summary>

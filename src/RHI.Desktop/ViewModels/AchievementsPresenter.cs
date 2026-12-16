@@ -62,7 +62,7 @@ public sealed class AchievementsPresenter
 
     /// <summary>The Steam AppID whose achievements a game shows: a Steam game's, when Settings › Achievements › Steam is on.</summary>
     public int? AppIdFor(DetectedGame? game)
-        => SteamOn && Service is not null && game?.SteamAppId is > 0 and var id && string.Equals(game.Source, "Steam", StringComparison.OrdinalIgnoreCase) ? id : null;
+        => SteamOn && Service is not null ? game?.SteamStoreAppId : null;
 
     /// <summary>The strip: "12 of 20 · 60%", the latest unlock with its date, the newest unlocks.</summary>
     public static AchievementStrip Strip(AchievementSet set, DateTime nowUtc)

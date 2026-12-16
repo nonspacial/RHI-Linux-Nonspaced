@@ -409,19 +409,7 @@ public sealed partial class MainWindow
     /// <summary>Covers are decoded at twice the tile width, in 80 px steps (decoded again only when a drag ends).</summary>
     private int CoverDecodeWidth => (int)(Math.Ceiling(ShelfTileWidth * 2 / CoverDecodeStep) * CoverDecodeStep);
 
-    private static Bitmap? DecodeImage(string path, int width)
-    {
-        try
-        {
-            using var stream = File.OpenRead(path);
-            return Bitmap.DecodeToWidth(stream, width, BitmapInterpolationMode.HighQuality);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or NotSupportedException)
-        {
-            AppLog.Warn("artwork", $"{path} not shown", ex);
-            return null;
-        }
-    }
+    private static Bitmap? DecodeImage(string path, int width) => ShotFiles.Decode(path, width, "artwork");
 
     /// <summary>Resizes the tiles and the strip; with <paramref name="redecode"/> the covers are decoded again at the new size.</summary>
     private void ApplyCoverSize(bool redecode)

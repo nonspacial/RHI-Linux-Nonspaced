@@ -172,6 +172,20 @@ public static class DownloadSources
     public static readonly TrustedDownloadPolicy UltraPlusGameList = new(
         "Ultra+ game list", "theultraplace.com", ["theultraplace.com", "www.theultraplace.com"], maxBytes: 4L * 1024 * 1024);
 
+    /// <summary>
+    /// w15/overlay (#404, upstream UltraPlusData): Ultra+ Manager's display data for the overlay's Ultra+ settings (names,
+    /// descriptions, categories, costs), four JSON files from its GitLab repository; fetched only with unlock_extra.txt.
+    /// </summary>
+    /// Fix round 1 (C13): only those four exact paths on gitlab.com, as <see cref="ShaderPackPatreon"/> limits Patreon's.
+    public static readonly TrustedDownloadPolicy UltraPlusManagerData = new(
+        "Ultra+ Manager data", "gitlab.com", ["gitlab.com"], maxBytes: 2L * 1024 * 1024)
+    {
+        HostPaths = new Dictionary<string, IReadOnlyCollection<string>>
+        {
+            ["gitlab.com"] = UltraPlus.UltraPlusData.Files.Select(f => UltraPlus.UltraPlusData.BasePath + f).ToArray(),
+        }
+    };
+
     /// <summary>#183: Lyall's ultrawide fixes (Codeberg's public repository list API), small cap.</summary>
     public static readonly TrustedDownloadPolicy UltrawideFixList = new(
         "Ultrawide fix list", "codeberg.org", ["codeberg.org"], maxBytes: 4L * 1024 * 1024);
@@ -350,6 +364,7 @@ public static class DownloadSources
         // w5/catalogue-info rows
         UltraPlusGameList, UltrawideFixList, CommunityGameList, SteamStoreSearch, OptiScalerWiki, ComponentNotes,
         LanguageFiles, // w15/i18n (#328)
+        UltraPlusManagerData, // w15/overlay (#404)
         NvidiaLinuxDriverVersion, // w15/driver-displays (#374)
         // w5/ini-presets rows
         // w5/shell-launch rows

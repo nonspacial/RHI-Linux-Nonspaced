@@ -43,6 +43,7 @@ public static class UiExceptionGuard
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
         {
             if (e.ExceptionObject is Exception ex) Log.TryWrite(e.IsTerminating ? "fatal" : "unhandled", ex);
+            if (e.IsTerminating) RaiseTerminating();
         };
         TaskScheduler.UnobservedTaskException += (_, e) =>
         {
@@ -50,6 +51,21 @@ public static class UiExceptionGuard
             e.SetObserved();
         };
         Dispatcher.UIThread.UnhandledException += (_, e) => e.Handled = HandleUiThreadException(e.Exception);
+    }
+
+    /// <summary>
+    /// w15/overlay (#315): RHI is about to end on an exception it can't stop. What must be undone before the process goes
+    /// subscribes here (the overlay's pause resumes the game); each handler runs once, and one failing doesn't stop the rest.
+    /// </summary>
+    public static event Action? Terminating;
+
+    internal static void RaiseTerminating()
+    {
+        foreach (var handler in Terminating?.GetInvocationList() ?? [])
+        {
+            try { ((Action)handler)(); }
+            catch (Exception ex) { Log.TryWrite("fatal", ex); }
+        }
     }
 
     /// <summary>Points the guard at another log without installing the process-wide handlers (tests).</summary>

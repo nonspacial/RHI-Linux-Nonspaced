@@ -110,6 +110,7 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
         AdoptLayoutSettings(); // w14/layouts-a (#303/#306)
         ControlSocketSettingChanged?.Invoke(); // #329: Reset settings or a dialog save can turn RHI.Cli on or off
         OnPropertyChanged(nameof(ControlSocketEnabled));
+        Overlay.RaiseSettingChanged(); // w15/overlay (#315): the key, the controller chord and on / off follow the save
     }
 
     /// <summary>#325: the games RHI launched, watched until they close (Defer while gaming).</summary>

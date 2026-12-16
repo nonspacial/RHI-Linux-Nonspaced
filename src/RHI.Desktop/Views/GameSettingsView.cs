@@ -13,7 +13,7 @@ namespace RHI.Desktop.Views;
 /// The game's ⚙ beside its title (upstream DetailLayoutHost.GameSettings): settings that apply to this game only. #331 (upstream
 /// 2.9.6 / 2.9.6.3): Game Overrides is gone and its settings live here, in upstream's groups — Game (name, bitness, Graphics
 /// API; Linux: Luma mode), Launching (Install folder, Launch executable, Launch arguments, Block Steam updates; Linux: Wine
-/// prefix, HDR on launch, resolution), Overlay and display (Display modes) and Reset (Reset this game's settings). Built in code
+/// prefix, HDR on launch, resolution), Overlay and display (RHI overlay, Display modes) and Reset (Reset this game's settings). Built in code
 /// so tests can build it without a window; the window passes what opens its own dialogs.
 /// </summary>
 internal static class GameSettingsView
@@ -96,6 +96,7 @@ internal static class GameSettingsView
         // w14/display-modes (#311, upstream 2.9.3 AddDisplayModeRow): Display modes · Choose… opens the game's display mode
         // settings; upstream 2.9.6 puts it in Overlay and display.
         var overlay = groups.Group("GsOverlay");
+        if (vm.SelectedGame is { } overlayGame) overlay.Children.Add(OverlayRow(vm, overlayGame));
         if (vm.GameSettingsHasDisplayModesRow && vm.SelectedGame is { } dmGame && vm.DisplayModes.OpenGameSettings is { } openDisplayModes)
         {
             var choose = new Button { Name = "GameSettingsDisplayModes", Classes = { "rhi" }, Content = T("Dm.GsChoose") };
@@ -108,7 +109,7 @@ internal static class GameSettingsView
             overlay.Children.Add(Row(T("Dm.CardTitle"), vm.DisplayModes.Enabled
                 ? UiLocalizationService.Format("Dm.GsDesc", vm.DisplayModes.ActiveModeName(dmGame)) : T("Dm.GsDescOff"), choose));
         }
-        // Upstream's other row there, RHI overlay, is not on Linux: the group shows while it has a row.
+        // The group shows while it has a row (every game has the RHI overlay row).
         groups.Named<Border>("GsOverlayCard").IsVisible = overlay.Children.Count > 1;
 
         // #365 (upstream 2.9.6.6): Controller › Gyro4All; the group shows for a game Gyro4All can go into (or has).
@@ -250,6 +251,44 @@ internal static class GameSettingsView
         row.Children.Add(combo);
         row.Children.Add(hint);
         return combo;
+    }
+
+    /// <summary>
+    /// w15/overlay (#315, upstream 2.9.6 AddOverlayRow): the RHI overlay On / Off for this game, first in Overlay and display.
+    /// Off: the key and the controller chord go to the game (passthrough). The switch acts on the game selected when it is
+    /// flipped (a save replaces the instance the ⚙ opened with), and nothing when no game is selected then (fix round 1, C12:
+    /// never the instance the ⚙ opened with); a refused save springs back with the reason under it.
+    /// </summary>
+    internal static Grid OverlayRow(MainWindowViewModel vm, RHI.Core.Models.DetectedGame opened)
+    {
+        var toggle = new ToggleSwitch
+        {
+            Name = "GameSettingsRhiOverlay", IsChecked = !vm.IsOverlayDisabled(opened),
+            OnContent = Language.L("On"), OffContent = Language.L("Off"),
+        };
+        Avalonia.Automation.AutomationProperties.SetName(toggle, Language.L("RHI overlay"));
+        var status = new TextBlock { Name = "GameSettingsRhiOverlayStatus", FontSize = 12, Classes = { "secondary" }, TextWrapping = TextWrapping.Wrap, IsVisible = false };
+        var syncing = false;
+        toggle.IsCheckedChanged += (_, _) =>
+        {
+            if (syncing) return;
+            if (vm.SelectedGame is not { } game)
+            {
+                syncing = true; // the switch goes back: nothing was saved
+                try { toggle.IsChecked = !toggle.IsChecked; }
+                finally { syncing = false; }
+                return;
+            }
+            var refused = vm.SetOverlayDisabled(game, toggle.IsChecked != true);
+            status.Text = refused ?? "";
+            status.IsVisible = refused is not null;
+            syncing = true;
+            try { toggle.IsChecked = !vm.IsOverlayDisabled(game); }
+            finally { syncing = false; }
+        };
+        var desc = Language.L("Open the RHI overlay over this game with its hotkey or the controller. When off, the hotkey goes to the game.");
+        if (!vm.OverlaySettings.RhiOverlayOn) desc += " " + Language.L("The overlay is currently off for all games in Settings.");
+        return Row(Language.L("RHI overlay"), desc, toggle, status);
     }
 
     // Upstream's AddGameSettingRow: label and description on the left, the control on the right.

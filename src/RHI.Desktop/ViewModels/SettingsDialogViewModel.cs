@@ -352,6 +352,11 @@ public sealed partial class SettingsDialogViewModel : ObservableObject
             DefaultRrPreset = DefaultRrPreset.Value ?? DlssPresetCatalogue.Default,
             DefaultFgPreset = DefaultFgPreset.Value ?? DlssPresetCatalogue.Default,
             HsfKeys = new Dictionary<string, int>(_shell.Settings.GetLinuxSettingsSnapshot().Settings.HsfKeys), // #361: saved as pressed
+            // w15/overlay (#315): kept as saved; the RHI overlay card writes over them.
+            RhiOverlayOn = Settings.RhiOverlayOn,
+            RhiOverlayHotkey = Settings.RhiOverlayHotkey,
+            RhiOverlayController = Settings.RhiOverlayController,
+            RhiOverlayPauseGame = Settings.RhiOverlayPauseGame,
         };
         _shell.SpotlightSettings.CopySpotlightLayoutTo(settings); // w15/spotlight (#337–#340): saved as they change, kept as in use
         foreach (var rows in _hosted) rows.WriteTo(settings);

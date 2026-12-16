@@ -58,7 +58,8 @@ public sealed class SettingsUi29610Tests : IDisposable
     private static readonly HashSet<string> NotOnLinux =
     [
         // w15/driver-displays: Monitors (KDE Plasma's kscreen-doctor) and Driver updates (a notice) are on Linux now.
-        "Luma", "Colour", "DLDSR", "RTX Video", "Profiles", "RHI overlay", // w15/tune: Tune presets is on Linux now (#347)
+        "Luma", "Colour", "DLDSR", "RTX Video", "Profiles", // w15/tune: Tune presets is on Linux now (#347)
+        // w15/overlay (#315): RHI overlay is on Linux now, first in Overlay & Achievements as upstream
         "ZeroHook", // w15/platform-rest (#322): Backup and restore is on Linux now
     ];
 
