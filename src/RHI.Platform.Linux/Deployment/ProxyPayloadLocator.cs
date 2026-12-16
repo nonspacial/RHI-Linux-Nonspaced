@@ -68,8 +68,9 @@ public static class ProxyPayloadLocator
         var api = game.EffectiveGraphicsApi;
         var apiName = ReShadeDeploymentService.SelectProxyName(api);
         if (apiName is null) return null;
-        if (ProxyDllNames.Canonical(userChoice) is { } user) return new(user, ProxyNameSource.User);
-        if (ProxyDllNames.Canonical(game.ReShadeDllNameOverride) is { } manifest)
+        // #364: a name kept free for another mod in this game (Cyberpunk 2077: CET, RED4ext) is never used; the API's name is.
+        if (ProxyDllNames.Canonical(userChoice) is { } user && !ReservedDllNames.IsReserved(game.Name, user)) return new(user, ProxyNameSource.User);
+        if (ProxyDllNames.Canonical(game.ReShadeDllNameOverride) is { } manifest && !ReservedDllNames.IsReserved(game.Name, manifest))
             return ProxyDllNames.LoadsFor(manifest, api)
                 ? new(manifest, ProxyNameSource.Manifest)
                 : new(apiName, ProxyNameSource.GraphicsApi, manifest);

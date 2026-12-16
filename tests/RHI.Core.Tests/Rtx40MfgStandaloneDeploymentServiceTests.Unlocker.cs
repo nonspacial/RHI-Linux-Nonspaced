@@ -33,7 +33,7 @@ public sealed partial class Rtx40MfgStandaloneDeploymentServiceTests
 
     private Rtx40MfgStandaloneDeploymentService CreateUnlocker(GameFixture fixture, HttpClient http, LinuxDeploymentRecordStore records, IntelXessFiles? xess)
         => new(http, records, new WineDllOverrideService(), new Rtx40MfgPreferenceStore(Path.Combine(fixture.Root, "prefs.json")),
-            Path.Combine(fixture.Root, "cache")) { Xess = xess };
+            Path.Combine(fixture.Root, "cache")) { Xess = xess, CardGeneration = static () => RHI.Core.Services.RtxGeneration.Rtx50 }; // #362: no RTX Hair files
 
     private static Rtx40Handler Release(byte marker = 0x70) => Rtx40Handler.WithVersions(("1.7.0", CreateZip(("MFGUnlocker.dll", CreatePe(0x8664, 512 * 1024, marker)))));
 

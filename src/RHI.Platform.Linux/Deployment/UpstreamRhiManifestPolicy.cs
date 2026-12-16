@@ -49,6 +49,10 @@ public sealed class UpstreamLibraryPolicySnapshot
     public IReadOnlySet<string> DlssSkipGames { get; init; } = EmptySet();
     public IReadOnlySet<string> UeExtendedGames { get; init; } = EmptySet();
     public IReadOnlySet<string> NativeHdrGames { get; init; } = EmptySet();
+    /// <summary>#364: RHI's anti-cheat list (manifest <c>dxvkBlacklist</c>; upstream warns before the FG unlocks there).</summary>
+    public IReadOnlySet<string> AntiCheatGames { get; init; } = EmptySet();
+    /// <summary>#363: games whose launcher checks its files, so RTX Encore keeps their Intel files (manifest <c>encoreKeepGameIntelFiles</c>).</summary>
+    public IReadOnlySet<string> EncoreKeepGameIntelFiles { get; init; } = EmptySet();
     public IReadOnlySet<string> NoUeExtendedGames { get; init; } = EmptySet();
     public IReadOnlyDictionary<string, UpstreamUeExtendedCompatibilityDefinition> UeExtendedCompatibility { get; init; }
         = new Dictionary<string, UpstreamUeExtendedCompatibilityDefinition>(StringComparer.OrdinalIgnoreCase);
@@ -165,6 +169,12 @@ internal sealed partial class UpstreamManifestDocument
 
     [JsonPropertyName("nativeHdrGames")]
     public List<string>? NativeHdrGames { get; set; }
+
+    [JsonPropertyName("dxvkBlacklist")]
+    public List<string>? DxvkBlacklist { get; set; }
+
+    [JsonPropertyName("encoreKeepGameIntelFiles")]
+    public List<string>? EncoreKeepGameIntelFiles { get; set; }
 
     [JsonPropertyName("noUeExtendedGames")]
     public List<string>? NoUeExtendedGames { get; set; }
@@ -343,6 +353,8 @@ public sealed partial class UpstreamRhiManifestService
             DlssSkipGames = NormalizeSet(manifest.DlssSkipGames),
             UeExtendedGames = NormalizeSet(manifest.UeExtendedGames),
             NativeHdrGames = NormalizeSet(manifest.NativeHdrGames),
+            AntiCheatGames = NormalizeSet(manifest.DxvkBlacklist), // #364
+            EncoreKeepGameIntelFiles = NormalizeSet(manifest.EncoreKeepGameIntelFiles), // #363
             NoUeExtendedGames = NormalizeSet(manifest.NoUeExtendedGames),
             UeExtendedCompatibility = NormalizeUeExtendedCompatibility(manifest.UeExtendedCompatibility),
             ForceExternalOnly = NormalizeExternal(manifest.ForceExternalOnly),
@@ -417,6 +429,8 @@ public sealed partial class UpstreamRhiManifestService
         Add(result, manifest.DlssSkipGames);
         Add(result, manifest.UeExtendedGames);
         Add(result, manifest.NativeHdrGames);
+        Add(result, manifest.DxvkBlacklist); // #364
+        Add(result, manifest.EncoreKeepGameIntelFiles); // #363
         Add(result, manifest.NoUeExtendedGames);
         Add(result, manifest.UeExtendedCompatibility?.Keys);
         Add(result, manifest.ForceExternalOnly?.Keys);

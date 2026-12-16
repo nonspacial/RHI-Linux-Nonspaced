@@ -118,7 +118,7 @@ public sealed class ExtraCogDialogsTests
         Assert.True(open[0].IsEnabled);
         Assert.Equal(Path.Combine(game.BinaryDirectory!, "HSF_streamline", "hsf_dlssg.log"), ToolTip.GetTip(open[1]));
         Assert.False(open[1].IsEnabled); // no log yet
-        Assert.Equal(["This game", "DirectX 12", "Motion", "Files", "Updates"] /* w15 review S3: the Update All row every component ⚙ has */, cog.Body.Children.OfType<CogCard>().Select(c => c.Header ?? ""));
+        Assert.Equal(["This game", "DirectX 12", "Keys", "Motion", "Files", "Updates"] /* #361: HSF's keys */ /* w15 review S3: the Update All row every component ⚙ has */, cog.Body.Children.OfType<CogCard>().Select(c => c.Header ?? ""));
     }
 
     private static async Task WaitAsync(Func<bool> done)

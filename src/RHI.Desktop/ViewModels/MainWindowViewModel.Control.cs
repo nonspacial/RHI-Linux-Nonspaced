@@ -137,6 +137,7 @@ public partial class MainWindowViewModel
             "game-remove" => await ControlGameRemoveAsync(request, cancellationToken),
             "game-set-folder" or "game-reset-folder" => await ControlGameFolderAsync(command, request, cancellationToken),
             "cache-clear" => await ControlCacheClearAsync(request),
+            "gyro4all" => await ControlGyro4AllAsync(request, cancellationToken), // #365
             "game-mods-back" => await ControlModsBackAsync(request), // w15/library (#342)
             "game-uninstall" => await ControlGameUninstallAsync(request), // w15/library (#341)
             // w15/driver-displays (#371 #372 #373 #374)

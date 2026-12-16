@@ -31,6 +31,39 @@ public partial class MainWindow
         return new DismissibleNoticeAnswer(accepted, parts.DontShow.IsChecked == true);
     }
 
+    // #364: Extras' right-click "Hide this component" / "Show again", Show hidden and Detailed / Compact.
+    private void ExtrasHide_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (sender is not MenuItem { DataContext: ComponentRowViewModel { ExtrasId: { } id } row } || DataContext is not MainWindowViewModel vm) return;
+        vm.StatusText = vm.Extras.List.SetHidden(id, !row.HiddenShown);
+    }
+
+    private void ExtrasShowAgain_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: ComponentRowViewModel { ExtrasId: { } id } } || DataContext is not MainWindowViewModel vm) return;
+        vm.StatusText = vm.Extras.List.SetHidden(id, false);
+    }
+
+    private void HsfHide_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (DataContext is not MainWindowViewModel vm) return;
+        vm.StatusText = vm.Extras.List.SetHidden(ExtrasListPresenter.Ids.Hsf, !vm.Extras.List.HsfHiddenShown);
+    }
+
+    private void ExtrasShowHidden_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel vm) vm.Extras.List.ToggleShowHidden();
+    }
+
+    private void ExtrasDetailed_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => SetExtrasCompact(false);
+
+    private void ExtrasCompact_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => SetExtrasCompact(true);
+
+    private void SetExtrasCompact(bool compact)
+    {
+        if (DataContext is MainWindowViewModel vm && vm.Extras.List.SetCompact(compact) is { } refused) vm.StatusText = refused;
+    }
+
     // w14/extras-fg hook (#279): MFG Unlock's ⚙.
     private void MfgUnlockSettings_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => RunUiSafe(async () =>
     {

@@ -222,7 +222,7 @@ public sealed partial class DllNamePickerViewModel : ObservableObject
 
             var automatic = AutomaticResolution(state.Resolution);
             Options.Add(new DllNameOption(null, UiLocalizationService.Format("Names.DllNameAutomatic", automatic.Name)));
-            foreach (var name in ProxyDllNames.OfferedFor(state.Is32Bit))
+            foreach (var name in ReservedDllNames.Allowed(game?.Name, ProxyDllNames.OfferedFor(state.Is32Bit))) // #364: CET / RED4ext names kept free
                 Options.Add(new DllNameOption(name, name));
             SelectedOption = Options.FirstOrDefault(o => string.Equals(o.Value, state.Choice, StringComparison.OrdinalIgnoreCase)) ?? Options[0];
             CanChoose = !_shell.IsBusy && !_shell.IsSelectionProbeBusy;

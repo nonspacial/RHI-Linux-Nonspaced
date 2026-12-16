@@ -11,6 +11,15 @@ public sealed partial class LinuxManagedComponentService
     /// <summary>MFG Unlock's XeSS files (null: none are placed, as in tests that predate #279).</summary>
     public MfgUnlockFiles? MfgUnlockFiles { get; set; }
 
+    /// <summary>#362 (upstream 2.9.5): MFG Unlock 1.10 supports 64-bit games only.</summary>
+    public const string MfgUnlockNeeds64BitMessage = "MFG Unlock works in 64-bit games only, so it was not installed.";
+
+    /// <summary>#362: refuses MFG Unlock in a 32-bit game before anything (ReShade first included) is installed.</summary>
+    private static ComponentOperationResult? MfgUnlockBitnessGuard(DetectedGame game, ManagedComponentKind component)
+        => component == ManagedComponentKind.MfgAdaUnlock && RHI.Core.Services.GameArchitecture.Of(game) == RHI.Core.Models.PeArchitecture.X86
+            ? ComponentOperationResult.Fail(MfgUnlockNeeds64BitMessage)
+            : null;
+
     /// <summary>#348: the user's own DLLs (set by the composition, as MFG Unlock's files); their removal for Remove from RHI.</summary>
     public CustomDllDeploymentService? CustomDlls { get; set; }
 
@@ -69,6 +78,10 @@ public sealed partial class LinuxManagedComponentService
     /// <summary>w14 final review M5: the ⚙'s DLSS-SR input in MFGAdaUnlock.ini (as <see cref="SetMfgUnlockMethodAsync"/>).</summary>
     public Task<ComponentOperationResult> SetMfgUnlockDlssSrAsync(DetectedGame game, bool on, CancellationToken cancellationToken = default)
         => WriteMfgUnlockIniAsync(game, directory => MfgUnlockIni.WriteDlssSr(directory, on), cancellationToken);
+
+    /// <summary>#362 (upstream 2.9.5, MFG Unlock 1.10.0): the ⚙'s Add frame generation in MFGAdaUnlock.ini.</summary>
+    public Task<ComponentOperationResult> SetMfgUnlockAddFrameGenerationAsync(DetectedGame game, bool on, CancellationToken cancellationToken = default)
+        => WriteMfgUnlockIniAsync(game, directory => MfgUnlockIni.WriteAddFrameGeneration(directory, on), cancellationToken);
 
     private Task<ComponentOperationResult> WriteMfgUnlockIniAsync(DetectedGame game, Action<string> write, CancellationToken cancellationToken)
     {

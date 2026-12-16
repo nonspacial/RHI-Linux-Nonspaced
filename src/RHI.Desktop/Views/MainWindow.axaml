@@ -9,7 +9,89 @@
         Title="{DynamicResource Ui.WindowTitle}"
         Background="{DynamicResource RhiBackgroundBrush}"
         DragDrop.AllowDrop="True" DragDrop.DragOver="GameFiles_DragOver" DragDrop.Drop="GameFiles_Drop">
+  <!-- #364: one row template for the Components section and the Extras groups (the same buttons and rules). -->
+  <Window.Resources>
+        <DataTemplate x:Key="ComponentRowTemplate" x:DataType="vm:ComponentRowViewModel">
+          <Border Background="{DynamicResource RhiRowBrush}" BorderBrush="{DynamicResource RhiBorderBrush}" BorderThickness="1" CornerRadius="8" Margin="0,0,0,8" Padding="14,11"
+              Opacity="{Binding RowOpacity}">
+        <!-- #364: an Extras row's right-click menu hides it from Extras (or shows a hidden one again). -->
+        <Border.ContextMenu>
+          <ContextMenu IsVisible="{Binding InExtras}">
+            <MenuItem Header="{Binding ExtrasMenuText}" Click="ExtrasHide_Click"/>
+          </ContextMenu>
+        </Border.ContextMenu>
+            <StackPanel Spacing="6">
+              <!-- w12/luma (#245 correction 2): Nexus → ⚙ → Install/Remove → ⓘ, each in its own column. The ⚙ → Install/Remove → ⓘ
+                   order and columns are the ones every row had before; only the Nexus column (3) is new, and it takes no
+                   spacing when its button is hidden, so every row without it lays out exactly as before. -->
+              <views:ResponsiveRow Columns="220,180,*,Auto,Auto,Auto,Auto" ColumnSpacing="12" LineSpacing="8" HeadColumns="2" MinStarWidth="160" SkipEmptyColumns="3">
+                <!-- Names wider than the 220 px column end in a word ellipsis; the full name is in a 2 s tooltip. -->
+                <TextBlock Grid.Column="0" Text="{Binding Name}" Foreground="{DynamicResource RhiTextBrush}" FontWeight="SemiBold" VerticalAlignment="Center"
+                           TextTrimming="WordEllipsis" ToolTip.Tip="{Binding NameTip}" ToolTip.ShowDelay="2000"/>
+                <TextBlock Grid.Column="1" Text="{Binding Status}" Foreground="{DynamicResource RhiInstalledBrush}" FontSize="12" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="2" Text="{Binding NoteShown}" Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                <Button Grid.Column="3" Classes="rhi" Content="{Binding LumaNexus.Label}" IsVisible="{Binding LumaNexus.IsVisible}" Command="{Binding LumaNexus.Command}" CommandParameter="{Binding LumaNexus.Url}" ToolTip.Tip="{Binding LumaNexus.Tip}" ToolTip.ShowDelay="2000" Padding="10,6"/><!-- w12/luma (#245): Nexus-only Luma mod; opens its Nexus page, downloads nothing -->
+                <Button Grid.Column="4" Classes="rhi" Content="⚙" IsVisible="{Binding HasRenoDxSettings}"
+                        Click="RenoDxSettings_Click" ToolTip.Tip="{DynamicResource Ui.RenoDxSettingsTip}" Padding="10,6"/>
+                <Button Grid.Column="4" Classes="rhi" Content="⚙" IsVisible="{Binding HasOptiScalerSettings}"
+                        Click="OptiScalerSettings_Click" ToolTip.Tip="{DynamicResource Ui.OptiScalerSettingsTip}" Padding="10,6"/>
+                <Button Grid.Column="4" Classes="rhi" Content="⚙" IsVisible="{Binding HasDlssg2030Settings}"
+                        Click="Dlssg2030Settings_Click" ToolTip.Tip="{DynamicResource Ui.Dlssg2030SettingsTip}" Padding="10,6"/>
+                <Button Grid.Column="4" Classes="rhi" Content="⚙" IsVisible="{Binding HasStandaloneDlssEnablerSettings}"
+                        Click="StandaloneDlssEnablerSettings_Click" ToolTip.Tip="{DynamicResource Ui.DlssEnablerStandaloneSettingsTip}" Padding="10,6"/>
+                <Button Grid.Column="4" Classes="rhi" Content="⚙" IsVisible="{Binding HasRtx40MfgSettings}"
+                        Click="Rtx40MfgSettings_Click" ToolTip.Tip="{DynamicResource Ui.Rtx40MfgSettingsTip}" Padding="10,6"/>
+                <Button Grid.Column="4" Classes="rhi" Content="⚙" IsVisible="{Binding HasRtxEncoreSettings}"
+                        Click="RtxEncoreSettings_Click" ToolTip.Tip="{DynamicResource Ui.RtxEncoreSettingsTip}" Padding="10,6"/>
+                <Button Grid.Column="4" Classes="rhi" Content="⚙" IsVisible="{Binding HasMfgUnlockSettings}"
+                        Click="MfgUnlockSettings_Click" ToolTip.Tip="{DynamicResource Mfgu.SettingsTip}" Padding="10,6"/><!-- w14/extras-fg (#279) -->
+                <Button Grid.Column="4" Classes="rhi" Content="⚙" IsVisible="{Binding HasReFrameworkSettings}"
+                        Click="ReFrameworkSettings_Click" ToolTip.Tip="{Binding ReFrameworkSettingsTip}" Padding="10,6"/>
+                <Button Grid.Column="4" Classes="rhi" Content="⚙" IsVisible="{Binding HasIniSettings}"
+                        Click="IniSettings_Click" ToolTip.Tip="{Binding IniSettingsTip}" Padding="10,6"/>
+                <Button Grid.Column="4" Classes="rhi" Content="⚙" IsVisible="{Binding HasDxvkHdrSettings}"
+                        Click="DxvkHdrSettings_Click" ToolTip.Tip="{Binding DxvkHdrSettingsTip}" ToolTip.ShowDelay="2000" Padding="10,6"/>
+                <Button Grid.Column="4" Classes="rhi" Content="⚙" IsVisible="{Binding HasEmptySettings}"
+                        Click="EmptySettings_Click" ToolTip.Tip="{Binding EmptySettingsTip}" ToolTip.ShowDelay="2000" Padding="10,6"/><!-- w14/ui-settings (#297) -->
+                <Button Grid.Column="5" Classes="rhi" Classes.remove="{Binding IsRemoveAction}"
+                        Content="{Binding Action}" IsEnabled="{Binding IsActionEnabled}" Command="{Binding Command}"
+                        CommandParameter="{Binding CommandParameter}" ToolTip.Tip="{Binding ActionButtonTip}" ToolTip.ShowOnDisabled="True" MinWidth="80" IsVisible="{Binding HasAction}"/>
+                <!-- #210: highlighted (accent border on the pressed-state surface) when the dialog has notes for this game. -->
+                <Button Grid.Column="6" Classes="rhi" Classes.gameNotes="{Binding InfoHighlight.IsGameSpecific}" Content="ⓘ"
+                        IsVisible="{Binding HasInfo}" Click="ComponentInfo_Click"
+                        ToolTip.Tip="{Binding InfoHighlight.Tip}" ToolTip.ShowDelay="2000" Padding="10,6">
+                  <Button.Styles>
+                    <Style Selector="Button.rhi.gameNotes">
+                      <Setter Property="Background" Value="{DynamicResource RhiControlPressedBrush}"/>
+                      <Setter Property="BorderBrush" Value="{DynamicResource RhiAccentBrush}"/>
+                    </Style>
+                    <Style Selector="Button.rhi.gameNotes:pointerover">
+                      <Setter Property="Background" Value="{DynamicResource RhiControlHoverBrush}"/>
+                      <Setter Property="BorderBrush" Value="{DynamicResource RhiAccentBrush}"/>
+                    </Style>
+                  </Button.Styles>
+                </Button>
+              </views:ResponsiveRow>
+              <!-- #364: a hidden component listed by Show hidden: Show again brings it back for every game (upstream MakeHiddenRow). -->
+        <Button Classes="rhi" Content="{DynamicResource Exs.ShowAgain}" IsVisible="{Binding HiddenShown}" HorizontalAlignment="Left"
+                Click="ExtrasShowAgain_Click" ToolTip.Tip="{DynamicResource Exs.ShowAgainTip}" ToolTip.ShowDelay="2000" Padding="12,4"/>
+        <!-- #364 (upstream 2.9.5): the cards, games and graphics APIs a frame generation tool supports (Detailed only). -->
+        <TextBlock Text="{Binding SupportText}" IsVisible="{Binding ShowsSupport}" Classes="muted extrasSupport" FontSize="11" TextWrapping="Wrap"/>
+        <!-- RenoDX/Luma only: installed add-on file name(s) and mod author on one line; a line wider than
+                   the row is shortened in the middle, full text in a 2 s tooltip. -->
+              <views:MiddleEllipsisText FullText="{Binding Credit}" IsVisible="{Binding HasCredit}" Classes="muted" FontSize="11"
+                                        WrapNonPath="False" MiddleNonPath="True"/>
+            </StackPanel>
+          </Border>
+        </DataTemplate>
+  </Window.Resources>
   <Window.Styles>
+    <!-- #364: the Extras group titles (upstream's separators in Classic+, card titles in Tabs / Spotlight). -->
+    <Style Selector="TextBlock.extrasGroup">
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Foreground" Value="{DynamicResource RhiSecondaryTextBrush}"/>
+      <Setter Property="Margin" Value="0,8,0,0"/>
+    </Style>
     <!-- One dim for the whole library-overlay backdrop: over the main content and over the status bar. -->
     <Style Selector="Border.libraryBackdrop">
       <Setter Property="Background" Value="{DynamicResource RhiStatusBarBrush}"/>
@@ -1242,71 +1324,9 @@
                      it heads the tiles "At a glance" (the section's own header is hidden there). -->
                 <TextBlock x:Name="OverviewComponentsHeading" Text="{DynamicResource Sec.Components}" Classes="glanceHeading" IsVisible="False"/>
 
-                <ItemsControl x:Name="ManagedComponentsSectionBody" ItemsSource="{Binding Components}">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:ComponentRowViewModel">
-                      <Border Background="{DynamicResource RhiRowBrush}" BorderBrush="{DynamicResource RhiBorderBrush}" BorderThickness="1" CornerRadius="8" Margin="0,0,0,8" Padding="14,11">
-                        <StackPanel Spacing="6">
-                          <!-- w12/luma (#245 correction 2): Nexus → ⚙ → Install/Remove → ⓘ, each in its own column. The ⚙ → Install/Remove → ⓘ
-                               order and columns are the ones every row had before; only the Nexus column (3) is new, and it takes no
-                               spacing when its button is hidden, so every row without it lays out exactly as before. -->
-                          <views:ResponsiveRow Columns="220,180,*,Auto,Auto,Auto,Auto" ColumnSpacing="12" LineSpacing="8" HeadColumns="2" MinStarWidth="160" SkipEmptyColumns="3">
-                            <!-- Names wider than the 220 px column end in a word ellipsis; the full name is in a 2 s tooltip. -->
-                            <TextBlock Grid.Column="0" Text="{Binding Name}" Foreground="{DynamicResource RhiTextBrush}" FontWeight="SemiBold" VerticalAlignment="Center"
-                                       TextTrimming="WordEllipsis" ToolTip.Tip="{Binding Name}" ToolTip.ShowDelay="2000"/>
-                            <TextBlock Grid.Column="1" Text="{Binding Status}" Foreground="{DynamicResource RhiInstalledBrush}" FontSize="12" VerticalAlignment="Center"/>
-                            <TextBlock Grid.Column="2" Text="{Binding Note}" Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap"/>
-                            <Button Grid.Column="3" Classes="rhi" Content="{Binding LumaNexus.Label}" IsVisible="{Binding LumaNexus.IsVisible}" Command="{Binding LumaNexus.Command}" CommandParameter="{Binding LumaNexus.Url}" ToolTip.Tip="{Binding LumaNexus.Tip}" ToolTip.ShowDelay="2000" Padding="10,6"/><!-- w12/luma (#245): Nexus-only Luma mod; opens its Nexus page, downloads nothing -->
-                            <Button Grid.Column="4" Classes="rhi" Content="⚙" IsVisible="{Binding HasRenoDxSettings}"
-                                    Click="RenoDxSettings_Click" ToolTip.Tip="{DynamicResource Ui.RenoDxSettingsTip}" Padding="10,6"/>
-                            <Button Grid.Column="4" Classes="rhi" Content="⚙" IsVisible="{Binding HasOptiScalerSettings}"
-                                    Click="OptiScalerSettings_Click" ToolTip.Tip="{DynamicResource Ui.OptiScalerSettingsTip}" Padding="10,6"/>
-                            <Button Grid.Column="4" Classes="rhi" Content="⚙" IsVisible="{Binding HasDlssg2030Settings}"
-                                    Click="Dlssg2030Settings_Click" ToolTip.Tip="{DynamicResource Ui.Dlssg2030SettingsTip}" Padding="10,6"/>
-                            <Button Grid.Column="4" Classes="rhi" Content="⚙" IsVisible="{Binding HasStandaloneDlssEnablerSettings}"
-                                    Click="StandaloneDlssEnablerSettings_Click" ToolTip.Tip="{DynamicResource Ui.DlssEnablerStandaloneSettingsTip}" Padding="10,6"/>
-                            <Button Grid.Column="4" Classes="rhi" Content="⚙" IsVisible="{Binding HasRtx40MfgSettings}"
-                                    Click="Rtx40MfgSettings_Click" ToolTip.Tip="{DynamicResource Ui.Rtx40MfgSettingsTip}" Padding="10,6"/>
-                            <Button Grid.Column="4" Classes="rhi" Content="⚙" IsVisible="{Binding HasRtxEncoreSettings}"
-                                    Click="RtxEncoreSettings_Click" ToolTip.Tip="{DynamicResource Ui.RtxEncoreSettingsTip}" Padding="10,6"/>
-                            <Button Grid.Column="4" Classes="rhi" Content="⚙" IsVisible="{Binding HasMfgUnlockSettings}"
-                                    Click="MfgUnlockSettings_Click" ToolTip.Tip="{DynamicResource Mfgu.SettingsTip}" Padding="10,6"/><!-- w14/extras-fg (#279) -->
-                            <Button Grid.Column="4" Classes="rhi" Content="⚙" IsVisible="{Binding HasReFrameworkSettings}"
-                                    Click="ReFrameworkSettings_Click" ToolTip.Tip="{Binding ReFrameworkSettingsTip}" Padding="10,6"/>
-                            <Button Grid.Column="4" Classes="rhi" Content="⚙" IsVisible="{Binding HasIniSettings}"
-                                    Click="IniSettings_Click" ToolTip.Tip="{Binding IniSettingsTip}" Padding="10,6"/>
-                            <Button Grid.Column="4" Classes="rhi" Content="⚙" IsVisible="{Binding HasDxvkHdrSettings}"
-                                    Click="DxvkHdrSettings_Click" ToolTip.Tip="{Binding DxvkHdrSettingsTip}" ToolTip.ShowDelay="2000" Padding="10,6"/>
-                            <Button Grid.Column="4" Classes="rhi" Content="⚙" IsVisible="{Binding HasEmptySettings}"
-                                    Click="EmptySettings_Click" ToolTip.Tip="{Binding EmptySettingsTip}" ToolTip.ShowDelay="2000" Padding="10,6"/><!-- w14/ui-settings (#297) -->
-                            <Button Grid.Column="5" Classes="rhi" Classes.remove="{Binding IsRemoveAction}"
-                                    Content="{Binding Action}" IsEnabled="{Binding IsActionEnabled}" Command="{Binding Command}"
-                                    CommandParameter="{Binding CommandParameter}" ToolTip.Tip="{Binding Note}" MinWidth="80" IsVisible="{Binding HasAction}"/>
-                            <!-- #210: highlighted (accent border on the pressed-state surface) when the dialog has notes for this game. -->
-                            <Button Grid.Column="6" Classes="rhi" Classes.gameNotes="{Binding InfoHighlight.IsGameSpecific}" Content="ⓘ"
-                                    IsVisible="{Binding HasInfo}" Click="ComponentInfo_Click"
-                                    ToolTip.Tip="{Binding InfoHighlight.Tip}" ToolTip.ShowDelay="2000" Padding="10,6">
-                              <Button.Styles>
-                                <Style Selector="Button.rhi.gameNotes">
-                                  <Setter Property="Background" Value="{DynamicResource RhiControlPressedBrush}"/>
-                                  <Setter Property="BorderBrush" Value="{DynamicResource RhiAccentBrush}"/>
-                                </Style>
-                                <Style Selector="Button.rhi.gameNotes:pointerover">
-                                  <Setter Property="Background" Value="{DynamicResource RhiControlHoverBrush}"/>
-                                  <Setter Property="BorderBrush" Value="{DynamicResource RhiAccentBrush}"/>
-                                </Style>
-                              </Button.Styles>
-                            </Button>
-                          </views:ResponsiveRow>
-                          <!-- RenoDX/Luma only: installed add-on file name(s) and mod author on one line; a line wider than
-                               the row is shortened in the middle, full text in a 2 s tooltip. -->
-                          <views:MiddleEllipsisText FullText="{Binding Credit}" IsVisible="{Binding HasCredit}" Classes="muted" FontSize="11"
-                                                    WrapNonPath="False" MiddleNonPath="True"/>
-                        </StackPanel>
-                      </Border>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
+                <!-- #364: the Extras rows (frame generation tools) are in Extras, grouped; this section shows the others. -->
+                <ItemsControl x:Name="ManagedComponentsSectionBody" ItemsSource="{Binding Extras.List.ComponentSectionRows}"
+                              ItemTemplate="{StaticResource ComponentRowTemplate}"/>
               </StackPanel>
             </Border>
 
@@ -1389,7 +1409,31 @@
                             IsEnabled="{Binding CanConfigureShortFuseZzzLoadOrder}"
                             ToolTip.Tip="{DynamicResource Ui.ShortFuseZzzTip}"/>
                   <TextBlock Text="{Binding ShortFuseLatestVersionText}" Classes="muted" TextWrapping="Wrap"/>
-                  <views:HsfRow/> <!-- w14/extras-addons (#277): HSF frame generation (upstream Extras › MFG Unlocks) -->
+                  <!-- #364 (upstream 2.9.6.8 / 2.9.6.10): Show hidden and Detailed / Compact at the top of the frame generation groups. -->
+                  <WrapPanel x:Name="ExtrasListBar" Orientation="Horizontal" ItemSpacing="8" LineSpacing="6"
+                             DataContext="{Binding List}" x:DataType="vm:ExtrasListPresenter">
+                    <Button x:Name="ExtrasShowHidden" Classes="rhi" Content="{Binding ShowHiddenText}" IsVisible="{Binding HasHidden}"
+                            Click="ExtrasShowHidden_Click" ToolTip.Tip="{Binding ShowHiddenTip}" ToolTip.ShowDelay="2000" Padding="10,4"/>
+                    <StackPanel x:Name="ExtrasCompactSwitch" Orientation="Horizontal" Spacing="4" ToolTip.Tip="{DynamicResource Exs.CompactTip}" ToolTip.ShowDelay="2000">
+                      <Button x:Name="ExtrasDetailed" Classes="rhi tabButton" Classes.on="{Binding !Compact}" Content="{DynamicResource Exs.Detailed}"
+                              Click="ExtrasDetailed_Click" Padding="10,4"/>
+                      <Button x:Name="ExtrasCompact" Classes="rhi tabButton" Classes.on="{Binding Compact}" Content="{DynamicResource Exs.Compact}"
+                              Click="ExtrasCompact_Click" Padding="10,4"/>
+                    </StackPanel>
+                  </WrapPanel>
+                  <TextBlock Text="{DynamicResource Exs.FrameGenAnyGame}" Classes="extrasGroup" IsVisible="{Binding List.HasFrameGenAnyGame}"/>
+                  <Panel x:Name="HsfRowHost" IsVisible="{Binding List.ShowHsf}" Opacity="{Binding List.HsfOpacity}" Background="Transparent">
+                    <Panel.ContextMenu>
+                      <ContextMenu>
+                        <MenuItem Header="{Binding List.HsfMenuText}" Click="HsfHide_Click"/>
+                      </ContextMenu>
+                    </Panel.ContextMenu>
+                    <views:HsfRow/> <!-- w14/extras-addons (#277): HSF frame generation (upstream Extras › Frame Gen for Any Game) -->
+                  </Panel>
+                  <ItemsControl x:Name="ExtrasFrameGenAnyGame" ItemsSource="{Binding List.FrameGenAnyGameRows}" ItemTemplate="{StaticResource ComponentRowTemplate}"/>
+                  <TextBlock Text="{DynamicResource Exs.GamesWithDlssFg}" Classes="extrasGroup" IsVisible="{Binding List.HasGamesWithDlssFrameGen}"/>
+                  <ItemsControl x:Name="ExtrasGamesWithDlssFg" ItemsSource="{Binding List.GamesWithDlssFrameGenRows}" ItemTemplate="{StaticResource ComponentRowTemplate}"/>
+                  <TextBlock Text="{DynamicResource Exs.EverythingHidden}" Classes="muted" IsVisible="{Binding List.EverythingHidden}"/>
                   <views:CustomDllsRow/> <!-- w15/tune (#348): the user's own DLLs (upstream Extras › Custom DLLs, last) -->
                   <TextBlock Text="{DynamicResource Ui.LinuxPolicyNote}" Classes="muted" TextWrapping="Wrap"/>
                   <TextBlock Text="{DynamicResource Ui.UalPolicyNote}"

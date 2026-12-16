@@ -618,6 +618,27 @@ public sealed class FixHintControlTests
         return data;
     }
 
+    // #364: RTX Encore's row moved into Extras (Frame Gen for Any Game). A hint that has the user remove RTX Encore names
+    // that section's row, and one whose Remove is not offered says its row in Extras says why.
+    [Fact]
+    public void ARemoveHintForRtxEncore_NamesItsRowInExtras()
+    {
+        ManagedComponentKind[] removable = [ManagedComponentKind.RtxEncore, ManagedComponentKind.OptiScaler];
+        var withRow = Diagnosis(ManagedComponentKind.RtxEncore, NrDllFit.NotForThisCard, new NrCheckControls(false, false, [], true, true, removable));
+        var noRow = Diagnosis(ManagedComponentKind.RtxEncore, NrDllFit.NotForThisCard, new NrCheckControls(false, false, [], true, true, []));
+        var optiScaler = Diagnosis(ManagedComponentKind.OptiScaler, NrDllFit.NotForThisCard, new NrCheckControls(false, false, [], true, true, removable));
+
+        foreach (var hint in new[] { NrFixHint.NrDllForCard, NrFixHint.RemoveNrMethod })
+        {
+            Assert.Equal("extras-remove", NeuralRenderingCheckDialogViewModel.FixControl(hint, withRow));
+            Assert.EndsWith("on its row in Extras.", NeuralRenderingCheckDialogViewModel.FixText(hint, withRow), StringComparison.Ordinal);
+            Assert.Equal(NeuralRenderingCheckDialogViewModel.NoControl, NeuralRenderingCheckDialogViewModel.FixControl(hint, noRow));
+            Assert.Contains("its row in Extras says why", NeuralRenderingCheckDialogViewModel.FixText(hint, noRow), StringComparison.Ordinal);
+            Assert.Equal("component-remove", NeuralRenderingCheckDialogViewModel.FixControl(hint, optiScaler)); // OptiScaler stays in Components
+        }
+        foreach (var marker in NeuralRenderingCheckDialogViewModel.FixControls["extras-remove"]) Assert.Contains(marker, MainWindow);
+    }
+
     [Theory]
     [MemberData(nameof(Cases))]
     public void EveryFixHint_NamesAControlThatExists_OrNone(NrFixHint hint, ManagedComponentKind? owner, NrDllFit fit)
@@ -665,8 +686,9 @@ public sealed class FixHintControlTests
         // A row without an enabled Remove is never named as the thing to press; rows not known yet (no analysis): ask for one.
         var rtx = Diagnosis(ManagedComponentKind.RtxEncore, NrDllFit.NotForThisCard, swaps);
         Assert.Equal("none", NeuralRenderingCheckDialogViewModel.FixControl(NrFixHint.NrDllForCard, rtx));
-        Assert.Equal(UiLocalizationService.Format("Nrc.FixNoRemove", ComponentProbe.RtxEncoreDisplayName), NeuralRenderingCheckDialogViewModel.FixText(NrFixHint.NrDllForCard, rtx));
-        Assert.Equal("component-remove", NeuralRenderingCheckDialogViewModel.FixControl(NrFixHint.NrDllForCard, rtx with { Controls = swaps with { RemovableRows = [ManagedComponentKind.RtxEncore] } }));
+        // #364: RTX Encore's row is in Extras.
+        Assert.Equal(UiLocalizationService.Format("Nrc.FixNoRemoveExtras", ComponentProbe.RtxEncoreDisplayName), NeuralRenderingCheckDialogViewModel.FixText(NrFixHint.NrDllForCard, rtx));
+        Assert.Equal("extras-remove", NeuralRenderingCheckDialogViewModel.FixControl(NrFixHint.NrDllForCard, rtx with { Controls = swaps with { RemovableRows = [ManagedComponentKind.RtxEncore] } }));
         foreach (var unknown in new[] { Diagnosis(ManagedComponentKind.OptiScaler, NrDllFit.NotForThisCard, swaps with { RemovableRows = null }), own with { Controls = swaps with { RemovableRows = null } } })
         {
             Assert.Equal("none", NeuralRenderingCheckDialogViewModel.FixControl(NrFixHint.NrDllForCard, unknown));

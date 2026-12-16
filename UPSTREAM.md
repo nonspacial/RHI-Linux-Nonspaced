@@ -3284,7 +3284,7 @@ What you get:
 Linux deviations:
 
 - **Displays** has no card on Linux yet, so the section is left out of the page and the index; it shows by itself once a card goes in it. Upstream's cards there are NVIDIA Control Panel / Windows display settings: Monitors (resolution, refresh, HDR per monitor through the Windows display APIs), Colour (NVIDIA output colour and digital vibrance), DLDSR and RTX Video (NVAPI). None has a Wine/Proton path; a Linux Monitors card (kscreen-doctor / wlr-randr, which RHI already drives for the resolution switch) is platform work, not this lane.
-- **Windows** keeps its Linux name: upstream's "Windows and Admin Mode" holds Admin Mode, Start with Windows and the Drop Helper, which Linux doesn't have (wave 14 notes). **GITC Uplift** keeps its name: upstream's card is "GITC Uplift and HSF keys", and RHI Linux has HSF's keys per game in HSF's ⚙ only.
+- **Windows** keeps its Linux name: upstream's "Windows and Admin Mode" holds Admin Mode, Start with Windows and the Drop Helper, which Linux doesn't have (wave 14 notes). The **GITC Uplift and HSF keys** card has upstream's name since lane extras-fg (#361) put HSF's keys in it.
 - **ReShade defaults (Linux)** (the default ReShade channel and Manage ReShade.ini) stays after Shaders and addons, where upstream's Luma card goes: upstream keeps the channel per game only.
 - When a game starts holds only the Show / Hide rows: on Linux HDR and resolution are chosen per game (the game's ⚙ › Launching and beside Launch), and its help line says so.
 - A setting row whose control is too wide for a half-width column (the hotkey editors) puts the control under its name instead of squeezing the name; upstream's rows have a fixed 210 px control column.
@@ -3344,7 +3344,7 @@ Not ported:
 - Upstream's **DLSS indicator** and **Dynamic multi frame generation (RTX 50)** (DLSS / Streamline › Updates and options, left column): they set NVIDIA's global driver profile, which has no Wine/Proton equivalent (no NVIDIA driver profile under Wine; checked: RHI Linux writes NVIDIA settings only as DXVK-NVAPI launch variables per game). Each game's NVIDIA settings (#211) have the indicator and RTX 50 frame generation per game. On Linux the card is upstream's right column: Automatic updates, then Batch deploy.
 - **Display Commander's DLL name**: on Linux Display Commander is a ReShade add-on (`.addon64` beside ReShade), not a proxy DLL, so there is no name to pick (checked: `DisplayCommanderDllNameOverride` is parsed from the manifest and used by nothing). OptiScaler's ⚙ already had its DLL name.
 - The ReShade ⚙'s per-game Hotkeys group: RHI Linux sets ReShade's keys in Settings for every game only.
-- Upstream's Controller group (Gyro4All) and the RHI overlay row in Overlay and display: neither is on Linux.
+- The RHI overlay row in Overlay and display is not on Linux. Upstream's Controller group (Gyro4All) is, since lane extras-fg (#365).
 
 ## Parity notes (upstream 2.9.5–2.9.6.10, lane driver-displays)
 
@@ -3789,6 +3789,158 @@ Upstream's ReShade, RenoDX/Luma and Extras bug fixes from 2.9.5 to 2.9.6.10, eac
 - **Does not apply, uninstall leaving mods from older RHI versions** (2.9.5). A record without its proxy name is removed with every file it owns (`ProxylessRecordRemoval`, w12; `RecordWithoutProxyName_Remove_AlsoTakesThePackageFiles`).
 - **Does not apply, RTX Encore replacing the game's XeSS files at every start** (2.9.6.3 `2d253edc`). RHI Linux places Intel's files only at install and update, and never overwrites a backup it already holds, so a game file put back is left alone. Not ported in this lane: the RTX Encore ⚙'s new **Game's Intel files** (Replace / Keep) choice and Wuthering Waves' Keep default, a feature that came with the fix; #363 ports it.
 - **Does not apply, DLSS Fix removing other early-load add-ons** (2.9.5 `eda3607f`). RHI Linux has no DLSS Fix installer, and its `LoadFromDllMain` editor (`ReShadeIniTokenEditor`) adds and removes only its own entry.
+
+## Parity notes (upstream 2.9.5–2.9.6.10, lane extras-fg)
+
+### #361 — HSF: XeMFG engine, keys, test builds, HSF 0.12, OpenGL, Generic Depth (2.9.6–2.9.6.10)
+
+- **Frame generation engine** (2.9.6.2 `bb4658b8`): HSF's ⚙ has DLSS-G / XeMFG when the installed build offers XeMFG
+  (its HSF.ini template carries `FgEngine=xemfg`). The choice is written into the game's HSF.ini, journaled.
+- **HSF keys** (2.9.6.2 `cfa0793b`, 2.9.6.4 `92a6cb54`): frame generation on/off, multiplier (F7 when unset, as HSF), OSD
+  and Overlay corner. Settings › Components › **GITC Uplift and HSF keys** (upstream's card name) holds the keys for every
+  game: a new HSF.ini gets them at install, and **Write keys to all** puts them in every HSF game. HSF's ⚙ sets them per
+  game. A key taken by another HSF key is cleared, as upstream.
+- **Test builds by drag and drop** (2.9.6.2): an HSF zip dropped on RHI with a game selected installs (or replaces RHI's
+  HSF) as a test build. Update leaves it alone until HSF publishes a release newer than the one out when it was dropped,
+  then puts the release in; the game's HSF.ini settings are kept. A zip that isn't an HSF build is refused. As upstream's
+  `BetaPathFor`, a build's own DLLs at the zip's top level (XeMFG's `libxess_fg.dll`, `libxell.dll`) go beside HSF.ini. A
+  game's own copy of one is kept as `<name>.hsf-game-copy` and comes back on removal, and when a release replaces the
+  build. The test-build label is written in the same record write that commits the files.
+- **HSF 0.12** (2.9.6.10 `b2e1cc3c`): HSF 0.12 and newer unlock RTX 20 / 30 / 40 themselves. Upstream's end state offers
+  Universal MFG Unlocker with HSF on no card and for no HSF version, so the HSF row's offer is gone. Before 0.12 the mod
+  is added from its own row.
+- **OpenGL** (2.9.6.10 `cec12c90`): an OpenGL game takes HSF only from a build that has OpenGL support (its add-on
+  imports `glImportMemoryWin32HandleEXT`). An older build is refused with that reason, at install and when a release or
+  a dropped build would replace the installed HSF.
+- **Generic Depth and HSF_safe_try.ini** (2.9.6.3 `75d17058`): HSF reports PROBLEM without ReShade's Generic Depth
+  add-on, which RHI Linux's ReShade.ini turns off by default (`DisabledAddons=Generic Depth,Effect Runtime Sync`). Install
+  and update take Generic Depth out of `DisabledAddons`; removal puts RHI's default back. A ReShade.ini that is a link
+  is edited, and rolled back, at its target, under ReShade.ini's one link rule: a same-name file in the game or in the
+  user's ReShade config folder. Any other link refuses the removal before anything changes. Removal also deletes
+  `HSF_safe_try.ini`.
+- Linux: OpenGL support is read from the downloaded build, so an older build is refused after the download, where
+  upstream greys the button out first. Settings uses press-a-key boxes; HSF's ⚙ uses a list of keys.
+- **HSF Monitor** (2.9.6.10): while this game's `HSF_streamline\hsf-monitor.exe` runs, removing HSF and dropping a test
+  build stop with upstream's "close HSF Monitor" before anything changes. RHI Linux finds it among the user's processes
+  in `/proc`: an argument naming `hsf-monitor.exe` is resolved as Wine would (a drive path through the game's prefix,
+  `dosdevices` links and `drive_c` for C:; a Unix path; a path relative to the process's working folder) and compared
+  with this game's monitor by canonical path. Install and update carry on, as upstream. Linux: Windows locks a running exe; Linux doesn't, so deleting would not fail. But the monitor would go on
+  running on files that are gone, and could write `HSF_streamline` back.
+
+### #362 — Universal MFG Unlocker 1.7.1, MFG Unlock 1.10, 20/30 FG Unlock 0.4.2/0.4.3, DLSS Enabler settings (2.9.5–2.9.6.10)
+
+- **RTX Hair** (Universal MFG Unlocker 1.7.1): in DirectX 12 games on an RTX 30 or RTX 40 card, or a card RHI can't read,
+  the install also places Microsoft's `dxcompiler.dll` and `dxil.dll` beside the exe, from the latest
+  microsoft/DirectXShaderCompiler release (`dxc_*.zip`, `bin/x64`). They're in the mod's record, so removal takes them.
+  The game's own copies are never replaced or removed. An install from before gets them with its next Update. The ⚙'s
+  RTX Hair section says which files are there and why, and RTX Hair On/Off writes `Universal=0` under `[RtxHair]` in
+  `RTXMFG.RtxHair.ini` (journaled; an update keeps it). The card comes from RHI's NVIDIA detection.
+- Linux: the zip must match the SHA-256 digest GitHub publishes for it (upstream checks none). Without a digest the
+  files are not placed, and the mod installs without them, saying why. A newer Microsoft release is not pulled into
+  existing installs (upstream refreshes RHI's copies at start); reinstall to get it.
+- **MFG Unlock 1.10** (2.9.6.6): method names DLSS-G / XeMFG / XeMFG DLSS-G, the **Add frame generation** setting
+  (`[DLSSG] AddFrameGeneration`), and a 32-bit game refused with upstream's reason (the mod is 64-bit only).
+- **20/30 FG Unlock 0.4.2 / 0.4.3**: Super Resolution gets Auto-PERF, Auto-INT8, M-PERF and L-PERF; new Ray
+  Reconstruction and Log detail settings. All of them are written to `dlssg_sm86.ini` and carried into a new release's
+  file on update.
+- **DLSS Enabler ⚙** (2.9.5 `ce84be25`): frame generation and overlay settings in `dlss-enabler.ini` (upstream's
+  4.10.0.23 template, UTF-8 without BOM, CRLF), journaled. Linux: the file is created at the first change, not at
+  install.
+- **Used with HSF** (2.9.6.10 `b2e1cc3c`): with RHI's HSF in the game, Universal MFG Unlocker's ⚙ says HSF is there (pick
+  the multiplier in HSF's tab), that HSF 0.12 and newer unlock RTX 20 / 30 / 40 by themselves and step aside while the
+  unlocker is installed, and, in a 64-bit game, that in DirectX 12 games with HSF it only loads as version.dll.
+  Linux: upstream's "No RTXMFG-XeSS folder" note is left out, because RHI Linux keeps the XeSS files beside HSF. RHI
+  Linux's Universal MFG Unlocker is 64-bit only, so upstream's 32-bit `HSF_streamline\mods` placement has no case here.
+- Not ported, **DLSS 5 sections** (MFG Unlock 1.12, Universal MFG Unlocker): upstream puts `nvngx_dlssnr.dll` beside the
+  exe for the mod, shared with other components. RHI Linux keeps one owner per `nvngx_dlssnr.dll` (#157), so the mod's
+  DLSS 5 tab gets the DLL from a Neural Rendering method instead.
+
+- **OptiScaler notes** (2.9.6.x): beside RHI's stable OptiScaler (0.9), a proxy install's ⚙ warns that the mod doesn't
+  support it. As an OptiScaler plugin it says that a recent OptiScaler nightly shows the mod's DLSS presets and DLSS 5
+  in an "MFG Unlocker" tab. Moving into OptiScaler's plugins folder and back keeps the RTX Hair files owned. The move
+  out never takes a name kept free in the game (Cyberpunk 2077: version.dll, winmm.dll).
+- Linux, **DirectX 11**: refused. Upstream installs the mod in DirectX 11 games, where only its menu and DLSS 5 tab run.
+  With the DLSS 5 sections not ported (above), the mod would do nothing there.
+- Bink names: upstream's bink*.dll routes keep the game's Bink DLL as `<name>Hooked.dll`. RHI Linux doesn't offer the
+  Bink names for Universal MFG Unlocker (see #366, "Universal MFG Unlocker as bink*.dll"); RTX Encore keeps the game's
+  Bink DLL that way (#280).
+
+### #363 — RTX Encore: presets, games without DLSS, the game's Intel files, NR 310.9.16, dxgi.dll warning (2.9.6–2.9.6.10)
+
+- **Presets** (2.9.6.3): six named slots at the top of RTX Encore's ⚙, shared by every game: Apply, Save current or
+  Overwrite, and rename or clear. Stored per user in `rtx-encore-presets.json` under RHI's config folder. Apply writes
+  every saved setting into the game's `rtx-encore.jsonc` in one journaled write.
+- **Games without DLSS** (2.9.6.x, RTX Encore 2.x): RTX Encore is no longer refused in a game without DLSS of its own
+  (the #158 rule). Its install adds NVIDIA's `nvngx_dlss.dll` 310.9.16 where the game has no DLSS. Where it has no DLSS
+  frame generation and no Streamline, it also adds Streamline 2.14.16 and `nvngx_dlssg.dll` 310.9.16, each checked
+  against the SHA-256 builds RTX Encore accepts. Never over a file already there. Nothing beside RHI's OptiScaler, and no
+  frame generation files beside RHI's HSF. The files are in RTX Encore's record, so the DLSS section, Quick Apply and
+  batch leave them alone and removal takes them; one the game replaced since stays. The ⚙ gets upstream's **Games
+  without DLSS** section: Upscaling (None / DLSS / XeSS / NIS / FSR 1), Output, Motion estimation and Frame generation.
+  It also says which NVIDIA files RHI added. Presets carry these settings.
+- Installing or updating HSF or OptiScaler after RTX Encore takes out RTX Encore's files that would now sit beside their
+  own: frame generation beside HSF or OptiScaler, upscaling beside OptiScaler, either beside the game's own. This is
+  upstream's reconcile, so the order of installs doesn't matter. Only RHI's unchanged copies go, journaled on RTX
+  Encore's record. Linux: upstream also re-checks at start (a game update that brings its own DLSS); RHI Linux does it
+  when HSF or OptiScaler changes, and a copy the game replaced is the game's from then on.
+- **dxgi.dll warning** (RTX Encore #133): with ReShade as dxgi.dll and the frame generation files in, the install message
+  and the ⚙ warn that DLSS-FG can crash at startup. It's a warning, not a block, as upstream.
+  Linux: the warning is in the install message, not a dialog with "Don't show this again".
+- **Game's Intel files** (2.9.6.3 `2d253edc`): Replace (default) or Keep, per game. Keep puts the game's own XeSS files
+  back from their backups and leaves them alone. The manifest's `encoreKeepGameIntelFiles` games default to Keep.
+- RTX Encore's changes to its files and record run one at a time: install, update, removal, the game's Intel files, the
+  Neural Rendering file, presets, ⚙ settings and the NVIDIA files' reconcile. A ⚙ setting chosen while another change is
+  under way (the Intel files wait for Intel's SDK download) doesn't freeze the window: its row is greyed out until the
+  write lands. Presets' Save current / Overwrite is greyed out meanwhile too, and reads the settings in that same queue,
+  so a preset saved right after a change holds the new value.
+- **Neural Rendering 310.9.16**: the file is NVIDIA's own 310.9.16 (SHA-256 `2BC19BC0…E28789F`, checked against the
+  download from rhi-repo `dlssnr-310.9.16-nvidia`). An install with RHI's earlier 310.8.0 or the modified 310.9.16 copy
+  is upgraded at its next Update.
+
+### #364 — Extras grouped, conflicts, anti-cheat, Detailed/Compact, Hide, mod-bundled ASI Loaders, Cyberpunk names (2.9.5–2.9.6.10)
+
+- **Grouped by what the game needs**: HSF and RTX Encore under "Frame generation in any game". DLSS Enabler, Universal
+  MFG Unlocker, MFG Unlock and 20/30 FG Unlock under "Games with DLSS frame generation". Each row says which GPU, game and
+  API it needs.
+- **Conflicts blocked**: upstream's 14 pairs. A row whose partner is installed says "Remove X first" instead of Install,
+  with upstream's tooltip ("… is installed in this game and can't be used together with …"). Every install path
+  refuses with the name of the component to remove: OptiScaler's (Control Ultimate Edition's route too) and HSF's.
+  As upstream reads the game folder, an extra put there by hand counts too, looked for only where it loads from and for
+  the game's bitness: MFG Unlock and HSF as add-ons in ReShade's active add-on folder (`AddonPath` included); OptiScaler,
+  RTX Encore and 20/30 FG Unlock under their DLL names beside the exe, and RTX Encore also as `rtx-encore.asi` in an ASI
+  loader's `plugins/` or `scripts/` folder. A backup copy elsewhere in the game blocks
+  nothing, and the refusal names the file put there by hand, so it can be removed.
+- Linux: DLSS Enabler and Universal MFG Unlocker have no detection of a copy installed by hand, so only RHI's count.
+- **Anti-cheat warning**: for a game on the manifest's anti-cheat list, Universal MFG Unlocker, MFG Unlock and 20/30 FG
+  Unlock ask before they install. Each mod has its own "don't ask again" (upstream's design), not one per game.
+- **Detailed / Compact** and **Hide this component**: per user, in `extras-view.json` under RHI's config folder. Hidden
+  rows go behind "Show hidden (n)" and come back with Show again.
+- **ASI Loaders that come with mods**: a mod's own Ultimate ASI Loader is taken over when you install ASI Loader. The
+  mod's copy is kept as `<name>.original` and comes back when you remove it. A newer bundled loader than RHI's is left
+  alone.
+- **Cyberpunk 2077**: `version.dll` (Cyber Engine Tweaks) and `winmm.dll` (RED4ext) are never offered or used by RHI's
+  proxies. A component whose saved or default name is one of them moves to a free one and says so.
+- Detailed / Compact is in the Tabs and Spotlight layouts, as upstream.
+- Linux: the ASI Loader row and the ⚙ dialogs have no Hide. A hidden row keeps its buttons while shown. OptiScaler stays
+  in Components. A bundled loader is taken over when you press Install, not in the background.
+
+### #365 — Gyro4All in the game ⚙ › Controller (2.9.6.6–2.9.6.10)
+
+- **What you get**: the game ⚙ has upstream's Controller group with Gyro4All (gfgerard/Gyro4All). Install as winmm.dll,
+  version.dll or gyro4all.asi (with an ASI loader), Update, Remove, Manage with RHI (takes over a copy installed by
+  hand), and a link to the games list. The game's Visual C++ runtime files older than 14.40 (which turn the gyro off) can
+  be renamed so the Wine prefix's newer ones load; they come back on removal. Gyro4All's own settings (`gyrolib.ini`,
+  `Gyro4All.ini`) are never overwritten and stay after removal. Refused for native Linux games, games on the anti-cheat
+  list and unknown architectures. rhi-cli `gyro4all status|install|adopt|uninstall|fix-runtimes` works (no longer
+  `not_available`), with upstream's reply.
+- Linux: the zip must match the release's `SHA256SUMS.txt` and GitHub's digest when published (the two must agree), and
+  the DLL must say it is Gyro4All. Proxy names get a Wine
+  `native,builtin` override. The runtime check reads the prefix's `system32` / `syswow64`.
+- Linux, **Steam Input**: for a Steam game the group says whether Steam Input may already take the controller's gyro,
+  read from the game's `UseSteamControllerConfig` in Steam's `localconfig.vdf` ("0" = off). Not checked against a live
+  Steam client.
+- Not ported: the controller icon in the game header. rhi-cli's VAC confirmation: RHI Linux doesn't detect VAC; games
+  on the anti-cheat list are refused instead.
 
 ## Parity notes (upstream 2.9.5–2.9.6.10, lane tune)
 

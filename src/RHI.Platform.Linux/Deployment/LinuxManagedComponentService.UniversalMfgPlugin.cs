@@ -34,6 +34,21 @@ public sealed partial class LinuxManagedComponentService
     /// <summary>Universal MFG Unlocker's ⚙ facts for the game (#278).</summary>
     public UniversalMfgStatus? UniversalMfgStatus(DetectedGame game) => _rtx40Mfg?.Status(game);
 
+    /// <summary>#362: the ⚙'s RTX Hair facts (null while RHI's Universal MFG Unlocker is not installed).</summary>
+    public Rtx40MfgStandaloneDeploymentService.RtxHairStatus? UniversalMfgRtxHair(DetectedGame game) => _rtx40Mfg?.ReadRtxHairStatus(game);
+
+    /// <summary>#362: RTX Hair On/Off in RTXMFG.RtxHair.ini beside the exe, journaled on the mod's record.</summary>
+    public ComponentOperationResult SetUniversalMfgRtxHair(DetectedGame game, bool on)
+    {
+        if (PatchTargetGuard(game) is { } guard) return guard;
+        if (_records.Find(game, ManagedComponentKind.Rtx40MfgStandalone) is not { BinaryDirectory.Length: > 0 } record)
+            return ComponentOperationResult.Fail(ComponentSettingsFile.NotInstalledPrefix + Rtx40MfgStandaloneDeploymentService.DisplayName);
+        var folder = record.BinaryDirectory;
+        return Task.Run(() => ComponentSettingsFile.WriteAsync(_rtx40Mfg.Journal, _records, game, ManagedComponentKind.Rtx40MfgStandalone,
+            Rtx40MfgStandaloneDeploymentService.DisplayName, Path.Combine(folder, Rtx40MfgStandaloneDeploymentService.RtxHairIniName),
+            () => Rtx40MfgStandaloneDeploymentService.WriteRtxHairOn(folder, on))).GetAwaiter().GetResult();
+    }
+
     /// <summary>Whether installing Universal MFG Unlocker now would put it in OptiScaler's plugins folder (#278).</summary>
     public bool UniversalMfgWouldBePlugin(DetectedGame game) => _rtx40Mfg?.WouldInstallAsPlugin(game) == true;
 

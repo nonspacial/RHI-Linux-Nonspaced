@@ -43,7 +43,8 @@ public enum ManagedComponentKind
     // value, so another wave-14 lane's new kind cannot take the same number unnoticed; renumber at the merge if wanted.
     Hsf = 30,
 
-    // w14 lane rows: new component kinds. Taken: 0–25 and 30 (HSF, above); the next free value is 26 (then 27–29, 31).
+    // w14 lane rows: new component kinds. Taken: 0–27, 30 (HSF, above) and 31; the next free value is 28 (then 29, 32 on).
+    // Wave 15 allocation: 26 NeuralSliders (w15/nr-optiscaler), 27 Gyro4All (w15/extras-fg), 31 CustomDll (tune lane).
     // Values are stored in records and settings, so a kind keeps its number; each row ends with a comma.
     // w14/nr rows
     // #274: GITC Uplift, a Neural Rendering method (ReShade add-on + helper, its NR DLL in a GITC-Uplift subfolder).
@@ -52,10 +53,13 @@ public enum ManagedComponentKind
     // #317: DLSS5 Tool (RenoDX's renodx-dlss5.addon64 as the Neural Rendering method; Foveated build switch #276).
     Dlss5Tool = 25,
 
-    // w15 lane rows: new component kinds. Taken: 0–26, 30 and 31; the next free value is 27 (then 28, 29).
+    // w15 lane rows: new component kinds. Taken: 0–27, 30 and 31; the next free value is 28 (then 29).
     // w15/nr-optiscaler rows
     // #369: DLSS 5 Neural Sliders (renodx-dlss5sliders.addon64), a layer beside the installed Neural Rendering method.
     NeuralSliders = 26,
+    // w15/extras-fg rows
+    // #365: Gyro4All (gfgerard/Gyro4All) beside the game's exe, from the game's ⚙ › Controller.
+    Gyro4All = 27, // 27, not 26: 26 is NeuralSliders (w15/nr-optiscaler)
     // w15/tune (#348): the user's own DLLs from RHI's custom DLL folder (one record per game, a file per DLL). 31, not the
     // next free value, so another wave-15 lane's new kind cannot take the same number unnoticed (as HSF's 30).
     CustomDll = 31,
@@ -80,6 +84,8 @@ public sealed class ManagedComponent
     public string? Note { get; set; }
     public bool ManagedByRhi { get; set; }
     public bool ActionAllowed { get; set; }
+    /// <summary>#364: the installed extra that keeps this one from being installed in the game (its Install reads "Remove X first").</summary>
+    public ManagedComponentKind? ExtraBlocker { get; set; }
     /// <summary>Add-on file names the probe found on disk for this component (RenoDX HDR and Luma Framework only).</summary>
     public IReadOnlyList<string> DetectedAddonFiles { get; set; } = [];
     /// <summary>Add-on file names RHI installed for this component, read from its deployment record and limited to an

@@ -21,8 +21,8 @@ public sealed class ManagedComponentKindTests
 
     /// <summary>
     /// w14/nr-2 (wave 14 check): the numbers users' records already hold, pinned. Wave 14 added GITC Uplift (24, nr lane),
-    /// HSF (30, extras-addons lane: a deliberate gap) and DLSS5 Tool (25, nr-2). 26–29 are free and nothing reads them; the
-    /// gap matters only as "not 24 or 25", which this pins.
+    /// HSF (30, extras-addons lane: a deliberate gap) and DLSS5 Tool (25, nr-2). Wave 15 allocates 26 NeuralSliders
+    /// (nr-optiscaler), 27 Gyro4All (extras-fg) and 31 CustomDll (tune); 28 is the next free value.
     /// </summary>
     [Fact]
     public void PersistedValues_StayAsReleasedAndAsWave14Saved()
@@ -38,6 +38,7 @@ public sealed class ManagedComponentKindTests
             [ManagedComponentKind.DlssEnablerStandalone] = 18, [ManagedComponentKind.Rtx40MfgStandalone] = 19, [ManagedComponentKind.NrCostScaler] = 20,
             [ManagedComponentKind.RtxEncore] = 21, [ManagedComponentKind.ReShadeAddonManager] = 22, [ManagedComponentKind.DxvkHdr] = 23,
             [ManagedComponentKind.GitcUplift] = 24, [ManagedComponentKind.Dlss5Tool] = 25, [ManagedComponentKind.Hsf] = 30,
+            [ManagedComponentKind.Gyro4All] = 27, // w15/extras-fg (#365); wave 15: 26 NeuralSliders, 31 CustomDll
             [ManagedComponentKind.NeuralSliders] = 26, // w15/nr-optiscaler (#369)
             [ManagedComponentKind.CustomDll] = 31, // w15/tune (#348)
         };

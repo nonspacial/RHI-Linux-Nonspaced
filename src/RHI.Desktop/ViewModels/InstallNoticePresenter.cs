@@ -91,6 +91,23 @@ public sealed class InstallNoticePresenter
             link);
     }
 
+    /// <summary>
+    /// #364 (upstream 2.9.5 <c>ConfirmAntiCheatAsync</c>): the key of the anti-cheat warning of a frame generation unlock
+    /// (one per mod, as upstream's <c>AntiCheatNoticesDismissed</c>), or null for a component that has none.
+    /// </summary>
+    public static string? AntiCheatKey(ManagedComponentKind kind) => kind switch
+    {
+        ManagedComponentKind.Rtx40MfgStandalone => "AntiCheat.UniversalMfg",
+        ManagedComponentKind.MfgAdaUnlock => "AntiCheat.MfgUnlock",
+        ManagedComponentKind.Dlssg2030Unlock => "AntiCheat.Dlssg2030",
+        _ => null
+    };
+
+    /// <summary>#364: upstream's warning before a frame generation unlock goes into a game on RHI's anti-cheat list.</summary>
+    public static DismissibleNotice AntiCheat(DetectedGame game, ManagedComponentKind kind, string displayName)
+        => new(AntiCheatKey(kind) ?? kind.ToString(), T("Notice.AntiCheatTitle"),
+            [TF("Notice.AntiCheatOnList", game.Name), TF("Notice.AntiCheatBan", displayName)], T("Vm.Continue"));
+
     /// <summary>Whether the notice <paramref name="key"/> was dismissed ("Don't show this again").</summary>
     public bool IsDismissed(string key) => _store.IsDismissed(key);
 
@@ -132,6 +149,12 @@ public sealed class InstallNoticePresenter
         IReadOnlyCollection<ManagedComponentKind>? alsoInstalled = null)
     {
         ArgumentNullException.ThrowIfNull(game);
+        // #364: warn, don't block (upstream's decision; HSF has its own warning on its row).
+        if (game.OnAntiCheatList && AntiCheatKey(kind) is not null && !await ConfirmAsync(AntiCheat(game, kind, displayName)))
+        {
+            _shell.StatusText = TF("Vm.InstallationCancelled", displayName);
+            return false;
+        }
         var go = kind switch
         {
             ManagedComponentKind.RtxEncore => await ConfirmClosedSourceAsync(ClosedSourceMod.RtxEncore),

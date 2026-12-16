@@ -95,6 +95,7 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
     internal void AdoptSettings(LinuxAppSettings settings, bool restartLoop, bool runImmediate)
     {
         _settings = settings;
+        if (_managedComponents.Hsf is { } hsfKeys) hsfKeys.GlobalKeys = _settings.HsfKeys; // #361: Settings' HSF keys into a new HSF.ini
         UiLocalizationService.Apply(_settings.UiLanguage);
         ViewMode = _settings.ViewMode;
         ReShadeProfile.ReShadeManageIni = _settings.ReShadeManageIni;
@@ -298,15 +299,82 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
     /// <summary>w14 final review M5: the MFG Unlock ⚙'s DLSS-SR input, written journaled on its record.</summary>
     public ComponentOperationResult SetMfgUnlockDlssSr(bool on)
         => SelectedGame is { } game ? _managedComponents.SetMfgUnlockDlssSr(game, on) : ComponentOperationResult.Fail(ComponentSettingsFile.NotInstalledPrefix + "MFG Unlock");
-    /// <summary>w14 final review M5: one RTX Encore ⚙ value in rtx-encore.jsonc, written journaled on its record.</summary>
-    public ComponentOperationResult SetRtxEncoreSetting(string section, string key, string value)
-        => SelectedGame is { } game ? _managedComponents.SetRtxEncoreSetting(game, section, key, value)
-            : ComponentOperationResult.Fail(ComponentSettingsFile.NotInstalledPrefix + RtxEncoreDeploymentService.DisplayName);
+    /// <summary>#362: dlss-enabler.ini beside RHI's DLSS Enabler (its defaults when not there yet); null when not installed.</summary>
+    public string? DlssEnablerSettingsText() => SelectedGame is null ? null : _managedComponents.DlssEnablerSettingsText(SelectedGame);
+    /// <summary>#362: one DLSS Enabler ⚙ value in dlss-enabler.ini, written journaled on its record.</summary>
+    public ComponentOperationResult SetDlssEnablerSetting(string section, string key, string value)
+        => SelectedGame is { } game ? _managedComponents.SetDlssEnablerSetting(game, section, key, value)
+            : ComponentOperationResult.Fail(ComponentSettingsFile.NotInstalledPrefix + "DLSS Enabler");
+    /// <summary>#362: the MFG Unlock ⚙'s Add frame generation (MFG Unlock 1.10), written journaled on its record.</summary>
+    public ComponentOperationResult SetMfgUnlockAddFrameGeneration(bool on)
+        => SelectedGame is { } game ? _managedComponents.SetMfgUnlockAddFrameGeneration(game, on) : ComponentOperationResult.Fail(ComponentSettingsFile.NotInstalledPrefix + "MFG Unlock");
+    /// <summary>
+    /// w14 final review M5: one RTX Encore ⚙ value in rtx-encore.jsonc, written journaled on its record. Sol r3 S15: off the
+    /// UI thread; it waits behind RTX Encore's other changes without freezing the window. Sol r4 S16: it joins RTX Encore's
+    /// queue at once (a preset saved after it reads it) and counts as a write in flight until it lands.
+    /// </summary>
+    public Task<ComponentOperationResult> SetRtxEncoreSettingAsync(string section, string key, string value)
+        => SelectedGame is { } game ? TrackRtxEncoreWriteAsync(_managedComponents.SetRtxEncoreSettingAsync(game, section, key, value))
+            : Task.FromResult(ComponentOperationResult.Fail(ComponentSettingsFile.NotInstalledPrefix + RtxEncoreDeploymentService.DisplayName));
+
+    private int _rtxEncoreWrites;
+
+    /// <summary>Sol r4 S16: an RTX Encore ⚙ write (a setting row or Game's Intel files) has not landed yet.</summary>
+    public bool RtxEncoreWriteInFlight => Volatile.Read(ref _rtxEncoreWrites) > 0;
+
+    /// <summary>Sol r4 S16: <see cref="RtxEncoreWriteInFlight"/> may have changed (raised where the write was started or finished).</summary>
+    public event EventHandler? RtxEncoreWritesChanged;
+
+    private async Task<ComponentOperationResult> TrackRtxEncoreWriteAsync(Task<ComponentOperationResult> write)
+    {
+        Interlocked.Increment(ref _rtxEncoreWrites);
+        RtxEncoreWritesChanged?.Invoke(this, EventArgs.Empty);
+        try { return await write; }
+        finally
+        {
+            Interlocked.Decrement(ref _rtxEncoreWrites);
+            RtxEncoreWritesChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>Sol r4 S16: the selected game's RTX Encore settings read inside RTX Encore's gate (after the writes queued before).</summary>
+    public Task<IReadOnlyDictionary<string, string>?> RtxEncorePresetValuesAsync()
+        => SelectedGame is { } game && _managedComponents.RtxEncore is { } encore
+            ? encore.PresetValuesAsync(game)
+            : Task.FromResult<IReadOnlyDictionary<string, string>?>(null);
     /// <summary>#280: whether RTX Encore's Intel XeSS files are in place (null when it is not installed).</summary>
     public RtxEncoreXessStatus? RtxEncoreXessStatus() => SelectedGame is null ? null : _managedComponents.RtxEncoreXessStatus(SelectedGame);
+    /// <summary>#363: the NVIDIA files RHI placed for RTX Encore in the selected game (a game without DLSS); null while not installed.</summary>
+    public RtxEncoreDeploymentService.NoDlssStatus? RtxEncoreNoDlssStatus() => SelectedGame is { } game ? _managedComponents.RtxEncore?.ReadNoDlssStatus(game) : null;
+    /// <summary>#363: whether RHI's ReShade is dxgi.dll in the selected game (RTX Encore #133).</summary>
+    public bool RtxEncoreReShadeIsDxgi() => SelectedGame is { } game && _managedComponents.RtxEncore?.ReShadeIsDxgi(game) == true;
     // w14/extras-fg-2 rows
     /// <summary>#280: whether the selected game runs now, by the probe Update All defers running games with.</summary>
     public bool SelectedGameRunning() => SelectedGame is { } game && Updates.UpdateAll.IsRunning(game);
+    /// <summary>#365: the game ⚙ › Controller › Gyro4All.</summary>
+    public Gyro4AllPresenter Gyro4All => _gyro4All ??= new Gyro4AllPresenter(_managedComponents);
+    private Gyro4AllPresenter? _gyro4All;
+    /// <summary>#363: the RTX Encore ⚙'s preset slots (shared by every game), read when the ⚙ opens.</summary>
+    public RtxEncorePresetsPresenter RtxEncorePresets() => new(this, new RtxEncorePresetStore(Path.Combine(_settingsStore.ConfigRoot, "rtx-encore-presets.json")));
+    /// <summary>#363: every RTX Encore ⚙ setting of the selected game ("section|key" → value); null while RHI's RTX Encore is not installed.</summary>
+    public IReadOnlyDictionary<string, string>? RtxEncorePresetValues()
+        => SelectedGame is { } game ? _managedComponents.RtxEncore?.PresetValues(game) : null;
+    /// <summary>#363: writes a preset into the selected game's rtx-encore.jsonc (one journaled write on RTX Encore's record).</summary>
+    public Task<ComponentOperationResult> ApplyRtxEncorePresetAsync(RtxEncorePreset preset)
+        => SelectedGame is { } game && _managedComponents.RtxEncore is { } encore
+            ? (_managedComponents.IniWriteRefusal(game) is { } refused ? Task.FromResult(ComponentOperationResult.Fail(refused)) : encore.ApplyPresetAsync(game, preset))
+            : Task.FromResult(ComponentOperationResult.Fail(ComponentSettingsFile.NotInstalledPrefix + RtxEncoreDeploymentService.DisplayName));
+    /// <summary>#363: whether RTX Encore keeps the selected game's own Intel XeSS files ("Game's Intel files"), and whether that is its default.</summary>
+    public (bool Keep, bool KeepByDefault) RtxEncoreKeepsGameIntel()
+        => SelectedGame is { } game && _managedComponents.RtxEncore is { } encore
+            ? (encore.KeepsGameIntelFiles(game), RtxEncoreDeploymentService.KeepsGameIntelFilesByDefault(game))
+            : (false, false);
+    /// <summary>#363: saves "Game's Intel files" and applies it to an installed RTX Encore (journaled on its record).</summary>
+    public Task<ComponentOperationResult> SetRtxEncoreKeepGameIntelAsync(bool keep)
+        => SelectedGame is { } game && _managedComponents.RtxEncore is { } encore
+            ? (_managedComponents.IniWriteRefusal(game) is { } refused ? Task.FromResult(ComponentOperationResult.Fail(refused))
+                : TrackRtxEncoreWriteAsync(encore.SetKeepGameIntelFilesAsync(game, keep, SelectedGameRunning()))) // R7: never waited on (the gate runs it off the UI thread); S16: in flight
+            : Task.FromResult(ComponentOperationResult.Fail(ComponentSettingsFile.NotInstalledPrefix + RtxEncoreDeploymentService.DisplayName));
     /// <summary>#281: the installed dlssg_sm86.ini's lines (null when 20/30 FG Unlock is not installed or the file is gone).</summary>
     public IReadOnlyList<string>? GetDlssg2030IniLines() => SelectedGame is null ? null : _managedComponents.Dlssg2030IniLines(SelectedGame);
     /// <summary>#281: writes one ⚙ setting; the refusal (or null) and the INI as written.</summary>
@@ -503,6 +571,10 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
         _managedComponents.DlssSection ??= _dlssDefaults; // #317: a DLSS5 Tool install upgrades DLSS through the DLSS section
         Dlss = new DlssPanelViewModel(this, _dlss, _dlssDefaults);
         Extras = new ExtrasViewModel(this, _managedComponents, Dlss);
+        // #364: the frame generation extras grouped in Extras (their rows leave the Components section), per user choices.
+        Extras.List = new ExtrasListPresenter(new ExtrasViewStore(Path.Combine(_settingsStore.ConfigRoot, "extras-view.json")),
+            () => SelectedGame is { } hsfGame && _managedComponents.Hsf?.GetRecord(hsfGame) is not null);
+        Components.CollectionChanged += (_, _) => Extras.List.Rebuild(Components);
         NrPanel = new NeuralRenderingPanelViewModel(this, _managedComponents); // #369
         Runtime = new RuntimePanelViewModel(this, _managedComponents, _apiOverrideStore, _optiScalerVariantStore, _hdrProfiles);
         Updates = new UpdatesViewModel(this, _updateAll);
@@ -1494,6 +1566,16 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
     /// <summary>#278: the Universal MFG Unlocker ⚙'s facts for the selected game (null without one).</summary>
     public UniversalMfgStatus? GetUniversalMfgStatus()
         => SelectedGame is null ? null : _managedComponents.UniversalMfgStatus(SelectedGame);
+
+    /// <summary>#362: the Universal MFG Unlocker ⚙'s RTX Hair facts for the selected game (null while not installed).</summary>
+    public Rtx40MfgStandaloneDeploymentService.RtxHairStatus? GetUniversalMfgRtxHair()
+        => SelectedGame is null ? null : _managedComponents.UniversalMfgRtxHair(SelectedGame);
+
+    /// <summary>#362: RTX Hair On/Off in RTXMFG.RtxHair.ini beside the selected game's exe (journaled on the mod's record).</summary>
+    public ComponentOperationResult SetUniversalMfgRtxHair(bool on)
+        => SelectedGame is null ? ComponentOperationResult.Fail(T("Vm.SelectGameFirst"))
+            : RefuseWhileBusy() is { } busy ? busy
+            : _managedComponents.SetUniversalMfgRtxHair(SelectedGame, on);
 
     public ComponentOperationResult SetRtx40MfgPreferences(string proxyName)
     {

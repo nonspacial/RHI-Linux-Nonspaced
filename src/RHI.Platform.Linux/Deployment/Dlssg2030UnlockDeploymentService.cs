@@ -275,6 +275,10 @@ public sealed partial class Dlssg2030UnlockDeploymentService
         var selectedProxy = NormalizeProxyName(proxyName ?? preferences.ProxyName);
         if (HookedDllNames.Canonical(selectedProxy, ProxyNames) is null)
             return ComponentOperationResult.Fail($"Proxy não suportado: {selectedProxy}.");
+        var movedOff = ReservedDllNames.IsReserved(game.Name, selectedProxy); // #364: Cyberpunk 2077 keeps CET's and RED4ext's names
+        if (movedOff && ReservedDllNames.Avoid(game.Name, selectedProxy, ProxyNames) is null)
+            return ComponentOperationResult.Fail(ReservedDllNames.NoFreeNameMessage);
+        if (movedOff) selectedProxy = ReservedDllNames.Avoid(game.Name, selectedProxy, ProxyNames)!;
         if (ExtraDllNames.HookedRefusal(_records, game, selectedProxy) is { } notHooked) return ComponentOperationResult.Fail(notHooked); // #284
 
         var binaryDir = ResolveBinaryDirectory(game)!;
@@ -388,7 +392,8 @@ public sealed partial class Dlssg2030UnlockDeploymentService
         }
         // The record carries the operation id: it is the commit point. Nothing after it rolls back.
         await scope.CommitAsync().ConfigureAwait(false);
-        return ComponentOperationResult.Ok($"{InstalledPrefix}{package.Version} ({selectedProxy}).{InstalledNote}", proxyPath, iniPath);
+        return ComponentOperationResult.Ok($"{InstalledPrefix}{package.Version} ({selectedProxy}).{InstalledNote}"
+            + (movedOff ? ReservedDllNames.MovedOffPrefix + selectedProxy : ""), proxyPath, iniPath);
     }
 
     // ── Remove ──────────────────────────────────────────────────────────────────────────────────────────────────

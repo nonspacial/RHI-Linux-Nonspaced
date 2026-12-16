@@ -12,7 +12,8 @@ public sealed record PeVersionInfo(
     string? FileVersion,
     Version? FixedFileVersion,
     string? FileDescription = null,
-    string? CompanyName = null);
+    string? CompanyName = null,
+    string? ProductName = null);
 
 /// <summary>
 /// Reads the <c>VS_VERSIONINFO</c> resource of a Windows PE file. <c>FileVersionInfo</c> on Linux
@@ -172,7 +173,7 @@ public static class PeVersionReader
             }
         }
 
-        string? product = null, file = null, description = null, company = null;
+        string? product = null, file = null, description = null, company = null, productName = null;
         foreach (var info in Children(blob, root))
         {
             if (info.Key != "StringFileInfo") continue;
@@ -189,14 +190,15 @@ public static class PeVersionReader
                     else if (entry.Key == "FileVersion") file ??= text;
                     else if (entry.Key == "FileDescription") description ??= text;
                     else if (entry.Key == "CompanyName") company ??= text;
+                    else if (entry.Key == "ProductName") productName ??= text; // #364: Ultimate ASI Loader names itself here
                 }
                 // The first table that names the file wins (versions or identity).
-                if (product is not null || file is not null || description is not null || company is not null) break;
+                if (product is not null || file is not null || description is not null || company is not null || productName is not null) break;
             }
         }
-        return product is null && file is null && fixedVersion is null && description is null && company is null
+        return product is null && file is null && fixedVersion is null && description is null && company is null && productName is null
             ? null
-            : new PeVersionInfo(product, file, fixedVersion, description, company);
+            : new PeVersionInfo(product, file, fixedVersion, description, company, productName);
     }
 
     private readonly record struct Block(string Key, int ValueOffset, int ValueLength, int ChildrenOffset, int End);

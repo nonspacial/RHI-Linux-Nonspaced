@@ -22,6 +22,7 @@ public sealed partial class LinuxManagedComponentService
             _ => null
         };
         if (names is null) return [];
+        names = ReservedDllNames.Allowed(game.Name, names); // #364: Cyberpunk 2077 keeps CET's and RED4ext's names
         // RTX Encore's Bink names already use Hooked for the game's own Bink file.
         var options = ExtraDllNames.Options(_records, game, kind, names, current, kind == ManagedComponentKind.RtxEncore ? RtxEncoreNames.IsBink : null);
         // The saved/installed name is always listed, so the dropdown never blanks it.

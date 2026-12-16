@@ -19,7 +19,7 @@ public sealed class CompiledBindingsTests
     [Theory]
     [InlineData(typeof(MainWindowViewModel), nameof(MainWindowViewModel.GameCountText))]
     [InlineData(typeof(MainWindowViewModel), nameof(MainWindowViewModel.SelectedGameRow))]
-    [InlineData(typeof(MainWindowViewModel), nameof(MainWindowViewModel.Components))]
+    [InlineData(typeof(MainWindowViewModel), nameof(MainWindowViewModel.Extras))] // #364: the Components rows come through Extras.List
     [InlineData(typeof(ComponentRowViewModel), nameof(ComponentRowViewModel.Status))]
     [InlineData(typeof(ComponentRowViewModel), nameof(ComponentRowViewModel.Command))]
     [InlineData(typeof(GameRowViewModel), nameof(GameRowViewModel.Name))]

@@ -31,6 +31,16 @@ public static class SteamLocalConfig
     }
 
     /// <summary>
+    /// #365: one value of the app's entry (null: no entry, or no such key) — Gyro4All reads Steam's per-game Steam Input
+    /// override, <c>UseSteamControllerConfig</c> ("0" = Steam Input off for the game). Throws as <see cref="Read"/> does.
+    /// </summary>
+    public static string? ReadAppValue(byte[] file, int appId, string key)
+    {
+        var apps = Find(Parse(ByteText.From(file)), AppsPath) ?? throw new FormatException("localconfig.vdf has no Software › Valve › Steam › apps block.");
+        return apps.Child(Id(appId))?.Value(key) is { } value ? ByteText.Utf8(value.Decoded) : null;
+    }
+
+    /// <summary>
     /// w15/spotlight (#338/#339): the named values of every app in the apps block (Steam's <c>Playtime</c> minutes and
     /// <c>LastPlayed</c> Unix time), by AppID. Apps without any of them are left out. Throws <see cref="FormatException"/> for a
     /// file without the apps block.

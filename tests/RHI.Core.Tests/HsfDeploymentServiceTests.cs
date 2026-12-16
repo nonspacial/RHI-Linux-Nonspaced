@@ -13,7 +13,7 @@ namespace RHI.Core.Tests;
 /// digest checked, the D3D12 route set before the first launch, the player's HSF settings carried over on update,
 /// iMMERSE Launchpad placed through its step and kept first in the preset, nothing of the user's overwritten or deleted.
 /// </summary>
-public sealed class HsfDeploymentServiceTests : IDisposable
+public sealed partial class HsfDeploymentServiceTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "rhi-hsf-" + Guid.NewGuid().ToString("N"));
 
@@ -362,15 +362,16 @@ public sealed class HsfDeploymentServiceTests : IDisposable
         Assert.StartsWith(HsfDeploymentService.VulkanDxgiWarningPrefix, HsfDeploymentService.VulkanDxgiWarning(fx.Game));
     }
 
-    // Upstream: installing HSF offers Universal MFG Unlocker on RTX 20/30/40 (the card is detected), never on RTX 50 or an
-    // unknown card, and not once it is installed. The row shows the anti-cheat warning before an install.
+    // Upstream 2.9.6.10 (b2e1cc3c, code review R5): HSF no longer offers Universal MFG Unlocker on any card, whatever HSF
+    // version is in (HSF 0.12 unlocks RTX 20/30/40 itself; before 0.12 the mod is added from its own row). The row shows
+    // the anti-cheat warning before an install.
     [Theory]
-    [InlineData(RHI.Core.Services.RtxGeneration.Rtx20, true)]
-    [InlineData(RHI.Core.Services.RtxGeneration.Rtx30, true)]
-    [InlineData(RHI.Core.Services.RtxGeneration.Rtx40, true)]
-    [InlineData(RHI.Core.Services.RtxGeneration.Rtx50, false)]
-    [InlineData(RHI.Core.Services.RtxGeneration.Unknown, false)]
-    public async Task Row_OffersUniversalMfgOnRtx20To40Only(RHI.Core.Services.RtxGeneration card, bool offered)
+    [InlineData(RHI.Core.Services.RtxGeneration.Rtx20)]
+    [InlineData(RHI.Core.Services.RtxGeneration.Rtx30)]
+    [InlineData(RHI.Core.Services.RtxGeneration.Rtx40)]
+    [InlineData(RHI.Core.Services.RtxGeneration.Rtx50)]
+    [InlineData(RHI.Core.Services.RtxGeneration.Unknown)]
+    public async Task Row_NeverOffersUniversalMfg_OnAnyCard(RHI.Core.Services.RtxGeneration card)
     {
         var fx = Fixture("offer-" + card, GraphicsApi.DirectX12);
         var managed = new LinuxManagedComponentService(fx.Records, reshade: null!, addonManager: null!, renodx: null!, renodxUpgrade: null!,
@@ -385,17 +386,10 @@ public sealed class HsfDeploymentServiceTests : IDisposable
         Assert.False(before.Installed);
         Assert.NotNull(before.Warning); // the anti-cheat warning
 
-        Assert.True((await fx.Service.InstallAsync(fx.Game)).Success);
-        var after = presenter.StateFor(fx.Game, idle: true);
-        Assert.True(after.Installed);
-        Assert.Equal(offered, after.OffersUniversalMfg);
-
-        fx.Records.Upsert(new LinuxDeploymentRecord
-        {
-            GameKey = LinuxDeploymentRecordStore.GameKey(fx.Game), GameName = fx.Game.Name, Component = ManagedComponentKind.Rtx40MfgStandalone,
-            BinaryDirectory = fx.Bin, Version = "1", Files = [new LinuxDeployedFile { Path = Path.Combine(fx.Bin, "version.dll") }]
-        });
-        Assert.False(presenter.StateFor(fx.Game, idle: true).OffersUniversalMfg);
+        Assert.True((await fx.Service.InstallAsync(fx.Game)).Success); // 0.9.8.8: older than 0.12
+        Assert.True(presenter.StateFor(fx.Game, idle: true).Installed);
+        var row = new RHI.Desktop.Views.HsfRow();
+        Assert.DoesNotContain(Avalonia.LogicalTree.LogicalExtensions.GetLogicalDescendants(row).OfType<Avalonia.Controls.Button>(), button => button.Name == "HsfUniversalMfg");
     }
 
     // ── fixture ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -436,7 +430,11 @@ public sealed class HsfDeploymentServiceTests : IDisposable
         private string _json = "[]";
         private byte[] _zip = [];
 
-        public void Publish(string version, string helperBytes)
+        /// <summary>#361: the zip last published (a test build is the same layout, dropped as a file).</summary>
+        internal byte[] Zip => _zip;
+
+        /// <param name="addonTail">#361: text after the add-ons' stand-in bytes (Sol r1 S2: HSF's OpenGL bridge import).</param>
+        public void Publish(string version, string helperBytes, string? addonTail = null)
         {
             var entries = File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "Fixtures", "hsf", "HSF-0.9.8.8-entries.txt")).Where(l => l.Length > 0);
             using var buffer = new MemoryStream();
@@ -447,6 +445,7 @@ public sealed class HsfDeploymentServiceTests : IDisposable
                     {
                         "HSF.ini" => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "hsf", "HSF-0.9.8.8-HSF.ini")),
                         "HSF_streamline/hsf-dlssg-helper64.exe" => helperBytes,
+                        "hsf.addon64" or "hsf.addon32" when addonTail is not null => entry + " " + version + addonTail,
                         _ => entry + " " + version
                     };
                     using var stream = zip.CreateEntry(entry).Open();

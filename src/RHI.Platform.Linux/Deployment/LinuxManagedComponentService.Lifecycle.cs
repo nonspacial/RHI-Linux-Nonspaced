@@ -73,6 +73,7 @@ public sealed partial class LinuxManagedComponentService
             // w10/archives rows
             // w10/journal-holds rows
             ManagedComponentKind.Hsf when Hsf is not null => await Hsf.CheckUpdateAsync(game, cancellationToken).ConfigureAwait(false), // w14/extras-addons (#277)
+            ManagedComponentKind.Gyro4All when Gyro4All is not null => await Gyro4All.CheckUpdateAsync(game, cancellationToken).ConfigureAwait(false), // #365
             // w11 lane rows: update checks (one arm each)
             // w11/download-idle rows
             // w11/nr-gpu rows
@@ -161,6 +162,7 @@ public sealed partial class LinuxManagedComponentService
             // w10/archives rows
             // w10/journal-holds rows
             ManagedComponentKind.Hsf when Hsf is not null => Hsf.UpdateAsync(game, cancellationToken), // w14/extras-addons (#277)
+            ManagedComponentKind.Gyro4All when Gyro4All is not null => Gyro4All.UpdateAsync(game, cancellationToken), // #365: its settings kept
             // w11 lane rows: updates (one arm each)
             // w11/download-idle rows
             // w11/nr-gpu rows
@@ -194,7 +196,9 @@ public sealed partial class LinuxManagedComponentService
         CancellationToken cancellationToken = default)
     {
         var guard = InstallGuard(game) ?? LayerGuard(game, component) ?? AddonOffGuard(game, component) // w3/parity (#96), #170
-                    ?? VulkanLayerConflict(game, component); // w5/reshade-core (#92)
+                    ?? VulkanLayerConflict(game, component) // w5/reshade-core (#92)
+                    ?? ConflictGuard(game, component) // #364: extras that can't go together
+                    ?? MfgUnlockBitnessGuard(game, component); // #362: MFG Unlock 1.10 is 64-bit only
         if (guard is not null) return guard;
         if (component == ManagedComponentKind.ReShade) game = ReShadeViewForDxvkHdr(game); // w7/dxvk-hdr hook (#200): ReShade beside DX9 HDR takes the Vulkan layer
 
@@ -368,6 +372,7 @@ public sealed partial class LinuxManagedComponentService
             // w14/nr-2 rows
             ManagedComponentKind.Dlss5Tool when Dlss5Tool is not null => Dlss5Tool.RemoveAsync(game, cancellationToken), // #317
             ManagedComponentKind.Hsf when Hsf is not null => Hsf.RemoveAsync(game, cancellationToken), // w14 final review M1 (#277)
+            ManagedComponentKind.Gyro4All when Gyro4All is not null => Gyro4All.RemoveAsync(game, cancellationToken), // #365
             ManagedComponentKind.CustomDll when CustomDlls is not null => CustomDlls.RemoveAllAsync(game, cancellationToken), // #348
             _ => Task.FromResult(ComponentOperationResult.Fail($"{component} removal is not available yet."))
         });

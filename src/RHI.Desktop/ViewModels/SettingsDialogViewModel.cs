@@ -338,6 +338,7 @@ public sealed partial class SettingsDialogViewModel : ObservableObject
             DefaultSrPreset = DefaultSrPreset.Value ?? DlssPresetCatalogue.Default, // #215
             DefaultRrPreset = DefaultRrPreset.Value ?? DlssPresetCatalogue.Default,
             DefaultFgPreset = DefaultFgPreset.Value ?? DlssPresetCatalogue.Default,
+            HsfKeys = new Dictionary<string, int>(_shell.Settings.GetLinuxSettingsSnapshot().Settings.HsfKeys), // #361: saved as pressed
         };
         _shell.SpotlightSettings.CopySpotlightLayoutTo(settings); // w15/spotlight (#337–#340): saved as they change, kept as in use
         foreach (var rows in _hosted) rows.WriteTo(settings);

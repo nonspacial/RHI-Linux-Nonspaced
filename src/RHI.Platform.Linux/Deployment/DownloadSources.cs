@@ -130,6 +130,20 @@ public static class DownloadSources
     public static readonly TrustedDownloadPolicy Hsf = new(
         "HSF", "GitHub", GitHubReleaseHosts, maxBytes: 128L * 1024 * 1024);
 
+    /// <summary>
+    /// Gyro4All (#365): gfgerard/Gyro4All GitHub releases — the zip for the game's bitness and the release's SHA256SUMS.txt,
+    /// which must list the zip's hash (checked before anything is placed).
+    /// </summary>
+    public static readonly TrustedDownloadPolicy Gyro4All = new(
+        "Gyro4All", "GitHub", GitHubReleaseHosts, maxBytes: 64L * 1024 * 1024);
+
+    /// <summary>
+    /// #362 (Universal MFG Unlocker 1.7.1 RTX Hair): Microsoft's DirectX Shader Compiler release zip (microsoft/DirectXShaderCompiler,
+    /// dxc_*.zip, about 32 MB), checked against the SHA-256 digest GitHub publishes for it; a release without one is refused.
+    /// </summary>
+    public static readonly TrustedDownloadPolicy DirectXShaderCompiler = new(
+        "DirectX Shader Compiler", "GitHub", GitHubReleaseHosts, maxBytes: 96L * 1024 * 1024);
+
     /// <summary>NR Cost Scaler (#96): xenmods/DLSSNR-Cost-Scaler GitHub releases (a small zip; its published digest is checked).</summary>
     public static readonly TrustedDownloadPolicy NrCostScaler = new(
         "NR Cost Scaler", "GitHub", GitHubReleaseHosts, maxBytes: TrustedDownloadPolicy.AddonMaxBytes);

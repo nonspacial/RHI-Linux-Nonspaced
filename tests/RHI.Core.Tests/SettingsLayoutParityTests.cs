@@ -527,6 +527,7 @@ public sealed class SettingsLayoutParityTests
         nameof(LinuxAppSettings.PeakNitsPresets) => new List<int> { 2 },
         nameof(LinuxAppSettings.OptiScalerMenuKey) => "0x2D",
         nameof(LinuxAppSettings.UpliftEnableKey) => 0x77,
+        nameof(LinuxAppSettings.HsfKeys) => new Dictionary<string, int> { ["OsdCornerKey"] = 0x75 }, // #361
         nameof(LinuxAppSettings.DefaultSrPreset) or nameof(LinuxAppSettings.DefaultRrPreset) or nameof(LinuxAppSettings.DefaultFgPreset) => 6u,
         nameof(LinuxAppSettings.ColourTheme) => "OledBlack",
         nameof(LinuxAppSettings.CustomThemeColours) => "Background=#101010;Text=#F0F0F0",

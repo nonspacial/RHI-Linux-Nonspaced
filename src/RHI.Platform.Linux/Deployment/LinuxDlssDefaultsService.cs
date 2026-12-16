@@ -200,6 +200,7 @@ public sealed class LinuxDlssDefaultsService
     {
         var owners = NeuralRenderingRuntimeOwnership.OwnerRecords(_records, game).ToList();
         if (_records.Find(game, ManagedComponentKind.OptiScaler) is { } optiScaler) owners.Add(optiScaler);
+        if (_records.Find(game, ManagedComponentKind.RtxEncore) is { } encore && !owners.Contains(encore)) owners.Add(encore); // #363: its NVIDIA files for a game without DLSS
         return owners
             .SelectMany(record => record.Files)
             .Select(file => file.Path)

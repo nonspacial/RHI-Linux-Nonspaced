@@ -247,7 +247,6 @@ public static class ControlAvailability
     /// <summary>The whole commands that answer not_available (options that do are checked in <see cref="Unavailable"/>).</summary>
     private static readonly IReadOnlyDictionary<string, string> NotYetCommands = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        ["gyro4all"] = "Gyro4All, #365",
         ["zerohook"] = "ZeroHook, #368 decides whether it runs under Wine",
         ["ultraplus-manager"] = "Ultra+ Mod Manager, #368 decides whether it runs under Wine",
         ["app-update"] = "RHI updates from rhi-cli, #323",

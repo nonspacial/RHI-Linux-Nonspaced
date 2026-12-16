@@ -1,6 +1,7 @@
 using RHI.Core.Deployment;
 using RHI.Core.Models;
 using RHI.Core.Services;
+using RHI.Platform.Linux.Persistence;
 
 namespace RHI.Platform.Linux.Deployment;
 
@@ -34,7 +35,7 @@ public sealed partial class RtxEncoreDeploymentService
     /// w14 final review M5: one value in rtx-encore.jsonc beside RHI's RTX Encore (created when missing), journaled with
     /// RTX Encore's record as the commit point; a file it creates is listed so removal takes it while unchanged.
     /// </summary>
-    public Task<ComponentOperationResult> SetConfigValueAsync(DetectedGame game, string section, string key, string value, CancellationToken cancellationToken = default)
+    private Task<ComponentOperationResult> SetConfigValueCoreAsync(DetectedGame game, string section, string key, string value, CancellationToken cancellationToken = default)
         => ConfigPath(game) is not { } path
             ? Task.FromResult(ComponentOperationResult.Fail(ComponentSettingsFile.NotInstalledPrefix + DisplayName))
             : ComponentSettingsFile.WriteAsync(_journal, _records, game, ManagedComponentKind.RtxEncore, DisplayName, path,
@@ -82,10 +83,15 @@ public sealed partial class RtxEncoreDeploymentService
 
     private bool NeedsXess(LinuxDeploymentRecord record) => Xess is not null && !IntelXessFiles.HasEntries(record.Metadata, XessPrefix);
 
-    /// <summary>An RHI copy of a Neural Rendering file other than 310.9.16 (RHI installed 310.8.0 before #280).</summary>
-    private static bool NeedsNeuralRenderingUpgrade(LinuxDeploymentRecord record)
+    /// <summary>
+    /// An RHI copy of a Neural Rendering file other than NVIDIA's 310.9.16: 310.8.0 (before #280), or the modified 310.9.16
+    /// build (before #363, recorded as "310.9.16" with that build's hash).
+    /// </summary>
+    private bool NeedsNeuralRenderingUpgrade(LinuxDeploymentRecord record)
         => NeuralRenderingRuntimeOwnership.ListsRuntime(record)
-           && !string.Equals(record.Metadata.GetValueOrDefault(MetaNrVersion), NeuralRenderingVersion, StringComparison.Ordinal);
+           && (!string.Equals(record.Metadata.GetValueOrDefault(MetaNrVersion), NeuralRenderingVersion, StringComparison.Ordinal)
+               || record.Files.Any(f => Path.GetFileName(f.Path).Equals(NeuralRenderingRuntimeOwnership.DllName, StringComparison.OrdinalIgnoreCase)
+                                        && f.Sha256 is { } sha && FileHash.HexEquals(sha, ReplacedNeuralRenderingSha256)));
 
     private bool NeedsUpgrade(LinuxDeploymentRecord record) => NeedsXess(record) || NeedsNeuralRenderingUpgrade(record);
 
@@ -120,15 +126,91 @@ public sealed partial class RtxEncoreDeploymentService
             .Where(path => !others.Contains(Path.GetFullPath(path)))
             .ToLookup(path => Path.GetFileName(path), StringComparer.OrdinalIgnoreCase);
         var privateFolder = Path.Combine(modDirectory, RuntimesFolder);
+        var keep = KeepsGameIntelFiles(game); // #363: "Game's Intel files: Keep" leaves the game's own copies alone
         var steps = new List<IntelXessStep>();
         foreach (var file in xess.EncoreFiles)
         {
             var copies = found[file.Name].ToArray();
-            if (copies.Length > 0) steps.AddRange(copies.Select(path => new IntelXessStep(file, path, path + XessBackupSuffix)));
+            if (copies.Length > 0) { if (!keep) steps.AddRange(copies.Select(path => new IntelXessStep(file, path, path + XessBackupSuffix))); }
             else steps.Add(new IntelXessStep(file, Path.Combine(privateFolder, file.Name)));
         }
         steps.Add(new IntelXessStep(xess.LicenseFile, Path.Combine(privateFolder, "license.txt")));
         return steps;
+    }
+
+    /// <summary>
+    /// #363 (upstream 2.9.6.3 <c>GetRtxEncoreKeepGameIntel</c>): whether RTX Encore keeps the game's own Intel XeSS files —
+    /// the game's choice, else the manifest's default (Keep for games whose launcher checks its files, Replace otherwise).
+    /// </summary>
+    public bool KeepsGameIntelFiles(DetectedGame game) => _names.GetRtxEncoreKeepGameIntel(game) ?? game.RtxEncoreKeepsGameIntelByManifest;
+
+    /// <summary>Whether Keep is this game's default (the ⚙ says so).</summary>
+    public static bool KeepsGameIntelFilesByDefault(DetectedGame game) => game.RtxEncoreKeepsGameIntelByManifest;
+
+    // Fixed messages (PT-BR presentation pairs in UiLocalizationService).
+    public const string IntelChoiceSavedMessage = "Saved. Applied when RTX Encore is installed.";
+    public const string IntelKeptMessage = "The game's own Intel files are in place. RTX Encore's XeSS and XeFG may not work in this game.";
+    public const string IntelReplacedMessage = "Intel's XeSS SDK 3.0.2 files are installed.";
+    public const string IntelGameRunningMessage = "Close the game first: its files are in use.";
+
+    /// <summary>
+    /// #363: saves "Game's Intel files" (Keep / Replace) and, while RHI's RTX Encore is installed, applies it at once in one
+    /// journaled operation on its record: Keep puts the game's own copies back from their <c>.encore-original</c> backups
+    /// (a copy changed since stays, named); Replace places Intel's XeSS SDK 3.0.2 files over the game's copies, kept as
+    /// backups. Refused while the game runs (its files are in use).
+    /// </summary>
+    private async Task<ComponentOperationResult> SetKeepGameIntelFilesCoreAsync(DetectedGame game, bool keep, bool gameRunning, CancellationToken cancellationToken = default)
+    {
+        var record = GetRecord(game);
+        if (record is not null && gameRunning) return ComponentOperationResult.Fail(IntelGameRunningMessage);
+        var choice = keep == KeepsGameIntelFilesByDefault(game) ? (bool?)null : keep;
+        try { _names.SetRtxEncoreKeepGameIntel(game, choice); }
+        catch (JsonStoreUnavailableException ex) { return ComponentOperationResult.Fail(ex.Message); }
+        if (record is null || Xess is null) return ComponentOperationResult.Ok(IntelChoiceSavedMessage);
+
+        var entries = IntelXessFiles.Load(record.Metadata, XessPrefix);
+        IReadOnlyDictionary<IntelXessFile, string>? cache = null;
+        if (!keep)
+        {
+            var (cached, failure) = await CacheXessAsync(cancellationToken).ConfigureAwait(false);
+            if (cached is null) return ComponentOperationResult.Fail(XessNotInstalledPrefix.Trim() + " " + failure);
+            cache = cached;
+        }
+        var (opened, refusal) = await DeploymentScope.BeginAsync(_journal, "RTX Encore Intel files: " + game.Name, game, ManagedComponentKind.RtxEncore, cancellationToken).ConfigureAwait(false);
+        if (refusal is not null) return ComponentOperationResult.Fail(refusal);
+        await using var scope = opened!;
+        cancellationToken = OperationCancellation.BeginWrites(cancellationToken);
+        string notes;
+        try
+        {
+            var updated = LinuxDeploymentRecordStore.Clone(record);
+            if (keep)
+            {
+                var replaced = entries.Where(e => e.Placement == IntelXessPlacement.Replaced).ToArray();
+                var removed = await IntelXessFiles.RemoveAsync(scope, replaced, cancellationToken).ConfigureAwait(false);
+                // A copy that changed since stays listed (it is still RHI's to put back later); the rest go.
+                var left = replaced.Where(e => removed.ChangedLeft.Contains(e.Path, StringComparer.Ordinal)).ToHashSet();
+                IntelXessFiles.MarkDone(updated.Metadata, XessPrefix, entries.Where(e => e.Placement != IntelXessPlacement.Replaced || left.Contains(e)).ToArray());
+                notes = IntelXessFiles.Notes(removed);
+            }
+            else
+            {
+                var steps = XessSteps(game, ModDirectory(updated)).Where(step => step.Backup is not null).ToArray();
+                var placed = await IntelXessFiles.PlaceAsync(scope, steps, cache!, cancellationToken).ConfigureAwait(false);
+                var known = entries.Select(e => e.Path).ToHashSet(StringComparer.Ordinal);
+                IntelXessFiles.MarkDone(updated.Metadata, XessPrefix, entries.Concat(placed.Entries.Where(e => !known.Contains(e.Path))).ToArray());
+                notes = IntelXessFiles.Notes(placed);
+            }
+            _records.Upsert(scope.Stamp(updated));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException)
+        {
+            var rollback = await scope.RollbackAsync().ConfigureAwait(false);
+            if (rollback.Committed) return DeploymentScope.Landed("RTX Encore");
+            return ComponentOperationResult.Fail(FailedRolledBackPrefix + ex.Message + DeploymentScope.RollbackNote(rollback));
+        }
+        await scope.CommitAsync().ConfigureAwait(false);
+        return ComponentOperationResult.Ok((keep ? IntelKeptMessage : IntelReplacedMessage) + notes);
     }
 
     /// <summary>The game's own Intel XeSS DLLs under <paramref name="root"/> (bounded walk; links and RHI's own folders skipped).</summary>

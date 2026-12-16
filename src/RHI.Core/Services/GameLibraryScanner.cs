@@ -254,6 +254,8 @@ public sealed class GameLibraryScanner
             first.ManifestLaunchExecutable ??= candidate.ManifestLaunchExecutable;
             first.ExternalModUrl ??= candidate.ExternalModUrl;
             first.RtxEncoreRecommendedDllName ??= candidate.RtxEncoreRecommendedDllName; // w14/extras-fg (#280)
+            first.OnAntiCheatList |= candidate.OnAntiCheatList; // #364: the manifest's anti-cheat list, a title policy
+            first.RtxEncoreKeepsGameIntelByManifest |= candidate.RtxEncoreKeepsGameIntelByManifest; // #363
             first.ExternalModLabel ??= candidate.ExternalModLabel;
             first.NexusUrlOverride ??= candidate.NexusUrlOverride;
             first.PcgwUrlOverride ??= candidate.PcgwUrlOverride;

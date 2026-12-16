@@ -36,7 +36,12 @@ public sealed partial class RtxEncoreDeploymentService
 
     /// <summary>The Neural Rendering runtime RTX Encore accepts: NVIDIA's 310.9.16, by SHA-256 ("310.9.16 SHA256 mismatch").</summary>
     public const string NeuralRenderingVersion = "310.9.16";
-    public const string NeuralRenderingSha256 = "CDFA6C1EC784867182164C7836F324F087B5C9F374D0C9FE46F54999FEABF3ED"; // #280: 310.9.16 (rhi-repo dlssnr-310.9.16, checked 2026-11-16)
+    // #363 (upstream 2.9.5 5a14aa12): NVIDIA's original signed 310.9.16, the DLSS list's "310.9.16" entry (rhi-repo
+    // dlssnr-310.9.16-nvidia, 266,424,944 bytes, hashed 2026-12-15; upstream checks the same size). RTX Encore's Neural
+    // Rendering does not work with the modified "310.9.16 (20/30/40/50)" build the other NR mods use.
+    public const string NeuralRenderingSha256 = "2BC19BC09A7B89DD44F73E2AC0108FCC586E2154BDD0830F242F4F040E28789F";
+    /// <summary>#363: the modified "310.9.16 (20/30/40/50)" build RHI installed for RTX Encore before; Update replaces it.</summary>
+    public const string ModifiedNeuralRenderingSha256 = "CDFA6C1EC784867182164C7836F324F087B5C9F374D0C9FE46F54999FEABF3ED"; // #280: rhi-repo dlssnr-310.9.16, checked 2026-11-16
     /// <summary>#280: the runtime RHI installed for RTX Encore before 2.9.4 parity; an install still holding it is moved to 310.9.16 by Update.</summary>
     public const string PreviousNeuralRenderingVersion = "310.8.0";
 
@@ -45,7 +50,6 @@ public sealed partial class RtxEncoreDeploymentService
     public const string NativeLinuxMessage = "RTX Encore is a Windows DLL; it does not apply to native Linux games.";
     public const string NeedsX64Message = "RTX Encore needs a 64-bit Windows game.";
     public const string ApiMessage = "RTX Encore works with DirectX 11, DirectX 12 and Vulkan games only.";
-    public const string NeedsDlssMessage = "RTX Encore works through the game's own DLSS; this game has no DLSS.";
     public const string PrefixMessage = "Start the game once so its Wine/Proton prefix exists before installing RTX Encore.";
     public const string BinaryFolderMessage = "The game's executable folder is not known yet; confirm the game's executable in Edit game before installing RTX Encore.";
     public const string AlreadyInstalledMessage = "RTX Encore is already installed by RHI for this game.";
@@ -126,6 +130,9 @@ public sealed partial class RtxEncoreDeploymentService
     /// <summary>The SHA-256 the Neural Rendering file must have (tests substitute their own runtime).</summary>
     internal string RequiredNeuralRenderingSha256 { get; init; } = NeuralRenderingSha256;
 
+    /// <summary>#363: the modified build's SHA-256 an RHI copy is replaced from (tests substitute their own runtime).</summary>
+    internal string ReplacedNeuralRenderingSha256 { get; init; } = ModifiedNeuralRenderingSha256;
+
     /// <summary>Test seam: runs on the cached payload's path right before it is staged into the game folder.</summary>
     internal Action<string>? BeforeStagingForTesting { get; init; }
 
@@ -133,7 +140,12 @@ public sealed partial class RtxEncoreDeploymentService
 
     /// <summary>The installed name, else the saved choice, else <see cref="DefaultName"/>.</summary>
     public string ChosenName(DetectedGame game)
-        => GetRecord(game)?.Metadata.GetValueOrDefault(MetaName) ?? _names.GetRtxEncore(game) ?? RecommendedName(game) ?? DefaultName; // #280: the manifest's name first
+    {
+        if (GetRecord(game)?.Metadata.GetValueOrDefault(MetaName) is { } installed) return installed;
+        var chosen = _names.GetRtxEncore(game) ?? RecommendedName(game) ?? DefaultName; // #280: the manifest's name first
+        // #364: a name kept free for another mod (Cyberpunk 2077: CET's version.dll, RED4ext's winmm.dll) moves to the first offered one.
+        return ReservedDllNames.IsReserved(game.Name, chosen) ? OfferedNames(game).FirstOrDefault() ?? chosen : chosen;
+    }
 
     /// <summary>Whether the Neural Rendering file is installed (installed) or wanted at the next install (not installed).</summary>
     public bool NeuralRenderingChosen(DetectedGame game)
@@ -160,19 +172,21 @@ public sealed partial class RtxEncoreDeploymentService
     {
         var hasLoader = _records.Find(game, ManagedComponentKind.UltimateAsiLoader) is not null;
         var recommended = RecommendedName(game);
-        return RtxEncoreNames.All // #280: Bink names too (the game's Bink DLL is kept as *Hooked.dll)
+        return ReservedDllNames.Allowed(game.Name, RtxEncoreNames.All) // #280: Bink names too; #364: never a reserved name
             .Where(name => RtxEncoreNames.IsAsi(name) ? hasLoader : ProxyDllNames.LoadsFor(name, game.EffectiveGraphicsApi))
             .OrderBy(name => string.Equals(name, recommended, StringComparison.OrdinalIgnoreCase) ? 0 : 1) // #280: listed first
             .ToArray();
     }
 
-    /// <summary>Why RTX Encore cannot apply to the game (row hidden), or null when it can.</summary>
-    public static string? IneligibleReason(DetectedGame game, bool gameHasDlss)
+    /// <summary>
+    /// Why RTX Encore cannot apply to the game (row hidden), or null when it can. #363 (upstream 2.9.6.x): a game without
+    /// DLSS of its own is no longer refused; the install adds NVIDIA's files for it (RtxEncoreDeploymentService.NoDlss.cs).
+    /// </summary>
+    public static string? IneligibleReason(DetectedGame game)
     {
         if (string.Equals(game.Runner, "Native Linux", StringComparison.OrdinalIgnoreCase)) return NativeLinuxMessage;
         if (GameArchitecture.Of(game) != PeArchitecture.X64) return NeedsX64Message;
         if (game.EffectiveGraphicsApi is not (GraphicsApi.DirectX11 or GraphicsApi.DirectX12 or GraphicsApi.Vulkan)) return ApiMessage;
-        if (!gameHasDlss) return NeedsDlssMessage;
         return null;
     }
 
@@ -194,10 +208,10 @@ public sealed partial class RtxEncoreDeploymentService
         return ComponentOperationResult.Ok(SavedNamePrefix + canonical);
     }
 
-    public async Task<ComponentOperationResult> InstallAsync(DetectedGame game, CancellationToken cancellationToken = default)
+    private async Task<ComponentOperationResult> InstallCoreAsync(DetectedGame game, CancellationToken cancellationToken = default)
     {
         if (GetRecord(game) is not null) return ComponentOperationResult.Fail(AlreadyInstalledMessage);
-        if (IneligibleReason(game, HasGameDlss(game)) is { } ineligible) return ComponentOperationResult.Fail(ineligible);
+        if (IneligibleReason(game) is { } ineligible) return ComponentOperationResult.Fail(ineligible);
         if (string.IsNullOrWhiteSpace(game.PrefixPath) || !Directory.Exists(game.PrefixPath) || !WineRegistryEditor.HasUserHive(game.PrefixPath))
             return ComponentOperationResult.Fail(PrefixMessage);
         var binaryDir = ResolveBinaryDirectory(game);
@@ -246,6 +260,8 @@ public sealed partial class RtxEncoreDeploymentService
         // #280: Intel's XeSS files; a download that fails does not stop the install (upstream), Update adds them later.
         var (xessCache, xessFailure) = await CacheXessAsync(cancellationToken).ConfigureAwait(false);
         IntelXessPlaced? xessPlaced = null;
+        // #363: NVIDIA's files for a game without its own DLSS / frame generation, downloaded and checked before any change.
+        var noDlss = await PlanNoDlssAsync(game, binaryDir, cancellationToken).ConfigureAwait(false);
 
         var (opened, journalRefusal) = await DeploymentScope.BeginAsync(
             _journal, "RTX Encore install: " + game.Name, game, ManagedComponentKind.RtxEncore, cancellationToken).ConfigureAwait(false);
@@ -285,6 +301,7 @@ public sealed partial class RtxEncoreDeploymentService
                 files.Add(await PlaceNeuralRenderingAsync(scope, nrSource, nrTarget!, nrKeep, metadata, cancellationToken).ConfigureAwait(false));
             if (xessCache is not null)
                 xessPlaced = await PlaceXessAsync(scope, game, Path.GetDirectoryName(target)!, xessCache, metadata, cancellationToken).ConfigureAwait(false);
+            files.AddRange(await PlaceNoDlssAsync(scope, noDlss, binaryDir, metadata, cancellationToken).ConfigureAwait(false));
 
             _records.Upsert(scope.Stamp(new LinuxDeploymentRecord
             {
@@ -310,11 +327,13 @@ public sealed partial class RtxEncoreDeploymentService
         }
         // The record carries the operation id: the commit point. Nothing after it rolls back.
         await scope.CommitAsync().ConfigureAwait(false);
+        // #363 (RTX Encore #133): frame generation files beside ReShade as dxgi.dll: a warning, not a block (upstream).
+        var dxgiNote = noDlss.Files.Any(f => f.Name.Equals(DlssgFile, StringComparison.OrdinalIgnoreCase)) && ReShadeIsDxgi(game) ? DlssFgReShadeDxgiNote : "";
         return ComponentOperationResult.Ok(InstalledPrefix + name + (nrSource is null ? "" : InstalledWithNeuralRenderingSuffix)
-            + (xessPlaced is not null ? IntelXessFiles.Notes(xessPlaced) : xessFailure is not null ? XessNotInstalledPrefix + xessFailure : ""), target);
+            + (xessPlaced is not null ? IntelXessFiles.Notes(xessPlaced) : xessFailure is not null ? XessNotInstalledPrefix + xessFailure : "") + noDlss.Notes + dxgiNote, target);
     }
 
-    public async Task<ComponentOperationResult> RemoveAsync(DetectedGame game, CancellationToken cancellationToken = default)
+    private async Task<ComponentOperationResult> RemoveCoreAsync(DetectedGame game, CancellationToken cancellationToken = default)
     {
         var record = GetRecord(game);
         if (record is null) return ComponentOperationResult.Fail(NotInstalledMessage);
@@ -342,6 +361,8 @@ public sealed partial class RtxEncoreDeploymentService
                     await ComponentSettingsFile.DeleteIfUnchangedAsync(scope, file, cancellationToken).ConfigureAwait(false);
                     continue;
                 }
+                // #363: an NVIDIA file for a game without DLSS that the game replaced since (its own now) is not RHI's to take.
+                if (IsNoDlssFile(record, file) && !await IsUnchangedAsync(file, cancellationToken).ConfigureAwait(false)) continue;
                 await scope.DeleteAsync(file.Path, cancellationToken).ConfigureAwait(false);
                 var keptName = NeuralRenderingRuntimeOwnership.DllName.Equals(Path.GetFileName(file.Path), StringComparison.OrdinalIgnoreCase)
                     ? record.Metadata.GetValueOrDefault(MetaNrKept)
@@ -373,7 +394,7 @@ public sealed partial class RtxEncoreDeploymentService
     /// file beside RTX Encore (refused while another component owns <c>nvngx_dlssnr.dll</c>) or takes RTX Encore's copy
     /// away again (a file kept from before goes back), journaled like an install.
     /// </summary>
-    public async Task<ComponentOperationResult> SetNeuralRenderingAsync(DetectedGame game, bool enabled, CancellationToken cancellationToken = default)
+    private async Task<ComponentOperationResult> SetNeuralRenderingCoreAsync(DetectedGame game, bool enabled, CancellationToken cancellationToken = default)
     {
         var record = GetRecord(game);
         if (record is null) return SetNeuralRenderingPreference(game, enabled);
@@ -480,7 +501,7 @@ public sealed partial class RtxEncoreDeploymentService
             status.InstalledVersion, status.LatestVersion, CouldNotCheck: !status.Success);
     }
 
-    public async Task<ComponentOperationResult> UpdateAsync(DetectedGame game, CancellationToken cancellationToken = default)
+    private async Task<ComponentOperationResult> UpdateCoreAsync(DetectedGame game, CancellationToken cancellationToken = default)
     {
         var record = GetRecord(game);
         if (record is null) return ComponentOperationResult.Fail(NotInstalledMessage);
@@ -695,10 +716,9 @@ public sealed partial class RtxEncoreDeploymentService
         return (source.Path, null);
     }
 
-    /// <summary>"310.9.16" or "310.9.16 (…)" — never 310.9.16x or 310.9.161.</summary>
+    /// <summary>#363: exactly the list's "310.9.16" (NVIDIA's own), never "310.9.16 (20/30/40/50)", 310.9.16x or 310.9.161.</summary>
     internal static bool IsRequiredNeuralRenderingVersion(string? version)
-        => version is not null && version.StartsWith(NeuralRenderingVersion, StringComparison.Ordinal)
-           && (version.Length == NeuralRenderingVersion.Length || version[NeuralRenderingVersion.Length] == ' ');
+        => string.Equals(version, NeuralRenderingVersion, StringComparison.Ordinal);
 
     private async Task<LinuxDeployedFile> PlaceNeuralRenderingAsync(
         DeploymentScope scope, string source, string target, string? keep, IDictionary<string, string> metadata, CancellationToken cancellationToken)
@@ -734,7 +754,8 @@ public sealed partial class RtxEncoreDeploymentService
 
     private static async Task<string?> FirstModifiedAsync(LinuxDeploymentRecord record, CancellationToken cancellationToken)
     {
-        foreach (var file in record.Files.Where(file => !ComponentSettingsFile.IsSettingsFile(file))) // the user's settings may change
+        // The user's settings may change; #363: so may an NVIDIA file for a game without DLSS (a game update brings its own).
+        foreach (var file in record.Files.Where(file => !ComponentSettingsFile.IsSettingsFile(file) && !IsNoDlssFile(record, file)))
         {
             if (!File.Exists(file.Path)) continue;
             if (file.Sha256 is not { Length: > 0 } || !FileHash.HexEquals(await FileHash.Sha256HexAsync(file.Path, cancellationToken).ConfigureAwait(false), file.Sha256))

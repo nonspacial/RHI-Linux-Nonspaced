@@ -232,7 +232,7 @@ public sealed class WaveOneMessageLocalizationTests
         yield return RHI.Platform.Linux.Deployment.RtxEncoreDeploymentService.NativeLinuxMessage;
         yield return RHI.Platform.Linux.Deployment.RtxEncoreDeploymentService.NeedsX64Message;
         yield return RHI.Platform.Linux.Deployment.RtxEncoreDeploymentService.ApiMessage;
-        yield return RHI.Platform.Linux.Deployment.RtxEncoreDeploymentService.NeedsDlssMessage;
+        yield return RHI.Platform.Linux.Deployment.RtxEncoreDeploymentService.NoDlssRowNote; // #363
         yield return RHI.Platform.Linux.Deployment.RtxEncoreDeploymentService.PrefixMessage;
         yield return RHI.Platform.Linux.Deployment.RtxEncoreDeploymentService.BinaryFolderMessage;
         yield return RHI.Platform.Linux.Deployment.RtxEncoreDeploymentService.AlreadyInstalledMessage;

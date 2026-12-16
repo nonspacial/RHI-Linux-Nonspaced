@@ -25,7 +25,6 @@ public sealed class HsfRow : ContentControl
     private readonly Button _update = new() { Name = "HsfUpdate", Classes = { "rhi" }, Content = T("Vm.Update"), Padding = new Thickness(12, 6) };
     private readonly Button _gear = new() { Name = "HsfSettings", Classes = { "rhi" }, Content = "⚙", Padding = new Thickness(10, 6) };
     private readonly Button _remove = new() { Name = "HsfRemove", Classes = { "rhi", "remove" }, Content = T("Vm.Remove"), Padding = new Thickness(12, 6) };
-    private readonly Button _mfg = new() { Name = "HsfUniversalMfg", Classes = { "rhi" }, Content = T("Hsf.InstallMfg"), Padding = new Thickness(12, 6) };
     private MainWindowViewModel? _vm;
 
     public HsfRow()
@@ -37,10 +36,9 @@ public sealed class HsfRow : ContentControl
         ToolTip.SetTip(name, T("Hsf.Tip"));
         ToolTip.SetShowDelay(name, MiddleEllipsisText.TooltipDelay);
         ToolTip.SetTip(_launchpad, T("Hsf.LaunchpadTip"));
-        ToolTip.SetTip(_mfg, T("Hsf.InstallMfgTip"));
         ToolTip.SetTip(_gear, T("Hsf.SettingsTip"));
         var buttons = new WrapPanel { ItemSpacing = 8, LineSpacing = 6 };
-        foreach (var control in new Control[] { _launchpad, _install, _check, _update, _gear, _mfg, _remove }) buttons.Children.Add(control);
+        foreach (var control in new Control[] { _launchpad, _install, _check, _update, _gear, _remove }) buttons.Children.Add(control);
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("150,*,Auto"), ColumnSpacing = 10 };
         grid.Children.Add(name);
         grid.Children.Add(_status);
@@ -57,7 +55,6 @@ public sealed class HsfRow : ContentControl
         _check.Click += (_, _) => Run(p => p.CheckAsync(_vm!), "HsfCheck");
         _update.Click += (_, _) => Run(p => p.UpdateAsync(_vm!), "HsfUpdate");
         _remove.Click += (_, _) => Run(p => p.RemoveAsync(_vm!), "HsfRemove");
-        _mfg.Click += (_, _) => Run(p => p.InstallUniversalMfgAsync(_vm!), "HsfUniversalMfg");
         _gear.Click += (_, _) => Run(async p =>
         {
             var moved = await p.PrepareGearAsync(_vm!);
@@ -111,8 +108,7 @@ public sealed class HsfRow : ContentControl
         _launchpad.IsVisible = _install.IsVisible = !state.Installed;
         _check.IsVisible = _gear.IsVisible = _remove.IsVisible = state.Installed;
         _update.IsVisible = state.Installed && state.UpdateAvailable;
-        _mfg.IsVisible = state.Installed && state.OffersUniversalMfg;
-        foreach (var control in new Control[] { _launchpad, _install, _check, _update, _gear, _mfg, _remove }) control.IsEnabled = state.CanAct;
+        foreach (var control in new Control[] { _launchpad, _install, _check, _update, _gear, _remove }) control.IsEnabled = state.CanAct;
     }
 }
 
@@ -149,6 +145,38 @@ internal static class HsfSettingsDialog
                 return saved;
             }, name: "HsfRoute");
 
+        // #361 (upstream 2.9.6.2 / 2.9.6.10): the engine, for a build that knows XeMFG; both run 2x to 6x with no unlocker since 0.12.
+        var current = presenter.Settings(vm);
+        if (current.XeMfg)
+        {
+            cog.AddSection(T("Hsf.EngineSection"));
+            cog.AddIntro(T("Hsf.EngineIntro"));
+            cog.AddCombo(T("Dsg.Engine"), T("Hsf.EngineTip"), ["DLSS-G", "XeMFG"],
+                current.Engine == HsfDeploymentService.EngineXeMfg ? 1 : 0, async i =>
+                {
+                    var saved = await presenter.SetEngineAsync(vm, i == 1 ? HsfDeploymentService.EngineXeMfg : HsfDeploymentService.EngineDlssg);
+                    cog.SetResult(saved, saved ? T(i == 1 ? "Hsf.EngineXeMfgSet" : "Hsf.EngineDlssgSet") : vm.StatusText);
+                    return saved;
+                }, name: "HsfEngine");
+            cog.AddNote(T("Hsf.EngineScRgb"));
+        }
+
+        // #361 (upstream 2.9.6.2 / 2.9.6.4): HSF's in-game keys for this game, the Overlay corner key included.
+        cog.AddSection(T("Hsf.KeysSection"));
+        cog.AddNote(T("Hsf.KeysNeedsNewer"));
+        foreach (var bind in HsfDeploymentService.Keybinds)
+        {
+            var vk = current.Keys.GetValueOrDefault(bind.IniKey, bind.Default);
+            var choices = HsfKeyChoices.With(vk);
+            cog.AddCombo(T(HsfKeyChoices.LabelKey(bind)), T(HsfKeyChoices.TipKey(bind)), choices.Select(c => c.Label).ToArray(),
+                Math.Max(0, choices.FindIndex(c => c.Vk == vk)), async i =>
+                {
+                    var saved = await presenter.SetKeyAsync(vm, bind, choices[i].Vk);
+                    cog.SetResult(saved, vm.StatusText);
+                    return saved;
+                }, name: "HsfKey" + bind.IniKey);
+        }
+
         cog.AddSection(T("Hsf.LaunchpadLabel"));
         cog.AddCombo("iMMERSE Launchpad", T("Hsf.LaunchpadTip"), OptionLists.OffOn.Items, settings.LaunchpadOn ? 1 : 0, async i =>
         {
@@ -165,4 +193,44 @@ internal static class HsfSettingsDialog
         if (note is not null) cog.SetStatus(note);
         return cog;
     }
+}
+
+/// <summary>
+/// #361: the keys HSF's key rows offer (Win32 virtual-key codes, as HSF.ini holds them): None, F1–F12, the navigation keys and
+/// the number pad; a key set another way is listed too. Upstream captures any key; Linux offers this list (a dropdown).
+/// </summary>
+internal static class HsfKeyChoices
+{
+    public sealed record Choice(int Vk, string Label);
+
+    private static readonly Choice[] Base = BuildBase();
+
+    private static Choice[] BuildBase()
+    {
+        var list = new List<Choice> { new(0, UiLocalizationService.Text("Hsf.KeyNone")) };
+        for (var i = 1; i <= 12; i++) list.Add(new(0x6F + i, "F" + i));
+        list.AddRange([new(0x2D, "Insert"), new(0x2E, "Delete"), new(0x24, "Home"), new(0x23, "End"), new(0x21, "Page Up"), new(0x22, "Page Down"),
+            new(0x13, "Pause"), new(0x91, "Scroll Lock")]);
+        for (var i = 0; i <= 9; i++) list.Add(new(0x60 + i, "Numpad " + i));
+        return list.ToArray();
+    }
+
+    public static List<Choice> With(int vk)
+        => Base.Any(c => c.Vk == vk) ? Base.ToList() : [.. Base, new Choice(vk, UiLocalizationService.Format("Hsf.KeyCode", vk))];
+
+    public static string LabelKey(HsfKeybind bind) => bind.IniKey switch
+    {
+        "FrameGenKey" => "Hsf.KeyFrameGen",
+        "MfgKey" => "Hsf.KeyMultiplier",
+        "OsdKey" => "Hsf.KeyOverlay",
+        _ => "Hsf.KeyOverlayCorner"
+    };
+
+    public static string TipKey(HsfKeybind bind) => bind.IniKey switch
+    {
+        "FrameGenKey" => "Hsf.KeyFrameGenTip",
+        "MfgKey" => "Hsf.KeyMultiplierTip",
+        "OsdKey" => "Hsf.KeyOverlayTip",
+        _ => "Hsf.KeyOverlayCornerTip"
+    };
 }

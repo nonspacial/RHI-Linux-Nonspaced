@@ -57,7 +57,7 @@ public sealed partial class RtxEncoreDeploymentServiceTests : IDisposable
     private RtxEncoreDeploymentService Service(EncoreHandler handler, string? requiredNrSha = null) => Service(handler, out _, requiredNrSha);
 
     private RtxEncoreDeploymentService Service(EncoreHandler handler, out DeploymentJournal journal, string? requiredNrSha = null,
-        Action<string>? beforeStaging = null)
+        Action<string>? beforeStaging = null, string? replacedNrSha = null)
     {
         var (created, overrides) = SimulatedDeath.NewJournal(JournalDir, _records);
         journal = created;
@@ -66,6 +66,7 @@ public sealed partial class RtxEncoreDeploymentServiceTests : IDisposable
             Path.Combine(_root, "cache"), journal)
         {
             RequiredNeuralRenderingSha256 = requiredNrSha ?? FileHash.Sha256HexOf(NrAccepted),
+            ReplacedNeuralRenderingSha256 = replacedNrSha ?? RtxEncoreDeploymentService.ModifiedNeuralRenderingSha256,
             BeforeStagingForTesting = beforeStaging
         };
     }
@@ -200,23 +201,21 @@ public sealed partial class RtxEncoreDeploymentServiceTests : IDisposable
     [InlineData("x86")]
     [InlineData("dx9")]
     [InlineData("opengl")]
-    [InlineData("no-dlss")]
     public void IneligibleGames_HaveAReason(string variant)
     {
-        var dlss = variant != "no-dlss";
         if (variant == "native") _game.Runner = "Native Linux";
         if (variant == "x86") File.WriteAllBytes(_game.ExecutablePath!, Pe(0x11, 64 * 1024, 0x014C));
         if (variant == "dx9") _game.GraphicsApi = GraphicsApi.DirectX9;
         if (variant == "opengl") _game.GraphicsApi = GraphicsApi.OpenGL;
 
-        Assert.NotNull(RtxEncoreDeploymentService.IneligibleReason(_game, dlss));
+        Assert.NotNull(RtxEncoreDeploymentService.IneligibleReason(_game));
     }
 
     [Fact]
     public void EligibleGame_HasNoReason_AndShipsDlss()
     {
         Assert.True(RtxEncoreDeploymentService.HasGameDlss(_game));
-        Assert.Null(RtxEncoreDeploymentService.IneligibleReason(_game, gameHasDlss: true));
+        Assert.Null(RtxEncoreDeploymentService.IneligibleReason(_game));
         File.Delete(Path.Combine(_bin, "nvngx_dlss.dll"));
         Assert.False(RtxEncoreDeploymentService.HasGameDlss(_game));
     }
@@ -239,33 +238,21 @@ public sealed partial class RtxEncoreDeploymentServiceTests : IDisposable
         Assert.Equal(0, handler.Requests);
     }
 
-    // Review nit 6: an nvngx_dlss.dll only inside an OptiScaler/ folder is not the game's DLSS, for the install as for the row.
+    // Review nit 6: an nvngx_dlss.dll only inside an OptiScaler/ folder is not the game's DLSS, for the install as for the row;
+    // #363: so the install adds NVIDIA's own beside the exe (nothing is refused any more for a game without DLSS).
     [Fact]
     public async Task DlssOnlyInsideAnOptiScalerFolder_IsNoDlss()
     {
         File.Delete(Path.Combine(_bin, "nvngx_dlss.dll"));
         Directory.CreateDirectory(Path.Combine(_bin, "OptiScaler"));
         File.WriteAllBytes(Path.Combine(_bin, "OptiScaler", "nvngx_dlss.dll"), [1, 2, 3]);
-        var handler = new EncoreHandler();
 
-        var result = await Service(handler).InstallAsync(_game);
+        var result = await Service(new EncoreHandler()).InstallAsync(_game);
 
-        Assert.Equal(RtxEncoreDeploymentService.NeedsDlssMessage, result.Message);
+        Assert.True(result.Success, result.Message);
+        Assert.Contains(RtxEncoreDeploymentService.NoDlssUpscalingSkippedPrefix + RtxEncoreDeploymentService.NoDlssReasonDownload, result.Message, StringComparison.Ordinal);
         Assert.False(RtxEncoreDeploymentService.HasGameDlss(_game));
         Assert.False(ComponentProbe.Probe(_game).Single(c => c.Kind == ManagedComponentKind.RtxEncore).GameShipsDlss);
-        Assert.Equal(0, handler.Requests);
-    }
-
-    [Fact]
-    public async Task GameWithoutDlss_IsRefusedBeforeAnyDownload()
-    {
-        File.Delete(Path.Combine(_bin, "nvngx_dlss.dll"));
-        var handler = new EncoreHandler();
-
-        var result = await Service(handler).InstallAsync(_game);
-
-        Assert.Equal(RtxEncoreDeploymentService.NeedsDlssMessage, result.Message);
-        Assert.Equal(0, handler.Requests);
     }
 
     [Fact]
@@ -331,7 +318,8 @@ public sealed partial class RtxEncoreDeploymentServiceTests : IDisposable
 
     [Theory]
     [InlineData("310.9.16", true)]
-    [InlineData("310.9.16 (50xx)", true)]
+    [InlineData("310.9.16 (50xx)", false)] // #363: only NVIDIA's own "310.9.16" entry
+    [InlineData("310.9.16 (20/30/40/50)", false)]
     [InlineData("310.9.160", false)]
     [InlineData("310.8.3 (50xx)", false)]
     public void RequiredNeuralRenderingVersion_IsExact(string version, bool accepted)
@@ -684,6 +672,8 @@ public sealed partial class RtxEncoreDeploymentServiceTests : IDisposable
         public bool OfferAccepted { get; set; } = true;
         public byte[]? PayloadOverride { get; set; }
         public int Requests { get; private set; }
+        /// <summary>#363: the DLSS list offers NVIDIA's DLSS / DLSS-G 310.9.16 and Streamline 2.14.16 (games without DLSS).</summary>
+        public bool OfferNoDlssFiles { get; set; }
 
         public byte[] Payload(string version) => PayloadOverride ?? _payloads[version];
         private static string ZipUrl(string version) => $"https://github.com/rhi-tests/rtx-encore/releases/download/v{version}/RTX-Encore-v{version}.zip";
@@ -716,9 +706,15 @@ public sealed partial class RtxEncoreDeploymentServiceTests : IDisposable
                                                + "  RTX-Encore-v" + Latest + ".zip\n");
             else if (url == DlssManagerService.ManifestUrl)
             {
-                var accepted = OfferAccepted ? $$""",{"version":"310.9.16 (50xx)","url":"{{NrAcceptedUrl}}"}""" : "";
-                body = Encoding.UTF8.GetBytes($$"""{"dlss":[],"dlssd":[],"dlssg":[],"streamline":[],"dlssnr":[{"version":"310.8.3 (50xx)","url":"{{NrOtherUrl}}"}{{accepted}}]}""");
+                var accepted = OfferAccepted ? $$""",{"version":"310.9.16","url":"{{NrAcceptedUrl}}"}""" : "";
+                var (dlss, dlssg, streamline) = OfferNoDlssFiles
+                    ? ($$"""{"version":"310.9.16","url":"{{NoDlssSrUrl}}"}""", $$"""{"version":"310.9.16","url":"{{NoDlssFgUrl}}"}""", $$"""{"version":"2.14.16.0","url":"{{NoDlssSlUrl}}"}""")
+                    : ("", "", "");
+                body = Encoding.UTF8.GetBytes($$"""{"dlss":[{{dlss}}],"dlssd":[],"dlssg":[{{dlssg}}],"streamline":[{{streamline}}],"dlssnr":[{"version":"310.8.3 (50xx)","url":"{{NrOtherUrl}}"}{{accepted}}]}""");
             }
+            else if (url == NoDlssSrUrl) body = Zip((RtxEncoreDeploymentService.UpscalingFile, NoDlssSr));
+            else if (url == NoDlssFgUrl) body = Zip((RtxEncoreDeploymentService.DlssgFile, NoDlssFile(RtxEncoreDeploymentService.DlssgFile)));
+            else if (url == NoDlssSlUrl) body = Zip(NoDlssStreamline.Select(name => (name, NoDlssFile(name))).ToArray());
             else if (url == NrAcceptedUrl) body = Zip(("nvngx_dlssnr.dll", NrAccepted));
             else if (url == NrOtherUrl) body = Zip(("nvngx_dlssnr.dll", NrOther));
             return Task.FromResult(body is null

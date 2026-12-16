@@ -57,6 +57,16 @@ public sealed class SettingsViewModel : PanelViewModel
     }
     // w5/reshade-core rows
     // w14/nr rows
+    /// <summary>#361: Settings' HSF keys (0 = none), saved the moment one is pressed.</summary>
+    internal string? SaveHsfKeys(IReadOnlyDictionary<string, int> keys)
+    {
+        var copy = GetLinuxSettingsSnapshot().Settings;
+        copy.HsfKeys = keys.Where(pair => pair.Value > 0).ToDictionary(pair => pair.Key, pair => pair.Value);
+        if (TryPersist(() => _settingsStore.Save(copy), "Ui.WhatSettings", sessionOnly: false) is { } refused) return refused;
+        _shell.AdoptSettings(_settingsStore.Load(), restartLoop: false, runImmediate: false);
+        return null;
+    }
+
     /// <summary>#274: stores GITC Uplift's NR on/off key alone (Write key to all Uplift games); null when saved, else the refusal line.</summary>
     internal string? SaveUpliftEnableKey(int vk)
     {

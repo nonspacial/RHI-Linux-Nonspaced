@@ -21,7 +21,7 @@ public sealed record HsfState(bool Installed, string? Version, bool LaunchpadOn,
 /// HSF.ini with the player's settings carried over. Every change is journaled on HSF's record; files RHI did not place are
 /// never overwritten, and only RHI's files (and HSF's own logs) are removed.
 /// </summary>
-public sealed class HsfDeploymentService
+public sealed partial class HsfDeploymentService
 {
     public const string DisplayName = "HSF";
     public const string MetaVersion = "HSF.Version";
@@ -153,6 +153,13 @@ public sealed class HsfDeploymentService
             return new ComponentOperationResult(false, DownloadFailedPrefix + ex.Message, SourceUnavailable: ex is HttpRequestException or TaskCanceledException);
         }
 
+        // #361: an OpenGL game needs an HSF build with the OpenGL bridge (the release after 0.12 on, or a test build that has it).
+        if (game.EffectiveGraphicsApi == GraphicsApi.OpenGL && !FolderHasOpenGl(staged.Folder, is32))
+        {
+            DeleteStaging(staged.Folder);
+            DeleteStaging(launchpadStage);
+            return ComponentOperationResult.Fail(OpenGlNeedsNewerMessage);
+        }
         var iniPath = Path.Combine(addonDir, HsfPackage.IniName);
         var iniIsUsers = File.Exists(iniPath);
         var route = HsfPackage.PickRoute(game.EffectiveGraphicsApi == GraphicsApi.DirectX12, is32, HasGameStreamline(game, addonDir), null);
@@ -166,8 +173,14 @@ public sealed class HsfDeploymentService
         try
         {
             var files = new List<LinuxDeployedFile>();
+            var metadata = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (var (relative, source) in PackageFiles(staged, is32))
-                files.Add(await PlaceAsync(scope, source, Path.Combine(addonDir, relative.Replace('/', Path.DirectorySeparatorChar)), created).ConfigureAwait(false));
+            {
+                var target = Path.Combine(addonDir, relative.Replace('/', Path.DirectorySeparatorChar));
+                files.Add(IsTopLevelDll(addonDir, target)
+                    ? await PlaceTopLevelDllAsync(scope, source, target, ours: false, metadata).ConfigureAwait(false) // #361: a dropped build's DLL
+                    : await PlaceAsync(scope, source, target, created).ConfigureAwait(false));
+            }
             files.Add(await PlaceAsync(scope, Path.Combine(staged.Folder, HsfPackage.ShaderFx), shaderTarget, created).ConfigureAwait(false));
             if (launchpad is not null)
             {
@@ -178,18 +191,19 @@ public sealed class HsfDeploymentService
             {
                 var lines = IniLines.FromBytes(await File.ReadAllBytesAsync(Path.Combine(staged.Folder, HsfPackage.IniName), CancellationToken.None).ConfigureAwait(false));
                 routeSet = HsfPackage.PresetRoute(lines, route);
+                // #361: Settings' HSF keys (the ones set) go into a new HSF.ini.
+                if (GlobalKeys is { } keys) SetKeybinds(lines, keys.Where(pair => pair.Value > 0).ToDictionary(pair => pair.Key, pair => pair.Value));
                 var sha = await scope.PlaceBytesAsync(iniPath, System.Text.Encoding.UTF8.GetBytes(string.Join("\r\n", lines) + "\r\n"), CancellationToken.None).ConfigureAwait(false);
                 // HSF writes its settings into it: removed with HSF whatever it says then (as upstream).
                 files.Add(new LinuxDeployedFile { Path = iniPath, Sha256 = sha, ExistedBeforeInstall = false, AllowUserChanges = true });
             }
-            var metadata = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-            {
-                [MetaVersion] = staged.Release.Version,
-                [MetaLaunchpad] = launchpadOn ? "on" : "off",
-            };
+            metadata[MetaVersion] = staged.Release.Version;
+            metadata[MetaLaunchpad] = launchpadOn ? "on" : "off";
             VerifiedDownload.Record(metadata, staged.ArchiveSha256, staged.DigestVerified);
             if (launchpad is not null) VerifiedDownload.Record(metadata, launchpad.ArchiveSha256, false, ImmerseLaunchpadService.DownloadPart);
             if (launchpadIni is not null) metadata[MetaLaunchpadIniCreated] = launchpadIni;
+            await EnableGenericDepthAsync(scope, game, metadata).ConfigureAwait(false); // #361
+            MarkTestBuild(metadata); // #361 (Sol r1 S8): a dropped build's marker in the committing write
             _records.Upsert(scope.Stamp(new LinuxDeploymentRecord
             {
                 GameKey = LinuxDeploymentRecordStore.GameKey(game),
@@ -234,6 +248,7 @@ public sealed class HsfDeploymentService
         {
             return new ManagedUpdateCheck(true, false, CouldNotCheckPrefix + ex.Message, record.Version, CouldNotCheck: true);
         }
+        if (TestBuildCheck(game, record, latest) is { } held) return held; // #361: a test build stays until the next release
         var update = !string.Equals(latest.Version, record.Version, StringComparison.OrdinalIgnoreCase);
         return new ManagedUpdateCheck(true, update, (update ? UpdateAvailablePrefix + latest.Version : UpToDatePrefix + record.Version), record.Version, latest.Version);
     }
@@ -263,9 +278,19 @@ public sealed class HsfDeploymentService
         {
             return new ComponentOperationResult(false, DownloadFailedPrefix + ex.Message, SourceUnavailable: ex is HttpRequestException or TaskCanceledException);
         }
+        // #361 (Sol r1 S2): an OpenGL game keeps its HSF unless the new build (a release or a dropped one) has the OpenGL bridge.
+        if (game.EffectiveGraphicsApi == GraphicsApi.OpenGL && !FolderHasOpenGl(staged.Folder, is32))
+        {
+            DeleteStaging(staged.Folder);
+            return ComponentOperationResult.Fail(OpenGlNeedsNewerMessage);
+        }
 
         var (opened, journalRefusal) = await DeploymentScope.BeginAsync(_journal, "HSF update: " + game.Name, game, ManagedComponentKind.Hsf, cancellationToken).ConfigureAwait(false);
-        if (journalRefusal is not null) return ComponentOperationResult.Fail(journalRefusal);
+        if (journalRefusal is not null)
+        {
+            DeleteStaging(staged.Folder);
+            return ComponentOperationResult.Fail(journalRefusal);
+        }
         await using var scope = opened!;
         cancellationToken = OperationCancellation.BeginWrites(cancellationToken);
         var created = new List<string>();
@@ -280,6 +305,12 @@ public sealed class HsfDeploymentService
             foreach (var (source, target) in targets)
             {
                 var ours = record.Files.Any(f => f.Path == target);
+                if (IsTopLevelDll(addonDir, target)) // #361: a dropped build's DLL (a game's own copy kept)
+                {
+                    files.Add(await PlaceTopLevelDllAsync(scope, source, target, ours, updated.Metadata).ConfigureAwait(false));
+                    keep.Add(target);
+                    continue;
+                }
                 if (!ours && (File.Exists(target) || Directory.Exists(target))) throw new IOException(ForeignFilePrefix + target);
                 await AddonPathFolder.CreateJournaledAsync(Path.GetDirectoryName(target)!, scope.Operation, created, CancellationToken.None).ConfigureAwait(false);
                 var sha = await scope.PlaceCopyAsync(source, target, CancellationToken.None).ConfigureAwait(false);
@@ -297,13 +328,19 @@ public sealed class HsfDeploymentService
                     files.Add(new LinuxDeployedFile { Path = iniPath, Sha256 = sha, AllowUserChanges = true });
                 }
                 else if (IsLaunchpadFile(record, file.Path)) files.Add(file); // shared (new tree) or HSF's own older copies
-                else await scope.DeleteAsync(file.Path, CancellationToken.None).ConfigureAwait(false); // the new release no longer has it
+                else
+                {
+                    await scope.DeleteAsync(file.Path, CancellationToken.None).ConfigureAwait(false); // the new release no longer has it
+                    await RestoreGameCopyAsync(scope, file.Path, updated.Metadata).ConfigureAwait(false); // #361: the game's own DLL back
+                }
             }
             updated.Files = files;
             updated.Version = staged.Release.Version;
             updated.SourceUrl = staged.Release.Url;
             updated.Metadata[MetaVersion] = staged.Release.Version;
             VerifiedDownload.Record(updated.Metadata, staged.ArchiveSha256, staged.DigestVerified);
+            MarkTestBuild(updated.Metadata); // #361: a dropped build marked in the committing write (Sol r1 S8), a release unmarked
+            await EnableGenericDepthAsync(scope, game, updated.Metadata).ConfigureAwait(false); // #361
             await KeepLaunchpadFirstInScopeAsync(scope, game, updated).ConfigureAwait(false);
             _records.Upsert(scope.Stamp(updated));
         }
@@ -335,8 +372,9 @@ public sealed class HsfDeploymentService
         if (Changed(record) is { Count: > 0 } changed) return ComponentOperationResult.Fail(ChangedPrefix + string.Join(", ", changed));
         var addonFile = record.Files.FirstOrDefault(f => Path.GetFileName(f.Path) is HsfPackage.Addon64 or HsfPackage.Addon32);
         var addonDir = addonFile is null ? record.BinaryDirectory : Path.GetDirectoryName(addonFile.Path)!;
+        if (MonitorRunning(game, addonDir)) return ComponentOperationResult.Fail(MonitorOpenMessage); // code review R6, before any change
         var streamline = Path.Combine(addonDir, HsfPackage.StreamlineFolder);
-        var logs = HsfPackage.HsfLogs.Select(name => Path.Combine(addonDir, name))
+        var logs = HsfPackage.HsfLogs.Append(SafeTryIni).Select(name => Path.Combine(addonDir, name)) // #361: HSF_safe_try.ini too
             .Concat(Directory.Exists(streamline) ? Directory.EnumerateFiles(streamline, "*.log", SearchOption.TopDirectoryOnly) : [])
             .Where(File.Exists).ToArray();
 
@@ -344,6 +382,8 @@ public sealed class HsfDeploymentService
         if (ImmerseLaunchpadService.RemoveSearchPathsRefusal(game, record.BinaryDirectory, _records, ManagedComponentKind.Hsf,
                 record.Metadata.GetValueOrDefault(MetaLaunchpadIniCreated)) is { } searchPathRefusal)
             return ComponentOperationResult.Fail(searchPathRefusal);
+        // Sol r5 S17: Generic Depth's restore, under the same ReShade.ini link rule, also before the first write.
+        if (GenericDepthRestoreRefusal(game, record) is { } genericDepthRefusal) return ComponentOperationResult.Fail(genericDepthRefusal);
 
         var (opened, refusal) = await DeploymentScope.BeginRemovalAsync(_journal, _records, "HSF removal: " + game.Name, game, ManagedComponentKind.Hsf, cancellationToken).ConfigureAwait(false);
         if (refusal is not null) return ComponentOperationResult.Fail(refusal);
@@ -357,8 +397,12 @@ public sealed class HsfDeploymentService
             keptLaunchpad.AddRange(await ImmerseLaunchpadService.DeleteOwnedAsync(scope, record, _records, game).ConfigureAwait(false));
             foreach (var path in record.Files.Select(f => f.Path).Where(p => !ImmerseLaunchpadService.IsLaunchpadFile(p)).Concat(logs))
                 await scope.DeleteAsync(path, CancellationToken.None).ConfigureAwait(false);
+            var copies = new Dictionary<string, string>(record.Metadata, StringComparer.OrdinalIgnoreCase); // #361: the game's own DLLs back
+            foreach (var path in record.Files.Select(f => f.Path).Where(p => IsTopLevelDll(addonDir, p)))
+                await RestoreGameCopyAsync(scope, path, copies).ConfigureAwait(false);
             await ImmerseLaunchpadService.RemoveSearchPathsIfLastAsync(scope, game, record.BinaryDirectory, _records, ManagedComponentKind.Hsf,
                 record.Metadata.GetValueOrDefault(MetaLaunchpadIniCreated)).ConfigureAwait(false);
+            await RestoreGenericDepthAsync(scope, game, record).ConfigureAwait(false); // #361
             _records.Remove(game, ManagedComponentKind.Hsf); // the commit point
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
@@ -653,6 +697,10 @@ public sealed class HsfDeploymentService
         var streamline = Path.Combine(staged.Folder, HsfPackage.StreamlineFolder);
         foreach (var file in SafeFileEnumeration.Files(streamline).Order(StringComparer.Ordinal))
             yield return (HsfPackage.StreamlineFolder + "/" + Path.GetRelativePath(streamline, file).Replace(Path.DirectorySeparatorChar, '/'), file);
+        var topLevel = Path.Combine(staged.Folder, TopDllStagingFolder); // #361: a dropped build's own DLLs, beside HSF.ini
+        if (Directory.Exists(topLevel))
+            foreach (var file in Directory.EnumerateFiles(topLevel).Order(StringComparer.Ordinal))
+                yield return (Path.GetFileName(file), file);
     }
 
     // RHI's files (other than HSF.ini, which holds HSF's settings) that no longer hold what RHI placed.
@@ -703,10 +751,23 @@ public sealed class HsfDeploymentService
     /// <summary>The newest release's zip through the stamped cache (GitHub's digest checked), its files staged fresh.</summary>
     private async Task<Staged> StageAsync(CancellationToken cancellationToken)
     {
-        var release = await LatestReleaseAsync(cancellationToken).ConfigureAwait(false);
-        var entry = Path.Combine(_cacheDir, release.Version, string.Concat(release.AssetName.Select(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_' ? c : '_')));
-        var verified = await TrustedDownload.EnsureVerifiedAsync(_http, release.Url, entry, DownloadSources.Hsf, release.Version, release.Digest,
-            validate: ReShadeArchiveExtractor.RequireReadableZip, cancellationToken: cancellationToken).ConfigureAwait(false);
+        HsfRelease release;
+        (string Path, string Sha256, bool DigestVerified) verified;
+        if (_localBuild is { } local)
+        {
+            // #361: a dropped test build — the user's own zip, staged as a release would be (no download, no digest).
+            await ReShadeArchiveExtractor.RequireReadableZip(local.Path, cancellationToken).ConfigureAwait(false);
+            release = new HsfRelease(local.Name, "dropped:" + Path.GetFileName(local.Path), null, Path.GetFileName(local.Path));
+            verified = (local.Path, await FileHash.Sha256HexAsync(local.Path, cancellationToken).ConfigureAwait(false), false);
+        }
+        else
+        {
+            release = await LatestReleaseAsync(cancellationToken).ConfigureAwait(false);
+            var entry = Path.Combine(_cacheDir, release.Version, string.Concat(release.AssetName.Select(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_' ? c : '_')));
+            var download = await TrustedDownload.EnsureVerifiedAsync(_http, release.Url, entry, DownloadSources.Hsf, release.Version, release.Digest,
+                validate: ReShadeArchiveExtractor.RequireReadableZip, cancellationToken: cancellationToken).ConfigureAwait(false);
+            verified = (download.Path, download.Sha256, download.DigestVerified);
+        }
         var staging = Path.Combine(_cacheDir, "staged-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(staging);
         try
@@ -715,6 +776,15 @@ public sealed class HsfDeploymentService
             {
                 foreach (var zipEntry in zip.Entries)
                 {
+                    // #361 (Sol r1 S1): a dropped build's own DLLs at the zip's top level (XeMFG's Intel files).
+                    if (_localBuild is not null && HsfPackage.StagedPathFor(zipEntry.FullName) is null && TopLevelDllFor(zipEntry.FullName) is { } dll)
+                    {
+                        var dllTarget = Path.Combine(staging, TopDllStagingFolder, dll);
+                        if (File.Exists(dllTarget)) continue;
+                        Directory.CreateDirectory(Path.GetDirectoryName(dllTarget)!);
+                        await ReShadeArchiveExtractor.ExtractEntryOrThrowAsync(zipEntry, dllTarget, FileMaxBytes, cancellationToken).ConfigureAwait(false);
+                        continue;
+                    }
                     if (HsfPackage.StagedPathFor(zipEntry.FullName) is not { } relative) continue;
                     var target = Path.Combine(staging, relative.Replace('/', Path.DirectorySeparatorChar));
                     if (File.Exists(target)) continue; // the first of a name wins

@@ -7,8 +7,8 @@ namespace RHI.Desktop.ViewModels;
 
 /// <summary>
 /// w14/extras-fg: one setting of a frame-generation mod's ⚙ (#279 MFG Unlock, #281 20/30 FG Unlock, #280 RTX Encore): a
-/// dropdown, or a number box when <see cref="IsNumber"/>. A change is applied at once through <see cref="Apply"/> (it
-/// writes the mod's own file); a refused change goes back to the value before and the dialog shows why.
+/// dropdown, or a number box when <see cref="IsNumber"/>. A change is applied at once through <see cref="Apply"/> or
+/// <see cref="ApplyAsync"/> (it writes the mod's own file); a refused change goes back to the value before and the dialog shows why.
 /// <see cref="EnabledWhen"/> greys a row out while another setting makes it meaningless (upstream's dependencies).
 /// </summary>
 public sealed partial class ComponentSettingRow : ObservableObject
@@ -48,6 +48,15 @@ public sealed partial class ComponentSettingRow : ObservableObject
     /// <summary>Writes the value (the option index, or the number); returns whether it was saved and the line to show.</summary>
     public Func<int, (bool Saved, string Message)>? Apply { get; init; }
 
+    /// <summary>
+    /// Code review R7: writes the value off the UI thread (a journaled change that may take a while); the row is greyed out
+    /// until it finishes. Used instead of <see cref="Apply"/> when set.
+    /// </summary>
+    public Func<int, Task<(bool Saved, string Message)>>? ApplyAsync { get; init; }
+
+    /// <summary>The asynchronous write in progress or last finished (tests await it).</summary>
+    internal Task? Pending { get; private set; }
+
     /// <summary>Whether the row can be changed now (with <see cref="Available"/>); null = always.</summary>
     public Func<bool>? EnabledWhen { get; init; }
 
@@ -76,7 +85,10 @@ public sealed partial class ComponentSettingRow : ObservableObject
     [NotifyPropertyChangedFor(nameof(ControlTip))]
     private bool isEnabled = true;
 
-    public void Refresh() => IsEnabled = Available && (EnabledWhen?.Invoke() ?? true);
+    // Sol r2 S10: a row whose asynchronous write is still running stays greyed out whatever refreshes it.
+    public void Refresh() => IsEnabled = !_writing && Available && (EnabledWhen?.Invoke() ?? true);
+
+    private bool _writing;
 
     /// <summary>Sets the shown value without applying it (another row's change moved it, as upstream's Engine/Max Frames).</summary>
     public void Show(int index)
@@ -88,16 +100,42 @@ public sealed partial class ComponentSettingRow : ObservableObject
 
     partial void OnSelectedIndexChanged(int value)
     {
-        if (_reverting || IsNumber || value < 0 || value == _applied || Apply is null) return;
-        var (saved, message) = Apply(value);
+        if (_reverting || IsNumber || value < 0 || value == _applied || (Apply is null && ApplyAsync is null)) return;
+        if (ApplyAsync is not null)
+        {
+            Pending = ApplyChoiceAsync(value);
+            return;
+        }
+        var (saved, message) = Apply!(value);
         if (saved) _applied = value;
         else Show(_applied);
         Changed?.Invoke(message);
     }
 
+    private async Task ApplyChoiceAsync(int value)
+    {
+        _writing = true;
+        IsEnabled = false;
+        (bool Saved, string Message) result;
+        try { result = await ApplyAsync!(value); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            RHI.Core.Services.AppLog.Warn("settings", $"Could not apply {Label}", ex);
+            result = (false, UiLocalizationService.Format("Fg.SaveFailed", Label, ""));
+        }
+        finally
+        {
+            _writing = false;
+            Refresh();
+        }
+        if (result.Saved) _applied = value;
+        else Show(_applied);
+        Changed?.Invoke(result.Message);
+    }
+
     partial void OnNumberTextChanged(string value)
     {
-        if (_reverting || !IsNumber || Apply is null || value == _appliedText) return;
+        if (_reverting || !IsNumber || (Apply is null && ApplyAsync is null) || value == _appliedText) return;
         if (!int.TryParse(value.Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var number)
             || number < Minimum || number > Maximum)
         {
@@ -107,11 +145,42 @@ public sealed partial class ComponentSettingRow : ObservableObject
             Changed?.Invoke(UiLocalizationService.Format("Fg.NumberRange", Label, Minimum, Maximum));
             return;
         }
-        var (saved, message) = Apply(number);
-        _reverting = true;
-        try { NumberText = _appliedText = saved ? number.ToString(System.Globalization.CultureInfo.InvariantCulture) : _appliedText; }
-        finally { _reverting = false; }
+        if (ApplyAsync is not null)
+        {
+            Pending = ApplyNumberAsync(number);
+            return;
+        }
+        var (saved, message) = Apply!(number);
+        ShowNumber(saved ? number.ToString(System.Globalization.CultureInfo.InvariantCulture) : _appliedText);
         Changed?.Invoke(message);
+    }
+
+    private void ShowNumber(string text)
+    {
+        _reverting = true;
+        try { NumberText = _appliedText = text; }
+        finally { _reverting = false; }
+    }
+
+    /// <summary>Sol r3 S15: a number written off the UI thread, greyed out like <see cref="ApplyChoiceAsync"/> until it lands.</summary>
+    private async Task ApplyNumberAsync(int number)
+    {
+        _writing = true;
+        IsEnabled = false;
+        (bool Saved, string Message) result;
+        try { result = await ApplyAsync!(number); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            RHI.Core.Services.AppLog.Warn("settings", $"Could not apply {Label}", ex);
+            result = (false, UiLocalizationService.Format("Fg.SaveFailed", Label, ""));
+        }
+        finally
+        {
+            _writing = false;
+            Refresh();
+        }
+        ShowNumber(result.Saved ? number.ToString(System.Globalization.CultureInfo.InvariantCulture) : _appliedText);
+        Changed?.Invoke(result.Message);
     }
 }
 

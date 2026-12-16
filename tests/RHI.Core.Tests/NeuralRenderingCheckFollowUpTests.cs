@@ -154,6 +154,11 @@ public sealed class NeuralRenderingCheckFollowUpTests : IDisposable
                 break;
             case "component-remove":
                 RowRemovable(row ?? throw new Xunit.Sdk.XunitException("a remove hint without the row the test expects"));
+                Assert.False(ExtrasListPresenter.IsExtrasRow(row.Value), $"{row} is shown in Extras, not in Components");
+                break;
+            case "extras-remove": // #364: the row is in the Extras section
+                RowRemovable(row ?? throw new Xunit.Sdk.XunitException("a remove hint without the row the test expects"));
+                Assert.True(ExtrasListPresenter.IsExtrasRow(row.Value), $"{row} is shown in Components, not in Extras");
                 break;
             case "nr-cost-scaler-remove":
                 var scaler = new NrCostScalerPresenter(fx.Managed).StateFor(fx.Vm);

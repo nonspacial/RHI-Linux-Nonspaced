@@ -66,7 +66,6 @@ public sealed class SettingsUi29610Tests : IDisposable
     private static readonly Dictionary<string, string> LinuxName = new()
     {
         ["Windows and Admin Mode"] = "Windows", // no Admin Mode on Linux
-        ["GITC Uplift and HSF keys"] = "GITC Uplift", // HSF's keys are per game, in HSF's ⚙
     };
 
     /// <summary>Linux-only cards and the upstream card they follow (where a Windows user looks for them).</summary>
@@ -283,8 +282,8 @@ public sealed class SettingsUi29610Tests : IDisposable
         fx.Vm.DisplayModes.OpenGameSettings = _ => Task.CompletedTask;
         var parts = GameSettingsView.Build(fx.Vm, () => { });
 
-        // Upstream's groups, in order (Controller is Gyro4All, not on Linux).
-        Assert.Equal(["Game", "Launching", "Overlay and display", "Reset"],
+        // Upstream's groups, in order (Controller holds Gyro4All, #365).
+        Assert.Equal(["Game", "Launching", "Overlay and display", "Controller", "Reset"],
             parts.Groups.GetLogicalDescendants().OfType<TextBlock>().Where(t => t.Classes.Contains("cogHeading")).Select(t => t.Text));
         Control In(string group, string name) => parts.Groups.Group(group).GetLogicalDescendants().OfType<Control>().Single(c => c.Name == name);
 

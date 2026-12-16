@@ -304,7 +304,9 @@ public sealed partial class LinuxManagedComponentService
     }
 
     public bool HasNativeDlssForNeuralRendering(DetectedGame game, bool dlssDetectedNow)
-        => InferNativeDlssBeforeManagedNeuralRendering(
+        // #363: the nvngx_dlss.dll RTX Encore brought for a game without DLSS is not the game's DLSS.
+        => !RtxEncoreDeploymentService.NoDlssNames(_records.Find(game, ManagedComponentKind.RtxEncore)).Contains(RtxEncoreDeploymentService.UpscalingFile, StringComparer.OrdinalIgnoreCase)
+        && InferNativeDlssBeforeManagedNeuralRendering(
             dlssDetectedNow,
             _records.Find(game, ManagedComponentKind.ShortFuse),
             _records.Find(game, ManagedComponentKind.Dlss5Feeder));

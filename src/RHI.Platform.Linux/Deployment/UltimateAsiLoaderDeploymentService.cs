@@ -60,6 +60,66 @@ public sealed class UltimateAsiLoaderDeploymentService
     public static string? HookedPathOf(LinuxDeploymentRecord record)
         => record.Component == ManagedComponentKind.UltimateAsiLoader && record.Metadata.GetValueOrDefault(MetaHookedPath) is { Length: > 0 } path ? path : null;
     private const string MetaHadOriginal = "UAL.HadOriginal";
+
+    /// <summary>#364 (upstream 2.9.6.8): RHI took over an Ultimate ASI Loader a mod brought; the mod's copy is at <see cref="MetaModBackup"/>.</summary>
+    public const string MetaAdoptedFromMod = "UAL.AdoptedFromMod";
+    private const string MetaModBackup = "UAL.ModBackup";
+
+    /// <summary>Where a taken-over loader keeps the mod's own copy (upstream's name).</summary>
+    public static string ModBackupPath(string proxyPath) => proxyPath + ".original";
+
+    /// <summary>Whether RHI took this loader over from a mod (its removal puts the mod's copy back).</summary>
+    public static bool IsAdoptedFromMod(LinuxDeploymentRecord? record) => record?.Metadata.GetValueOrDefault(MetaAdoptedFromMod) == "1";
+
+    /// <summary>After an install that took over a mod's own ASI Loader; the DLL name follows (PT-BR pair).</summary>
+    public const string AdoptedPrefix =
+        " A mod had brought its own Ultimate ASI Loader under this name, so RHI took it over instead of loading a second one behind it. The mod's copy is kept beside it as a backup and comes back when you remove ASI Loader: ";
+
+    /// <summary>The refusal when the mod's own loader is newer than RHI's; its version follows.</summary>
+    public const string BundledNewerPrefix =
+        "The Ultimate ASI Loader a mod brought is newer than RHI's, so it was left as it is. Mod's version: ";
+
+    /// <summary>The refusal when a backup of the mod's loader is already there; its path follows.</summary>
+    public const string ModBackupExistsPrefix =
+        "A mod's Ultimate ASI Loader is under this name, but a backup file of that name is already there, so nothing was changed: ";
+
+    /// <summary>The refusal when a taken-over loader's backup is gone; its path follows.</summary>
+    public const string ModBackupMissingPrefix =
+        "The copy of the mod's own Ultimate ASI Loader is missing, so ASI Loader was not removed (the game would lose its loader). Missing: ";
+
+    /// <summary>The removal line when the mod's own loader went back.</summary>
+    public const string ModCopyBackMessage = "Ultimate ASI Loader removed; the copy the mod brought is back under its name.";
+
+    /// <summary>#364: the refusal for a name kept free for another mod in this game (Cyberpunk 2077: CET, RED4ext).</summary>
+    public const string ReservedNamePrefix = "This name is kept free for another mod in this game (Cyber Engine Tweaks and RED4ext in Cyberpunk 2077): ";
+
+    /// <summary>True when the DLL's version resource names Ultimate ASI Loader (upstream <c>IsUltimateAsiLoaderInfo</c>).</summary>
+    public static bool IsUltimateAsiLoaderFile(string path)
+        => PeVersionReader.Read(path) is { } info && IsUltimateAsiLoaderInfo(info.ProductName, info.FileDescription);
+
+    /// <summary>Pure part of <see cref="IsUltimateAsiLoaderFile"/> (upstream's rule).</summary>
+    public static bool IsUltimateAsiLoaderInfo(string? productName, string? fileDescription)
+        => (productName ?? "").Contains("Ultimate-ASI-Loader", StringComparison.OrdinalIgnoreCase)
+           || (productName ?? "").Contains("Ultimate ASI Loader", StringComparison.OrdinalIgnoreCase)
+           || (fileDescription ?? "").Contains("Ultimate ASI Loader", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// #364: the name of an Ultimate ASI Loader a mod brought into the game's folder that RHI does not manage, or null:
+    /// RHI's own loader is not installed, the name is one ASI Loader loads for the game's bitness, it is not kept free for
+    /// another mod (Cyberpunk 2077: CET's version.dll is its own ASI Loader build) and no other RHI component holds it.
+    /// </summary>
+    public string? FindBundledLoader(DetectedGame game)
+    {
+        if (GetRecord(game) is not null || ResolveBinaryDirectory(game) is not { } binaryDir) return null;
+        foreach (var name in SupportedNamesFor(game))
+        {
+            if (ReservedDllNames.IsReserved(game.Name, name)) continue;
+            var path = ReShadeDeploymentService.FindFileCaseInsensitive(binaryDir, name);
+            if (path is null || IsRhiManagedPath(game, path) || !IsUltimateAsiLoaderFile(path)) continue;
+            return Path.GetFileName(path);
+        }
+        return null;
+    }
     private const string MetaAssetSha256 = "UAL.AssetSha256";
     private const string MetaArchitecture = "UAL.Architecture";
 
@@ -133,7 +193,7 @@ public sealed class UltimateAsiLoaderDeploymentService
 
     public static string RecommendedDefaultFor(DetectedGame game)
     {
-        var supported = SupportedNamesFor(game);
+        var supported = ReservedDllNames.Allowed(game.Name, SupportedNamesFor(game)).ToArray(); // #364: Cyberpunk 2077 keeps CET's and RED4ext's names
         foreach (var candidate in new[] { "version.dll", "winmm.dll", "winhttp.dll", "dinput8.dll" })
             if (supported.Contains(candidate, StringComparer.OrdinalIgnoreCase))
                 return candidate;
@@ -239,11 +299,17 @@ public sealed class UltimateAsiLoaderDeploymentService
         var architecture = ResolveArchitecture(game);
         var binaryDir = ResolveBinaryDirectory(game)!;
         var proxyName = Path.GetFileName(dllName.Trim());
+        if (ReservedDllNames.IsReserved(game.Name, proxyName)) return ComponentOperationResult.Fail(ReservedNamePrefix + proxyName); // #364
         var targetPath = Path.Combine(binaryDir, proxyName);
         var hookedPath = Path.Combine(binaryDir, HookedName(proxyName));
         // #284: an extra under the chosen name moves to its Hooked name, where ASI Loader loads it, and its record follows.
         var followed = ExtraDllNames.MovableExtraAt(_records, game, targetPath);
-        var hadOriginal = followed is null && File.Exists(targetPath);
+        // #364: a mod's own Ultimate ASI Loader under the name is taken over (kept as a backup), never chained behind RHI's.
+        var adopt = followed is null && File.Exists(targetPath) && !IsRhiManagedPath(game, targetPath) && IsUltimateAsiLoaderFile(targetPath);
+        var backupPath = ModBackupPath(targetPath);
+        if (adopt && (File.Exists(backupPath) || Directory.Exists(backupPath)))
+            return ComponentOperationResult.Fail(ModBackupExistsPrefix + backupPath);
+        var hadOriginal = followed is null && !adopt && File.Exists(targetPath);
         if (followed is not null && ReShadeDeploymentService.FindFileCaseInsensitive(binaryDir, Path.GetFileName(hookedPath)) is not null)
             return ComponentOperationResult.Fail(HookedBackupExistsMessage(proxyName, Path.GetFileName(hookedPath)));
 
@@ -272,6 +338,10 @@ public sealed class UltimateAsiLoaderDeploymentService
                 return ComponentOperationResult.Fail($"Ultimate ASI Loader download/validation failed: {ex.Message}");
             }
         }
+
+        if (adopt && PeVersionReader.Read(targetPath)?.FixedFileVersion is { } bundledVersion
+                  && PeVersionReader.Read(stagedDll)?.FixedFileVersion is { } rhiVersion && bundledVersion > rhiVersion)
+            return ComponentOperationResult.Fail(BundledNewerPrefix + bundledVersion);
 
         WineOverrideRecord? wineOverride = null;
 
@@ -308,9 +378,16 @@ public sealed class UltimateAsiLoaderDeploymentService
                 await scope.DeclareWriteAsync(hookedPath, scope.Files.Find(targetPath)!.PreSha256!, cancellationToken).ConfigureAwait(false);
                 AtomicFile.Rename(targetPath, hookedPath);
             }
+            string? backupHash = null;
+            if (adopt)
+            {
+                // The mod's copy is copied first, so the game is never without a loader (upstream), then RHI's goes over it.
+                backupHash = await scope.PlaceCopyAsync(targetPath, backupPath, cancellationToken, overwrite: false).ConfigureAwait(false);
+            }
 
-            // Verified durable copy; never replaces a file that appeared at the proxy name meanwhile.
-            targetHash = await scope.PlaceCopyAsync(stagedDll, targetPath, cancellationToken, overwrite: false).ConfigureAwait(false);
+            // Verified durable copy; never replaces a file that appeared at the proxy name meanwhile (a taken-over loader's
+            // name is replaced: its copy is the backup just made).
+            targetHash = await scope.PlaceCopyAsync(stagedDll, targetPath, cancellationToken, overwrite: adopt).ConfigureAwait(false);
 
             var metadata = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
@@ -323,6 +400,11 @@ public sealed class UltimateAsiLoaderDeploymentService
             VerifiedDownload.Record(metadata, targetHash, HasPublishedDigest(release));
             if (hadOriginal)
                 metadata[MetaHookedPath] = hookedPath;
+            if (adopt)
+            {
+                metadata[MetaAdoptedFromMod] = "1";
+                metadata[MetaModBackup] = backupPath;
+            }
 
             var ualRecord = scope.Stamp(new LinuxDeploymentRecord
             {
@@ -339,10 +421,13 @@ public sealed class UltimateAsiLoaderDeploymentService
                     new LinuxDeployedFile
                     {
                         Path = targetPath,
-                        ExistedBeforeInstall = false,
+                        ExistedBeforeInstall = adopt,
                         Sha256 = targetHash,
                         AllowUserChanges = false
-                    }
+                    },
+                    .. adopt
+                        ? [new LinuxDeployedFile { Path = backupPath, ExistedBeforeInstall = false, Sha256 = backupHash!, AllowUserChanges = false }]
+                        : Array.Empty<LinuxDeployedFile>()
                 ],
                 Metadata = metadata
             });
@@ -367,7 +452,8 @@ public sealed class UltimateAsiLoaderDeploymentService
         // The record carries the operation id: it is the commit point.
         await scope.CommitAsync().ConfigureAwait(false);
 
-        var chainText = hadOriginal
+        var chainText = adopt ? AdoptedPrefix + proxyName
+            : hadOriginal
             ? $" Existing {proxyName} was preserved as {Path.GetFileName(hookedPath)} and will be restored on Remove."
             : followed is not null
                 ? FollowedExtraPrefix + $"{LinuxManagedComponentService.DisplayDependencyName(followed.Component)}: {proxyName} → {Path.GetFileName(hookedPath)}"
@@ -474,6 +560,11 @@ public sealed class UltimateAsiLoaderDeploymentService
 
         var hadOriginal = record.Metadata.GetValueOrDefault(MetaHadOriginal) == "1";
         var hookedPath = record.Metadata.GetValueOrDefault(MetaHookedPath);
+        // #364: a loader taken over from a mod puts the mod's copy back; without its backup the removal changes nothing.
+        var adopted = IsAdoptedFromMod(record);
+        var modBackup = adopted ? record.Metadata.GetValueOrDefault(MetaModBackup) : null;
+        if (adopted && (string.IsNullOrWhiteSpace(modBackup) || !File.Exists(modBackup)))
+            return ComponentOperationResult.Fail(ModBackupMissingPrefix + (modBackup ?? ModBackupPath(targetPath)));
         if (hadOriginal && (string.IsNullOrWhiteSpace(hookedPath) || !File.Exists(hookedPath)))
             return ComponentOperationResult.Fail(
                 $"Original chained DLL is missing ({hookedPath ?? HookedName(proxyName)}). Remove is blocked before touching the managed proxy.");
@@ -488,8 +579,9 @@ public sealed class UltimateAsiLoaderDeploymentService
 
         // Journaled (#23): the record is stamped with the removal's id first; a crash before it is removed puts the
         // proxy, the chained original and the override back as the record still describes them.
-        // #284: an extra RHI moved to (or installed under) the Hooked name goes back to the name ASI Loader had.
-        var released = hadOriginal ? null : ExtraDllNames.MovableExtraAt(_records, game, Path.Combine(record.BinaryDirectory, HookedName(proxyName)));
+        // #284: an extra RHI moved to (or installed under) the Hooked name goes back to the name ASI Loader had (#364: not
+        // for a loader taken over from a mod, whose own copy goes back instead).
+        var released = hadOriginal || adopted ? null : ExtraDllNames.MovableExtraAt(_records, game, Path.Combine(record.BinaryDirectory, HookedName(proxyName)));
         // S13 (#341): that extra gets the name's override in the prefix: the prefix and its user.reg are checked here, not
         // after the proxy went.
         if (released is not null && ExtraDllNames.ProxyOf(released) is { } releasedFile && File.Exists(releasedFile.Path)
@@ -509,7 +601,14 @@ public sealed class UltimateAsiLoaderDeploymentService
         try
         {
             await scope.TrackAsync(targetPath, cancellationToken).ConfigureAwait(false);
-            if (hadOriginal)
+            if (adopted)
+            {
+                // The mod's own loader goes back over RHI's in one rename (#364).
+                await scope.TrackAsync(modBackup!, cancellationToken).ConfigureAwait(false);
+                await scope.DeclareWriteAsync(targetPath, scope.Files.Find(modBackup!)!.PreSha256!, cancellationToken).ConfigureAwait(false);
+                AtomicFile.Rename(modBackup!, targetPath, overwrite: true);
+            }
+            else if (hadOriginal)
             {
                 // The original goes back over the proxy in one rename.
                 await scope.TrackAsync(hookedPath!, cancellationToken).ConfigureAwait(false);
@@ -552,7 +651,8 @@ public sealed class UltimateAsiLoaderDeploymentService
         // The record is gone: the commit point.
         await scope.CommitAsync().ConfigureAwait(false);
         return ComponentOperationResult.Ok(
-            (hadOriginal
+            (adopted ? ModCopyBackMessage
+                : hadOriginal
                 ? $"Ultimate ASI Loader removed; original {proxyName} restored and Wine override rolled back."
                 : $"Ultimate ASI Loader removed; Wine override for {proxyName} rolled back.")
             + (releasedAfter is null ? "" : ReleasedExtraPrefix + $"{LinuxManagedComponentService.DisplayDependencyName(releasedAfter.Component)}: {HookedName(proxyName)} → {proxyName}")

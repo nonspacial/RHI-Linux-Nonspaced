@@ -198,7 +198,7 @@ public sealed class CliRequestTests : IDisposable
 
     [Theory]
     [InlineData("install", "dxvk", null, "not available on Linux")]
-    [InlineData("gyro4all", null, null, "not available yet")] // w15/tune: Tune and custom DLLs run now (#347 #348); w15/library: game uninstall (#341)
+    [InlineData("app-update", null, null, "not available yet")] // w15/tune: Tune and custom DLLs run now (#347 #348); w15/library: game uninstall (#341); w15/extras-fg: gyro4all (#365)
     [InlineData("driver-settings", null, "reset", "not available on Linux")]
     [InlineData("zerohook", null, null, "not available yet")]
     public async Task UpstreamsCommandsRhiLinuxCantRun_AnswerNotAvailable_UnderTheirOwnName(string command, string? component, string? option, string why)

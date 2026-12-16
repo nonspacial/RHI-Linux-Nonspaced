@@ -234,7 +234,22 @@ public static class RtxEncoreSettings
     public static readonly RtxEncoreSetting DisableMenu = B("compatibility", "disableInGameMenu", false);
     public static readonly RtxEncoreSetting FgInMenus = B("compatibility", "disableMenuDetection", false);
     public static readonly RtxEncoreSetting Hair = B("nativeMenuFeatures", "hairEnabled", true);
+    // #363 (upstream 2.9.6.x, RTX Encore 2.x): Games without DLSS. Upscaling is one choice in the ⚙ (None = off, else on with
+    // that engine), as the in-game menu's Engine.
+    public static readonly RtxEncoreSetting NoDlssUpscaling = B("dlssSuperResolution", "dlssWithoutGameDlss", false);
+    public static readonly RtxEncoreSetting NoDlssEngine = new("dlssSuperResolution", "dlssWithoutGameDlssEngine", ["dlss", "xess", "nis", "fsr1"], "dlss");
+    public static readonly RtxEncoreSetting NoDlssOutput = new("dlssSuperResolution", "dlssWithoutGameDlssOutput", ["game", "screen"], "game");
+    public static readonly RtxEncoreSetting MotionEstimation = new("dlssSuperResolution", "presentOpticalFlow", ["game", "encore", "shader", "quality", "fast"], "game");
+    public static readonly RtxEncoreSetting NoGameFrameGeneration = B("frameGeneration", "frameGenerationWithoutGameFg", false);
 
     /// <summary>The value the file holds for <paramref name="setting"/>, or its default.</summary>
     public static string ValueOf(string? text, RtxEncoreSetting setting) => RtxEncoreConfig.Get(text, setting.Section, setting.Key) ?? setting.Default;
+
+    /// <summary>#363: every setting the ⚙ shows, in declaration order (what a preset saves and applies).</summary>
+    public static IReadOnlyList<RtxEncoreSetting> All { get; } = typeof(RtxEncoreSettings)
+        .GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
+        .Where(field => field.FieldType == typeof(RtxEncoreSetting))
+        .OrderBy(field => field.MetadataToken)
+        .Select(field => (RtxEncoreSetting)field.GetValue(null)!)
+        .ToArray();
 }

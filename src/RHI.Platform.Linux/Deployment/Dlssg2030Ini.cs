@@ -9,7 +9,8 @@ public sealed record Dlssg2030Setting(string Section, string Key, IReadOnlyList<
 /// <summary>
 /// #281 (upstream 2.8.9 <c>Dlssg2030Settings</c>): the mod's main settings as the ⚙ offers them — each a fixed list of
 /// valid values, so no value can switch frame generation off by mistake (the mod treats an invalid value as off). Values
-/// as upstream writes them; the order is the dropdown's. Pinned against the 0.4.2 package's <c>dlssg_sm86.ini</c>.
+/// as upstream writes them; the order is the dropdown's. Pinned against the 0.4.2 package's <c>dlssg_sm86.ini</c> (0.4.3's
+/// new Super Resolution modes and Ray Reconstruction as upstream 2.9.6.5 writes them).
 /// </summary>
 public static class Dlssg2030Ini
 {
@@ -20,10 +21,16 @@ public static class Dlssg2030Ini
     public static readonly Dlssg2030Setting Preset = new("DLSSG", "Preset", ["A", "B", "C"], "A");
     /// <summary>Linux deviation: a missing key reads as 1, the mod's documented default (upstream's fallback reads 0).</summary>
     public static readonly Dlssg2030Setting SpeedTier = new("DLSSG", "Optimized", ["0", "1", "2", "3"], "1");
-    public static readonly Dlssg2030Setting SuperResolution = new("SuperResolution", "Mode", ["Off", "M-INT8", "L-INT8", "M-FP16", "L-FP16"], "Off");
+    /// <summary>#362 (0.4.3): Auto Performance (<c>Auto-PERF</c>), Auto Precision (<c>Auto-INT8</c>), M-PERF and L-PERF are new.</summary>
+    public static readonly Dlssg2030Setting SuperResolution = new("SuperResolution", "Mode",
+        ["Off", "Auto-PERF", "Auto-INT8", "M-PERF", "L-PERF", "M-INT8", "L-INT8", "M-FP16", "L-FP16"], "Off");
+    /// <summary>#362 (0.4.3): the mod's Ray Reconstruction kernels.</summary>
+    public static readonly Dlssg2030Setting RayReconstruction = new("RayReconstruction", "Mode", ["Off", "Performance", "Mixed"], "Off");
+    /// <summary>#362 (0.4.2): Log detail — errors only (1) or details (2).</summary>
+    public static readonly Dlssg2030Setting LogDetail = new("Logging", "Level", ["1", "2"], "1");
 
-    /// <summary>The ⚙'s settings in upstream's order (also the keys an update carries over).</summary>
-    public static readonly IReadOnlyList<Dlssg2030Setting> All = [Enabled, Engine, MaxFrames, Preset, SpeedTier, SuperResolution];
+    /// <summary>The ⚙'s settings in upstream's order (also the keys an update carries over, #362: RR and Log detail too).</summary>
+    public static readonly IReadOnlyList<Dlssg2030Setting> All = [Enabled, Engine, MaxFrames, Preset, SpeedTier, SuperResolution, RayReconstruction, LogDetail];
 
     /// <summary>The log the mod writes (<c>[Logging] Directory=dlssg_sm86\logs</c>), relative to the game folder.</summary>
     public const string LogRelativePath = "dlssg_sm86/logs/dlssg_sm86.log";

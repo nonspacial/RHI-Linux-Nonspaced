@@ -57,6 +57,7 @@ public sealed class SettingsSnapshotRoundTripTests
     {
         if (type == typeof(bool)) return [!(bool)current!];
         if (type == typeof(List<int>)) return [new List<int> { 2 }, new List<int> { 1, 3 }];
+        if (type == typeof(Dictionary<string, int>)) return [new Dictionary<string, int> { ["OsdCornerKey"] = 0x75 }]; // #361 HsfKeys
         var underlying = Nullable.GetUnderlyingType(type) ?? type;
         return Candidates.Where(c => c.GetType() == underlying);
     }
@@ -73,7 +74,7 @@ public sealed class SettingsSnapshotRoundTripTests
         Assert.True(missing.Count == 0, "add a candidate value for: " + string.Join(", ", missing));
     }
 
-    public static TheoryData<string> Callers => new() { "OptiScalerMenuKey", "UpliftEnableKey", "IniPresetsApplyToAll" };
+    public static TheoryData<string> Callers => new() { "OptiScalerMenuKey", "UpliftEnableKey", "IniPresetsApplyToAll", "HsfKeys" };
 
     [Theory]
     [MemberData(nameof(Callers))]
@@ -95,6 +96,10 @@ public sealed class SettingsSnapshotRoundTripTests
             case "UpliftEnableKey":
                 Assert.Null(fx.Vm.Settings.SaveUpliftEnableKey(0x71));
                 expected.UpliftEnableKey = 0x71;
+                break;
+            case "HsfKeys": // #361: Settings' HSF keys, saved the moment one is pressed
+                Assert.Null(fx.Vm.Settings.SaveHsfKeys(new Dictionary<string, int> { ["FrameGenKey"] = 0x74, ["MfgKey"] = 0 }));
+                expected.HsfKeys = new Dictionary<string, int> { ["FrameGenKey"] = 0x74 };
                 break;
             default:
                 // Peak Brightness, ReLimiter and ReShade ini "Apply to all": SavedSettings, one change, Save.

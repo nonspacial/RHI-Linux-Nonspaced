@@ -659,7 +659,6 @@
   "Named sets of game settings (e.g. one for your monitor, one for your TV) that you switch between on a game's page.": "按名称保存的游戏设置方案（例如一套用于显示器、一套用于电视），可在游戏详情页中随时切换。",
   "Neural Rendering": "神经渲染",
   "Neural Rendering kept: it's {0} now, not what tuning installed": "已保留神经渲染：当前使用的是 {0}，与调校时安装的内容不同",
-  "Neural Rendering through a ReShade addon, built for ease of use, stability and performance, and works with any game, no DLSS needed. It also works well for virtual photography. Deploys the Uplift addon, its 64-bit helper, the NR DLL (in its GITC-Uplift folder) and its shaders. In the game, open ReShade (Home), go to the GITC Uplift tab and tick Enable. From Uplift 2.0, NR starts off every time the game starts (games with their own DLSS lose it when NR starts with them); the NR on/off key in Settings › Components › GITC Uplift turns it on and off in game.": "通过 ReShade 插件实现神经网络渲染，兼顾易用性、稳定性与性能，无需 DLSS 即可用于任意游戏，同样适合虚拟摄影，会部署 Uplift 插件、64 位辅助程序、NR DLL（位于 GITC-Uplift 文件夹）及其着色器。进入游戏后打开 ReShade（Home 键），切换到 GITC Uplift 标签页并勾选 Enable，自 Uplift 2.0 起每次启动游戏时 NR 默认关闭（自带 DLSS 的游戏若随启动一并开启 NR 会导致 DLSS 失效），可通过「设置 › 组件 › GITC Uplift」中的 NR 开关快捷键在游戏内随时切换。",
   "Neural Sliders": "神经滑块",
   "New": "新建",
   "New collection": "新建收藏",

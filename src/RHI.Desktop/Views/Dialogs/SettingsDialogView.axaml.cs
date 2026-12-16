@@ -172,6 +172,8 @@ public sealed partial class SettingsDialogView : UserControl
         model.Host(new(current => current.OptiScalerMenuKey = optiScalerMenuKey.Key, optiScalerMenuKey.Reset));
         var shaderSets = new ShaderSetsSettingsRows(vm, Show); // #179 global shader mode, set and add-ons (apply at once, not on Save)
         var gitcUplift = new GitcUpliftSettingsCard(settings, vm.GitcUplift, vm.Settings, Show); // #274 NR on/off key
+        gitcUplift.AddHsfKeys(settings, vm.Settings.SaveHsfKeys, // #361 HSF keys
+            keys => vm.Parity?.Hsf is { } hsf ? hsf.WriteKeysToAllAsync(vm, keys) : Task.FromResult(UiLocalizationService.Text("Hsf.PickKeyFirst")), Show);
         gitcUplift.KeyChanged += model.SaveSoon; // #297 (upstream): saved the moment the key is pressed
         model.Host(new(current => current.UpliftEnableKey = gitcUplift.Key, gitcUplift.Reset));
         // w14 lane rows: Settings rows (build the row, add it to its card below, Host its values)

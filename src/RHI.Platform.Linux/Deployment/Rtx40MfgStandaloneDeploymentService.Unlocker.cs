@@ -1,3 +1,4 @@
+using RHI.Core.Services;
 using RHI.Core.Deployment;
 using RHI.Core.Models;
 
@@ -8,7 +9,11 @@ namespace RHI.Platform.Linux.Deployment;
 /// <param name="XessInstalled">Proxy install: both Intel files are in <c>RTXMFG-XeSS</c>; null when not applicable.</param>
 /// <param name="ReShadeAsDxgi">ReShade is installed as dxgi.dll in the game folder.</param>
 /// <param name="InstalledAs">The installed file's name relative to the game folder, or null.</param>
-public sealed record UniversalMfgStatus(bool AsPlugin, bool? XessInstalled, bool ReShadeAsDxgi, string? InstalledAs);
+/// <param name="HsfInstalled">#362 (upstream b2e1cc3c): RHI's HSF is in the game (the ⚙'s "Used with HSF" section).</param>
+/// <param name="Is32Bit">The game is 32-bit (the DirectX 12 version.dll note is for 64-bit games).</param>
+/// <param name="BesideStableOptiScaler">Code review R2 (upstream): a proxy install beside RHI's stable OptiScaler (0.9), which the mod doesn't support.</param>
+public sealed record UniversalMfgStatus(bool AsPlugin, bool? XessInstalled, bool ReShadeAsDxgi, string? InstalledAs, bool HsfInstalled = false, bool Is32Bit = false,
+    bool BesideStableOptiScaler = false);
 
 /// <summary>
 /// #278 (upstream 2.8.9 <c>Rtx40MfgService</c> / <c>MainViewModel.MfgPlacement</c>): Universal MFG Unlocker's Intel XeSS
@@ -129,7 +134,10 @@ public sealed partial class Rtx40MfgStandaloneDeploymentService
         var dxgi = binaryDir is not null && _records.Find(game, ManagedComponentKind.ReShade) is { } reshade
                    && reshade.Files.Any(file => Path.GetFileName(file.Path).Equals("dxgi.dll", StringComparison.OrdinalIgnoreCase));
         var installedAs = record is null ? null : record.Metadata.GetValueOrDefault(MetaProxyName) ?? record.Metadata.GetValueOrDefault(LegacyMetaProxyName);
-        return new UniversalMfgStatus(asPlugin, xess, dxgi, installedAs);
+        var optiScaler = _records.Find(game, ManagedComponentKind.OptiScaler);
+        return new UniversalMfgStatus(asPlugin, xess, dxgi, installedAs,
+            _records.Find(game, ManagedComponentKind.Hsf) is not null, ResolveArchitecture(game) == PeArchitecture.X86,
+            BesideStableOptiScaler: record is not null && !asPlugin && optiScaler is not null && !IsPluginHost(optiScaler));
     }
 
     /// <summary>
@@ -170,7 +178,8 @@ public sealed partial class Rtx40MfgStandaloneDeploymentService
             moved.Metadata[MetaPlacement] = PlacementPlugin;
             IntelXessFiles.Save(moved.Metadata, XessPrefix, []);
             moved.WineOverride = null;
-            moved.Files = [new LinuxDeployedFile { Path = pluginPath, Sha256 = fileRecord.Sha256 }];
+            // Sol r1 S4: the proxy becomes the plugin; every other file the record owns (RTX Hair's DLLs, a settings file) stays owned.
+            moved.Files = [new LinuxDeployedFile { Path = pluginPath, Sha256 = fileRecord.Sha256 }, .. record.Files.Where(file => !PathsEqual(file.Path, proxyPath))];
             _records.Upsert(scope.Stamp(moved));
         }
         catch (Exception ex)
@@ -204,7 +213,7 @@ public sealed partial class Rtx40MfgStandaloneDeploymentService
 
         var preferred = CanonicalProxyOrNull(record.Metadata.GetValueOrDefault(MetaPluginFromProxy));
         var name = new[] { preferred }.Concat(MoveOutOrder).Concat(ProxyNames)
-            .Where(candidate => candidate is not null && !IsBinkProxy(candidate))
+            .Where(candidate => candidate is not null && !IsBinkProxy(candidate) && !ReservedDllNames.IsReserved(game.Name, candidate)) // Sol r1 S6: Cyberpunk's CET / RED4ext names
             .Select(candidate => candidate!)
             .FirstOrDefault(candidate => FindExistingProxySlot(record.BinaryDirectory, candidate) is null
                                          && !IsRhiManagedPath(game, Path.Combine(record.BinaryDirectory, candidate)));
@@ -233,7 +242,7 @@ public sealed partial class Rtx40MfgStandaloneDeploymentService
             moved.Metadata[LegacyMetaProxyName] = name;
             if (xessPlaced is not null) IntelXessFiles.MarkDone(moved.Metadata, XessPrefix, xessPlaced.Entries);
             moved.WineOverride = wineOverride;
-            moved.Files = [new LinuxDeployedFile { Path = proxyPath, Sha256 = fileRecord.Sha256 }];
+            moved.Files = [new LinuxDeployedFile { Path = proxyPath, Sha256 = fileRecord.Sha256 }, .. record.Files.Where(file => !PathsEqual(file.Path, pluginPath))]; // Sol r1 S4
             _records.Upsert(scope.Stamp(moved));
         }
         catch (Exception ex)

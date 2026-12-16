@@ -214,6 +214,7 @@ public sealed class LinuxUpdateAllService
         ManagedComponentKind.Dlssg2030Unlock, // #238 (upstream bb9b2fd: DLSSG 20/30 deployed at start)
         ManagedComponentKind.UltimateAsiLoader, // #238 (upstream a1a4e48: ASI Loader updates reach games); x86 and x64 each from their own asset
         ManagedComponentKind.Hsf, // w14/extras-addons (#277: RHI keeps HSF up to date in the games it installed it in)
+        ManagedComponentKind.Gyro4All, // #365 (upstream 2.9.6.6: its settings are kept across updates, Update All included)
         // w12/shaders rows
         // w12/update-all rows
         // w12/github-cache rows

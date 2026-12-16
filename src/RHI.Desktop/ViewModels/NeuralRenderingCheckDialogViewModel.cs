@@ -217,10 +217,11 @@ public sealed partial class NeuralRenderingCheckDialogViewModel : ObservableObje
         var latest = dll.LatestForCard;
         // A component row's Remove, only where the row shows one that is enabled; rows not known yet (no analysis): ask
         // for one; a row without an enabled Remove: say so (its note says why), naming nothing to press.
+        // #364: a row the Extras section shows (RTX Encore) is named there, not in Components.
         (string, string) Row(ManagedComponentKind kind, string control, string text)
             => controls.RemovableRows is null ? (NoControl, T("Nrc.FixSelectFirst"))
-                : controls.RemovableRows.Contains(kind) ? (control, text)
-                : (NoControl, F("Nrc.FixNoRemove", RowName(kind, diagnosis)));
+                : controls.RemovableRows.Contains(kind) ? (control == "component-remove" && InExtras(kind) ? "extras-remove" : control, text)
+                : (NoControl, F(InExtras(kind) ? "Nrc.FixNoRemoveExtras" : "Nrc.FixNoRemove", RowName(kind, diagnosis)));
 
         // #248: plain steps outside RHI — nothing to change in RHI (driver/Proton), ReShade's own in-game overlay, the
         // game's own display options; no RHI control is named.
@@ -268,8 +269,10 @@ public sealed partial class NeuralRenderingCheckDialogViewModel : ObservableObje
         // A crash or a lost device: remove the method (the DLL's owner, else the first one RHI set up here).
         if (RemovableMethod(diagnosis) is not { } method) return (NoControl, T("Nrc.FixNoMethod"));
         if (controls.HeldByScaler.Contains(method)) return ("nr-cost-scaler-remove", T("Nrc.FixScalerFirst"));
-        return Row(method, "component-remove", F("Nrc.FixRemove", RowName(method, diagnosis)));
+        return Row(method, "component-remove", F(InExtras(method) ? "Nrc.FixRemoveExtras" : "Nrc.FixRemove", RowName(method, diagnosis)));
     }
+
+    private static bool InExtras(ManagedComponentKind kind) => ExtrasListPresenter.IsExtrasRow(kind);
 
     // The method a "remove it" hint names: the DLL's owner, else the first Neural Rendering method RHI set up here.
     private static ManagedComponentKind? RemovableMethod(NrCheckDiagnosis diagnosis)
@@ -278,7 +281,11 @@ public sealed partial class NeuralRenderingCheckDialogViewModel : ObservableObje
     // Declared before FixControls (static fields initialise in order).
     private static readonly string[] NrDllListMarkers =
         ["x:Name=\"NeuralRenderingSection\"", "Text=\"{DynamicResource Ui.NrVersions}\"", "ItemsSource=\"{Binding NeuralRenderingDllVersionOptions}\""];
-    private static readonly string[] ComponentRowMarkers = ["x:Name=\"ManagedComponentsSection\"", "ItemsSource=\"{Binding Components}\""];
+    // #364: the Components section lists the rows Extras doesn't take; the Extras section shows the frame generation extras
+    // (RTX Encore under Frame Gen for Any Game), each through the same row template.
+    private static readonly string[] ComponentRowMarkers = ["x:Name=\"ManagedComponentsSection\"", "ItemsSource=\"{Binding Extras.List.ComponentSectionRows}\"", "x:Key=\"ComponentRowTemplate\""];
+    private static readonly string[] ExtrasRowMarkers = ["x:Name=\"ExtrasSection\"", "ItemsSource=\"{Binding List.FrameGenAnyGameRows}\"",
+        "ItemsSource=\"{Binding List.GamesWithDlssFrameGenRows}\"", "x:Key=\"ComponentRowTemplate\""];
 
     /// <summary>
     /// Each control a fix hint can name, with the markers of <c>MainWindow.axaml</c> (or the ReShade ⚙ › Setup, <c>ReShadeSetupView.axaml</c>) that prove it is there (bindings and
@@ -295,6 +302,7 @@ public sealed partial class NeuralRenderingCheckDialogViewModel : ObservableObje
         ["d3dcompiler"] = ["Text=\"D3DCompiler 47\"", "InstallD3DCompilerWithProtontricksCommand", "InstallD3DCompilerWithWinetricksCommand", "Click=\"BrowseD3DCompiler47_Click\""],
         // A Managed components row's action button (Remove while installed).
         ["component-remove"] = ComponentRowMarkers,
+        ["extras-remove"] = ExtrasRowMarkers, // #364: a row the Extras section shows
         // The NR DLL list (saves the choice), then the component row's Remove (the older Feeder takes it when added again).
         ["nr-dll-list+component-remove"] = [.. NrDllListMarkers, .. ComponentRowMarkers],
         // The NR Cost Scaler row under NR versions (its Remove): while it wraps the DLL, the owner is held.

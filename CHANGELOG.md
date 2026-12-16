@@ -130,6 +130,30 @@ Not on `main` yet: wave 15 (upstream RHI 2.9.5 to 2.9.6.10).
   default, "not in Update All"); a forced Graphics API shows as the header's API tag "(override)", and a Launch args tag
   appears while launch arguments are set. Management keeps Remove from RHI and Copy Report (#331).
 
+### Frame generation, Extras and the controller
+
+- **Extras grouped by what the game needs** (upstream 2.9.5–2.9.6.10): "Frame generation in any game" (HSF, RTX
+  Encore) and "Games with DLSS frame generation", each row saying which GPU, game and API it needs. Two extras that
+  can't run together are blocked, naming the one to remove. Universal MFG Unlocker, MFG Unlock and 20/30 FG Unlock ask
+  first in games on the anti-cheat list. **Detailed / Compact** and **Hide this component** are saved per user (#364).
+- **ASI Loaders that come with mods** are taken over when you install ASI Loader, and the mod's copy comes back when you
+  remove it. In Cyberpunk 2077, RHI keeps `version.dll` (Cyber Engine Tweaks) and `winmm.dll` (RED4ext) free (#364).
+- **HSF** (upstream 2.9.6–2.9.6.10): the XeMFG engine in HSF's ⚙; HSF's keys, including Overlay corner, in Settings ›
+  Components › GITC Uplift and HSF keys and per game; an HSF zip dropped on RHI installs as a test build until the
+  next release; Generic Depth on while HSF is in; OpenGL games with an HSF build that supports them. HSF 0.12 unlocks
+  RTX 20/30/40 itself, so Universal MFG Unlocker is no longer offered with it (#361).
+- **RTX Encore in games without DLSS** (upstream 2.9.6.x): the install adds NVIDIA's DLSS, Streamline and DLSS-G files,
+  checked against the builds RTX Encore accepts, never over the game's own files. Its ⚙ gets Games without DLSS, six
+  shared **presets**, Game's Intel files (Replace / Keep) and a warning with ReShade as dxgi.dll. Its Neural Rendering
+  file is NVIDIA's own 310.9.16 (#363).
+- **Universal MFG Unlocker 1.7.1 RTX Hair**: in DirectX 12 games on RTX 30/40, Microsoft's DirectX Shader Compiler
+  files come with the mod, checked against GitHub's SHA-256; RTX Hair On/Off is in its ⚙. **MFG Unlock 1.10**
+  (method names, Add frame generation, 64-bit only), **20/30 FG Unlock 0.4.2/0.4.3** settings, and **DLSS Enabler**'s
+  frame generation and overlay settings in its ⚙ (#362).
+- **Gyro4All** in the game's ⚙ › Controller (upstream 2.9.6.6): gyro aiming for games without it. Install, update,
+  take over a copy installed by hand, rename the game's old Visual C++ files; it says whether Steam Input may already
+  hold the gyro. `rhi-cli gyro4all` works too (#365).
+
 ### Displays and driver settings
 
 - **Monitors in Settings › Displays** (upstream 2.9.6.2 / 2.9.6.5): every connected monitor with its resolution, exact

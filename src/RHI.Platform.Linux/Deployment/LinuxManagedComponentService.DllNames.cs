@@ -19,7 +19,8 @@ public sealed partial class LinuxManagedComponentService
     public IReadOnlyList<string> OptiScalerProxyNamesFor(DetectedGame game)
     {
         var held = OptiScalerNamesHeld(game);
-        return OptiScalerDeploymentService.ProxyNames.Where(name => !held.ContainsKey(name)).ToArray();
+        return ReservedDllNames.Allowed(game.Name, OptiScalerDeploymentService.ProxyNames) // #364: Cyberpunk 2077 keeps CET's and RED4ext's names
+            .Where(name => !held.ContainsKey(name)).ToArray();
     }
 
     /// <summary>
@@ -109,7 +110,7 @@ public sealed partial class LinuxManagedComponentService
     /// renamed to now, or the refusal that keeps its name.
     /// </summary>
     public (IReadOnlyList<string> Targets, string? Refusal) ReShadeRenameOptions(DetectedGame game)
-        => _reshade.RenameOptions(game, ProxyDllNames.OfferedFor(GameArchitecture.Of(game) == PeArchitecture.X86));
+        => _reshade.RenameOptions(game, ReservedDllNames.Allowed(game.Name, ProxyDllNames.OfferedFor(GameArchitecture.Of(game) == PeArchitecture.X86)).ToArray()); // #364
 
     /// <summary>What OptiScaler's DLL-name dropdown offers while RHI's OptiScaler is installed (#196).</summary>
     public (IReadOnlyList<string> Targets, string? Refusal) OptiScalerRenameOptions(DetectedGame game)

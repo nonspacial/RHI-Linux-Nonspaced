@@ -1,3 +1,4 @@
+using RHI.Core.Services;
 using RHI.Core.Deployment;
 using System.IO.Compression;
 using System.Net;
@@ -741,13 +742,15 @@ public sealed partial class Rtx40MfgStandaloneDeploymentServiceTests : IDisposab
         Assert.Equal("1.3.2", records.Find(fixture.Game, ManagedComponentKind.Rtx40MfgStandalone)!.Version);
     }
 
+    // #362: an RTX 50 card (RTX Hair needs no extra files), so these tests never ask Microsoft's release; the RTX Hair
+    // tests (Rtx40MfgStandaloneDeploymentServiceTests.RtxHair.cs) set their own card.
     private Rtx40MfgStandaloneDeploymentService CreateService(GameFixture fixture, HttpClient http, LinuxDeploymentRecordStore records)
         => new(
             http,
             records,
             new WineDllOverrideService(),
             new Rtx40MfgPreferenceStore(Path.Combine(fixture.Root, "prefs.json")),
-            Path.Combine(fixture.Root, "cache"));
+            Path.Combine(fixture.Root, "cache")) { CardGeneration = static () => RtxGeneration.Rtx50 };
 
     private GameFixture CreateGame(string name, ushort machine, GraphicsApi api)
     {

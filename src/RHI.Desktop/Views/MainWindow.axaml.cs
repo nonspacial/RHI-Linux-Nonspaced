@@ -372,10 +372,21 @@ public sealed partial class MainWindow : Window
     private async Task ShowComponentDialogAsync(ProxyComponentDialogViewModel model)
     {
         Control body = new ContentControl { Content = model };
+        Window? opened = null;
+        // #363 (upstream 2.9.5): RTX Encore's presets at the top of its ⚙; after Apply the ⚙ reopens with the applied values.
+        if (model.ComponentKind == ManagedComponentKind.RtxEncore && DataContext is MainWindowViewModel encoreShell)
+        {
+            var stack = new StackPanel { Spacing = 12 };
+            stack.Children.Add(RtxEncorePresetsRow.Create(encoreShell.RtxEncorePresets(), line => encoreShell.StatusText = line,
+                () => { opened?.Close(); RunUiSafe(() => ShowComponentDialogAsync(new ProxyComponentDialogViewModel(encoreShell, ProxyComponentDialogKind.RtxEncore))); }));
+            stack.Children.Add(body);
+            body = stack;
+        }
         // w15 review S3 (#331): the component's Update All row under its settings.
         if (DataContext is MainWindowViewModel shell) body = ComponentCogExtras.Wrap(body, shell, model.ComponentKind);
         var dialog = CogWindow.Create(model.CogTitle, (DataContext as MainWindowViewModel)?.SelectedGame?.Name, body,
             height: model.Height, width: Math.Max(CogWindow.DefaultWidth, model.Width));
+        opened = dialog;
         dialog.Closed += (_, _) => model.Dispose();
         await ShowFittedDialogAsync(dialog);
     }

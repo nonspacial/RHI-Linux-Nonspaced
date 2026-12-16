@@ -99,7 +99,8 @@ public sealed partial class LinuxManagedComponentService
         PreparedOptiScalerInstall? prepared = null)
     {
         var guard = InstallGuard(game) ?? LayerGuard(game, ManagedComponentKind.OptiScaler) // w3/parity (#96)
-                    ?? VulkanLayerConflict(game, ManagedComponentKind.OptiScaler); // w5/reshade-core (#92)
+                    ?? VulkanLayerConflict(game, ManagedComponentKind.OptiScaler) // w5/reshade-core (#92)
+                    ?? ConflictGuard(game, ManagedComponentKind.OptiScaler); // #364
         return guard is not null
             ? Task.FromResult(guard)
             : Track(game, ManagedComponentKind.OptiScaler, ComponentUpdateAction.Install,
@@ -305,7 +306,8 @@ public sealed partial class LinuxManagedComponentService
     /// </summary>
     public Task<ComponentOperationResult> InstallControlUeFrameGenerationAsync(DetectedGame game, bool useHdr, CancellationToken cancellationToken = default)
     {
-        var guard = InstallGuard(game) ?? LayerGuard(game, ManagedComponentKind.OptiScaler);
+        // #364 (Sol r1 S5): Control UE's OptiScaler route is refused beside a conflicting extra like every OptiScaler install.
+        var guard = InstallGuard(game) ?? ConflictGuard(game, ManagedComponentKind.OptiScaler) ?? LayerGuard(game, ManagedComponentKind.OptiScaler);
         return guard is not null
             ? Task.FromResult(guard)
             : Track(game, ManagedComponentKind.OptiScaler, ComponentUpdateAction.Install,

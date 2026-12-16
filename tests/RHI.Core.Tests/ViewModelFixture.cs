@@ -519,6 +519,7 @@ internal sealed class ViewModelFixture : IDisposable
         // w14/nr (#274): GITC Uplift with iMMERSE Launchpad, set after construction as the app's composition does.
         managed.GitcUplift = new GitcUpliftDeploymentService(http, records, dlss, new ImmerseLaunchpadService(http), Path.Combine(cacheDir, "gitc-uplift"));
         managed.Dlss5Tool = new Dlss5ToolDeploymentService(http, records, dlss, Path.Combine(cacheDir, "dlss5-tool")); // w14/nr-2 (#317)
+        managed.Gyro4All = new Gyro4AllDeploymentService(http, records, wineOverrides, cacheRoot: Path.Combine(cacheDir, "gyro4all")); // #365, as the app's composition
         managed.NeuralSliders = new GitHubReShadeAddonDeploymentService(http, records, LinuxManagedComponentService.NeuralSlidersDefinition,
             Path.Combine(cacheDir, "neural-sliders")); // w15/nr-optiscaler (#369)
         built(managed);

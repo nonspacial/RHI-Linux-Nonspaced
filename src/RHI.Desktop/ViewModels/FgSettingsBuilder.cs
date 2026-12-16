@@ -20,7 +20,8 @@ public static class FgSettingsBuilder
     private static string TF(string key, params object?[] args) => UiLocalizationService.Format(key, args);
 
     /// <summary>MFG Unlock's method names (the same in every language, as in the mod's panel).</summary>
-    public static readonly IReadOnlyList<string> MfgUnlockMethods = ["NVIDIA DLSS-G", "Intel XeMFG (CUDA)", "XeMFG via DLSS-G (XMX)"];
+    /// <summary>#362: MFG Unlock 1.10's method names (XMX → XeMFG DLSS-G, "XeMFG (CUDA)" → XeMFG); the ini keys kept their names.</summary>
+    public static readonly IReadOnlyList<string> MfgUnlockMethods = ["DLSS-G", "XeMFG", "XeMFG DLSS-G"];
 
     private static (bool, string) Saved(Action write, string label)
     {
@@ -42,6 +43,13 @@ public static class FgSettingsBuilder
         return result.Success ? (true, T("Fg.Saved")) : (false, TF("Fg.SaveFailed", label, UiLocalizationService.Present(result.Message)));
     }
 
+    /// <summary>Sol r3 S15: <see cref="Saved(Func{ComponentOperationResult}, string)"/> for a write that waits its turn without blocking.</summary>
+    private static async Task<(bool, string)> SavedAsync(Func<Task<ComponentOperationResult>> write, string label)
+    {
+        var result = await write();
+        return result.Success ? (true, T("Fg.Saved")) : (false, TF("Fg.SaveFailed", label, UiLocalizationService.Present(result.Message)));
+    }
+
     /// <summary>
     /// #279 (upstream 2.8.9 <c>BuildMfgAdaCogContent</c>): Frame generation method and DLSS-SR input in
     /// <c>MFGAdaUnlock.ini</c>, whether Intel's XeSS files are right, the graphics-API warning, and Open MFGAdaUnlock.ini.
@@ -49,7 +57,8 @@ public static class FgSettingsBuilder
     /// <param name="setMethod">Writes the method (journaled on MFG Unlock's record, w14 final review M5).</param>
     /// <param name="setDlssSr">Writes DLSS-SR input (journaled likewise).</param>
     public static FgSettingsContent MfgUnlock(DetectedGame game, string? binaryDirectory, IReadOnlyList<MfgUnlockXessFile> xess, bool installed, Action<string> show,
-        Func<MfgUnlockMethod, ComponentOperationResult> setMethod, Func<bool, ComponentOperationResult> setDlssSr)
+        Func<MfgUnlockMethod, ComponentOperationResult> setMethod, Func<bool, ComponentOperationResult> setDlssSr,
+        Func<bool, ComponentOperationResult>? setAddFrameGeneration = null)
     {
         var available = installed && binaryDirectory is not null; // M5: the rows write MFG Unlock's file only while it is installed
         var method = available ? MfgUnlockIni.ReadMethod(binaryDirectory!) : MfgUnlockMethod.DlssG;
@@ -59,6 +68,14 @@ public static class FgSettingsBuilder
             Available = available,
             UnavailableReason = T("Cog.GreyedNotInstalled"), // #302: why it is greyed
             Apply = index => Saved(() => setMethod((MfgUnlockMethod)index), T("Mfgu.Method"))
+        };
+        // #362 (MFG Unlock 1.10.0): DLSS-G / XeMFG DLSS-G in games with DLSS Super Resolution but no frame generation.
+        var addFrameGeneration = new ComponentSettingRow(T("Mfgu.AddFg"), T("Mfgu.AddFgTip"), [T("Ini.Off"), T("Mfgu.OnExperimental")],
+            available && MfgUnlockIni.ReadAddFrameGeneration(binaryDirectory!) ? 1 : 0)
+        {
+            Available = available && setAddFrameGeneration is not null,
+            UnavailableReason = T("Cog.GreyedNotInstalled"),
+            Apply = index => Saved(() => setAddFrameGeneration!(index == 1), T("Mfgu.AddFg"))
         };
         var dlssSr = new ComponentSettingRow(T("Mfgu.DlssSr"), T("Mfgu.DlssSrTip"), [T("Ini.Off"), T("Ini.On")],
             available && MfgUnlockIni.ReadDlssSr(binaryDirectory!) ? 1 : 0)
@@ -93,7 +110,85 @@ public static class FgSettingsBuilder
         var files = available
             ? new[] { new ComponentFileButton(TF("Fg.OpenFile", MfgUnlockIni.FileName), MfgUnlockIni.PathIn(binaryDirectory!), show) }
             : [];
-        return new FgSettingsContent([new ComponentSettingSection(T("Win.FrameGeneration"), [methodRow, dlssSr])], lines, files);
+        return new FgSettingsContent([new ComponentSettingSection(T("Win.FrameGeneration"), [methodRow, addFrameGeneration, dlssSr])], lines, files);
+    }
+
+    /// <summary>One DLSS Enabler setting: its row and the value each choice writes (upstream's lists).</summary>
+    public sealed record DlssEnablerChoice(string Label, string Tip, string Section, string Key, IReadOnlyList<string> Displays, IReadOnlyList<string> Values, string Default);
+
+    /// <summary>
+    /// #362 (upstream 2.9.5 <c>ShowDlssEnablerSettingsAsync</c>): DLSS Enabler's frame generation and overlay settings in
+    /// <c>dlss-enabler.ini</c> beside it, set before the game starts (help texts from the comments DLSS Enabler 4.10.0.23
+    /// writes). The rest (ray tracing, colour, Reflex, debug) stays in its in-game menu. <paramref name="text"/> is the file
+    /// (DLSS Enabler's defaults when it is not there yet), null while DLSS Enabler is not installed; a value not in a list is
+    /// shown as an extra choice, as upstream.
+    /// </summary>
+    public static FgSettingsContent DlssEnabler(string? text, string? folder, Func<string, string, string, ComponentOperationResult> set, Action<string> show)
+    {
+        var available = text is not null;
+        string[] offOn = [T("Ini.Off"), T("Ini.On")];
+        string[] offOnValues = ["false", "true"];
+        ComponentSettingRow Row(DlssEnablerChoice choice)
+        {
+            var current = available ? DlssEnablerConfig.GetFromText(text!, choice.Section, choice.Key) : null;
+            var displays = choice.Displays.ToList();
+            var values = choice.Values.ToList();
+            if (current is not null && !values.Contains(current, StringComparer.OrdinalIgnoreCase)) { displays.Add(current); values.Add(current); }
+            var index = values.FindIndex(v => string.Equals(v, current ?? choice.Default, StringComparison.OrdinalIgnoreCase));
+            if (index < 0) index = values.FindIndex(v => string.Equals(v, choice.Default, StringComparison.OrdinalIgnoreCase));
+            return new ComponentSettingRow(choice.Label, choice.Tip, displays, Math.Max(0, index))
+            {
+                Available = available,
+                UnavailableReason = T("Dle.InstallFirst"),
+                Apply = i => Saved(() => set(choice.Section, choice.Key, values[i]), choice.Label)
+            };
+        }
+        var frameGeneration = new DlssEnablerChoice[]
+        {
+            new(T("Dle.ForcedFg"), T("Dle.ForcedFgTip"), "Performance", "ForceLoadDLSSG", offOn, offOnValues, "false"),
+            new(T("Dle.Multiplier"), T("Dle.MultiplierTip"), "Performance", "MFGOverrideMode",
+                [T("Dsg.GameDecides"), T("Dle.Off1x"), "2x", "3x", "4x", "5x", "6x"], ["0", "1", "2", "3", "4", "5", "6"], "0"),
+            new(T("Dle.DynamicMfg"), T("Dle.DynamicMfgTip"), "Performance", "DynamicMFG", offOn, offOnValues, "false"),
+            new(T("Dle.DynamicTarget"), T("Dle.DynamicTargetTip"), "Performance", "DFGTargetFps",
+                ["60", "90", "120", "144", "165", "180", "200", "240", "300"], ["60", "90", "120", "144", "165", "180", "200", "240", "300"], "120"),
+            new(T("Dle.Hotkeys"), T("Dle.HotkeysTip"), "Performance", "MFGHotkeys", offOn, offOnValues, "false"),
+            new(T("Dle.Generator"), T("Dle.GeneratorTip"), "Debug", "UseFsrOnly", ["DLSS-G", T("Dle.FsrOnly")], offOnValues, "false"),
+            new(T("Dle.Hud"), T("Dle.HudTip"), "NGX", "HudDetectionMode", [T("Dle.HudGame"), T("Ini.Off"), T("Ini.On")], ["0", "1", "2"], "0"),
+            new("GhostBuster", T("Dle.GhostBusterTip"), "GhostBuster", "Enabled", offOn, offOnValues, "true"),
+        };
+        var overlay = new DlssEnablerChoice[]
+        {
+            new(T("Dle.StatusBar"), T("Dle.StatusBarTip"), "UI", "Monitoring", offOn, offOnValues, "true"),
+            new(T("Dle.MenuKey"), T("Dle.MenuKeyTip"), "UI", "ToggleKey", [T("Dle.Tilde"), "F9", "F10", "F11", "F12"], ["Tilde", "F9", "F10", "F11", "F12"], "Tilde"),
+        };
+        var lines = available ? Array.Empty<ComponentDialogLine>() : [ComponentDialogLine.Plain(T("Dle.InstallFirst"))];
+        var files = available && folder is not null
+            ? new[] { new ComponentFileButton(TF("Fg.OpenFile", DlssEnablerConfig.FileName), DlssEnablerConfig.PathIn(folder), show) }
+            : [];
+        return new FgSettingsContent(
+            [new ComponentSettingSection(T("Win.FrameGeneration"), frameGeneration.Select(Row).ToArray()),
+             new ComponentSettingSection(T("Dle.Overlay"), overlay.Select(Row).ToArray())],
+            lines, files);
+    }
+
+    /// <summary>
+    /// #363 (upstream 2.9.6.3 <c>AddRtxEncoreKeepGameIntelSetting</c>): "Game's Intel files" — Replace (Intel's XeSS SDK 3.0.2
+    /// over the game's copies, what RTX Encore's XeSS and XeFG need) or Keep (the game's own files, for games whose launcher
+    /// checks its files). Applied at once while RTX Encore is installed.
+    /// </summary>
+    public static ComponentSettingSection RtxEncoreIntel(bool keep, bool keepByDefault, Func<bool, Task<ComponentOperationResult>> set)
+    {
+        var tip = T("Rte.IntelTip") + (keepByDefault ? " " + T("Rte.IntelKeepDefault") : "");
+        var row = new ComponentSettingRow(T("Rte.GameIntel"), tip, [T("Rte.IntelReplace"), T("Rte.IntelKeep")], keep ? 1 : 0)
+        {
+            // Code review R7: the files move in a journaled operation; it runs without holding the UI thread.
+            ApplyAsync = async index =>
+            {
+                var result = await set(index == 1);
+                return (result.Success, UiLocalizationService.Present(result.Message));
+            }
+        };
+        return new ComponentSettingSection(T("Rte.IntelSection"), [row]);
     }
 
     /// <summary>The game's API as upstream names it in the warning (its primary API, else the first known one).</summary>
@@ -156,7 +251,11 @@ public static class FgSettingsBuilder
             Row(Dlssg2030Ini.Preset, "Preset", T("Dsg.PresetTip"), [T("Dsg.PresetA"), T("Dsg.PresetB"), "C: FG Lite"]),
             Row(Dlssg2030Ini.SpeedTier, T("Dsg.Speed"), T("Dsg.SpeedTip"),
                 [T("Dsg.SpeedExact"), T("Dsg.SpeedExactOptimised"), T("Dsg.SpeedFast"), T("Dsg.SpeedFastest")]),
-            Row(Dlssg2030Ini.SuperResolution, "Super Resolution", T("Dsg.SrTip"), [T("Dsg.SrOff"), "M-INT8", "L-INT8", "M-FP16", "L-FP16"]),
+            Row(Dlssg2030Ini.SuperResolution, "Super Resolution", T("Dsg.SrTip"),
+                [T("Dsg.SrOff"), T("Dsg.SrAutoPerformance"), T("Dsg.SrAutoPrecision"), "M-PERF", "L-PERF", "M-INT8", "L-INT8", "M-FP16", "L-FP16"]),
+            // #362 (upstream 2.9.6.5 / 2.9.5): Ray Reconstruction (0.4.3) and Log detail (0.4.2).
+            Row(Dlssg2030Ini.RayReconstruction, T("Dsg.Rr"), T("Dsg.RrTip"), [T("Dsg.SrOff"), T("Dsg.RrPerformance"), T("Dsg.RrMixed")]),
+            Row(Dlssg2030Ini.LogDetail, T("Dsg.LogDetail"), T("Dsg.LogDetailTip"), [T("Dsg.LogErrorsOnly"), T("Dsg.LogDetails")]),
         };
         var lines2 = available ? Array.Empty<ComponentDialogLine>() : [ComponentDialogLine.Warning(UiLocalizationService.Present(Dlssg2030Ini.NotInstalledMessage))];
         var files = binaryDirectory is null
@@ -171,8 +270,9 @@ public static class FgSettingsBuilder
     /// sections, written straight into <c>rtx-encore.jsonc</c> beside RTX Encore (comments kept; created when missing).
     /// Greyed out until RTX Encore is installed. Smooth Motion is left out on Linux (it needs the Windows driver).
     /// </summary>
-    /// <param name="set">Writes one value (section, key, value), journaled on RTX Encore's record (w14 final review M5).</param>
-    public static IReadOnlyList<ComponentSettingSection> RtxEncore(string? configPath, Func<string, string, string, ComponentOperationResult> set)
+    /// <param name="set">Writes one value (section, key, value), journaled on RTX Encore's record (w14 final review M5). Sol r3
+    /// S15: asynchronous, so a row waiting behind another RTX Encore change stays greyed out without freezing the window.</param>
+    public static IReadOnlyList<ComponentSettingSection> RtxEncore(string? configPath, Func<string, string, string, Task<ComponentOperationResult>> set)
     {
         var available = configPath is not null;
         var text = available ? RtxEncoreConfig.Read(configPath!) : null;
@@ -184,13 +284,13 @@ public static class FgSettingsBuilder
             string? tip = null, string? greyed = null)
         {
             var current = RtxEncoreSettings.ValueOf(text, setting);
-            (bool, string) Write(int value) => Saved(() => set(setting.Section, setting.Key,
+            Task<(bool, string)> Write(int value) => SavedAsync(() => set(setting.Section, setting.Key,
                 setting.IsNumber ? value.ToString(System.Globalization.CultureInfo.InvariantCulture) : setting.Values[value]), label);
             var row = setting.IsNumber
                 ? new ComponentSettingRow(label, tip, int.TryParse(current, out var number) ? number : int.Parse(setting.Default, System.Globalization.CultureInfo.InvariantCulture), setting.Min, setting.Max)
-                    { Available = available, EnabledWhen = when, Apply = Write, DisabledReason = greyed, UnavailableReason = T("Enc.NotInstalled") }
+                    { Available = available, EnabledWhen = when, ApplyAsync = Write, DisabledReason = greyed, UnavailableReason = T("Enc.NotInstalled") }
                 : new ComponentSettingRow(label, tip, options ?? (setting.IsBool ? onOff : setting.Values), setting.IndexOf(current))
-                    { Available = available, EnabledWhen = when, Apply = Write, DisabledReason = greyed, UnavailableReason = T("Enc.NotInstalled") };
+                    { Available = available, EnabledWhen = when, ApplyAsync = Write, DisabledReason = greyed, UnavailableReason = T("Enc.NotInstalled") };
             rows[setting] = row;
             return row;
         }
@@ -256,11 +356,32 @@ public static class FgSettingsBuilder
             Row(RtxEncoreSettings.FgInMenus, T("Enc.FgInMenus"), tip: T("Enc.TipFgInMenus")),
             Row(RtxEncoreSettings.Hair, T("Enc.Hair"), tip: T("Enc.TipHair")),
         };
+        // #363 (upstream 2.9.6.x): Games without DLSS. Upscaling is one choice: None turns it off, an engine turns it on with it.
+        var engines = RtxEncoreSettings.NoDlssEngine.Values;
+        var upscalingOn = RtxEncoreSettings.ValueOf(text, RtxEncoreSettings.NoDlssUpscaling).Equals("true", StringComparison.OrdinalIgnoreCase);
+        var noDlssUpscaling = new ComponentSettingRow(T("Enc.NoDlssUpscaling"), T("Enc.TipNoDlssUpscaling"), [T("Enc.NoDlssNone"), "DLSS", "XeSS", "NIS", "FSR 1"],
+            upscalingOn ? RtxEncoreSettings.NoDlssEngine.IndexOf(RtxEncoreSettings.ValueOf(text, RtxEncoreSettings.NoDlssEngine)) + 1 : 0)
+        {
+            Available = available, UnavailableReason = T("Enc.NotInstalled"),
+            ApplyAsync = choice => SavedAsync(async () =>
+            {
+                var on = await set(RtxEncoreSettings.NoDlssUpscaling.Section, RtxEncoreSettings.NoDlssUpscaling.Key, choice > 0 ? "true" : "false");
+                return !on.Success || choice == 0 ? on : await set(RtxEncoreSettings.NoDlssEngine.Section, RtxEncoreSettings.NoDlssEngine.Key, engines[choice - 1]);
+            }, T("Enc.NoDlssUpscaling")),
+        };
+        var noDlss = new[]
+        {
+            noDlssUpscaling,
+            Row(RtxEncoreSettings.NoDlssOutput, T("Enc.NoDlssOutput"), [T("Enc.NoDlssOutputGame"), T("Enc.NoDlssOutputScreen")], tip: T("Enc.TipNoDlssOutput")),
+            Row(RtxEncoreSettings.MotionEstimation, T("Enc.MotionEstimation"), [T("Enc.MotionGame"), "RTX Encore", T("Enc.MotionShader"), T("Enc.MotionOfQuality"), T("Enc.MotionOfFast")], tip: T("Enc.TipMotionEstimation")),
+            Row(RtxEncoreSettings.NoGameFrameGeneration, T("Enc.NoDlssFg"), tip: T("Enc.TipNoDlssFg")),
+        };
         return
         [
             // #297: two per row, as upstream's RTX Encore ⚙ (AddCompactGrid).
             new ComponentSettingSection(T("Win.FrameGeneration"), frameGeneration, Compact: true),
             new ComponentSettingSection(T("Enc.SectionXefg"), xefg, Compact: true),
+            new ComponentSettingSection(T("Enc.SectionNoDlss"), noDlss, Compact: true), // #363: after XeFG, as upstream
             new ComponentSettingSection(T("Enc.SectionQuality"), quality, Compact: true),
             new ComponentSettingSection(T("Enc.SectionHud"), hud, Compact: true),
             new ComponentSettingSection(T("Enc.SectionUpscaling"), upscaling, Compact: true),
@@ -269,12 +390,24 @@ public static class FgSettingsBuilder
         ];
     }
 
+    /// <summary>#363 (upstream RtxEncoreNoDlssStatusText): the Games without DLSS line.</summary>
+    internal static string NoDlssText(bool installed, RtxEncoreDeploymentService.NoDlssStatus? status)
+    {
+        if (!installed || status is null) return T("Enc.NoDlssBeforeInstall");
+        string Part(string what, bool listed, bool present)
+            => present ? TF("Enc.NoDlssInstalledBy", what)
+            : listed ? TF("Enc.NoDlssPart", what, T("Enc.NoDlssUserRemoved"))
+            : TF("Enc.NoDlssNotAdded", what);
+        return T("Enc.NoDlssHere") + " " + Part(T("Enc.NoDlssUpscalingFile"), status.UpscalingListed, status.UpscalingPresent)
+            + " " + Part(T("Enc.NoDlssFgFiles"), status.FrameGenListed, status.FrameGenPresent);
+    }
+
     /// <summary>
     /// #280: the RTX Encore ⚙'s notes: what the settings are, why they are greyed out, a warning while the game runs
     /// (w14/extras-fg-2, upstream's order: after the file notes), the XeSS files, the recommended name.
     /// </summary>
     public static IReadOnlyList<ComponentDialogLine> RtxEncoreLines(bool installed, bool configExists, RtxEncoreXessStatus? xess, string? recommendedName,
-        bool gameRunning)
+        bool gameRunning, RtxEncoreDeploymentService.NoDlssStatus? noDlss = null, bool reShadeIsDxgi = false)
     {
         var lines = new List<ComponentDialogLine>();
         if (recommendedName is not null) lines.Add(ComponentDialogLine.Plain(TF("Enc.Recommended", recommendedName)));
@@ -284,6 +417,11 @@ public static class FgSettingsBuilder
         if (gameRunning) lines.Add(ComponentDialogLine.Warning(T("Enc.GameRunning")));
         if (xess is { Installed: true }) lines.Add(ComponentDialogLine.Plain(TF("Enc.XessInstalled", xess.ReplacedGameCopies)));
         else if (xess is { Installed: false }) lines.Add(ComponentDialogLine.Warning(T("Enc.XessMissing")));
+        // #363: Games without DLSS — which NVIDIA files RHI put in for RTX Encore; the DLSS-FG + ReShade dxgi.dll warning always
+        // shown here while they are in (RTX Encore #133), and the section's note.
+        lines.Add(ComponentDialogLine.Plain(NoDlssText(installed, noDlss)));
+        if (noDlss is { FrameGenPresent: true } && reShadeIsDxgi) lines.Add(ComponentDialogLine.Warning(T("Enc.DlssFgReShadeWarning")));
+        lines.Add(ComponentDialogLine.Plain(T("Enc.NoDlssNote")));
         return lines;
     }
 }

@@ -149,6 +149,12 @@
         <TextBlock Text="{l:T Gs.GroupOverlay}" Classes="cogHeading"/>
       </StackPanel>
     </Border>
+    <!-- #365 (upstream 2.9.6.6): Controller › Gyro4All, filled in code (GameSettingsView.AddGyro4All). -->
+    <Border Classes="cogCard" x:Name="GsControllerCard">
+      <StackPanel x:Name="GsController" Spacing="12">
+        <TextBlock Text="{l:T Gs.GroupController}" Classes="cogHeading"/>
+      </StackPanel>
+    </Border>
 
     <Border Classes="cogCard">
       <StackPanel x:Name="GsReset" Spacing="12">

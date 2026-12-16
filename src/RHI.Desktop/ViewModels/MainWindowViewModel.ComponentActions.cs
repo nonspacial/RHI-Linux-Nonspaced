@@ -52,6 +52,8 @@ public partial class MainWindowViewModel
             ManagedComponentKind.UltimateAsiLoader => _managedComponents.InstallUltimateAsiLoaderAsync(game,
                 asiLoaderName ?? _managedComponents.GetUltimateAsiLoaderRecommendedProxy(game), token),
             ManagedComponentKind.Hsf => _managedComponents.InstallHsfAsync(game, launchpadOn: true, token),
+            // #365: Gyro4All under its default name (its ⚙ and rhi-cli pick another through InstallGyro4AllAsync).
+            ManagedComponentKind.Gyro4All => _managedComponents.InstallGyro4AllAsync(game, Gyro4AllDeploymentService.DefaultName, token),
             ManagedComponentKind.Dlss5Feeder => _managedComponents.InstallDlss5FeederAsync(game, feederConsumer, feederPackagePath,
                                                                                             ReShadeProfile.ReShadeD3DCompiler47Path, token),
             ManagedComponentKind.OptiScaler => _managedComponents.InstallOptiScalerAsync(game, optiScalerVariant, token),

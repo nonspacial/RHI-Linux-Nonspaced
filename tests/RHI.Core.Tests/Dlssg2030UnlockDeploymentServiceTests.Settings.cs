@@ -16,7 +16,7 @@ public sealed partial class Dlssg2030UnlockDeploymentServiceTests
     {
         var lines = IniLines.Read(Fixture("dlssg_sm86-0.4.2.ini"));
 
-        Assert.Equal([0, 0, 2, 0, 1, 0], Dlssg2030Ini.All.Select(setting => Dlssg2030Ini.IndexOf(setting, lines)));
+        Assert.Equal([0, 0, 2, 0, 1, 0, 0, 0], Dlssg2030Ini.All.Select(setting => Dlssg2030Ini.IndexOf(setting, lines)));
         Assert.Equal(Dlssg2030Ini.All.Select(setting => setting.DefaultIndex), Dlssg2030Ini.All.Select(setting => Dlssg2030Ini.IndexOf(setting, [])));
         Assert.Equal(("DLSSG", "Optimized", "1"), (Dlssg2030Ini.SpeedTier.Section, Dlssg2030Ini.SpeedTier.Key, Dlssg2030Ini.SpeedTier.Default));
         // An invalid value shows the default, never a value the mod would treat as "off".
@@ -48,16 +48,22 @@ public sealed partial class Dlssg2030UnlockDeploymentServiceTests
 
         Assert.Null(service.SetIniSetting(fixture.Game, Dlssg2030Ini.Preset, 2));
         Assert.Null(service.SetIniSetting(fixture.Game, Dlssg2030Ini.SuperResolution, 1));
+        // #362 (upstream 2.9.6.5 / 2.9.5): 0.4.3's Ray Reconstruction and the Log detail are kept on update too.
+        Assert.Null(service.SetIniSetting(fixture.Game, Dlssg2030Ini.RayReconstruction, 2));
+        Assert.Null(service.SetIniSetting(fixture.Game, Dlssg2030Ini.LogDetail, 1));
         var record = records.Find(fixture.Game, ManagedComponentKind.Dlssg2030Unlock)!;
         Assert.Equal(RHI.Core.Deployment.FileHash.Sha256Hex(ini), record.Files.Single(file => file.Path == ini).Sha256);
 
         handler.Tag = NewerTag;
-        handler.Ini = UpstreamIni().Replace("Level=1", "Level=2", StringComparison.Ordinal);
+        // The new release's own change to a line the ⚙ doesn't set comes through.
+        handler.Ini = UpstreamIni() + "\n[Runtime]\nMode=Stock\n";
         var update = await service.UpdateAsync(fixture.Game);
 
         Assert.True(update.Success, update.Message);
         var lines = IniLines.Read(ini);
-        Assert.Equal(("C", "M-INT8", "2"), (IniLines.Get(lines, "DLSSG", "Preset"), IniLines.Get(lines, "SuperResolution", "Mode"), IniLines.Get(lines, "Logging", "Level")));
+        Assert.Equal(("C", "Auto-PERF", "Mixed", "2"), (IniLines.Get(lines, "DLSSG", "Preset"), IniLines.Get(lines, "SuperResolution", "Mode"),
+            IniLines.Get(lines, "RayReconstruction", "Mode"), IniLines.Get(lines, "Logging", "Level")));
+        Assert.Equal("Stock", IniLines.Get(lines, "Runtime", "Mode"));
         Assert.True((await service.RemoveAsync(fixture.Game)).Success);
         Assert.False(File.Exists(ini));
     }
@@ -85,7 +91,16 @@ public sealed partial class Dlssg2030UnlockDeploymentServiceTests
         foreach (var row in rows) { row.Changed = line => shown = line; row.Refresh(); }
         var (engine, maxFrames) = (rows[1], rows[2]);
 
-        Assert.Equal(6, rows.Count);
+        Assert.Equal(8, rows.Count);
+        // #362 (0.4.3 / 0.4.2): the new Super Resolution modes, then Ray Reconstruction and Log detail.
+        Assert.Equal([UiLocalizationService.Text("Dsg.SrOff"), UiLocalizationService.Text("Dsg.SrAutoPerformance"), UiLocalizationService.Text("Dsg.SrAutoPrecision"),
+            "M-PERF", "L-PERF", "M-INT8", "L-INT8", "M-FP16", "L-FP16"], rows[5].Options);
+        Assert.Equal((UiLocalizationService.Text("Dsg.Rr"), 3), (rows[6].Label, rows[6].Options.Count));
+        Assert.Equal((UiLocalizationService.Text("Dsg.LogDetail"), 2), (rows[7].Label, rows[7].Options.Count));
+        rows[6].SelectedIndex = 1;
+        Assert.Equal("Performance", IniLines.Get(lines, "RayReconstruction", "Mode"));
+        rows[7].SelectedIndex = 1;
+        Assert.Equal("2", IniLines.Get(lines, "Logging", "Level"));
         Assert.All(rows, row => Assert.True(row.IsEnabled));
         Assert.Equal(["2X", "3X", UiLocalizationService.Text("Dsg.FourXDefault"), "5X", "6X", UiLocalizationService.Text("Dsg.GameDecides")], maxFrames.Options);
         Assert.Equal(["/game/bin/dlssg_sm86.ini", "/game/bin/dlssg_sm86/logs/dlssg_sm86.log"], content.Files.Select(file => file.Path));

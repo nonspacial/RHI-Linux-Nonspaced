@@ -104,11 +104,14 @@ public sealed partial class ProxyComponentDialogViewModel : ObservableObject, ID
                 IsInstalled = record is not null;
                 InstalledText = record is null ? null : TF("Win.InstalledChangeProxyRemoveReinstallRHI", record.Version ?? "?",
                     record.Metadata.GetValueOrDefault("DLSSEnabler.ProxyName") ?? preferences.ProxyName);
+                // #362 (upstream 2.9.5): its frame generation settings in dlss-enabler.ini, set before the game starts.
+                var content = FgSettingsBuilder.DlssEnabler(shell.DlssEnablerSettingsText(), record?.BinaryDirectory, shell.SetDlssEnablerSetting, ShowMessage);
+                (Sections, Lines, FileButtons) = (content.Sections, content.Lines, content.Files);
                 CheckLabel = T("Ui.DlssEnablerStandaloneCheck");
                 UpdateLabel = T("Ui.DlssEnablerStandaloneUpdate");
                 FooterNote = T("Ui.DlssEnablerStandaloneCompatibilityNote");
                 FooterIsWarning = true;
-                (Width, Height, MinWidth, MinHeight) = (660, 470, 540, 380);
+                (Width, Height, MinWidth, MinHeight) = (720, 720, 560, 420);
                 break;
             }
             case ProxyComponentDialogKind.MfgUnlock: // w14/extras-fg (#279): settings only, no proxy name
@@ -123,7 +126,7 @@ public sealed partial class ProxyComponentDialogViewModel : ObservableObject, ID
                 ShowsCheck = false;
                 var content = FgSettingsBuilder.MfgUnlock(shell.SelectedGame!, record?.BinaryDirectory ?? shell.SelectedGame?.BinaryDirectory,
                     record is null ? [] : shell.ManagedForFgSettings.MfgUnlockXessState(record.BinaryDirectory), record is not null, ShowMessage,
-                    shell.SetMfgUnlockMethod, shell.SetMfgUnlockDlssSr); // w14 final review M5: journaled writes
+                    shell.SetMfgUnlockMethod, shell.SetMfgUnlockDlssSr, shell.SetMfgUnlockAddFrameGeneration); // w14 final review M5: journaled writes; #362
                 (Sections, Lines, FileButtons) = (content.Sections, content.Lines, content.Files);
                 CheckLabel = "";
                 UpdateLabel = "";
@@ -152,10 +155,13 @@ public sealed partial class ProxyComponentDialogViewModel : ObservableObject, ID
                 InstalledText = record is null ? null : TF("Win.RtxEncoreInstalled", record.Version ?? "?", chosen);
                 // #280: RTX Encore's settings in rtx-encore.jsonc, its XeSS files and the manifest's recommended name.
                 var configPath = shell.RtxEncoreConfigPath();
-                Sections = FgSettingsBuilder.RtxEncore(configPath, shell.SetRtxEncoreSetting); // w14 final review M5: journaled writes
+                var (keepIntel, keepIntelByDefault) = shell.RtxEncoreKeepsGameIntel();
+                Sections = [.. FgSettingsBuilder.RtxEncore(configPath, shell.SetRtxEncoreSettingAsync), // w14 final review M5: journaled writes
+                    FgSettingsBuilder.RtxEncoreIntel(keepIntel, keepIntelByDefault, shell.SetRtxEncoreKeepGameIntelAsync)]; // #363
                 Lines = FgSettingsBuilder.RtxEncoreLines(record is not null, configPath is not null && File.Exists(configPath),
                     shell.RtxEncoreXessStatus(), shell.SelectedGame is { } encoreGame ? RtxEncoreDeploymentService.RecommendedName(encoreGame) : null,
-                    shell.SelectedGameRunning()); // w14/extras-fg-2 (#280)
+                    shell.SelectedGameRunning(), // w14/extras-fg-2 (#280)
+                    shell.RtxEncoreNoDlssStatus(), shell.RtxEncoreReShadeIsDxgi()); // #363
                 FileButtons = configPath is null ? [] : [new ComponentFileButton(TF("Fg.OpenFile", RtxEncoreConfig.FileName), configPath, ShowMessage)];
                 CheckLabel = T("Ui.RtxEncoreCheck");
                 UpdateLabel = T("Vm.Update");
@@ -180,7 +186,9 @@ public sealed partial class ProxyComponentDialogViewModel : ObservableObject, ID
                 CompatibilityText = T("Ui.Rtx40MfgCompatibility");
                 IsInstalled = record is not null;
                 InstalledText = record is null ? null : TF("Ui.UmfgInstalledAs", record.Version ?? "?", status?.InstalledAs ?? preferences.ProxyName);
-                Lines = UniversalMfgLines(status, IsInstalled);
+                var rtxHair = shell.GetUniversalMfgRtxHair();
+                Lines = [.. UniversalMfgLines(status, IsInstalled), .. UniversalMfgRtxHairLines(rtxHair, IsInstalled)]; // #362
+                if (rtxHair is not null) Sections = [UniversalMfgRtxHairSection(rtxHair, shell.SetUniversalMfgRtxHair)];
                 CheckLabel = T("Ui.Rtx40MfgCheck");
                 UpdateLabel = T("Ui.Rtx40MfgUpdate");
                 FooterNote = T("Ui.Rtx40MfgCompatibilityNote");
@@ -247,15 +255,59 @@ public sealed partial class ProxyComponentDialogViewModel : ObservableObject, ID
         foreach (var button in FileButtons) button.Refresh();
     }
 
+    /// <summary>
+    /// #362 (upstream 2.9.6.x AddUmfgRtxHairSection, the mod's docs/compatibility.md "Path traced hair"): what RTX Hair is,
+    /// and whether Microsoft's DirectX Shader Compiler files are beside the game, by the card and the game's API.
+    /// </summary>
+    internal static IReadOnlyList<ComponentDialogLine> UniversalMfgRtxHairLines(Rtx40MfgStandaloneDeploymentService.RtxHairStatus? status, bool installed)
+    {
+        var lines = new List<ComponentDialogLine> { ComponentDialogLine.Heading(T("Umfg.RtxHair")), ComponentDialogLine.Plain(T("Umfg.RtxHairIntro")) };
+        if (!installed || status is null) return lines;
+        var dxc = Rtx40MfgStandaloneDeploymentService.DxcFiles;
+        if (status.Card == RtxGeneration.Rtx50) lines.Add(ComponentDialogLine.Plain(TF("Umfg.RtxHairRtx50", "RTX 50")));
+        else if (!status.Dx12) lines.Add(ComponentDialogLine.Plain(T("Umfg.RtxHairNotDx12")));
+        else if (status.Present.Count == dxc.Count)
+            lines.Add(ComponentDialogLine.Plain(status.Owned.Count == dxc.Count ? TF("Umfg.RtxHairInstalled", status.Version is { } v ? $" ({v})" : "")
+                : status.Owned.Count == 0 ? T("Umfg.RtxHairGamesOwn") : T("Umfg.RtxHairOneGamesOwn")));
+        else if (status.Card == RtxGeneration.Rtx20) lines.Add(ComponentDialogLine.Plain(T("Umfg.RtxHairRtx20")));
+        else lines.Add(ComponentDialogLine.Warning(TF("Umfg.RtxHairMissing", string.Join(", ", dxc.Except(status.Present, StringComparer.OrdinalIgnoreCase)))));
+        return lines;
+    }
+
+    /// <summary>#362: the RTX Hair On/Off choice (RTXMFG.RtxHair.ini [RtxHair] Universal=0 is Off).</summary>
+    internal static ComponentSettingSection UniversalMfgRtxHairSection(Rtx40MfgStandaloneDeploymentService.RtxHairStatus status, Func<bool, ComponentOperationResult> set)
+        => new(T("Umfg.RtxHair"),
+        [
+            new ComponentSettingRow(T("Umfg.RtxHair"), TF("Umfg.RtxHairTip", Rtx40MfgStandaloneDeploymentService.RtxHairIniName), [T("Ini.On"), T("Ini.Off")], status.On ? 0 : 1)
+            {
+                Available = true,
+                Apply = choice => set(choice == 0) is { Success: true }
+                    ? (true, T(choice == 0 ? "Umfg.RtxHairOnSaved" : "Umfg.RtxHairOffSaved"))
+                    : (false, TF("Umfg.RtxHairWriteFailed", Rtx40MfgStandaloneDeploymentService.RtxHairIniName)),
+            },
+        ]);
+
     /// <summary>#278: Universal MFG Unlocker's ⚙ sections, in upstream's order.</summary>
     internal static IReadOnlyList<ComponentDialogLine> UniversalMfgLines(UniversalMfgStatus? status, bool installed)
     {
         var lines = new List<ComponentDialogLine>();
+        // Code review R2 (upstream): stable OptiScaler (0.9) beside a proxy install isn't supported by the mod.
+        if (installed && status is { BesideStableOptiScaler: true }) lines.Add(ComponentDialogLine.Warning(T("Umfg.StableOptiScaler")));
         if (status is { AsPlugin: true })
         {
             lines.Add(ComponentDialogLine.Heading(T("Ui.UmfgPluginHeading")));
             lines.Add(ComponentDialogLine.Plain(installed ? T("Ui.UmfgPluginText") : T("Ui.UmfgPluginBeforeInstall")));
             lines.Add(ComponentDialogLine.Plain(T("Ui.UmfgPluginNote")));
+        }
+        // #362 (upstream 2.9.6.10 b2e1cc3c): HSF 0.12 unlocks the cards itself; in DirectX 12 games with HSF the mod only loads
+        // as version.dll. Linux: RHI places the mod beside the exe only (no HSF_streamline\mods route) and keeps the XeSS
+        // files with HSF, so upstream's "No RTXMFG-XeSS folder" note is left out.
+        if (status is { HsfInstalled: true })
+        {
+            lines.Add(ComponentDialogLine.Heading(T("Umfg.UsedWithHsf")));
+            lines.Add(ComponentDialogLine.Plain(T("Umfg.HsfInstalled")));
+            lines.Add(ComponentDialogLine.Plain(T("Umfg.HsfUnlocksItself")));
+            if (!status.Is32Bit) lines.Add(ComponentDialogLine.Plain(T("Umfg.HsfVersionDll")));
         }
         lines.Add(ComponentDialogLine.Heading(T("Ui.UmfgXessHeading")));
         lines.Add(ComponentDialogLine.Plain(T(status is { AsPlugin: true } ? "Ui.UmfgXessPlugin" : "Ui.UmfgXessStandalone")));

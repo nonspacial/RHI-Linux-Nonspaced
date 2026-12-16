@@ -44,6 +44,16 @@ public static class MfgUnlockIni
         IniLines.Write(PathIn(binaryDirectory), lines, [binaryDirectory]);
     }
 
+    /// <summary>#362 (MFG Unlock 1.10.0): <c>[DLSSG] AddFrameGeneration</c> — DLSS-G in games with DLSS Super Resolution only.</summary>
+    public static bool ReadAddFrameGeneration(string binaryDirectory) => IniLines.Get(Lines(binaryDirectory), "DLSSG", "AddFrameGeneration")?.Trim() == "1";
+
+    public static void WriteAddFrameGeneration(string binaryDirectory, bool on)
+    {
+        var lines = Lines(binaryDirectory);
+        IniLines.Set(lines, "DLSSG", "AddFrameGeneration", on ? "1" : "0");
+        IniLines.Write(PathIn(binaryDirectory), lines, [binaryDirectory]);
+    }
+
     public static void WriteDlssSr(string binaryDirectory, bool on)
     {
         var lines = Lines(binaryDirectory);

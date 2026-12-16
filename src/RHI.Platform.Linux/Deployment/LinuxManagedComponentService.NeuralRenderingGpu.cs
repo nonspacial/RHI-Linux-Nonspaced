@@ -28,6 +28,7 @@ public sealed partial class LinuxManagedComponentService
             var facts = value ?? (static () => NvidiaGpuFacts.None);
             _nvidiaGpu = facts;
             if (NrDlss is { } dlss) dlss.CardGeneration = () => facts().Generation;
+            if (_rtx40Mfg is not null) _rtx40Mfg.CardGeneration = () => facts().Generation; // #362: RTX Hair's files follow the card (RTX 30/40)
         }
     }
 

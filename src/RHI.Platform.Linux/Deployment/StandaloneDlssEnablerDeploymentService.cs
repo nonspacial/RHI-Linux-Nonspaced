@@ -62,6 +62,9 @@ public sealed class StandaloneDlssEnablerDeploymentService
         _cacheRoot = cacheRoot ?? Path.Combine(LinuxPaths.RhiCache, "dlss-enabler-standalone");
     }
 
+    /// <summary>#362: the journal its ⚙ writes to dlss-enabler.ini go through.</summary>
+    internal DeploymentJournal? Journal => _journal;
+
     public LinuxDeploymentRecord? GetRecord(DetectedGame game)
         => _records.Find(game, ManagedComponentKind.DlssEnablerStandalone);
 
@@ -137,6 +140,10 @@ public sealed class StandaloneDlssEnablerDeploymentService
         var selectedProxy = NormalizeProxyName(proxyName ?? GetPreferences(game).ProxyName);
         if (HookedDllNames.Canonical(selectedProxy, ProxyNames) is null)
             return ComponentOperationResult.Fail($"Proxy não suportado: {selectedProxy}.");
+        var movedOff = ReservedDllNames.IsReserved(game.Name, selectedProxy); // #364: Cyberpunk 2077 keeps CET's and RED4ext's names
+        if (movedOff && ReservedDllNames.Avoid(game.Name, selectedProxy, ProxyNames) is null)
+            return ComponentOperationResult.Fail(ReservedDllNames.NoFreeNameMessage);
+        if (movedOff) selectedProxy = ReservedDllNames.Avoid(game.Name, selectedProxy, ProxyNames)!;
         if (ExtraDllNames.HookedRefusal(_records, game, selectedProxy) is { } notHooked) return ComponentOperationResult.Fail(notHooked); // #284
 
         // The preference file is written last, after the download, the Wine override and the
@@ -233,7 +240,8 @@ public sealed class StandaloneDlssEnablerDeploymentService
         // The record carries the operation id: it is the commit point. Nothing after it rolls back.
         await scope.CommitAsync().ConfigureAwait(false);
         return ComponentOperationResult.Ok(
-            $"DLSS Enabler Standalone {release.Version} instalado como {selectedProxy}. O deploy é independente do OptiScaler; a compatibilidade sob Wine/Proton deve ser confirmada no jogo.",
+            $"DLSS Enabler Standalone {release.Version} instalado como {selectedProxy}. O deploy é independente do OptiScaler; a compatibilidade sob Wine/Proton deve ser confirmada no jogo."
+            + (movedOff ? ReservedDllNames.MovedOffPrefix + selectedProxy : ""),
             targetPath);
     }
 

@@ -159,6 +159,10 @@ public sealed class UpstreamGameLibraryPolicyService(
             game.ManifestGameNoteUrlLabel = gameNote.UrlLabel;
         }
 
+        // #364: a title policy, as the install warnings (upstream matches the card's own name).
+        game.OnAntiCheatList = IsTitleMatch(game.Name, canonical) && policy.AntiCheatGames.Contains(canonical);
+        game.RtxEncoreKeepsGameIntelByManifest = policy.EncoreKeepGameIntelFiles.Contains(canonical); // #363
+
         if (TryGet(policy.RtxEncoreDllNames, canonical, out var rtxEncoreName)) // w14/extras-fg (#280)
             game.RtxEncoreRecommendedDllName = rtxEncoreName;
 

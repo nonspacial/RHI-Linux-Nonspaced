@@ -103,11 +103,16 @@ public sealed partial class LinuxManagedComponentService
     public ComponentOperationResult SetRenoDxCompatibilitySetting(DetectedGame game, string key, string value)
         => PatchTargetGuard(game) ?? _renodx.SetCompatibilitySetting(game, key, value);
 
+    // #364: never a name kept free for another mod in this game (Cyberpunk 2077: CET's version.dll, RED4ext's winmm.dll).
     public IReadOnlyList<string> GetUltimateAsiLoaderProxyNames(DetectedGame game)
-        => UltimateAsiLoaderDeploymentService.SupportedNamesFor(game);
+        => ReservedDllNames.Allowed(game.Name, UltimateAsiLoaderDeploymentService.SupportedNamesFor(game)).ToArray();
 
+    /// <summary>The name a mod's own loader sits under (#364: Install takes it over), else the recommended free name.</summary>
     public string GetUltimateAsiLoaderRecommendedProxy(DetectedGame game)
-        => UltimateAsiLoaderDeploymentService.RecommendedDefaultFor(game);
+        => FindBundledUltimateAsiLoader(game) ?? UltimateAsiLoaderDeploymentService.RecommendedDefaultFor(game);
+
+    /// <summary>#364: the name of an Ultimate ASI Loader a mod brought that RHI does not manage yet, or null.</summary>
+    public string? FindBundledUltimateAsiLoader(DetectedGame game) => _ultimateAsiLoader.FindBundledLoader(game);
 
     public Task<UalUpdateStatus> CheckUltimateAsiLoaderUpdateAsync(
         DetectedGame game,

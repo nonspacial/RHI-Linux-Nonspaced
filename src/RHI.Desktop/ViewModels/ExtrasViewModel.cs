@@ -33,6 +33,8 @@ public sealed partial class ExtrasViewModel : PanelViewModel
 
     public bool HasSelectedGame => SelectedGame is not null;
 
+    /// <summary>#364: the grouped frame generation extras, hidden components and Detailed / Compact (set by the shell).</summary>
+    public ExtrasListPresenter List { get; internal set; } = null!;
     // #369: the Setup card shows the selected method's version box only (upstream's Setup card), the Add-ons & Options card
     // its own options; the retired DX11 Bridge's box only while it is the installed method.
     public bool NrShowsFeeder => Shell.NrPanel?.ShowsFeeder ?? false;
@@ -218,6 +220,7 @@ public sealed partial class ExtrasViewModel : PanelViewModel
         null => T("Vm.NoGameSelected"),
         { Runner: "Native Linux" } => T("Vm.UnsupportedNativeLinuxTargets"),
         _ when UalInstalled => TF("Vm.InstalledAs", UalInstalledVersion, UalInstalledProxy),
+        _ when Facts?.UalBundledName is { } bundled => TF("Ual.BundledStatus", bundled), // #364
         _ when UalProxyNames.Count == 0 => T("Vm.RequiresDetectedX86X64WindowsExecutable"),
         _ => T("Vm.Ready")
     };
@@ -240,7 +243,11 @@ public sealed partial class ExtrasViewModel : PanelViewModel
         get
         {
             if (SelectedGame is null) return T("Vm.SelectWindowsGame");
-            if (UalInstalled) return TF("Vm.RHIManagesRemoveFirstChooseAnother", UalInstalledProxy);
+            if (UalInstalled) return UltimateAsiLoaderDeploymentService.IsAdoptedFromMod(Facts?.UalRecord)
+                ? TF("Ual.AdoptedHint", UalInstalledProxy) // #364: Remove puts the mod's copy back
+                : TF("Vm.RHIManagesRemoveFirstChooseAnother", UalInstalledProxy);
+            if (Facts?.UalBundledName is { } bundled && string.Equals(bundled, SelectedUalProxyName, StringComparison.OrdinalIgnoreCase))
+                return TF("Ual.BundledHint", bundled);
             if (string.IsNullOrWhiteSpace(SelectedUalProxyName)) return T("Vm.ChooseProxyDLLNameASILoader");
             var notes = new List<string>();
             if (UltimateAsiLoaderDeploymentService.RecommendedNames.Contains(SelectedUalProxyName, StringComparer.OrdinalIgnoreCase))

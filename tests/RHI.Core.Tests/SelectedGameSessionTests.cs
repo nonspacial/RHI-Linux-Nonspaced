@@ -195,6 +195,7 @@ public sealed class SelectedGameSessionTests
             nameof(DetectedGame.ManifestGameNoteUrl), nameof(DetectedGame.ManifestGameNoteUrlLabel), nameof(DetectedGame.ManifestInstallWarnings),
             nameof(DetectedGame.EngineIniFileOverride),
             nameof(DetectedGame.RtxEncoreRecommendedDllName), // w14/extras-fg (#280): manifest policy
+            nameof(DetectedGame.OnAntiCheatList), nameof(DetectedGame.RtxEncoreKeepsGameIntelByManifest), // w15/extras-fg (#364, #363): manifest policy
             // w3/sync rows
             nameof(DetectedGame.DlssPathOverride), nameof(DetectedGame.StreamlinePathOverride),
             // w3/journal rows

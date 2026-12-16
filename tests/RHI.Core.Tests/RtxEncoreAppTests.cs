@@ -63,7 +63,6 @@ public sealed class RtxEncoreAppTests
     [Theory]
     [InlineData(GraphicsApi.DirectX9, true)]
     [InlineData(GraphicsApi.OpenGL, true)]
-    [InlineData(GraphicsApi.DirectX12, false)]
     public async Task WhereItCannotApply_TheRowIsHidden(GraphicsApi api, bool dlss)
     {
         using var fx = await ViewModelFixture.StartAsync([]);
@@ -73,9 +72,10 @@ public sealed class RtxEncoreAppTests
         Assert.False(ComponentRowViewModel.IsShown(row));
     }
 
-    // Review nit 6: the row uses the install's own-DLSS rule, so it never offers an install that then says "no DLSS".
+    // Review nit 6: the row uses the install's own-DLSS rule (an OptiScaler/ folder's copy is not the game's DLSS); #363: such a
+    // game is no longer hidden, and the row says the install adds NVIDIA's DLSS files for it.
     [Fact]
-    public async Task DlssOnlyInRhisOptiScalerFolder_HidesTheRow_LikeTheInstallRefusesIt()
+    public async Task DlssOnlyInRhisOptiScalerFolder_ShowsTheRow_SayingNvidiasFilesComeWithIt()
     {
         using var fx = await ViewModelFixture.StartAsync([]);
         var game = EligibleGame(fx, "OptiScaler DLSS only", dlss: false);
@@ -85,10 +85,9 @@ public sealed class RtxEncoreAppTests
         var row = Row(components, ManagedComponentKind.RtxEncore);
 
         Assert.Equal(ComponentAvailability.Installed, Row(components, ManagedComponentKind.Dlss).Availability); // the DLSS row still sees it
-        Assert.Equal(ComponentAvailability.Unsupported, row.Availability);
-        Assert.Equal(RtxEncoreDeploymentService.NeedsDlssMessage, row.Note);
-        Assert.False(ComponentRowViewModel.IsShown(row));
-        Assert.Equal(RtxEncoreDeploymentService.NeedsDlssMessage, (await fx.Managed.RtxEncore!.InstallAsync(game)).Message);
+        Assert.NotEqual(ComponentAvailability.Unsupported, row.Availability);
+        Assert.True(ComponentRowViewModel.IsShown(row));
+        Assert.EndsWith(RtxEncoreDeploymentService.NoDlssRowNote, row.Note, StringComparison.Ordinal);
     }
 
     // Review nit 6: the row says why when the executable folder is unknown (not "start the game for its prefix").

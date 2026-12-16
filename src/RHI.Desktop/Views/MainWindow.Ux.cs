@@ -254,6 +254,12 @@ public sealed partial class MainWindow
     private async Task HandleDroppedFileAsync(string path)
     {
         var kind = LinuxDroppedFileClassifier.Classify(path);
+        // #361 (upstream 2.9.6.2 DragDropHandler.Hsf): an HSF build's zip installs into the selected game like a release.
+        if (path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && RHI.Platform.Linux.Deployment.HsfDeploymentService.IsHsfBuild(path))
+        {
+            await PromptInstallHsfTestBuildAsync(path);
+            return;
+        }
         if (DroppedRenoDxPresenter.OffersDroppedArchive(kind))
         {
             // #216: the add-on inside is offered (upstream ProcessDroppedArchive); a Luma .zip too — one dialog for every
@@ -312,6 +318,18 @@ public sealed partial class MainWindow
                 await PromptInstallDroppedArchiveAsync(candidate.Path, _addonWatcher.CurrentPath);
                 break;
         }
+    }
+
+    private async Task PromptInstallHsfTestBuildAsync(string path)
+    {
+        if (DataContext is not MainWindowViewModel vm) return;
+        if (vm.SelectedGame is not { } game)
+        {
+            vm.StatusText = T("Hsf.TestBuildNoGame");
+            return;
+        }
+        if (!await ShowConfirmationAsync(T("Hsf.TestBuildTitle"), TF("Hsf.TestBuildBody", Path.GetFileName(path), game.Name), T("Vm.Install"))) return;
+        if (vm.Parity?.Hsf is { } hsf) await hsf.InstallTestBuildAsync(vm, path);
     }
 
     private async Task PromptInstallLumaAddonAsync(string path, string title)

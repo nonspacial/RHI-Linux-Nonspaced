@@ -33,6 +33,10 @@ public sealed record DllNameChoices
     [JsonPropertyName("rtxEncoreNeuralRendering")]
     public bool? RtxEncoreNeuralRendering { get; set; }
 
+    /// <summary>#363: RTX Encore's "Game's Intel files": true = keep the game's own, false = replace them; null = the default.</summary>
+    [JsonPropertyName("rtxEncoreKeepGameIntel")]
+    public bool? RtxEncoreKeepGameIntel { get; set; }
+
     /// <summary>#283: "Load ReShade as ASI" (ReShade's ⚙); null = off. Wins over the ReShade name while on.</summary>
     [JsonPropertyName("reshadeAsi")]
     public bool? ReShadeAsi { get; set; }
@@ -179,6 +183,16 @@ public sealed class DllNamePreferenceStore : IGameStateStore
 
     public void SetRtxEncoreNeuralRendering(DetectedGame game, bool enabled)
         => Update(game, choices => choices.RtxEncoreNeuralRendering = enabled ? true : null);
+
+    /// <summary>#363: the game's "Game's Intel files" choice for RTX Encore, or null (the default).</summary>
+    public bool? GetRtxEncoreKeepGameIntel(DetectedGame game)
+    {
+        lock (_gate)
+            return GameRecordIdentity.TryGet(LoadUnsafe(), game, out var choices) ? choices?.RtxEncoreKeepGameIntel : null;
+    }
+
+    public void SetRtxEncoreKeepGameIntel(DetectedGame game, bool? keep)
+        => Update(game, choices => choices.RtxEncoreKeepGameIntel = keep);
 
     /// <summary>Throws <see cref="JsonStoreUnavailableException"/> when the file cannot be saved (read before a deployment).</summary>
     public void EnsureWritable()

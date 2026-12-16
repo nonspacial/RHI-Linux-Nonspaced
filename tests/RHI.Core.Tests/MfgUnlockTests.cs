@@ -30,6 +30,9 @@ public sealed class MfgUnlockTests : IDisposable
     private static Func<bool, ComponentOperationResult> WriteDlssSr(string bin)
         => on => { MfgUnlockIni.WriteDlssSr(bin, on); return ComponentOperationResult.Ok(""); };
 
+    private static Func<bool, ComponentOperationResult> WriteAddFg(string bin)
+        => on => { MfgUnlockIni.WriteAddFrameGeneration(bin, on); return ComponentOperationResult.Ok(""); };
+
     [Fact]
     public void RowIsCalledMfgUnlock_InternalKeyUnchanged()
     {
@@ -159,12 +162,16 @@ public sealed class MfgUnlockTests : IDisposable
         var bin = Bin("cog");
         var game = new DetectedGame { Name = "Cog", InstallPath = bin, BinaryDirectory = bin, Source = "Test", GraphicsApi = GraphicsApi.DirectX12 };
         string? shown = null;
-        var content = FgSettingsBuilder.MfgUnlock(game, bin, [], installed: true, line => shown = line, WriteMethod(bin), WriteDlssSr(bin));
-        var (method, dlssSr) = (content.Sections[0].Rows[0], content.Sections[0].Rows[1]);
+        var content = FgSettingsBuilder.MfgUnlock(game, bin, [], installed: true, line => shown = line, WriteMethod(bin), WriteDlssSr(bin), WriteAddFg(bin));
+        // #362: MFG Unlock 1.10's method names, then Add frame generation, then DLSS-SR input (upstream's order).
+        var (method, addFg, dlssSr) = (content.Sections[0].Rows[0], content.Sections[0].Rows[1], content.Sections[0].Rows[2]);
         foreach (var row in content.Sections[0].Rows) { row.Changed = line => shown = line; row.Refresh(); }
 
         Assert.Equal(UiLocalizationService.Text("Win.FrameGeneration"), content.Sections[0].Title);
         Assert.Equal(FgSettingsBuilder.MfgUnlockMethods, method.Options);
+        Assert.Equal(["DLSS-G", "XeMFG", "XeMFG DLSS-G"], method.Options);
+        Assert.Equal(UiLocalizationService.Text("Mfgu.AddFg"), addFg.Label);
+        Assert.True(addFg.IsEnabled);
         Assert.False(dlssSr.IsEnabled);
         Assert.False(content.Files[0].Exists);
 
@@ -176,6 +183,10 @@ public sealed class MfgUnlockTests : IDisposable
         Assert.True(dlssSr.IsEnabled);
         dlssSr.SelectedIndex = 1;
         Assert.True(MfgUnlockIni.ReadDlssSr(bin));
+        addFg.SelectedIndex = 1;
+        Assert.True(MfgUnlockIni.ReadAddFrameGeneration(bin));
+        Assert.Contains("AddFrameGeneration=1", File.ReadAllText(MfgUnlockIni.PathIn(bin)), StringComparison.Ordinal);
+        Assert.Equal(MfgUnlockMethod.XeMfgCuda, MfgUnlockIni.ReadMethod(bin)); // the other keys are kept
         content.Files[0].Refresh();
         Assert.True(content.Files[0].Exists);
         Assert.Equal(UiLocalizationService.Format("Fg.OpenFile", "MFGAdaUnlock.ini"), content.Files[0].Label);
@@ -209,7 +220,7 @@ public sealed class MfgUnlockTests : IDisposable
 
         var other = FgSettingsBuilder.MfgUnlock(dx11, bin, [new MfgUnlockXessFile("libxell.dll", IntelXessFileState.OtherVersion, "1.3.0.4")], installed: true, _ => { }, WriteMethod(bin), WriteDlssSr(bin)).Lines;
         Assert.Equal(UiLocalizationService.Format("Mfgu.XessOtherVersion", "libxell.dll 1.3.0.4"), other[0].Text);
-        Assert.Equal("This game uses DirectX 11. As of MFG Unlock 1.8.0, it only works in DirectX 12 games (and experimentally in Vulkan games), so it won't work here.",
+        Assert.Equal("This game uses DirectX 11. MFG Unlock only works in DirectX 12 games (and experimentally in Vulkan games), so it won't work here.",
             UiLocalizationService.FormatFor("en-US", "Mfgu.ApiNotSupported", "DirectX 11"));
     }
 

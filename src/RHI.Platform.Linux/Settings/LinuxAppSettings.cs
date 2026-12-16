@@ -77,6 +77,12 @@ public sealed partial class LinuxAppSettings
     // w14/nr rows
     /// <summary>#274: GITC Uplift's NR on/off key (<c>[Uplift] EnableKey</c>, a Windows virtual-key code); 0 = none (each game keeps its own).</summary>
     public int UpliftEnableKey { get; set; }
+    /// <summary>
+    /// #361 (upstream 2.9.6.2 Settings › Components › GITC Uplift and HSF keys): HSF's in-game keys for every game (HSF.ini
+    /// [HSF] key → Windows virtual-key code; 0 or absent = leave each game's own), written into a new HSF.ini at install
+    /// and by "Write keys to all HSF games".
+    /// </summary>
+    public Dictionary<string, int> HsfKeys { get; set; } = [];
     // w5/reshade-core rows
     // w7/smalls rows
     // w7/reshade rows
@@ -223,6 +229,8 @@ public sealed partial class LinuxAppSettings
         // w5/shell-launch rows
         OptiScalerMenuKey = NormalizeOptiScalerMenuKey(OptiScalerMenuKey);
         if (UpliftEnableKey is < 0 or > 255) UpliftEnableKey = 0; // w14/nr (#274)
+        HsfKeys = (HsfKeys ?? []).Where(pair => RHI.Platform.Linux.Deployment.HsfDeploymentService.Keybinds.Any(bind => bind.IniKey == pair.Key) && pair.Value is > 0 and <= 255)
+            .ToDictionary(pair => pair.Key, pair => pair.Value); // #361
         SettingsLastSection = SettingsLastSection?.Trim() ?? ""; // w14/ui-settings (#296)
         // w5/reshade-core rows
         // w7/smalls rows

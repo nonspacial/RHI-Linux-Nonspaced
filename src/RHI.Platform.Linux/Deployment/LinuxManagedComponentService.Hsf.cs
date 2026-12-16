@@ -14,7 +14,7 @@ public sealed partial class LinuxManagedComponentService
     public Func<RtxGeneration> GpuGeneration { get; set; } = () => NvidiaGpuProbe.Read().Generation;
 
     public Task<ComponentOperationResult> InstallHsfAsync(DetectedGame game, bool launchpadOn, CancellationToken cancellationToken = default)
-        => InstallGuard(game) is { } guard ? Task.FromResult(guard)
+        => (InstallGuard(game) ?? ConflictGuard(game, ManagedComponentKind.Hsf)) is { } guard ? Task.FromResult(guard) // #364
             : Hsf is null ? Task.FromResult(ComponentOperationResult.Fail(HsfDeploymentService.NotInstalledMessage))
             : Track(game, ManagedComponentKind.Hsf, ComponentUpdateAction.Install, () => Hsf.InstallAsync(game, launchpadOn, cancellationToken));
 
@@ -39,16 +39,22 @@ public sealed partial class LinuxManagedComponentService
             : Hsf is null ? Task.FromResult(ComponentOperationResult.Fail(HsfDeploymentService.NotInstalledMessage))
             : Hsf.SetRouteAsync(game, route, cancellationToken);
 
-    /// <summary>
-    /// #277 (upstream 2.9.3): installing HSF offers Universal MFG Unlocker on RTX 20, 30 and 40 cards, which HSF's frame
-    /// generation needs there (RTX 40 for more than 2x); not on RTX 50 or an unknown card, nor when it is installed.
-    /// </summary>
-    public bool OffersUniversalMfgWithHsf(DetectedGame game)
-        => GpuGeneration() is RtxGeneration.Rtx20 or RtxGeneration.Rtx30 or RtxGeneration.Rtx40
-           && _records.Find(game, ManagedComponentKind.Rtx40MfgStandalone) is null
-           && GameArchitecture.Of(game) == PeArchitecture.X64; // Linux: the 32-bit HSF-folder placement is #278's (not yet)
 
-    /// <summary>Universal MFG Unlocker through its own install path (the extras-fg lane's component, unchanged).</summary>
-    public Task<ComponentOperationResult> InstallUniversalMfgForHsfAsync(DetectedGame game, CancellationToken cancellationToken = default)
-        => InstallAsync(game, ManagedComponentKind.Rtx40MfgStandalone, [], cancellationToken);
+    /// <summary>#361: HSF's ⚙ — engine (DLSS-G / XeMFG) and keys, journaled on HSF's record.</summary>
+    public Task<ComponentOperationResult> SetHsfEngineAsync(DetectedGame game, string engine, CancellationToken cancellationToken = default)
+        => PatchTargetGuard(game) is { } guard ? Task.FromResult(guard)
+            : Hsf is null ? Task.FromResult(ComponentOperationResult.Fail(HsfDeploymentService.NotInstalledMessage))
+            : Hsf.SetFgEngineAsync(game, engine, cancellationToken);
+
+    public Task<ComponentOperationResult> SetHsfKeysAsync(DetectedGame game, IReadOnlyDictionary<string, int> keys, CancellationToken cancellationToken = default)
+        => PatchTargetGuard(game) is { } guard ? Task.FromResult(guard)
+            : Hsf is null ? Task.FromResult(ComponentOperationResult.Fail(HsfDeploymentService.NotInstalledMessage))
+            : Hsf.SetKeybindsAsync(game, keys, cancellationToken);
+
+    /// <summary>#361: a dropped HSF test build into <paramref name="game"/>, behind the install guards (conflicts too).</summary>
+    public Task<ComponentOperationResult> InstallHsfTestBuildAsync(DetectedGame game, string zipPath, bool launchpadOn, CancellationToken cancellationToken = default)
+        => (InstallGuard(game) ?? ConflictGuard(game, ManagedComponentKind.Hsf)) is { } guard ? Task.FromResult(guard)
+            : Hsf is null ? Task.FromResult(ComponentOperationResult.Fail(HsfDeploymentService.NotInstalledMessage))
+            : Track(game, ManagedComponentKind.Hsf, Hsf.GetRecord(game) is null ? ComponentUpdateAction.Install : ComponentUpdateAction.Update,
+                () => Hsf.InstallTestBuildAsync(game, zipPath, launchpadOn, cancellationToken));
 }

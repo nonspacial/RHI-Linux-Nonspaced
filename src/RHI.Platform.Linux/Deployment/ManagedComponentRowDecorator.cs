@@ -53,10 +53,11 @@ internal sealed class ManagedComponentRowDecorator
         _relocation = new DeploymentRelocation(records);
     }
 
-    public void Decorate(DetectedGame game, IReadOnlyList<ManagedComponent> components)
+    public void Decorate(DetectedGame game, IReadOnlyList<ManagedComponent> components, IReadOnlyList<LinuxDeploymentRecord>? snapshot = null)
     {
-        // One ledger read per selection (#32): every lookup below is served from this snapshot.
-        var recordsByKind = _records.FindAll(game)
+        // One ledger read per selection (#32): every lookup below is served from this snapshot (the caller's, when it
+        // shares one with its other decorations).
+        var recordsByKind = (snapshot ?? _records.FindAll(game))
             .GroupBy(record => record.Component)
             .ToDictionary(group => group.Key, group => group.First());
         LinuxDeploymentRecord? Find(ManagedComponentKind kind) => recordsByKind.GetValueOrDefault(kind);
@@ -912,11 +913,11 @@ internal sealed class ManagedComponentRowDecorator
         => string.IsNullOrWhiteSpace(note) ? addition : note.TrimEnd() + " " + addition;
 
     // w4/encore (#158): RTX Encore's row before install. Hidden (Unsupported) where it cannot apply: not a 64-bit Windows
-    // DX11/DX12/Vulkan game, or a game without its own DLSS (everything RTX Encore can do under Proton works through it).
+    // DX11/DX12/Vulkan game. #363: a game without its own DLSS is shown (the install adds NVIDIA's files).
     private bool HideRtxEncore(DetectedGame game, ManagedComponent component, IReadOnlyList<ManagedComponent> components)
     {
         // The probe's own-DLSS answer (an OptiScaler/ folder does not count), the rule the install applies.
-        var ineligible = _rtxEncore is null ? RtxEncoreDeploymentService.NotInstalledMessage : RtxEncoreDeploymentService.IneligibleReason(game, component.GameShipsDlss);
+        var ineligible = _rtxEncore is null ? RtxEncoreDeploymentService.NotInstalledMessage : RtxEncoreDeploymentService.IneligibleReason(game);
         if (ineligible is null) return false;
         component.Availability = ComponentAvailability.Unsupported;
         component.ActionAllowed = false;
@@ -952,6 +953,9 @@ internal sealed class ManagedComponentRowDecorator
         else
         {
             component.Note = RtxEncoreDeploymentService.NotYetConfirmedNote;
+            // #363: a game without its own DLSS gets NVIDIA's files with the install; the row says so before it.
+            if (!component.GameShipsDlss && component.Availability is not (ComponentAvailability.Installed or ComponentAvailability.UpdateAvailable))
+                component.Note = AppendNote(component.Note, RtxEncoreDeploymentService.NoDlssRowNote);
         }
     }
 

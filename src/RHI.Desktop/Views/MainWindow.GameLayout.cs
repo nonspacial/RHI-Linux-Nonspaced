@@ -63,6 +63,8 @@ public sealed partial class MainWindow
         SetVisible("ClassicHeader", !chrome);
         SetVisible("ClassicLaunchRow", !chrome); // #331: HDR on launch, resolution and display modes (were in Game Overrides)
         SetVisible("TabsHeader", chrome);
+        SetVisible("ExtrasCompactSwitch", chrome); // #364: Detailed / Compact in Tabs and Spotlight (upstream)
+        vm.Extras.List.CompactAllowed = chrome;
         SetVisible("GameTabStripHost", tabs);
         if (this.FindControl<ScrollViewer>("DetailScroller") is { } scroller) scroller.Classes.Set("tabsPage", chrome);
 

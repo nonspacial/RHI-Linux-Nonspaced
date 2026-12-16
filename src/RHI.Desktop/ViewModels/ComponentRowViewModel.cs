@@ -66,6 +66,46 @@ public sealed class ComponentRowViewModel(ManagedComponent component, ICommand c
     /// </summary>
     public IReadOnlyList<string> Overrides { get; init; } = [];
 
+    // #364: the row as the Extras list shows it (ExtrasListPresenter): its id, GPU / Game / API lines, Compact, and
+    // whether it is a hidden component listed by Show hidden.
+    /// <summary>The Extras id of a row in Extras (its right-click menu hides or shows it); null for a Components row.</summary>
+    public string? ExtrasId { get; init; }
+
+    /// <summary>The cards, games and graphics APIs the tool supports (Detailed only).</summary>
+    public string? SupportText { get; init; }
+
+    /// <summary>Compact: only the name, status and buttons; the details go in the name's tooltip.</summary>
+    public bool Compact { get; init; }
+
+    /// <summary>A hidden component listed because Show hidden is on: faded, with Show again.</summary>
+    public bool HiddenShown { get; init; }
+
+    public bool ShowsNote => !Compact;
+    /// <summary>The note as the row shows it: empty in Compact (it is in the name's tooltip then).</summary>
+    public string NoteShown => Compact ? "" : Note;
+    public bool ShowsSupport => !Compact && SupportText is not null;
+    /// <summary>
+    /// Code review R4 (upstream <c>ExtraBlockReason</c>): the blocked action's tooltip, "{0} is installed in this game and
+    /// can't be used together with {1}. Remove {0} first."; null when the row isn't blocked.
+    /// </summary>
+    public string? ActionTip => component.ExtraBlocker is { } blocker && IsInstallAction
+        ? UiLocalizationService.Format("Extras.BlockedTip", RHI.Platform.Linux.Deployment.LinuxManagedComponentService.DisplayDependencyName(blocker), component.DisplayName)
+        : null;
+    /// <summary>The action button's tooltip: why it is blocked (shown while the button is greyed out), else the note.</summary>
+    public string ActionButtonTip => ActionTip ?? Note;
+    public string NameTip => Compact
+        ? string.Join("\n\n", new[] { Name, Note, SupportText ?? "" }.Where(part => !string.IsNullOrWhiteSpace(part)))
+        : Name;
+    public double RowOpacity => HiddenShown ? 0.6 : 1;
+    public bool InExtras => ExtrasId is not null;
+    public bool ShowsActions => !HiddenShown;
+    public bool ShowsActionButton => HasAction && !HiddenShown;
+    public string ExtrasMenuText => UiLocalizationService.Text(HiddenShown ? "Exs.ShowAgain" : "Exs.Hide");
+
+    /// <summary>This row as the Extras list shows it.</summary>
+    public ComponentRowViewModel ForExtras(string id, string? support, bool compact, bool hiddenShown)
+        => new(component, command) { Overrides = Overrides, ExtrasId = id, SupportText = support, Compact = compact, HiddenShown = hiddenShown };
+
     /// <summary>Secondary line under the row: installed add-on file name(s) and the mod author, e.g.
     /// "renodx-hogwartslegacy.addon64 · RenoDX: Marat" (upstream 2.8.9: the badge says which mod the author made). Empty when
     /// neither is known.</summary>
@@ -93,6 +133,8 @@ public sealed class ComponentRowViewModel(ManagedComponent component, ICommand c
     public bool HasAction => component.Kind is not (ManagedComponentKind.Dlss or ManagedComponentKind.Streamline);
     public string Action => !HasAction
         ? string.Empty
+        : component.ExtraBlocker is { } blocker && IsInstallAction
+            ? UiLocalizationService.Format("Extras.RemoveFirst", RHI.Platform.Linux.Deployment.ExtrasConflicts.ShortName(blocker)) // #364
         : component.Availability is ComponentAvailability.Installed or ComponentAvailability.UpdateAvailable
             ? UiLocalizationService.Text("Ui.ActionRemove")
             : UiLocalizationService.Text("Ui.ActionInstall");

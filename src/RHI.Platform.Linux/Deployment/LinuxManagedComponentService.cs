@@ -127,6 +127,11 @@ public sealed partial class LinuxManagedComponentService : ILinuxManagedUpdateBa
                 RHI.Core.Services.AppLog.Warn("display-modes", $"Could not put back the display mode values of {game.Name}", ex);
             }
         }
+        // #363 (Sol r1 S3, upstream ReconcileNoDlssRuntimesAsync): HSF or OptiScaler in after RTX Encore: RTX Encore's NVIDIA
+        // files that would now sit beside their own go, whichever was installed first.
+        if (result.Success && intent != ComponentUpdateAction.Remove && component is ManagedComponentKind.Hsf or ManagedComponentKind.OptiScaler
+            && _rtxEncore is not null && await _rtxEncore.ReconcileNoDlssAsync(game).ConfigureAwait(false) is { Length: > 0 } note)
+            result = result with { Message = result.Message + note };
         return result;
     }
 
@@ -145,6 +150,7 @@ public sealed partial class LinuxManagedComponentService : ILinuxManagedUpdateBa
             // Luma catalog metadata is optional enrichment. Generic/offline component probing continues.
         }
 
+        ProbeExtrasOnDisk(game); // Sol r2 S11: the extras put there by hand, for the rows' conflict check
         try
         {
             await _renodx.PrepareCompatibilityAsync(game, indexedFiles, cancellationToken).ConfigureAwait(false);

@@ -34,7 +34,8 @@ public sealed record SelectionFacts(
     LumaPolicySnapshot LumaPolicy,
     LinuxHdrHostSnapshot HdrHost,
     bool OrphanedProtonPrefix,
-    bool CanInstallWithWinetricks)
+    bool CanInstallWithWinetricks,
+    string? UalBundledName = null) // #364: a mod's own Ultimate ASI Loader RHI can take over
 {
     public static SelectionFacts Compute(
         DetectedGame game,
@@ -71,7 +72,8 @@ public sealed record SelectionFacts(
             managed.GetLumaPolicy(game),
             hdr.ProbeHost(),
             D3DCompilerToolInstaller.IsOrphanedProtonPrefix(game),
-            D3DCompilerToolInstaller.CanInstallWithWinetricks(game));
+            D3DCompilerToolInstaller.CanInstallWithWinetricks(game),
+            managed.FindBundledUltimateAsiLoader(game));
     }
 
     /// <summary>How many of <paramref name="targets"/> have an RHI <c>.original</c> backup beside them.</summary>

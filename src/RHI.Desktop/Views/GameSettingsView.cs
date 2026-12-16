@@ -5,6 +5,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using RHI.Desktop.Localization;
 using RHI.Desktop.ViewModels;
+using RHI.Platform.Linux.Launch.LauncherOptions;
 
 namespace RHI.Desktop.Views;
 
@@ -110,8 +111,95 @@ internal static class GameSettingsView
         // Upstream's other row there, RHI overlay, is not on Linux: the group shows while it has a row.
         groups.Named<Border>("GsOverlayCard").IsVisible = overlay.Children.Count > 1;
 
+        // #365 (upstream 2.9.6.6): Controller › Gyro4All; the group shows for a game Gyro4All can go into (or has).
+        groups.Named<Border>("GsControllerCard").IsVisible = AddGyro4All(groups.Group("GsController"), vm, close);
+
         // w14/layouts-a (#304): Remove from RHI is in the Management section, as upstream.
         return new Parts(root, steam, groups);
+    }
+
+    /// <summary>
+    /// #365 (upstream 2.9.6.6 Gyro4All row): status, the DLL name, Install / Update / Remove / Manage with RHI, the games
+    /// list, the old Visual C++ runtime rename, and on Linux whether Steam Input may hold the gyro. False when it can't apply.
+    /// </summary>
+    internal static bool AddGyro4All(StackPanel group, MainWindowViewModel vm, Action close)
+    {
+        var state = vm.Gyro4All.StateFor(vm.SelectedGame);
+        if (!state.Applies && !state.Installed)
+        {
+            if (state.RefusalKind == RHI.Platform.Linux.Deployment.Gyro4AllRefusal.AntiCheat && state.Refusal is { } refusal) // code review R8: by kind
+            {
+                group.Children.Add(Row("Gyro4All", UiLocalizationService.Present(refusal), new TextBlock()));
+                return true;
+            }
+            return false;
+        }
+        var status = state.Installed
+            ? UiLocalizationService.Format("Gyro.Installed", state.Version ?? "?") + " · " + state.Name
+            : state.Manual is { } manual ? UiLocalizationService.Format("Gyro.HandInstalled", manual.Version ?? "?", manual.Name)
+            : T("Gyro.NotInstalled");
+        var names = new ComboBox
+        {
+            ItemsSource = RHI.Platform.Linux.Deployment.Gyro4AllDeploymentService.InstallNames, SelectedIndex = 0, MinWidth = 150,
+            Name = "Gyro4AllName", IsEnabled = !state.Installed && state.Manual is null
+        };
+        if (state.Name is { } installedName) names.SelectedItem = installedName;
+        ToolTip.SetTip(names, T("Gyro.NameTip"));
+        var buttons = new WrapPanel { ItemSpacing = 8, LineSpacing = 6 };
+        Button Make(string name, string content, string tip, Func<Task<bool>> run, bool visible, bool danger = false)
+        {
+            var button = new Button { Name = name, Classes = { "rhi" }, Content = content, IsVisible = visible, Padding = new Thickness(12, 6) };
+            if (danger) button.Classes.Add("remove");
+            ToolTip.SetTip(button, tip);
+            button.Click += (_, _) => RHI.Desktop.Diagnostics.UiExceptionGuard.Forget(Go(), name);
+            async Task Go()
+            {
+                button.IsEnabled = false;
+                try { if (await run()) close(); }
+                finally { button.IsEnabled = true; }
+            }
+            buttons.Children.Add(button);
+            return button;
+        }
+        Make("Gyro4AllInstall", T("Vm.Install"), T("Gyro.InstallTip"), () => vm.Gyro4All.InstallAsync(vm, names.SelectedItem as string ?? "winmm.dll"),
+            !state.Installed && state.Manual is null);
+        Make("Gyro4AllAdopt", T("Gyro.Manage"), T("Gyro.ManageTip"), () => vm.Gyro4All.AdoptAsync(vm), !state.Installed && state.Manual is not null);
+        Make("Gyro4AllUpdate", T("Vm.Update"), T("Gyro.UpdateTip"), () => vm.Gyro4All.UpdateAsync(vm), state.Installed);
+        Make("Gyro4AllRemove", T("Vm.Remove"), T("Gyro.RemoveTip"), () => vm.Gyro4All.RemoveAsync(vm), state.Installed, danger: true);
+        var games = new Button { Name = "Gyro4AllGames", Classes = { "rhi" }, Content = T("Gyro.GamesList"), Padding = new Thickness(12, 6) };
+        ToolTip.SetTip(games, T("Gyro.GamesListTip"));
+        games.Click += (_, _) => vm.OpenWebLink(RHI.Platform.Linux.Deployment.Gyro4AllDeploymentService.GamesUrl);
+        buttons.Children.Add(games);
+
+        var below = new StackPanel { Spacing = 6 };
+        below.Children.Add(new TextBlock { Text = status, Classes = { "installedText" }, TextWrapping = TextWrapping.Wrap, Name = "Gyro4AllStatus" });
+        below.Children.Add(names);
+        below.Children.Add(buttons);
+        // The game's old Visual C++ runtime (upstream: Alan Wake 2): renamed on request, put back on removal.
+        if (state.Installed && state.Runtimes is { Old.Count: > 0 } runtimes)
+        {
+            var list = string.Join(", ", runtimes.Old.Select(o => $"{o.Name} {o.Version}"));
+            below.Children.Add(new TextBlock
+            {
+                Text = UiLocalizationService.Format(runtimes.SystemOk ? "Gyro.RuntimeOld" : "Gyro.RuntimeOldSystemToo", list),
+                Classes = { "warningText" }, TextWrapping = TextWrapping.Wrap, Name = "Gyro4AllRuntime"
+            });
+            if (runtimes.SystemOk)
+            {
+                var rename = new Button { Name = "Gyro4AllRename", Classes = { "rhi" }, Content = T("Gyro.Rename"), Padding = new Thickness(12, 6), HorizontalAlignment = HorizontalAlignment.Left };
+                ToolTip.SetTip(rename, T("Gyro.RenameTip"));
+                rename.Click += (_, _) => RHI.Desktop.Diagnostics.UiExceptionGuard.Forget(Rename(), "gyro4all-runtimes");
+                async Task Rename() { if (await vm.Gyro4All.RenameRuntimesAsync(vm)) close(); }
+                below.Children.Add(rename);
+            }
+        }
+        // Linux: Steam Input takes the controller (and its gyro) for a Steam game unless it is off for the game.
+        if (state.SteamInput is SteamInputState.OnOrDefault or SteamInputState.Unknown)
+            below.Children.Add(new TextBlock { Text = T("Gyro.SteamInputOn"), Classes = { "muted" }, TextWrapping = TextWrapping.Wrap, Name = "Gyro4AllSteamInput" });
+        else if (state.SteamInput == SteamInputState.Off)
+            below.Children.Add(new TextBlock { Text = T("Gyro.SteamInputOff"), Classes = { "muted" }, TextWrapping = TextWrapping.Wrap, Name = "Gyro4AllSteamInput" });
+        group.Children.Add(Row("Gyro4All", T("Gyro.Description"), new TextBlock(), below));
+        return true;
     }
 
     /// <summary>

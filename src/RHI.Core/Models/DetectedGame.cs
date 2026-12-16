@@ -148,6 +148,10 @@ public sealed class DetectedGame
     public bool DlssScanSkippedByManifest { get; set; }
     public bool UeExtendedByManifest { get; set; }
     public bool NativeHdrByManifest { get; set; }
+    /// <summary>#364 (upstream <c>IsDxvkBlacklisted</c>): the game is on RHI's anti-cheat list (manifest <c>dxvkBlacklist</c>).</summary>
+    public bool OnAntiCheatList { get; set; }
+    /// <summary>#363 (manifest <c>encoreKeepGameIntelFiles</c>): RTX Encore keeps the game's own Intel XeSS files by default (Wuthering Waves).</summary>
+    public bool RtxEncoreKeepsGameIntelByManifest { get; set; }
     public bool UeExtendedBlockedByManifest { get; set; }
     /// <summary>Nullable upstream UE-Extended compatibility overrides; null means upstream default behavior.</summary>
     public bool? UeExtendedHdrByManifest { get; set; }

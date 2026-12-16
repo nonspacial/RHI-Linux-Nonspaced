@@ -237,6 +237,13 @@ public sealed partial class Rtx40MfgStandaloneDeploymentService
         var selectedProxy = asPlugin ? PluginRelativePath : CanonicalProxyOrNull(requested);
         if (selectedProxy is null)
             return ComponentOperationResult.Fail($"Proxy não suportado pelo Universal MFG Unlocker: {requested}.");
+        var movedOff = false; // #364: never under a name kept free for another mod (Cyberpunk 2077: CET, RED4ext)
+        if (!asPlugin && ReservedDllNames.IsReserved(game.Name, selectedProxy))
+        {
+            selectedProxy = ReservedDllNames.Avoid(game.Name, selectedProxy, SelectableProxyNames);
+            if (selectedProxy is null) return ComponentOperationResult.Fail(ReservedDllNames.NoFreeNameMessage);
+            movedOff = true;
+        }
         if (IsBinkProxy(selectedProxy))
             return ComponentOperationResult.Fail("Proxy Bink requer preservar/renomear a DLL original para *Hooked.dll. O RHI-Linux ainda não automatiza esse chaining; escolha outro proxy.");
         if (ExtraDllNames.HookedRefusal(_records, game, selectedProxy) is { } notHooked) return ComponentOperationResult.Fail(notHooked); // #284
@@ -269,6 +276,9 @@ public sealed partial class Rtx40MfgStandaloneDeploymentService
         // #278: the Intel files XeMFG standalone needs (not for a plugin install: OptiScaler brings its own). A download that
         // fails does not stop the install (upstream); the files then come with the next Update.
         var (xessCache, xessFailure) = asPlugin ? (null, null) : await CacheXessAsync(cancellationToken).ConfigureAwait(false);
+        // #362: Microsoft's DirectX Shader Compiler files RTX Hair needs (DX12 on RTX 30/40), downloaded and checked first.
+        var rtxHair = await PlanRtxHairAsync(game, cancellationToken).ConfigureAwait(false);
+        var rtxHairNote = rtxHair.Notes;
 
         string? tempPath = null;
         IntelXessPlaced? xessPlaced = null;
@@ -318,7 +328,7 @@ public sealed partial class Rtx40MfgStandaloneDeploymentService
             // The preference is saved before the commit point (review w3-journal #3): a failure here still rolls back
             // before the record exists, and nothing after the record can throw into the rollback.
             _preferences.Set(game, new Rtx40MfgPreferences { GpuGeneration = selectedGpu, ProxyName = selectedProxy });
-            _records.Upsert(LinuxDeploymentRecovery.StampOperation(operation, new LinuxDeploymentRecord
+            var installed = new LinuxDeploymentRecord
             {
                 GameKey = LinuxDeploymentRecordStore.GameKey(game),
                 GameName = game.Name,
@@ -339,7 +349,9 @@ public sealed partial class Rtx40MfgStandaloneDeploymentService
                     }
                 ],
                 Metadata = metadata
-            }));
+            };
+            rtxHairNote = await PlaceRtxHairAsync(scope, rtxHair, installed, cancellationToken).ConfigureAwait(false);
+            _records.Upsert(LinuxDeploymentRecovery.StampOperation(operation, installed));
         }
         catch (Exception ex)
         {
@@ -352,10 +364,11 @@ public sealed partial class Rtx40MfgStandaloneDeploymentService
         // The record carries the operation id: it is the commit point. Nothing after it rolls back.
         await scope.CommitAsync().ConfigureAwait(false);
         if (asPlugin)
-            return ComponentOperationResult.Ok(InstalledAsPluginPrefix + release.Version, targetPath);
+            return ComponentOperationResult.Ok(InstalledAsPluginPrefix + release.Version + rtxHairNote, targetPath);
         return ComponentOperationResult.Ok(
             $"Universal MFG Unlocker {release.Version} instalado para {selectedGpu} como {selectedProxy}. Pressione Backspace no jogo para abrir o menu upstream; a compatibilidade sob Wine/Proton deve ser confirmada no jogo."
-            + (xessPlaced is not null ? IntelXessFiles.Notes(xessPlaced) : xessFailure is not null ? XessNotInstalledPrefix + xessFailure : ""),
+            + (xessPlaced is not null ? IntelXessFiles.Notes(xessPlaced) : xessFailure is not null ? XessNotInstalledPrefix + xessFailure : "")
+            + (movedOff ? ReservedDllNames.MovedOffPrefix + selectedProxy : "") + rtxHairNote,
             targetPath);
     }
 
@@ -402,6 +415,7 @@ public sealed partial class Rtx40MfgStandaloneDeploymentService
         {
             await scope.DeleteAsync(targetPath, cancellationToken).ConfigureAwait(false);
             xessRemoved = await IntelXessFiles.RemoveAsync(scope, xessEntries, cancellationToken).ConfigureAwait(false);
+            await RemoveRtxHairAsync(scope, record, cancellationToken).ConfigureAwait(false); // #362
             overrideRestore = await _overrides.RestoreAsync(scope.Operation, game.PrefixPath!, record.WineOverride, cancellationToken).ConfigureAwait(false);
             _records.Remove(game, ManagedComponentKind.Rtx40MfgStandalone);
         }
@@ -517,6 +531,8 @@ public sealed partial class Rtx40MfgStandaloneDeploymentService
             if (string.Equals(record.Version, latest.Version, StringComparison.OrdinalIgnoreCase))
                 return NeedsXessFiles(record)
                     ? await AddXessFilesAsync(game, record, cancellationToken).ConfigureAwait(false) // #278: an install from before
+                    : NeedsRtxHairFiles(game, record)
+                    ? await AddRtxHairFilesAsync(game, record, cancellationToken).ConfigureAwait(false) // #362: an install from before
                     : ComponentOperationResult.Ok($"Universal MFG Unlocker {record.Version} já está atualizado.");
             payloadPath = await EnsureCachedPayloadAsync(latest, cancellationToken).ConfigureAwait(false);
         }
@@ -524,6 +540,8 @@ public sealed partial class Rtx40MfgStandaloneDeploymentService
         {
             return ComponentOperationResult.Fail($"Universal MFG Unlocker update check/download failed: {ex.Message}");
         }
+        var rtxHair = NeedsRtxHairFiles(game, record) ? await PlanRtxHairAsync(game, cancellationToken).ConfigureAwait(false) : new RtxHairPlan(null, null, "");
+        var rtxHairNote = rtxHair.Notes;
 
         var (opened, journalRefusal) = await DeploymentScope.BeginAsync(
             _journal, "Universal MFG Unlocker update: " + game.Name, game, ManagedComponentKind.Rtx40MfgStandalone, cancellationToken).ConfigureAwait(false);
@@ -555,6 +573,7 @@ public sealed partial class Rtx40MfgStandaloneDeploymentService
             if (NeedsXessFiles(record) && await CacheXessAsync(cancellationToken).ConfigureAwait(false) is ({ } xessCache, _))
                 IntelXessFiles.MarkDone(record.Metadata, XessPrefix,
                     (await IntelXessFiles.PlaceAsync(scope, XessSteps(record.BinaryDirectory), xessCache, cancellationToken).ConfigureAwait(false)).Entries);
+            rtxHairNote = await PlaceRtxHairAsync(scope, rtxHair, record, cancellationToken).ConfigureAwait(false); // #362
             _records.Upsert(scope.Stamp(record));
         }
         catch (Exception ex)
@@ -566,7 +585,7 @@ public sealed partial class Rtx40MfgStandaloneDeploymentService
             return ComponentOperationResult.Fail($"Universal MFG Unlocker update failed and was rolled back as far as possible: {ex.Message}{DeploymentScope.RollbackNote(rollback)}");
         }
         await scope.CommitAsync().ConfigureAwait(false);
-        return ComponentOperationResult.Ok($"Universal MFG Unlocker atualizado para {latest.Version}; proxy {proxyName} preservado.", targetPath);
+        return ComponentOperationResult.Ok($"Universal MFG Unlocker atualizado para {latest.Version}; proxy {proxyName} preservado." + rtxHairNote, targetPath);
     }
 
     public async Task<ManagedUpdateCheck> CheckManagedUpdateAsync(
@@ -588,7 +607,7 @@ public sealed partial class Rtx40MfgStandaloneDeploymentService
         if (ManagedUpdateFileGuard.Removed([proxyPath], record.Version) is { } removed)
             return removed;
         var status = await CheckLatestAsync(game, cancellationToken).ConfigureAwait(false);
-        var xessDue = status.Success && !status.HasUpdate && NeedsXessFiles(record); // #278: an install from before the Intel files
+        var xessDue = status.Success && !status.HasUpdate && (NeedsXessFiles(record) || NeedsRtxHairFiles(game, record)); // #278 Intel files; #362 RTX Hair files
         var planned = new ManagedUpdateCheck(true, status.Success && (status.HasUpdate || xessDue), xessDue ? XessDueMessage : status.Message,
             status.InstalledVersion, status.LatestVersion, CouldNotCheck: !status.Success);
         // w11 lesson: a swap is planned only while the proxy still holds RHI's bytes (hashed only then); F5: a record without

@@ -14,13 +14,14 @@ public sealed partial class LinuxManagedComponentService
     /// <summary>
     /// w14 final review M5: one RTX Encore ⚙ setting in rtx-encore.jsonc, one journaled operation on RTX Encore's record
     /// (a file it creates is listed, so removal takes it while unchanged). Refused while RHI's RTX Encore is not installed
-    /// or the game has no confirmed patch target. Blocks until written (the ⚙ rows save synchronously).
+    /// or the game has no confirmed patch target. Sol r3 S15: asynchronous — it waits its turn behind RTX Encore's other
+    /// changes (the Intel change waits for Intel's SDK) without holding the caller.
     /// </summary>
-    public ComponentOperationResult SetRtxEncoreSetting(DetectedGame game, string section, string key, string value)
-        => PatchTargetGuard(game)
-           ?? (_rtxEncore is null
-               ? ComponentOperationResult.Fail(ComponentSettingsFile.NotInstalledPrefix + RtxEncoreDeploymentService.DisplayName)
-               : Task.Run(() => _rtxEncore.SetConfigValueAsync(game, section, key, value)).GetAwaiter().GetResult());
+    public Task<ComponentOperationResult> SetRtxEncoreSettingAsync(DetectedGame game, string section, string key, string value)
+        => PatchTargetGuard(game) is { } refused ? Task.FromResult(refused)
+           : _rtxEncore is null
+               ? Task.FromResult(ComponentOperationResult.Fail(ComponentSettingsFile.NotInstalledPrefix + RtxEncoreDeploymentService.DisplayName))
+               : _rtxEncore.SetConfigValueAsync(game, section, key, value);
 
     /// <summary>w14 final review M5: <see cref="SetMfgUnlockMethodAsync"/> for the ⚙ rows, which save synchronously.</summary>
     public ComponentOperationResult SetMfgUnlockMethod(DetectedGame game, MfgUnlockMethod method)
@@ -29,6 +30,36 @@ public sealed partial class LinuxManagedComponentService
     /// <summary>w14 final review M5: <see cref="SetMfgUnlockDlssSrAsync"/> for the ⚙ rows, which save synchronously.</summary>
     public ComponentOperationResult SetMfgUnlockDlssSr(DetectedGame game, bool on)
         => Task.Run(() => SetMfgUnlockDlssSrAsync(game, on)).GetAwaiter().GetResult();
+
+    /// <summary>#362: <see cref="SetMfgUnlockAddFrameGenerationAsync"/> for the ⚙ rows, which save synchronously.</summary>
+    public ComponentOperationResult SetMfgUnlockAddFrameGeneration(DetectedGame game, bool on)
+        => Task.Run(() => SetMfgUnlockAddFrameGenerationAsync(game, on)).GetAwaiter().GetResult();
+
+    /// <summary>#362: <c>dlss-enabler.ini</c> beside RHI's DLSS Enabler (its defaults when not there yet), or null when not installed.</summary>
+    public string? DlssEnablerSettingsText(DetectedGame game)
+    {
+        if (_records.Find(game, ManagedComponentKind.DlssEnablerStandalone) is not { BinaryDirectory.Length: > 0 } record) return null;
+        try { return DlssEnablerConfig.ReadOrDefault(record.BinaryDirectory); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            RHI.Core.Services.AppLog.Warn("dlss-enabler", "Could not read dlss-enabler.ini", ex);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// #362 (upstream 2.9.5): one DLSS Enabler ⚙ setting in <c>dlss-enabler.ini</c>, one journaled operation on its record;
+    /// the file is created from DLSS Enabler's defaults the first time (listed, so removal takes it while unchanged).
+    /// </summary>
+    public ComponentOperationResult SetDlssEnablerSetting(DetectedGame game, string section, string key, string value)
+    {
+        if (PatchTargetGuard(game) is { } guard) return guard;
+        if (_records.Find(game, ManagedComponentKind.DlssEnablerStandalone) is not { BinaryDirectory.Length: > 0 } record)
+            return ComponentOperationResult.Fail(ComponentSettingsFile.NotInstalledPrefix + "DLSS Enabler");
+        var folder = record.BinaryDirectory;
+        return Task.Run(() => ComponentSettingsFile.WriteAsync(_dlssEnablerStandalone.Journal, _records, game, ManagedComponentKind.DlssEnablerStandalone, "DLSS Enabler",
+            DlssEnablerConfig.PathIn(folder), () => DlssEnablerConfig.Set(folder, section, key, value))).GetAwaiter().GetResult();
+    }
 
     /// <summary>#280: rtx-encore.jsonc beside RHI's RTX Encore, or null.</summary>
     public string? RtxEncoreConfigPath(DetectedGame game) => _rtxEncore?.ConfigPath(game);

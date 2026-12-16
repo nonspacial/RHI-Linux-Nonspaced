@@ -274,6 +274,7 @@ public sealed partial class LinuxManagedComponentService
 
         ManagedComponentKind.GitcUplift => GitcUpliftDeploymentService.DisplayName, // w14/nr (#274)
         ManagedComponentKind.Dlss5Tool => Dlss5ToolDeploymentService.DisplayName, // w14/nr-2 (#317)
+        ManagedComponentKind.Gyro4All => Gyro4AllDeploymentService.DisplayName, // w15/extras-fg (#365)
         // w10/dlss-presets rows
         // w10/archives rows
         // w10/journal-holds rows

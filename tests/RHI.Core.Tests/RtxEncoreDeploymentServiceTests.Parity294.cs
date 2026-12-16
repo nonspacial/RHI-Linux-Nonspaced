@@ -21,8 +21,11 @@ public sealed partial class RtxEncoreDeploymentServiceTests
     {
         Assert.Equal("RTX Encore", ComponentProbe.RtxEncoreDisplayName);
         Assert.Equal("310.9.16", RtxEncoreDeploymentService.NeuralRenderingVersion);
-        Assert.Equal("CDFA6C1EC784867182164C7836F324F087B5C9F374D0C9FE46F54999FEABF3ED", RtxEncoreDeploymentService.NeuralRenderingSha256);
-        Assert.True(RtxEncoreDeploymentService.IsRequiredNeuralRenderingVersion("310.9.16 (20/30/40/50)")); // the DLSS list's label
+        // #363 (upstream 2.9.5 5a14aa12): NVIDIA's original signed 310.9.16, the DLSS list's "310.9.16" entry; the modified
+        // "310.9.16 (20/30/40/50)" build the other NR mods use doesn't work with RTX Encore.
+        Assert.Equal("2BC19BC09A7B89DD44F73E2AC0108FCC586E2154BDD0830F242F4F040E28789F", RtxEncoreDeploymentService.NeuralRenderingSha256);
+        Assert.Equal("CDFA6C1EC784867182164C7836F324F087B5C9F374D0C9FE46F54999FEABF3ED", RtxEncoreDeploymentService.ModifiedNeuralRenderingSha256);
+        Assert.False(RtxEncoreDeploymentService.IsRequiredNeuralRenderingVersion("310.9.16 (20/30/40/50)"));
     }
 
     // Pinned from the upstream manifest at RHI-2.9.4: "rtxEncoreDllNames": { "Euro Truck Simulator 2": "winmm.dll" }.
@@ -193,6 +196,29 @@ public sealed partial class RtxEncoreDeploymentServiceTests
         Assert.False((await service.CheckManagedUpdateAsync(_game)).UpdateAvailable);
     }
 
+    // #363 (upstream 2.9.5): an install that still has the modified 310.9.16 build gets NVIDIA's own through Update.
+    [Fact]
+    public async Task AnInstallWithTheModifiedNr310_9_16_GetsNvidiasOwn_ThroughUpdate()
+    {
+        var modified = Pe(0x56);
+        var service = Service(new EncoreHandler(), out _, replacedNrSha: FileHash.Sha256HexOf(modified));
+        Assert.True(service.SetNeuralRenderingPreference(_game, true).Success);
+        Assert.True((await service.InstallAsync(_game)).Success);
+        var record = _records.Find(_game, ManagedComponentKind.RtxEncore)!;
+        var nr = record.Files.Single(f => Path.GetFileName(f.Path) == "nvngx_dlssnr.dll");
+        File.WriteAllBytes(nr.Path, modified); // what RHI installed before #363, recorded as 310.9.16
+        nr.Sha256 = FileHash.Sha256HexOf(modified);
+        _records.Upsert(record);
+
+        var check = await service.CheckManagedUpdateAsync(_game);
+        Assert.True(check.UpdateAvailable, check.Message);
+        var updated = await service.UpdateAsync(_game);
+
+        Assert.True(updated.Success, updated.Message);
+        Assert.Equal(NrAccepted, File.ReadAllBytes(nr.Path));
+        Assert.False((await service.CheckManagedUpdateAsync(_game)).UpdateAvailable);
+    }
+
     // Upstream's RtxEncoreConfigTests sample: an edit changes only the value token, keeps comments and the newline style.
     private const string Sample =
         "{\r\n" +
@@ -268,7 +294,7 @@ public sealed partial class RtxEncoreDeploymentServiceTests
         foreach (var row in rows) { row.Changed = line => shown = line; row.Refresh(); }
         var (engine, mode, multiplier, xefgUi) = (sections[0].Rows[0], sections[0].Rows[1], sections[0].Rows[2], sections[1].Rows[2]);
 
-        Assert.Equal(7, sections.Count); // Linux: no Smooth Motion section
+        Assert.Equal(8, sections.Count); // Linux: no Smooth Motion section; #363: Games without DLSS
         Assert.False(multiplier.IsEnabled);
         Assert.False(xefgUi.IsEnabled);
         mode.SelectedIndex = 1; // fixed
