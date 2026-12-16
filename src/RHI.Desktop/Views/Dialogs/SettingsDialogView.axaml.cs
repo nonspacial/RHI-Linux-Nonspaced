@@ -360,6 +360,8 @@ public sealed partial class SettingsDialogView : UserControl
             ]));
         // w14/display-modes (#311): Display modes, after When a game starts (upstream 2.9.6.4 moved it here from Display).
         cards[SettingsSections.Launch].Add(new DisplayModesSettingsCard(vm.DisplayModes, () => TopLevel.GetTopLevel(this) as Window).Control);
+        // w15/tune (#347, upstream 2.9.6.4 SettingsHandler.TunePresets): Tune presets, after Display modes.
+        cards[SettingsSections.Launch].Add(new TunePresetsSettingsCard(vm, () => TopLevel.GetTopLevel(this) as Window).Control);
 
         // ── DLSS / Streamline ── (upstream: Defaults; Updates and options)
         Control Version(string label, VersionChoice choice) => SettingsLayout.Row(label,
@@ -463,6 +465,13 @@ public sealed partial class SettingsDialogView : UserControl
         PathRow(1, T("Win.Configuration"), model.Snapshot.ConfigRoot);
         PathRow(2, "Cache", model.Snapshot.CacheRoot);
         PathRow(3, T("Win.Data"), model.Snapshot.DataRoot);
+        // w15/tune (#348, upstream 2.9.6.3 SettingsHandler.CustomDlls): Custom DLLs, after the folder buttons: opens the custom DLL folder.
+        Button CustomDllsFolder()
+        {
+            var button = SettingsLayout.Button(T("Cdll.Title"), T("Cdll.SettingsTip"), "SettingsCustomDlls");
+            button.Click += (_, _) => { if (model.OpenFolder(vm.CustomDlls.EnsureFolder()) is { } error) Show(error); };
+            return button;
+        }
         Button Folder(string text, string tip, System.Windows.Input.ICommand command)
         {
             var button = SettingsLayout.Button(text, tip);
@@ -477,7 +486,8 @@ public sealed partial class SettingsDialogView : UserControl
                 SettingsLayout.Block(SettingsLayout.Buttons(
                     Folder(T("Win.OpenConfiguration"), T("Set.OpenConfigurationTip"), model.OpenConfigurationCommand),
                     Folder(T("Win.OpenCache"), T("Set.OpenCacheTip"), model.OpenCacheCommand),
-                    Folder(T("Win.OpenData"), T("Set.OpenDataTip"), model.OpenDataCommand))),
+                    Folder(T("Win.OpenData"), T("Set.OpenDataTip"), model.OpenDataCommand),
+                    CustomDllsFolder())),
                 Untitled(SupportSettingsTab.Create(vm.Support, Show, model.OpenFolder, model.CopyText).Content as Control), // #192 Copy logs, Open logs folder, Export game data
                 SettingsLayout.Row(T("Win.VerboseLogging"), SettingsLayout.OnOff(() => model.VerboseLogging, v => model.VerboseLogging = v, model,
                     nameof(model.VerboseLogging), "VerboseLogging"), T("Win.PreferencePersistedComponentLogsRemainUnder")),

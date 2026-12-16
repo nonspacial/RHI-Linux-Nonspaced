@@ -263,6 +263,7 @@ public sealed partial class LinuxManagedComponentService
         ManagedComponentKind.NeuralSliders => NeuralSlidersDisplayName, // #369
         ManagedComponentKind.RtxEncore => RtxEncoreDeploymentService.DisplayName, // w4/encore (#158)
         ManagedComponentKind.ReShadeAddonManager => ReShadeAddonManagerService.DisplayName, // #194
+        ManagedComponentKind.CustomDll => CustomDllDeploymentService.DisplayName, // #348
         // w7/smalls rows
         // w7/reshade rows
         // w7/shader-sets rows

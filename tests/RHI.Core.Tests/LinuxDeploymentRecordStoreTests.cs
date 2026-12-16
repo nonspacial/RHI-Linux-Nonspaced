@@ -219,7 +219,7 @@ public sealed class LinuxDeploymentRecordStoreTests : IDisposable
         {
             GameKey = "steam:42", GameName = "Game", Component = ManagedComponentKind.ShortFuse, BinaryDirectory = "/g/bin",
             SourceUrl = "https://example.invalid/a", Version = "1.2", InstalledAtUtc = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc),
-            SavedAtUtc = new DateTime(2026, 1, 3, 3, 4, 5, DateTimeKind.Utc),
+            SavedAtUtc = new DateTime(2026, 1, 3, 3, 4, 5, DateTimeKind.Utc), InstallId = "0123abcd",
             Files = [new LinuxDeployedFile { Path = "/g/bin/a.dll", ExistedBeforeInstall = true, Sha256 = "AB", AllowUserChanges = true }],
             DirectoriesCreatedByRhi = ["/g/bin/d"],
             WineOverride = new WineOverrideRecord { DllName = "dxgi", PreviousValue = "builtin", PreviousValueIsRaw = true, ChangedByRhi = true, SectionCreatedByRhi = true, ApplicationName = "game.exe", WrittenValue = "native,builtin" },

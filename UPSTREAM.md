@@ -3267,7 +3267,7 @@ Not ported here:
   - *Launches.* Upstream starts each `launch` as it comes. RHI Linux runs rhi-cli's launches one at a time: a second waits until the first has started (or failed), then finds its game in the library again (`not_found` if it was removed meanwhile). Why: a launch can switch the display (the resolution toggle), and two preparing at once would each record and put back the other's mode. Play in the window is unchanged.
   - *Deleting the Custom mode a game is in.* Upstream turns the game's mode off, then deletes its Custom mode and saves. RHI Linux saves display-modes.json first, as it will be without the mode, and only then turns the mode off and puts the game's settings back (in rhi-cli and in the game's ⚙ alike). If that save fails, the request fails and nothing has changed, in RHI or on disk. Why: a turn-off that ran before a failed save left the game's settings changed while the file still said it was in Custom.
 - **Linux additions in replies** (the contract test allows only these): `status` and each `list` entry add `nativeLinux` (a game that runs natively gets no Windows component: `refused`); `describe` adds `notAvailable` (the targets and commands below, with why) and `platform` ("linux"); `settings` adds `languages`, `reshadeChannel` and `configFolder`; `settings set --restart` adds a `note`, and `problems` when it didn't restart because something was running; `display-mode custom --delete` adds `restored` (false when the game was in its Custom mode and not every normal value could be written back, or they couldn't be saved in game-library.json, the reason then in `problems`: they stay pending, as in the window, and Off writes them again).
-- **Not available, answered under upstream's name** (error `not_available`, exit 1; `describe` lists them). Not on Linux: `driver-settings --reset` (there is no NVIDIA driver profile under Wine/Proton; RHI sets each game's NVIDIA settings as launch variables, #211) and `settings set --driver-branch` (the Linux driver comes from the distribution's packages); the `dxvk` Extra (Wine and Proton already run Direct3D 8–11 through DXVK; DX9 HDR is the DXVK HDR build). Not yet, each waiting for the wave-15 lane that ports the feature: Tune (`tune …`, `untune`, #347), `custom-dll …` (#348), `gyro4all` (#365), `zerohook` and `ultraplus-manager` (#368), `app-update` (#323), `game times | activity | changes | news | about | notes` (#338), `reshade-settings`, `reshade-write-all`, `addons` (#349), `optiscaler-settings` (#370), `game overrides` (#331), `dlss preset` and the batch's `--sr-preset` / `--rr-preset` / `--fg-preset` (DLSS presets are each game's NVIDIA settings in its ⚙), `cache clear nvidia-shaders`, the `bfi-presenter` (#360) and `dgvoodoo2` targets (`neural-sliders` and `install neural-rendering --addon-version / --nr-dll-version` run since lane nr-optiscaler, #369), and `settings set` options other than language, the default DLSS versions and `--restart`. `component-config` too: RHI Linux's ⚙ dialogs change those settings files one setting at a time, each with its own checks and journaled write, and have no Section.Key editor to share; a generic one would skip their checks. A lane that ports one removes its line from `ControlAvailability` and routes the command in `MainWindowViewModel.RunControlRequestCoreAsync`.
+- **Not available, answered under upstream's name** (error `not_available`, exit 1; `describe` lists them). Not on Linux: `driver-settings --reset` (there is no NVIDIA driver profile under Wine/Proton; RHI sets each game's NVIDIA settings as launch variables, #211) and `settings set --driver-branch` (the Linux driver comes from the distribution's packages); the `dxvk` Extra (Wine and Proton already run Direct3D 8–11 through DXVK; DX9 HDR is the DXVK HDR build). Not yet, each waiting for the wave-15 lane that ports the feature: `gyro4all` (#365), `zerohook` and `ultraplus-manager` (#368), `app-update` (#323), `game times | activity | changes | news | about | notes` (#338), `reshade-settings`, `reshade-write-all`, `addons` (#349), `optiscaler-settings` (#370), `game overrides` (#331), `dlss preset` and the batch's `--sr-preset` / `--rr-preset` / `--fg-preset` (DLSS presets are each game's NVIDIA settings in its ⚙), `cache clear nvidia-shaders`, the `bfi-presenter` (#360) and `dgvoodoo2` targets (`neural-sliders` and `install neural-rendering --addon-version / --nr-dll-version` run since lane nr-optiscaler, #369), and `settings set` options other than language, the default DLSS versions and `--restart`. `component-config` too: RHI Linux's ⚙ dialogs change those settings files one setting at a time, each with its own checks and journaled write, and have no Section.Key editor to share; a generic one would skip their checks. A lane that ports one removes its line from `ControlAvailability` and routes the command in `MainWindowViewModel.RunControlRequestCoreAsync`.
 
 ## Parity notes (upstream 2.9.5–2.9.6.10, lane settings-ui)
 
@@ -3292,7 +3292,7 @@ Linux deviations:
 
 Not ported (Windows-only, or a later lane):
 
-- Upstream's Windows HDR / Change resolution / Minimise while a game runs / Display layout rows of When a game starts (Windows display APIs; Minimise is the platform lane's), Tune presets (no Tune on Linux yet), Driver updates and Profiles (NVIDIA's Windows driver installer and NVAPI profiles), the RHI overlay card (no RHI overlay on Linux), Backup and restore, ZeroHook (a Windows PowerShell tool) and Data location (the platform lane, #321–#326). Each has its place in the table below.
+- Upstream's Windows HDR / Change resolution / Minimise while a game runs / Display layout rows of When a game starts (Windows display APIs; Minimise is the platform lane's), Driver updates and Profiles (NVIDIA's Windows driver installer and NVAPI profiles), the RHI overlay card (no RHI overlay on Linux), Backup and restore, ZeroHook (a Windows PowerShell tool) and Data location (the platform lane, #321–#326). Each has its place in the table below.
 
 Where cards from other lanes go (so they slot in when they merge):
 
@@ -3304,7 +3304,8 @@ Where cards from other lanes go (so they slot in when they merge):
 | Data location | platform (#321) | Tools & Maintenance, after Game library, before Tools, in two columns as upstream — merged |
 | Backup and restore / ZeroHook | — | Tools & Maintenance, after Game library (Backup, then ZeroHook) |
 | Monitors / Colour / DLDSR / RTX Video | platform | Displays, in that order (the section then shows) |
-| Tune presets | — | Launch & presets, after Display modes |
+| Tune presets | tune (#347) | Launch & presets, after Display modes — merged |
+| Custom DLLs (opens the custom DLL folder) | tune (#348) | Tools & Maintenance › Tools, after Open data — merged |
 | Driver updates / Profiles | — | Driver Settings, before / after Driver defaults |
 | RHI overlay | — | Overlay & Achievements, before Achievements |
 | Luma (Install ReShade with Luma, menu key) | — | ReShade, RenoDX & Luma, last (after ReShade defaults (Linux)) |
@@ -3788,6 +3789,148 @@ Upstream's ReShade, RenoDX/Luma and Extras bug fixes from 2.9.5 to 2.9.6.10, eac
 - **Does not apply, uninstall leaving mods from older RHI versions** (2.9.5). A record without its proxy name is removed with every file it owns (`ProxylessRecordRemoval`, w12; `RecordWithoutProxyName_Remove_AlsoTakesThePackageFiles`).
 - **Does not apply, RTX Encore replacing the game's XeSS files at every start** (2.9.6.3 `2d253edc`). RHI Linux places Intel's files only at install and update, and never overwrites a backup it already holds, so a game file put back is left alone. Not ported in this lane: the RTX Encore ⚙'s new **Game's Intel files** (Replace / Keep) choice and Wuthering Waves' Keep default, a feature that came with the fix; #363 ports it.
 - **Does not apply, DLSS Fix removing other early-load add-ons** (2.9.5 `eda3607f`). RHI Linux has no DLSS Fix installer, and its `LoadFromDllMain` editor (`ReShadeIniTokenEditor`) adds and removes only its own entry.
+
+## Parity notes (upstream 2.9.5–2.9.6.10, lane tune)
+
+### #347 — Tune presets: Tune / Tuned, the plan preview, RHI Tuned, Settings › Tune presets (2.9.6.3, 2.9.6.6, 2.9.6.10)
+
+- **What you get.** A **Tune** button after the game's ⚙ beside its name in Classic+, Tabs and Spotlight (upstream's
+  place; blue, **Tuned** purple as upstream's TunedLook). One preset shown: Tune plans with it; several: a menu with each
+  preset and **Edit presets...** (Settings › Launch & presets). The button shows while Show on game pages is on and a
+  preset is shown, or the game is tuned; never for a native Linux game.
+- **The plan preview** (upstream's `TunePlanner`, same order: ReShade, HDR mod, limiter, DOF Fix, API wrappers,
+  OptiScaler, the other Extras, Neural Rendering, DLSS / Streamline files, NVIDIA settings) lists **Changes** and
+  **Skipped** with why: already installed, the row's own reason (no RenoDX mod, anti-cheat, API, bitness...), Luma /
+  RenoDX or ReLimiter / Display Commander already in, no such DLSS file, DLSS 1, already that version, the NVIDIA
+  Override on, a setting the game's launch doesn't take. Nothing runs before **Tune** is pressed; the summary lists
+  Done, Didn't work and Skipped. Nothing changed = the game isn't marked tuned.
+- **Tune installs through each component's own step**: `ConfirmComponentInstallAsync` and `InstallComponentAsync` /
+  `RemoveComponentAsync` in `MainWindowViewModel.ComponentActions.cs`, the ones the rows and rhi-cli use, so the
+  manifest warnings, the install notices, the DX9 HDR / F5 / Control UE questions and every refusal apply (and a VAC
+  notice once that step has one: RHI Linux's install step has no VAC detection yet, checked in ComponentActions). In
+  the window each install asks as its row does; rhi-cli settles them all before anything changes (`needs_confirmation`,
+  or `--force`). Tune never writes a component's files itself. DLSS / Streamline files go through Quick Apply
+  (`LinuxDlssDefaultsService.ApplyDefaultsAsync`, one slot at a time) with its owner and stack rules.
+- **Tuned / Untune** removes only what Tune added and puts back what it changed, as upstream: components newest first
+  (what an install brought with it too, e.g. the ReShade an add-on needed), each DLSS / Streamline file Tune swapped,
+  the launch settings' values before. What stays, and says so: a component installed before Tune (skipped as Already
+  installed), one removed and installed again since, a DLSS file or a setting changed since tuning, a different Neural
+  Rendering method, ReShade in a Vulkan game (shared, as upstream).
+- **The record is a durable per-step ledger** (RHI Linux; upstream saves one summary at the end). In tune-presets.json each
+  step is written before it runs, with exactly what it will own, and marked done once it lands. A component step saves
+  the install identity its records will carry (`InstallId` in deployments.json; every new record the install writes for
+  the game carries it, ReShade under an add-on too; updates keep it, a remove and install again gets a new one). A DLSS /
+  Streamline swap saves every target's exact path, the hash it had, a copy of its bytes in RHI's data folder
+  (`tune-backups`), and the digest of the staged payload it is about to write. So a step RHI stopped in is recovered by
+  matching, never by timing: records carrying its identity are Tune's (one entry each, saved before Untune undoes them),
+  a file is Tune's only while it holds the digest Tune wrote or staged (a user's build, even of the same version, stays).
+  An entry without an identity never removes a record. Tune refuses before any change when the file can't be read or
+  written. Untune works through the ledger newest first: an entry put back, or kept on purpose because the user changed
+  it, leaves the ledger; one that failed stays with why, the game stays Tuned, and the next Untune finishes it. The
+  summary always shows. Two RHI windows on one profile: every save and each whole Tune or Untune hold an flock on
+  `tune-presets.json.lock`, the ledger is read again under it, and a save changes only its own games' entries. A Tune
+  asks all its installs' questions first, with nothing held, each against the game as the plan's earlier steps will
+  leave it (ReShade, then Universal MFG's ReShade warning); it then waits for the hold without blocking (Cancel stops
+  it) and checks what the answers covered again: if anything changed meanwhile (another window, the game) it lets go,
+  plans again and asks again before changing anything. The user's own answers are no change: a step they said no to
+  stays declined for the whole run (shown under Skipped), and "Don't show this again" ticked on one of the questions
+  doesn't count as one. A save from the window (a preset edit) never waits: while
+  another window has the ledger it says so, and nothing changes. Pre-Tune copies: made before their entry is saved, they go again on a failure or a cancel; at start, copies
+  no entry names are deleted. A copy an entry names, and its entry, only go through Untune or an explicit removal: a
+  game folder that isn't there may be on an unplugged drive. Remove from RHI keeps the ledger and its copies (the game
+  can come back); with "Also uninstall" (and rhi-cli's `--uninstall-components`) the game is untuned first. Uninstall
+  game (#341) untunes first too: before anything changes it refuses when Untune would (the ledger can't be read or
+  another window has it, whether this window saw the game tuned or not; where RHI does it all, a file Tune must put back
+  whose own copy is missing or changed), RHI runs Untune (on the ledger read again under its hold) before the mods go
+  and never trashes the folder while anything stays tuned; where the store or the game's uninstaller goes first,
+  Untune runs once the game is gone, the copies of its gone files go with their entries, and an Untune that can't
+  finish stops the uninstall there (the folder and the game's entry stay, to try again).
+- **Upstream 2.9.6.10's fix**: Untune turns the NVIDIA Override off again when Tune turned it on (tested).
+- **RHI Tuned** is upstream's: ReShade, RenoDX, ReLimiter, DOF Fix (eligible UE games), the newest DLSS SR / RR / FG and
+  Streamline, presets M (SR), F (RR), B (FG). It can't be deleted; Reset puts its settings back (name, place and
+  hidden state kept).
+- **Settings › Launch & presets › Tune presets** (after Display modes, the placement table above): Show on game pages
+  (Off / On), each preset with its step count, hidden and tuned-games marks and a tooltip of what it does, **Edit...**
+  and a **⋯** menu (Rename, Move up, Move down, Hide / Show, then red Reset for RHI Tuned or Delete), **Add preset** (up
+  to 10, names up to 24 characters, copied from RHI Tuned). The editor is a ⚙ on the shared layout, two per row, every
+  choice saved at once (upstream's sections: Components, OptiScaler, More Extras, Neural Rendering, DLSS and
+  Streamline files, DLSS presets, DLSS render scale, Multi Frame Generation (RTX 50), Driver settings).
+- **What a preset holds** keeps upstream's fields and stored values (`TunePreset`, `TuneItemKeys`), so the words are
+  the same in rhi-cli: ReShade, HdrMod (RenoDX, Luma, RenoDX else Luma), FrameLimiter, DofFix, OptiScaler with its DLL
+  name, Extras by upstream's ids with an option, NrMethod (Auto = GITC Uplift, RHI Linux's pick for every game),
+  DlssSr / DlssRr / DlssFg / Streamline (Leave, Newest, a version, NVIDIA Override), and the NVIDIA items. Extras come
+  from rhi-cli's target table, so an Extra a later lane gives a component kind is offered without a change here; an id
+  or key this build doesn't know is kept and skipped with why.
+- Saved as `tune-presets.json` in RHI's config folder (upstream: settings.json "TunePresets"), through the atomic JSON
+  store; an unreadable file is copied aside and never written over. A file an older build wrote loads (tested with
+  2.9.6.3's shape, a retired NR method and keys from later builds). Tuned records are by library key and follow a game
+  whose key an older build wrote.
+- `rhi-cli tune list | options | game <game> [--preset] [--dry-run] [--force]`, `untune <game> [--dry-run]` and
+  `tune preset add | edit | rename | move | hide | show | reset | delete` have upstream's replies (`changed`, `tuned`,
+  `plan`, `skipped`, `done`, `failed`, `putBack`, `left`, `preset`). `tune options` adds `notOnLinux`.
+- **Linux deviations.**
+  - *Driver settings are the game's launch settings* (lane driver-displays' verdicts): DLSS presets, render scales and
+    RTX 50 Multi Frame Generation (FG Mode, Frame Count, Dynamic Max Frame Count, Dynamic Target Frame Rate) are the
+    game's NVIDIA settings handed over as DXVK-NVAPI variables (#211); FPS limit is the per-game FPS limit
+    (`DXVK_FRAME_RATE` / `VKD3D_FRAME_RATE`, #310); LOD bias and anisotropic filtering are Texture Filtering
+    (`DXVK_CONFIG`, #373; DXVK's −2.000 to +1.000). Each is skipped, with why, where the game's page doesn't offer it
+    (no NVIDIA card or a launch that takes no variables, no frame-generation file, MFG off RTX 50, DirectX 12 for
+    texture filtering). A frame generation mode keeps only its own values (as the game's dialog), so the plan skips a
+    Frame Count without Fixed and a Dynamic value without Dynamic, and Tune saves and puts back the four MFG values
+    together.
+  - *NVIDIA Override* is the game's "newest DLSS from the driver" setting, one switch for every DLSS file (upstream: one
+    per file). Tune turns it on for any file set to NVIDIA Override; Untune turns it off.
+  - *Untune leaves a value changed since tuning* (the value Tune wrote is recorded), where upstream writes back over it.
+  - *Custom* DLSS / Streamline files: RHI Linux has no Custom DLSS folder, so the plan skips them, saying so.
+  - *Neural Rendering version pins* in a preset: RHI Linux installs the latest add-on and NR DLL (rhi-cli has no pins
+    either, lane cli); a preset with a pin skips the step and says so.
+  - *Extras' DLL names*: the ASI Loader, RTX Encore, DLSS Enabler, Universal MFG Unlocker and 20/30 FG Unlock take one
+    (set through each row's own setter before the install, put back on Untune while the Extra isn't in the game).
+- **Not ported (no Wine/Proton equivalent; checked: RHI Linux writes NVIDIA settings only as DXVK-NVAPI launch variables
+  and has no NVIDIA driver profile, UPSTREAM lane driver-displays #373):** VSync, tear control, low latency, Smooth
+  Motion with its APIs and flip pacing, power mode, per-game G-SYNC, ReBAR with its mode and size, and texture
+  filtering quality. The editor doesn't offer them; a preset that holds one skips it ("An NVIDIA driver profile
+  setting; there is none under Wine/Proton") and rhi-cli refuses to set one. DXVK, dgVoodoo2 and BFI Presenter
+  Extras follow rhi-cli's targets (not on Linux / not yet) and are named in the editor's note.
+- Depends on lanes still in flight (the preset fields carry through as they land): ReShade channels and the add-on
+  picker (#349–#353: the ReShade step uses the game's channel), Extras and frame generation (#361–#365: BFI Presenter,
+  dgVoodoo2, Gyro4All), Neural Rendering and OptiScaler (#369 #370: NR methods and pins, Neural Sliders), Uninstall game
+  (#341).
+
+### #348 — Custom DLLs: your own DLLs in games, under a name you pick (2.9.6.3)
+
+- **What you get.** Settings › Tools & Maintenance › Tools has **Custom DLLs** after the folder buttons; it opens the
+  custom DLL folder (`Custom/DLLs` in RHI's data folder; upstream: `%LocalAppData%\RHI\Custom\DLLs`). Extras ends
+  with the **Custom DLLs** row: **Info** opens the folder, **Install / Manage** opens the picker (each DLL of the
+  game's bitness with a tick and an **Install as** name: upstream's standard proxy names, then ASI Loader's, without
+  names another RHI component holds), **⚙** shows each DLL's state (up to date, a newer file waiting, gone from the
+  folder, changed outside RHI, gone from the game) with Remove and Open folder, and **✕** removes them all.
+- Several per game. The game's own file under the name is kept as `<name>.original` and put back on removal; a name
+  whose file and `.original` are both there is refused. A copy changed by hand is the user's: its removal leaves it
+  (and its override) and says so.
+- **No component overwrites a custom DLL**: they are files of the game's ledger record (`CustomDll`, one record per
+  game), so every component's "held by another RHI component" check refuses the name (tested with DLSS Enabler's
+  version.dll), and a custom DLL can't take another component's name.
+- **Updates**: a newer file of the same name in the folder is copied to every game that has it, at start and about two
+  seconds after the folder changes (hidden games left out, running games next time; while another operation runs, the
+  pass waits for it and then runs once). A copy replaced by hand is left alone; a deleted one isn't put back (dropped, and
+  the game's own file returns). Each pass first copies the folder's file to a staging copy, checks that copy whole (PE
+  header, optional header of its machine, every section inside the file) and that the file didn't change while it was
+  copied, then puts those same bytes in every game, and never into a game of the other bitness. A file still being copied
+  into the folder is left for the next pass.
+- Remove from RHI › Also uninstall takes custom DLLs out with the rest (the record is a removable component).
+- `rhi-cli custom-dll list [<game>]`, `custom-dll install <dll> <game> [--as dxgi.dll]` and `custom-dll uninstall
+  <dll>|all <game>` have upstream's replies (`folder`, `dlls`, `installed` with `state`, `targetNames`, `note`).
+- **Linux deviations.**
+  - Each `.dll` name gets the per-game Wine override `native,builtin` (the AppDefaults section of the game's
+    executable), journaled with the install and restored when the DLL goes, while it still holds RHI's value; an `.asi`
+    name gets none (ASI Loader loads it).
+  - Files go beside the game's executable (the folder Wine loads proxies from), as RHI Linux's other proxy Extras do.
+  - Every write is a journaled `DeploymentScope` step placed with `AtomicFile` (upstream copies and moves the file).
+  - Native Linux games get no row.
+- Not ported yet: upstream's VAC / anti-cheat notice before a game's first custom DLL. RHI Linux has no VAC detection
+  (checked: neither `ConfirmComponentInstallAsync` nor `InstallNoticePresenter` asks one), so the row has nothing to ask
+  yet; it should ask the same notice once one exists.
 
 ## Parity notes (upstream 2.9.5–2.9.6.10, lane spotlight)
 

@@ -16,9 +16,10 @@ internal sealed class ControlPromptScope : IDisposable
     private readonly ControlPromptScope? _previous;
     private readonly List<string> _asked = [];
 
-    private ControlPromptScope(bool force)
+    private ControlPromptScope(bool force, bool includeDismissed)
     {
         Force = force;
+        IncludeDismissed = includeDismissed;
         _previous = s_current.Value;
         s_current.Value = this;
     }
@@ -26,9 +27,15 @@ internal sealed class ControlPromptScope : IDisposable
     /// <summary>The scope of the request running in this async flow, or null (RHI's own windows ask).</summary>
     public static ControlPromptScope? Current => s_current.Value;
 
-    public static ControlPromptScope Begin(bool force) => new(force);
+    public static ControlPromptScope Begin(bool force, bool includeDismissed = false) => new(force, includeDismissed);
 
     public bool Force { get; }
+
+    /// <summary>
+    /// A notice dismissed with "Don't show this again" is recorded too (w15/tune S22: what Tune's questions cover doesn't
+    /// change when the user ticks the box on one of them).
+    /// </summary>
+    public bool IncludeDismissed { get; }
 
     /// <summary>The questions RHI would have asked (title: text), in order.</summary>
     public IReadOnlyList<string> Asked => _asked;

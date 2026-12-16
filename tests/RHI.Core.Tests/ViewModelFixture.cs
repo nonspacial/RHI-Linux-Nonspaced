@@ -514,6 +514,7 @@ internal sealed class ViewModelFixture : IDisposable
             );
         managed.ShaderSets = shaderSets; // w7/shader-sets (#179): after construction, as the app's composition does
         managed.Hsf = new HsfDeploymentService(http, records, null, new ImmerseLaunchpadService(http), Path.Combine(cacheDir, "hsf")); // w14/extras-addons (#277); w14/nr-2: the shared Launchpad
+        managed.CustomDlls = new CustomDllDeploymentService(records, wineOverrides, Path.Combine(Path.GetDirectoryName(cacheDir)!, "data", "Custom", "DLLs")); // w15/tune (#348)
 
         // w14/nr (#274): GITC Uplift with iMMERSE Launchpad, set after construction as the app's composition does.
         managed.GitcUplift = new GitcUpliftDeploymentService(http, records, dlss, new ImmerseLaunchpadService(http), Path.Combine(cacheDir, "gitc-uplift"));

@@ -319,6 +319,7 @@ public sealed class LinuxDeploymentRecordStore
             var index = records.FindIndex(r => r.GameKey == record.GameKey && r.Component == record.Component);
             var copy = Clone(record);
             copy.SavedAtUtc = DateTime.UtcNow;
+            KeepInstallId(copy, index >= 0 ? records[index] : null);
             if (index >= 0) records[index] = copy; else records.Add(copy);
             SaveUnsafe(records);
         });
@@ -372,6 +373,7 @@ public sealed class LinuxDeploymentRecordStore
                 var copy = Clone(record);
                 copy.SavedAtUtc = now;
                 var index = records.FindIndex(r => r.GameKey == record.GameKey && r.Component == record.Component);
+                KeepInstallId(copy, index >= 0 ? records[index] : null);
                 if (index >= 0) records[index] = copy; else records.Add(copy);
             }
             SaveUnsafe(records);
@@ -411,6 +413,42 @@ public sealed class LinuxDeploymentRecordStore
             records.RemoveAll(r => GameRecordIdentity.Matches(r.GameKey, game) && r.Component == component);
             SaveUnsafe(records);
         });
+    }
+
+    /// <summary>
+    /// Sol r1 S5: a saved record keeps the install identity of the record it replaces (an update builds a new record), and a
+    /// record with none gets one. A removal takes the identity with it.
+    /// </summary>
+    /// <summary>
+    /// A record's install identity: the one it replaces keeps its own (an update, a repair), a record that brings one keeps
+    /// it, a new record written inside <see cref="NewInstallsCarry"/> for its game takes that one (a Tune step's, chosen
+    /// before it ran: Sol r2 S9), and any other new record gets a new one.
+    /// </summary>
+    private static void KeepInstallId(LinuxDeploymentRecord copy, LinuxDeploymentRecord? replaced)
+    {
+        if (replaced?.InstallId is { Length: > 0 } kept) copy.InstallId = kept;
+        else if (!string.IsNullOrEmpty(copy.InstallId)) { }
+        else if (NewInstallIdentity.Value is { } scope && string.Equals(scope.GameKey, copy.GameKey, StringComparison.Ordinal)) copy.InstallId = scope.Id;
+        else copy.InstallId = Guid.NewGuid().ToString("N");
+    }
+
+    private static readonly AsyncLocal<(string GameKey, string Id)?> NewInstallIdentity = new();
+
+    /// <summary>
+    /// Every new record of <paramref name="game"/> written in this flow until the scope ends carries
+    /// <paramref name="installId"/> (a component and what it brings, e.g. ReShade under an add-on). Records that replace
+    /// one keep their own. Tune names its step's records this way, so it never needs to guess what its step installed.
+    /// </summary>
+    public static IDisposable NewInstallsCarry(DetectedGame game, string installId)
+    {
+        var outer = NewInstallIdentity.Value;
+        NewInstallIdentity.Value = (GameKey(game), installId);
+        return new IdentityScope(outer);
+    }
+
+    private sealed class IdentityScope((string GameKey, string Id)? outer) : IDisposable
+    {
+        public void Dispose() => NewInstallIdentity.Value = outer;
     }
 
     /// <summary>Deep copy, including files, directories, Wine overrides and metadata.</summary>

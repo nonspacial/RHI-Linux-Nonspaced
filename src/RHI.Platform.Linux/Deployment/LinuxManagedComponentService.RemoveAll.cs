@@ -47,6 +47,10 @@ public sealed partial class LinuxManagedComponentService
         return last >= 0 ? RemovalPriority.Length + 1 + last : RemovalPriority.Length;
     }
 
+    /// <summary>Whether installing <paramref name="kind"/> puts ReShade in the game (ReShade itself, or an add-on that brings it).</summary>
+    public static bool BringsReShade(ManagedComponentKind kind)
+        => kind == ManagedComponentKind.ReShade || LinuxComponentDependencyPolicy.IsReShadeAddon(kind);
+
     /// <summary>Whether a record of <paramref name="kind"/> is a component "uninstall every component" takes out.</summary>
     public static bool IsRemovableComponent(ManagedComponentKind kind) => !NotRemovableOnTheirOwn.Contains(kind);
 

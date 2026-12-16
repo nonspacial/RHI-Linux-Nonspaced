@@ -129,6 +129,9 @@ public partial class MainWindowViewModel
     {
         var name = game.DisplayName();
         var service = GameUninstalls;
+        // w15/tune (#347): a tuned game is untuned first; what would stop that stops the uninstall before anything changes
+        if (await TuneUninstallRefusalAsync(game, filesStay: plan.Route.RhiDoesItAll()) is { } tuneRefused)
+            return StatusText = TF("Unin.TuneKept", name, tuneRefused);
         if (plan.Route == GameUninstallRoute.SteamDirect && await Task.Run(service.SteamOpen))
         {
             AppLog.Current?.Write("uninstall", $"{name}: Steam opened since the plan was made; Steam's own uninstall instead");
@@ -155,6 +158,9 @@ public partial class MainWindowViewModel
                 if (await Task.Run(() => GameUninstallService.FolderProblem(plan.Folder, game.PrefixPath, others, otherPrefixes: prefixes)) is { } problem)
                     return StatusText = TF("Unin.NotUninstalled", name) + " " + UiLocalizationService.Present(problem);
             }
+            // w15/tune (#347): Tune's own undo first, as "Also uninstall" does; the folder never goes while a pre-Tune copy
+            // still holds the only bytes of one of its files
+            if (await UntuneForUninstallAsync(game, op.Token) is { } tuneLeft) return StatusText = TF("Unin.TuneKept", name, tuneLeft);
             // Safety net (review round 3): the pre-check passed, but a removal that still refuses part-way stops here at
             // once; the folder is never moved to the Trash, and the line says what went and what is still installed.
             if (await RemoveModsStoppingAsync(game, op) is { } stopped) return StatusText = stopped;
@@ -219,6 +225,9 @@ public partial class MainWindowViewModel
     /// <summary>The store or uninstaller has removed the game: now RHI's mods go, then what's left of the folder.</summary>
     private async Task<string> AfterStoreGoneAsync(DetectedGame game, GameUninstallPlan plan, bool keepFolder, OperationScope op)
     {
+        // w15/tune (#347): Tune's own undo first; the store took the files, so their pre-Tune copies go with their entries.
+        // Sol r4 S21: if it can't finish, stop here: the folder and the game's entry stay so the user can try again
+        if (await UntuneForUninstallAsync(game, op.Token) is { } tuneLeft) return TF("Unin.TuneKept", game.DisplayName(), tuneLeft);
         var kept = await RemoveModsAsync(game, op);
         var line = await FinishUninstallAsync(game, plan, keepFolder);
         return kept is null ? line : line + " " + TF("Unin.ModsLeft", kept);

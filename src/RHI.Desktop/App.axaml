@@ -933,6 +933,16 @@
       <Setter Property="Foreground" Value="{DynamicResource RhiSecondaryTextBrush}"/>
       <Setter Property="BorderBrush" Value="{DynamicResource RhiBorderBrush}"/>
     </Style>
+    <!-- w15/tune (#347, upstream 2.9.6.3): the Tune button beside the game's name is blue; Tuned is purple (upstream's TunedLook). -->
+    <Style Selector="Button.rhi.tune">
+      <Setter Property="Foreground" Value="{DynamicResource RhiAccentBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource RhiAccentBorderBrush}"/>
+    </Style>
+    <Style Selector="Button.rhi.tune.tuned">
+      <Setter Property="Background" Value="{DynamicResource RhiNavyPurpleButtonBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource RhiNavyPurpleButtonBorderBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource RhiNavyPurpleButtonTextBrush}"/>
+    </Style>
     <Style Selector="Button.rhi.favourite.on">
       <Setter Property="Foreground" Value="{DynamicResource RhiFavouriteBrush}"/>
     </Style>

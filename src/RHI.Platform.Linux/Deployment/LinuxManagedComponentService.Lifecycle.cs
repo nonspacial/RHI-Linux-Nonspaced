@@ -368,6 +368,7 @@ public sealed partial class LinuxManagedComponentService
             // w14/nr-2 rows
             ManagedComponentKind.Dlss5Tool when Dlss5Tool is not null => Dlss5Tool.RemoveAsync(game, cancellationToken), // #317
             ManagedComponentKind.Hsf when Hsf is not null => Hsf.RemoveAsync(game, cancellationToken), // w14 final review M1 (#277)
+            ManagedComponentKind.CustomDll when CustomDlls is not null => CustomDlls.RemoveAllAsync(game, cancellationToken), // #348
             _ => Task.FromResult(ComponentOperationResult.Fail($"{component} removal is not available yet."))
         });
     }

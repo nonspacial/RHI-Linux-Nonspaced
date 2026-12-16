@@ -95,6 +95,12 @@ public sealed class InstallNoticePresenter
     public bool IsDismissed(string key) => _store.IsDismissed(key);
 
     /// <summary>
+    /// A dismissed notice isn't shown, except to a Tune that is recording what its questions cover (w15/tune S22: the box
+    /// ticked on one of its own questions is no change).
+    /// </summary>
+    private bool SkipsDismissed(string key) => IsDismissed(key) && RHI.Desktop.Cli.ControlPromptScope.Current is not { IncludeDismissed: true };
+
+    /// <summary>
     /// Shows <paramref name="notice"/> unless it was dismissed. True: go on (accepted, dismissed earlier, or no window
     /// that can ask). A ticked "Don't show this again" is saved whatever the answer; if it cannot be saved the status line
     /// says so and the notice shows again next time.
@@ -102,7 +108,7 @@ public sealed class InstallNoticePresenter
     public async Task<bool> ConfirmAsync(DismissibleNotice notice)
     {
         ArgumentNullException.ThrowIfNull(notice);
-        if (_shell.ConfirmDismissibleAsync is not { } ask || _store.IsDismissed(notice.Key)) return true;
+        if (_shell.ConfirmDismissibleAsync is not { } ask || SkipsDismissed(notice.Key)) return true;
         var answer = await ask(notice);
         if (answer.DontShowAgain)
         {
@@ -122,15 +128,16 @@ public sealed class InstallNoticePresenter
     /// 20/30 FG Unlock) and Universal MFG Unlocker's ReShade warning (#278: only beside a ReShade, and not when it goes into
     /// OptiScaler). False when the user cancelled; the status line then says the install was cancelled.
     /// </summary>
-    public async Task<bool> ConfirmBeforeInstallAsync(DetectedGame game, ManagedComponentKind kind, string displayName)
+    public async Task<bool> ConfirmBeforeInstallAsync(DetectedGame game, ManagedComponentKind kind, string displayName,
+        IReadOnlyCollection<ManagedComponentKind>? alsoInstalled = null)
     {
         ArgumentNullException.ThrowIfNull(game);
         var go = kind switch
         {
             ManagedComponentKind.RtxEncore => await ConfirmClosedSourceAsync(ClosedSourceMod.RtxEncore),
             ManagedComponentKind.Dlssg2030Unlock => await ConfirmClosedSourceAsync(ClosedSourceMod.Dlssg2030),
-            ManagedComponentKind.Rtx40MfgStandalone when !IsDismissed(UniversalMfgReShadeKey)
-                && await Task.Run(() => _managed.UniversalMfgNeedsReShadeWarning(game)) => await ConfirmAsync(UniversalMfgReShade()),
+            ManagedComponentKind.Rtx40MfgStandalone when !SkipsDismissed(UniversalMfgReShadeKey)
+                && await Task.Run(() => _managed.UniversalMfgNeedsReShadeWarning(game, alsoInstalled)) => await ConfirmAsync(UniversalMfgReShade()),
             _ => true
         };
         if (!go) _shell.StatusText = TF("Vm.InstallationCancelled", displayName);

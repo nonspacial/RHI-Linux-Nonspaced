@@ -150,6 +150,31 @@ Not on `main` yet: wave 15 (upstream RHI 2.9.5 to 2.9.6.10).
 - **rhi-cli** runs `monitor`, `display-layout`, `driver-settings` (`--fps`, `--bg-fps`, `--fg-mode`, `--fg-count`,
   `--fg-max`, `--fg-target`), `driver status`, `driver check` and `settings set --global-bg-fps` (#371–#374).
 
+### Tune presets and custom DLLs
+
+- **Tune** (upstream 2.9.6.3–2.9.6.10): a Tune button after the game's ⚙ (Classic+, Tabs, Spotlight) sets the game up
+  in one go with a preset. First it shows what it will do and what it skips, and why. Tuned (purple) undoes it (#347).
+- **Untune removes only what Tune added** and puts back the DLSS files and launch settings it changed. Anything you
+  installed before or changed since stays, and the summary says so. It also turns the NVIDIA Override off again (#347).
+- **Tune saves what it did step by step**, so Untune still works if RHI quits part way. Each DLSS file goes back from a
+  copy of its own bytes, with no download. A step Untune couldn't undo stays for the next Untune (#347).
+- **Untune only removes what Tune itself installed or wrote**, even after RHI quit mid-step: a component you installed
+  after a restart, or a DLSS file you replaced, stays. A second RHI window never overwrites Tune's record (#347).
+- **Uninstall game untunes the game first**, and doesn't start when Untune couldn't put a file back. A game on an
+  unplugged drive keeps Tune's copies until it is back (#347).
+- **RHI Tuned** comes with RHI: ReShade, RenoDX, ReLimiter, DOF Fix, the newest DLSS and Streamline, presets M / F / B.
+  Settings › Launch & presets › **Tune presets** adds, edits, renames, reorders, hides and deletes presets (#347).
+- **Presets** can hold ReShade, an HDR mod, a limiter, Extras with their DLL name, Neural Rendering, DLSS / Streamline
+  versions or the NVIDIA Override, DLSS presets and render scale, RTX 50 Multi Frame Generation and driver settings.
+  On Linux those are the game's launch settings: the FPS limit, LOD bias and anisotropic filtering (#347).
+- **Custom DLLs** (upstream 2.9.6.3): put your own DLLs (Special K...) in RHI's Custom/DLLs folder. Settings › Tools ›
+  Custom DLLs or the Extras row's Info opens it. Extras › Custom DLLs picks which go in and the name of each (#348).
+- **Each custom DLL** keeps the game's own file and puts it back, gets its Wine override (native,builtin) and loses it
+  when removed. No other component overwrites one. A newer file updates every game, but not copies changed by hand,
+  and never a game of the other bitness. A file still being copied into the folder waits for the next pass (#348).
+- **rhi-cli** runs `tune`, `untune`, `tune list | options | preset` and `custom-dll list | install | uninstall`
+  (#347 #348).
+
 ### Fixes (upstream 2.9.5–2.9.6.10)
 
 - **Two installs at once no longer lose a record** (upstream 2.9.5): RHI's install ledger kept only what the last of two

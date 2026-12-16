@@ -145,6 +145,15 @@ public partial class MainWindowViewModel
             "driver-settings" => ControlDriverSettings(request),
             "driver-status" => ControlDriverStatus(),
             "driver-check" => await ControlDriverCheckAsync(),
+            // w15/tune (#347 #348)
+            "tune-list" => ControlTuneList(),
+            "tune-options" => await ControlTuneOptionsAsync(cancellationToken),
+            "tune-preset" => await ControlTunePresetAsync(request, cancellationToken),
+            "tune" => await ControlTuneAsync(request, cancellationToken),
+            "untune" => await ControlUntuneAsync(request, cancellationToken),
+            "custom-dll-list" => await ControlCustomDllListAsync(request),
+            "custom-dll-install" => await ControlCustomDllInstallAsync(request, cancellationToken),
+            "custom-dll-uninstall" => await ControlCustomDllUninstallAsync(request, cancellationToken),
             _ => ControlErrors.UnknownCommand(request.Command),
         };
     }
@@ -572,9 +581,7 @@ public partial class MainWindowViewModel
             files = await Task.Run(() => GameFileIndexer.Build(game.InstallPath, 8, token), token);
         }
         // The RenoDX DLSS5 consumer: Deep Fried Chicken needs a package the user picks in the window
-        result = await InstallComponentAsync(game, plan.Kind, files, plan.Variant, Dlss5FeederConsumer.RenoDxDlss5, null, token);
-        if (result.Success && plan.ControlUe is { InstallOptiScalerFg: true } controlUe)
-            await _managedComponents.InstallControlUeFrameGenerationAsync(game, controlUe.UseHdr, token);
+        (result, _) = await InstallComponentWithFollowOnAsync(game, plan.Kind, files, plan.Variant, Dlss5FeederConsumer.RenoDxDlss5, null, plan.ControlUe, token);
         return result.Success ? (null, true) : (ControlErrors.Failed(EnOrNull(result.Message) ?? $"{name} wasn't installed."), false);
     }
 
@@ -1178,12 +1185,19 @@ public partial class MainWindowViewModel
         using var writing = ControlWriting(game);
         if (writing is null) return ControlErrors.Busy(_controlBusyWith);
         IReadOnlyList<ManagedComponentKind> uninstalled = [];
+        if (uninstall && removable.Count == 0 && TunedStateFor(game) is not null)
+        {
+            using var op = _operations.TryBegin("tune", cancellable: false, linkedToken: cancellationToken);
+            if (op is null) return ControlErrors.Busy(_operations.CurrentKind);
+            await UntuneBeforeUninstallAsync(game, op.Token); // w15/tune r2 (Sol S15)
+        }
         if (uninstall && removable.Count > 0)
         {
             RemoveAllComponentsResult result;
             using (var op = _operations.TryBegin("component", cancellable: false, linkedToken: cancellationToken))
             {
                 if (op is null) return ControlErrors.Busy(_operations.CurrentKind);
+                await UntuneBeforeUninstallAsync(game, op.Token); // w15/tune r2 (Sol S15): Tune's own undo first
                 result = await _managedComponents.RemoveAllComponentsAsync(game, op.Token);
             }
             _session.Invalidate(game);

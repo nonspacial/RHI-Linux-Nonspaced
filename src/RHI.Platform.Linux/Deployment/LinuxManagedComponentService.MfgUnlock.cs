@@ -11,6 +11,9 @@ public sealed partial class LinuxManagedComponentService
     /// <summary>MFG Unlock's XeSS files (null: none are placed, as in tests that predate #279).</summary>
     public MfgUnlockFiles? MfgUnlockFiles { get; set; }
 
+    /// <summary>#348: the user's own DLLs (set by the composition, as MFG Unlock's files); their removal for Remove from RHI.</summary>
+    public CustomDllDeploymentService? CustomDlls { get; set; }
+
     private async Task<ComponentOperationResult> InstallMfgUnlockWithFilesAsync(DetectedGame game, CancellationToken cancellationToken)
     {
         var result = await _mfgAdaUnlock.InstallAsync(game, cancellationToken).ConfigureAwait(false);

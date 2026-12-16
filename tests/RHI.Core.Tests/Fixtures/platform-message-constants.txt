@@ -736,3 +736,21 @@ RHI.Platform.Linux.Deployment.LinuxManagedComponentService.NeuralSlidersOffMessa
 RHI.Platform.Linux.Deployment.LinuxManagedComponentService.NeuralSlidersNeedsReShadeMessage
 RHI.Platform.Linux.Deployment.LinuxManagedComponentService.DllNameChoicesUnavailableMessage
 RHI.Platform.Linux.Deployment.LinuxManagedComponentService.NeuralSlidersRecordStayedMessage
+# w15/tune (#348): custom DLLs
+RHI.Platform.Linux.Deployment.CustomDllDeploymentService.NativeLinuxMessage
+RHI.Platform.Linux.Deployment.CustomDllDeploymentService.BinaryFolderMessage
+RHI.Platform.Linux.Deployment.CustomDllDeploymentService.PrefixMessage
+RHI.Platform.Linux.Deployment.CustomDllDeploymentService.NotInFolderPrefix
+RHI.Platform.Linux.Deployment.CustomDllDeploymentService.UnusablePrefix
+RHI.Platform.Linux.Deployment.CustomDllDeploymentService.BadNamePrefix
+RHI.Platform.Linux.Deployment.CustomDllDeploymentService.WrongBitnessPrefix
+RHI.Platform.Linux.Deployment.CustomDllDeploymentService.NameHeldPrefix
+RHI.Platform.Linux.Deployment.CustomDllDeploymentService.NameTakenByCustomPrefix
+RHI.Platform.Linux.Deployment.CustomDllDeploymentService.AlreadyInstalledPrefix
+RHI.Platform.Linux.Deployment.CustomDllDeploymentService.BothThereMessage
+RHI.Platform.Linux.Deployment.CustomDllDeploymentService.NotInstalledMessage
+RHI.Platform.Linux.Deployment.CustomDllDeploymentService.InstalledPrefix
+RHI.Platform.Linux.Deployment.CustomDllDeploymentService.RemovedMessage
+RHI.Platform.Linux.Deployment.CustomDllDeploymentService.ChangedKeptNote
+RHI.Platform.Linux.Deployment.CustomDllDeploymentService.GameRunningMessage
+RHI.Platform.Linux.Deployment.CustomDllDeploymentService.FailedMessage

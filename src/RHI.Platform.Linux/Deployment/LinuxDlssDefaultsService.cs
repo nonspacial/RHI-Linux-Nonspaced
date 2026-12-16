@@ -316,6 +316,47 @@ public sealed class LinuxDlssDefaultsService
         return new LinuxDlssBatchResult(results);
     }
 
+    /// <summary>
+    /// #347 (Untune): puts back one component's original files (its <c>.original</c> copies), the way Restore All does for
+    /// every component: the same targets (owners and orchestrated stacks left out), deferred while the game runs, and in
+    /// Update History. The other components' files stay as they are.
+    /// </summary>
+    public async Task<LinuxDlssBatchResult> RestoreComponentAsync(
+        DetectedGame game,
+        LinuxDlssBatchComponent component,
+        IReadOnlyList<string>? indexedFiles = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(game);
+        if (XboxWriteGate.Refusal(game) is { } xbox) throw new XboxTitleBusyException(xbox);
+        var candidate = Inspect(game, indexedFiles, cancellationToken);
+        if (!candidate.Eligible)
+            return ForGame(game, new LinuxDlssBatchResult([new LinuxDlssBatchItemResult(game.Name, component, true, false, false, true, candidate.Reason)]));
+        if (_running.IsRunning(game))
+            return ForGame(game, BuildWholeGameDeferred(game, "Game is running; restore is deferred to protect loaded DLLs."));
+        var results = new List<LinuxDlssBatchItemResult>();
+        var d = candidate.Detection;
+        switch (component)
+        {
+            case LinuxDlssBatchComponent.SuperResolution:
+                await RestoreDllAsync(game, component, DlssComponentKind.SuperResolution, d.DlssPaths, results, cancellationToken).ConfigureAwait(false);
+                break;
+            case LinuxDlssBatchComponent.RayReconstruction:
+                await RestoreDllAsync(game, component, DlssComponentKind.RayReconstruction, d.DlssdPaths, results, cancellationToken).ConfigureAwait(false);
+                break;
+            case LinuxDlssBatchComponent.FrameGeneration:
+                await RestoreDllAsync(game, component, DlssComponentKind.FrameGeneration, d.DlssgPaths, results, cancellationToken).ConfigureAwait(false);
+                break;
+            case LinuxDlssBatchComponent.NeuralRendering:
+                await RestoreDllAsync(game, component, DlssComponentKind.NeuralRendering, d.DlssnrPaths, results, cancellationToken).ConfigureAwait(false);
+                break;
+            default:
+                await RestoreStreamlineAsync(game, d.StreamlineFolders, results, cancellationToken).ConfigureAwait(false);
+                break;
+        }
+        return ForGame(game, new LinuxDlssBatchResult(results));
+    }
+
     public IReadOnlyList<LinuxDlssBatchCandidate> InspectBatch(
         IEnumerable<DetectedGame> games,
         Func<DetectedGame, IReadOnlyList<string>?>? indexedFiles = null,

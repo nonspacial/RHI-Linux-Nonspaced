@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.Input;
 using RHI.Desktop.Diagnostics;
 using RHI.Desktop.Localization;
 using RHI.Core.Models;
+using RHI.Core.Services;
 using RHI.Platform.Linux.Deployment;
 using RHI.Platform.Linux.Settings;
 
@@ -92,6 +93,7 @@ public partial class MainWindowViewModel
             using var op = BeginOperation("component", cancellable: false);
             if (op is null) return (false, keptKinds, StatusText); // BeginOperation said another operation runs
             StatusText = UiLocalizationService.Format("Removed.Uninstalling", game.Name);
+            await UntuneBeforeUninstallAsync(game, op.Token); // w15/tune r2 (Sol S15): Tune's own undo first
             var result = await _managedComponents.RemoveAllComponentsAsync(game, op.Token);
             if (!result.Success)
             {
@@ -121,6 +123,18 @@ public partial class MainWindowViewModel
         var done = UiLocalizationService.Format("Removed.Done", game.Name);
         StatusText = kept is null ? done : done + " " + kept;
         return (true, keptKinds, StatusText);
+    }
+
+    /// <summary>
+    /// "Also uninstall" (Remove from RHI, rhi-cli's --uninstall-components): a tuned game is untuned first, so Tune's
+    /// launch settings and DLSS files go back and its pre-Tune copies are released. What Untune couldn't put back stays
+    /// in its ledger (logged); the components' own removal runs next either way.
+    /// </summary>
+    private async Task UntuneBeforeUninstallAsync(DetectedGame game, CancellationToken token)
+    {
+        if (TunedStateFor(game) is null) return;
+        var untuned = await RunUntuneAsync(game, token);
+        if (untuned.Failed.Count > 0) AppLog.Current?.Write("tune", $"Untune before uninstalling '{game.Name}' left: {string.Join("; ", untuned.Failed)}");
     }
 
     /// <summary>Restore from Settings: the game comes back with the next scan, which runs now (or once the gate is free).</summary>

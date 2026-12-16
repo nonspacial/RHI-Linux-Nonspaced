@@ -17,6 +17,12 @@ public sealed class LinuxDeploymentRecord
     /// record committed after a journaled step. Records saved before this field existed read null.
     /// </summary>
     public DateTime? SavedAtUtc { get; set; }
+    /// <summary>
+    /// w15/tune (Sol r1 S5): this install's identity, given by the ledger the first time the record is saved and kept by every
+    /// later save of the same game and component (updates, swaps, repairs); a removal and a new install get a new one. Older
+    /// records read null until their next save.
+    /// </summary>
+    public string? InstallId { get; set; }
     public List<LinuxDeployedFile> Files { get; set; } = [];
     public List<string> DirectoriesCreatedByRhi { get; set; } = [];
     public WineOverrideRecord? WineOverride { get; set; }

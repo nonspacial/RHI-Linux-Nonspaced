@@ -41,10 +41,13 @@ public sealed partial class LinuxManagedComponentService
     /// Whether installing Universal MFG Unlocker now warrants upstream's ReShade warning (#278): it would go beside the game
     /// (not into OptiScaler), ReShade is there (RHI's or the user's) and the game is not Vulkan (ReShade's Vulkan layer).
     /// </summary>
-    public bool UniversalMfgNeedsReShadeWarning(DetectedGame game)
+    /// <param name="alsoInstalled">Components that will be in the game first (a Tune plan's earlier steps, w15/tune S20):
+    /// ReShade, or an add-on that brings it, counts as ReShade being there.</param>
+    public bool UniversalMfgNeedsReShadeWarning(DetectedGame game, IReadOnlyCollection<ManagedComponentKind>? alsoInstalled = null)
     {
         if (UniversalMfgWouldBePlugin(game) || game.EffectiveGraphicsApi == GraphicsApi.Vulkan) return false;
         if (_records.Find(game, ManagedComponentKind.ReShade) is not null) return true;
+        if (alsoInstalled?.Any(BringsReShade) == true) return true;
         var binaryDir = Rtx40MfgStandaloneDeploymentService.ResolveBinaryDirectory(game);
         return binaryDir is not null && GitHubReShadeAddonDeploymentService.HasReShade(binaryDir);
     }

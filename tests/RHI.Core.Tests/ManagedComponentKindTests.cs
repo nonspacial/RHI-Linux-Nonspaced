@@ -39,6 +39,7 @@ public sealed class ManagedComponentKindTests
             [ManagedComponentKind.RtxEncore] = 21, [ManagedComponentKind.ReShadeAddonManager] = 22, [ManagedComponentKind.DxvkHdr] = 23,
             [ManagedComponentKind.GitcUplift] = 24, [ManagedComponentKind.Dlss5Tool] = 25, [ManagedComponentKind.Hsf] = 30,
             [ManagedComponentKind.NeuralSliders] = 26, // w15/nr-optiscaler (#369)
+            [ManagedComponentKind.CustomDll] = 31, // w15/tune (#348)
         };
         Assert.Equal(expected.Count, Enum.GetValues<ManagedComponentKind>().Length); // a new member is added here too
         Assert.All(expected, pair => Assert.Equal(pair.Value, (int)pair.Key));

@@ -43,7 +43,7 @@ public sealed partial class MainWindow : Window
         => await UiExceptionGuard.RunAsync(work, context);
 
     /// <summary>Creates (if needed) and opens a folder; a failure to create it is reported like a failure to open it.</summary>
-    private static bool TryOpenFolder(string path, out string? error)
+    internal static bool TryOpenFolder(string path, out string? error)
     {
         try
         {

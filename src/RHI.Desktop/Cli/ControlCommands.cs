@@ -247,14 +247,6 @@ public static class ControlAvailability
     /// <summary>The whole commands that answer not_available (options that do are checked in <see cref="Unavailable"/>).</summary>
     private static readonly IReadOnlyDictionary<string, string> NotYetCommands = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        ["tune-list"] = "Tune presets, #347",
-        ["tune-options"] = "Tune presets, #347",
-        ["tune-preset"] = "Tune presets, #347",
-        ["tune"] = "Tune presets, #347",
-        ["untune"] = "Tune presets, #347",
-        ["custom-dll-list"] = "custom DLLs, #348",
-        ["custom-dll-install"] = "custom DLLs, #348",
-        ["custom-dll-uninstall"] = "custom DLLs, #348",
         ["gyro4all"] = "Gyro4All, #365",
         ["zerohook"] = "ZeroHook, #368 decides whether it runs under Wine",
         ["ultraplus-manager"] = "Ultra+ Mod Manager, #368 decides whether it runs under Wine",

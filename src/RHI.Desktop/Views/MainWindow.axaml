@@ -571,6 +571,10 @@
               <StackPanel VerticalAlignment="Center">
                 <!-- Upstream 2.9.4 Game settings: a ⚙ beside the title (Block Steam updates; Remove from RHI is in Management). -->
                 <DockPanel>
+                  <!-- w15/tune (#347, upstream 2.9.6.3 EnsureClassicTuneButton): Tune after the game settings ⚙. -->
+                  <Button x:Name="TuneButton" DockPanel.Dock="Right" Classes="rhi tune" Classes.tuned="{Binding SelectedGameTuned}" Content="{Binding TuneButtonText}"
+                          Padding="12,2" Margin="8,0,0,0" VerticalAlignment="Center" IsVisible="{Binding ShowTuneButton}" IsEnabled="{Binding CanTune}"
+                          ToolTip.Tip="{Binding TuneButtonTip}" AutomationProperties.Name="{Binding TuneButtonText}" Click="Tune_Click"/>
                   <Button x:Name="GameSettingsButton" DockPanel.Dock="Right" Classes="rhi" Content="⚙" Padding="8,2" Margin="8,0,0,0" VerticalAlignment="Center"
                           IsVisible="{Binding ShowGameSettings}" ToolTip.Tip="{Binding GameSettingsTitle}" Click="GameSettings_Click"/>
                   <TextBlock x:Name="SelectedTitleText" views:DetailHeaderPanel.Role="Title" Text="{Binding SelectedTitle}" FontSize="25" FontWeight="SemiBold" Foreground="{DynamicResource RhiTextBrush}"
@@ -657,6 +661,10 @@
                     </Button>
                     <Button x:Name="TabsGameSettings" Classes="rhi" Content="⚙" Padding="10,4" IsVisible="{Binding ShowGameSettings}"
                             ToolTip.Tip="{Binding GameSettingsTitle}" Click="GameSettings_Click"/>
+                    <!-- w15/tune (#347, upstream DetailLayoutHost.Header): Tune after the ⚙ in Tabs and Spotlight. -->
+                    <Button x:Name="TabsTune" Classes="rhi tune" Classes.tuned="{Binding SelectedGameTuned}" Content="{Binding TuneButtonText}" Padding="12,4"
+                            IsVisible="{Binding ShowTuneButton}" IsEnabled="{Binding CanTune}" ToolTip.Tip="{Binding TuneButtonTip}"
+                            AutomationProperties.Name="{Binding TuneButtonText}" Click="Tune_Click"/>
                   </StackPanel>
                   <TextBlock x:Name="TabsTitle" Text="{Binding SelectedTitle}" FontSize="28" FontWeight="SemiBold" Foreground="{DynamicResource RhiTextBrush}"
                              TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding SelectedTitle}" VerticalAlignment="Center"/>
@@ -1382,6 +1390,7 @@
                             ToolTip.Tip="{DynamicResource Ui.ShortFuseZzzTip}"/>
                   <TextBlock Text="{Binding ShortFuseLatestVersionText}" Classes="muted" TextWrapping="Wrap"/>
                   <views:HsfRow/> <!-- w14/extras-addons (#277): HSF frame generation (upstream Extras › MFG Unlocks) -->
+                  <views:CustomDllsRow/> <!-- w15/tune (#348): the user's own DLLs (upstream Extras › Custom DLLs, last) -->
                   <TextBlock Text="{DynamicResource Ui.LinuxPolicyNote}" Classes="muted" TextWrapping="Wrap"/>
                   <TextBlock Text="{DynamicResource Ui.UalPolicyNote}"
                              Classes="muted" TextWrapping="Wrap"/>

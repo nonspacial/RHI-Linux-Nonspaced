@@ -522,6 +522,10 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
         ReShadeProfile.ShowGlobalDefault();
         _ = DisplayModes; // w14/display-modes hook (#311): installs and updates keep a game's display mode values from the start
         Initialization = StartupSequence.Start(this);
+        UiExceptionGuard.Forget(StartCustomDllUpdatesAsync(), "custom-dll-updates"); // w15/tune (#348): newer folder files reach every game
+        _ = TunePresets; // read here, before the start's clean-up uses it from the thread pool
+        TuneBackupsCleanedForTesting = Task.Run(CleanTuneBackupsAsync);
+        UiExceptionGuard.Forget(TuneBackupsCleanedForTesting, "tune-backups"); // w15/tune r2 (Sol S15): pre-Tune copies no entry needs
     }
 
     private readonly IDisposable _quarantineSubscription;
@@ -541,6 +545,7 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
         _shaderPackPrefetchCancel.Cancel(); // w6/crash review 8: the start-up shader-pack staging stops with the window
         _shaderPackPrefetchCancel.Dispose();
         Updates.StopBackgroundLoop();
+        StopCustomDllUpdates(); // w15/tune review R5
         GC.SuppressFinalize(this);
     }
 
@@ -1095,6 +1100,7 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
                 game.LibraryIdentityPath ??= game.InstallPath;
                 adoptedMergedKeys |= _libraryState.AdoptOlderKeys(game); // older-build and merged-duplicate keys (Refs #55, #147)
                 adoptedDisplayModes |= DisplayModes.AdoptOlderKeys(game, _libraryState); // w14 final review M2
+                AdoptTuneKeys(game); // #347: a tuned game's record follows its key
                 var libraryKey = LinuxGameLibraryStore.GameKey(game);
                 if (_libraryState.IsRemoved(libraryKey)) continue; // #293: removed from RHI until Restore
                 if (previous is not null && previous.TryGetValue(Key(game), out var kept))
@@ -1725,18 +1731,14 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
             StatusText = removing
                 ? TF("Vm.RemovingRHIManaged", component.DisplayName)
                 : TF("Vm.Installing", component.DisplayName);
-            var result = removing
-                ? await RemoveComponentAsync(game, kind, op.Token)
-                : await InstallComponentAsync(game, kind, probe.Files, Runtime.SelectedOptiScalerVariant.Value,
+            var (result, frameGeneration) = removing
+                ? (await RemoveComponentAsync(game, kind, op.Token), null)
+                : await InstallComponentWithFollowOnAsync(game, kind, probe.Files, Runtime.SelectedOptiScalerVariant.Value,
                     IsDeepFriedChickenFeederConsumer ? Dlss5FeederConsumer.DeepFriedChicken : Dlss5FeederConsumer.RenoDxDlss5,
-                    IsDeepFriedChickenFeederConsumer ? Dlss5FeederConsumerPackagePath : null, op.Token);
+                    IsDeepFriedChickenFeederConsumer ? Dlss5FeederConsumerPackagePath : null, controlUe, op.Token);
             // #136: the FG step runs only after RenoDX installed; its own failure never turns the RenoDX result into one.
             var message = result.Message;
-            if (result.Success && controlUe is { InstallOptiScalerFg: true })
-            {
-                var frameGeneration = await _managedComponents.InstallControlUeFrameGenerationAsync(game, controlUe.UseHdr, op.Token);
-                message += " · " + frameGeneration.Message;
-            }
+            if (frameGeneration is not null) message += " · " + frameGeneration.Message;
             StatusText = OutcomeText(op, result.Success, message);
             if (result.Success)
                 await ReprobeGameAsync(game);
