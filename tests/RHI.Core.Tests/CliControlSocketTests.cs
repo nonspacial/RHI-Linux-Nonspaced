@@ -66,6 +66,25 @@ public sealed class CliControlSocketTests : IDisposable
     }
 
     [Fact]
+    public async Task ARefusalThatClosesBeforeTheRequestIsWritten_IsAlsoNoReply_NotABrokenPipe()
+    {
+        // The other timing of the refusal above: RHI has already closed when rhi-cli writes, so the write fails with EPIPE.
+        Directory.CreateDirectory(Folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        using var listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        listener.Bind(new UnixDomainSocketEndPoint(SocketPath));
+        listener.Listen(1);
+        using var client = await ControlSocketClient.ConnectAsync(SocketPath, TimeSpan.FromSeconds(2), CancellationToken.None);
+        using (var accepted = await listener.AcceptAsync()) accepted.Close();
+        // Wait until the client end sees the close, so the write below is after it (no race left in the test).
+        while (!(client.Poll(10_000, SelectMode.SelectRead) && client.Available == 0)) { }
+
+        var reply = await ControlSocketClient.SendAsync(client, new ControlRequest(ControlPipe.ProtocolVersion, "ping"),
+                                                        new CancellationTokenSource(TimeSpan.FromSeconds(10)).Token);
+
+        Assert.Null(reply);
+    }
+
+    [Fact]
     public async Task AFolderOtherUsersCanOpen_IsRefusedByBothEnds()
     {
         Directory.CreateDirectory(Folder);

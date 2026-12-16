@@ -457,16 +457,29 @@ public static class ControlSocketClient
         if (socketPath is null && (socketPath = ControlSocket.DefaultPath(out var noRoot)) is null)
             throw new ControlUnavailableException("rhi-cli can't reach RHI safely: " + noRoot + ".");
         using var socket = await ConnectAsync(socketPath, connectTimeout, cancellationToken).ConfigureAwait(false);
+        return await SendAsync(socket, request, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sends <paramref name="request"/> on a connected socket and reads the reply. Null when RHI closed the connection
+    /// without one (it refused us): depending on timing that shows as a reset on the read, or as a broken pipe on the
+    /// write when RHI closed before the request went out.
+    /// </summary>
+    internal static async Task<ControlReply?> SendAsync(Socket socket, ControlRequest request, CancellationToken cancellationToken)
+    {
         await using var stream = new NetworkStream(socket, ownsSocket: false);
         var line = JsonSerializer.Serialize(request, ControlPipe.Json) + "\n";
-        await stream.WriteAsync(Encoding.UTF8.GetBytes(line), cancellationToken).ConfigureAwait(false);
-        await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
         string? reply;
         try
         {
+            await stream.WriteAsync(Encoding.UTF8.GetBytes(line), cancellationToken).ConfigureAwait(false);
+            await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
             reply = await ReadLineAsync(stream, cancellationToken).ConfigureAwait(false);
         }
-        catch (IOException ex) when (ex.InnerException is SocketException { SocketErrorCode: SocketError.ConnectionReset })
+        catch (IOException ex) when (ex.InnerException is SocketException
+                                     {
+                                         SocketErrorCode: SocketError.ConnectionReset or SocketError.Shutdown or SocketError.ConnectionAborted
+                                     })
         {
             reply = null; // RHI closed the connection unread (it refused us)
         }
