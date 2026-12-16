@@ -209,8 +209,37 @@ public sealed class Dx9TranslationReShadeCoordinator
         return (record, file, d3d9, dxgi, hash);
     }
 
+    /// <summary>
+    /// w15/library review round 4 (S13, #341): the refusal <see cref="RestoreInsideAsync"/> would give inside a removal, asked
+    /// by Luma Framework and the DLSS5 Feeder before their first write (so a refused restore changes nothing, and an
+    /// uninstall's dry run, stopped at the first write, sees it). The same checks as the restore (the prefix, ReShade's
+    /// record and its ownership of the translated <c>dxgi.dll</c>, that file there and unchanged, Wine idle in the prefix),
+    /// except that <c>d3d9.dll</c> may still hold <paramref name="wrapperDueToGo"/>: the remover's own dgVoodoo2 wrapper,
+    /// unchanged since RHI placed it, which the removal deletes before the restore. Null when the restore would go ahead.
+    /// </summary>
+    internal async Task<string?> RestoreRefusalAsync(
+        DetectedGame game, ReShadeDx9MigrationState state, LinuxDeployedFile? wrapperDueToGo, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await PrepareRestoreAsync(game, state, cancellationToken, wrapperDueToGo).ConfigureAwait(false);
+            return null;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            return ex.Message;
+        }
+    }
+
+    /// <summary>Whether <paramref name="path"/> holds <paramref name="wrapper"/> exactly as RHI recorded it (S13).</summary>
+    private static async Task<bool> HoldsWrapperAsync(string path, LinuxDeployedFile? wrapper, CancellationToken cancellationToken)
+        => wrapper is { Sha256.Length: > 0 }
+           && Path.GetFullPath(wrapper.Path).Equals(Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase)
+           && File.Exists(wrapper.Path)
+           && FileHash.HexEquals(await FileHash.Sha256HexAsync(wrapper.Path, cancellationToken).ConfigureAwait(false), wrapper.Sha256);
+
     private async Task<(LinuxDeploymentRecord Record, LinuxDeployedFile File, string CurrentHash)> PrepareRestoreAsync(
-        DetectedGame game, ReShadeDx9MigrationState state, CancellationToken cancellationToken)
+        DetectedGame game, ReShadeDx9MigrationState state, CancellationToken cancellationToken, LinuxDeployedFile? wrapperDueToGo = null)
     {
         if (string.IsNullOrWhiteSpace(game.PrefixPath) || !Directory.Exists(game.PrefixPath))
             throw new InvalidOperationException("DX9 ReShade restoration requires the original Wine/Proton prefix.");
@@ -221,7 +250,7 @@ public sealed class Dx9TranslationReShadeCoordinator
             ?? throw new InvalidOperationException("RHI-managed ReShade no longer owns the translated dxgi.dll path.");
         if (!File.Exists(state.TranslatedPath))
             throw new FileNotFoundException("Translated ReShade dxgi.dll is missing.", state.TranslatedPath);
-        if (File.Exists(state.OriginalPath))
+        if (File.Exists(state.OriginalPath) && !await HoldsWrapperAsync(state.OriginalPath, wrapperDueToGo, cancellationToken).ConfigureAwait(false))
             throw new InvalidOperationException("d3d9.dll is still occupied. Remove the dgVoodoo2 wrapper before restoring ReShade.");
         var currentHash = await FileHash.Sha256HexAsync(state.TranslatedPath, cancellationToken).ConfigureAwait(false);
         if (!string.IsNullOrWhiteSpace(file.Sha256) && !currentHash.Equals(file.Sha256, StringComparison.OrdinalIgnoreCase))

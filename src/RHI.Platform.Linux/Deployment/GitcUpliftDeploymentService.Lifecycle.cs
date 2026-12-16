@@ -29,6 +29,18 @@ public sealed partial class GitcUpliftDeploymentService
             if (!string.Equals(await FileHash.Sha256HexAsync(file.Path, cancellationToken).ConfigureAwait(false), file.Sha256, StringComparison.OrdinalIgnoreCase))
                 return ComponentOperationResult.Fail(ModifiedPrefix + file.Path);
 
+        // S13 (#341): the preset, ReShade.ini and Launchpad's search-path clean-up, resolved as the removal resolves them,
+        // before the first write (a link RHI may not write through refuses here, not after the preset was written).
+        var presetToCheck = record.Metadata.GetValueOrDefault(MetaPresetPath);
+        if (!string.IsNullOrWhiteSpace(presetToCheck) && File.Exists(presetToCheck)
+            && RemovalPreflight.LinkRefusal(() => ReShadePresetFile.WriteTarget(presetToCheck, record.BinaryDirectory, game.InstallPath)) is { } presetRefusal)
+            return ComponentOperationResult.Fail(presetRefusal);
+        if (record.Metadata.GetValueOrDefault(MetaIniPath) is { Length: > 0 } iniToCheck && File.Exists(iniToCheck)
+            && RemovalPreflight.LinkRefusal(() => ReShadeIniManager.ResolveWriteTarget(iniToCheck, record.BinaryDirectory, game.InstallPath)) is { } iniRefusal)
+            return ComponentOperationResult.Fail(iniRefusal);
+        if (ImmerseLaunchpadService.RemoveSearchPathsRefusal(game, record.BinaryDirectory, _records, ManagedComponentKind.GitcUplift) is { } searchPathRefusal)
+            return ComponentOperationResult.Fail(searchPathRefusal);
+
         var (opened, refusal) = await DeploymentScope.BeginRemovalAsync(_journal, _records, "GITC Uplift removal: " + game.Name, game,
             ManagedComponentKind.GitcUplift, cancellationToken).ConfigureAwait(false);
         if (refusal is not null) return ComponentOperationResult.Fail(refusal);

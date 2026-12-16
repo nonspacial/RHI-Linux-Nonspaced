@@ -811,7 +811,18 @@ public sealed partial class OptiScalerDeploymentService
         return (staged.Path, staged.Version);
     }
 
-    public async Task<ComponentOperationResult> RemoveAsync(DetectedGame game, CancellationToken cancellationToken = default)
+    public Task<ComponentOperationResult> RemoveAsync(DetectedGame game, CancellationToken cancellationToken = default)
+        => RemoveAsync(game, checksOnly: false, cancellationToken);
+
+    /// <summary>
+    /// w15/library review round 3 (S11, #341): the refusal <see cref="RemoveAsync(DetectedGame, CancellationToken)"/> would
+    /// give now (all of its checks, nothing changed), or null: asked before Universal MFG Unlocker is moved out of
+    /// OptiScaler's plugins folder, so a refused removal leaves the plugin where it is.
+    /// </summary>
+    public async Task<string?> RemovalRefusalAsync(DetectedGame game, CancellationToken cancellationToken = default)
+        => await RemoveAsync(game, checksOnly: true, cancellationToken).ConfigureAwait(false) is { Success: false } refused ? refused.Message : null;
+
+    private async Task<ComponentOperationResult> RemoveAsync(DetectedGame game, bool checksOnly, CancellationToken cancellationToken)
     {
         var record = _records.Find(game, ManagedComponentKind.OptiScaler);
         if (record is null)
@@ -885,6 +896,16 @@ public sealed partial class OptiScalerDeploymentService
             // Nothing changed yet (a Cancel or an unreadable file during the check).
             return ComponentOperationResult.Fail($"OptiScaler removal failed: {ex.Message}");
         }
+        // S13 (#341): ReShade moved back to a name of its own needs that name's override in the prefix; the prefix and its
+        // user.reg are checked here, not after OptiScaler's files went and ReShade64.dll was renamed.
+        if (moveReShadeBack && reShadeNameMoved && ProxyDllNames.NeedsWineOverride(reShadeName))
+        {
+            if (game.PrefixPath is not { } reShadePrefix || !Directory.Exists(reShadePrefix))
+                return ComponentOperationResult.Fail(ProxyRename.NoPrefixMessage);
+            if (!WineRegistryEditor.HasUserHive(reShadePrefix))
+                return ComponentOperationResult.Fail(WineRegistryEditor.MissingHiveMessage);
+        }
+        if (checksOnly) return ComponentOperationResult.Ok("");
 
         // Journaled (#23, #31): the record is stamped with the removal's id first; every file the teardown touches is
         // tracked with a verified copy (and every placed content declared) before it changes. The commit point is one

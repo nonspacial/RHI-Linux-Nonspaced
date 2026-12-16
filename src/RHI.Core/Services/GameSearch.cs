@@ -86,6 +86,30 @@ public static class GameSearch
         return true;
     }
 
+    /// <summary>
+    /// w15/library (#343, upstream 2.9.6.10 "star" &gt; Starfield): every typed word starts a word of the name, or the name
+    /// starts with the search. The user may still be typing it, so it stays listed beside whole-word matches ("star" finds
+    /// Starfield as well as Star Wars Outlaws); the middle of a word ("Kickstarter") does not.
+    /// </summary>
+    public static bool NameMatchesWordStarts(string gameName, string query)
+    {
+        var q = LettersAndDigits(query);
+        if (q.Length == 0 || string.IsNullOrEmpty(gameName)) return false;
+        var f = FormsOf(gameName);
+        if (f.Plain.StartsWith(q, StringComparison.Ordinal) || f.Numbered.StartsWith(q, StringComparison.Ordinal)) return true;
+
+        var tokens = SplitWords(query);
+        if (tokens.Count == 0) return false;
+        var rawWords = SplitWords(gameName);
+        foreach (var t in tokens)
+        {
+            var found = f.Words.Any(w => w.StartsWith(t, StringComparison.OrdinalIgnoreCase))
+                        || rawWords.Any(w => w.StartsWith(t, StringComparison.OrdinalIgnoreCase));
+            if (!found) return false;
+        }
+        return true;
+    }
+
     /// <summary>The plain search (part of the name as typed, any case) or the looser one.</summary>
     public static bool NameMatches(string gameName, string query)
         => !string.IsNullOrEmpty(gameName)

@@ -48,6 +48,7 @@ public static class StagedFileCommit
     public static void Commit(IReadOnlyList<StagedFileWrite> writes)
     {
         ArgumentNullException.ThrowIfNull(writes);
+        RHI.Core.Deployment.RemovalDryRun.ThrowIfActive("a staged write"); // S10
         if (writes.Select(w => w.Path).Distinct(StringComparer.Ordinal).Count() != writes.Count)
             throw new StagedFileCommitException(NothingChangedPrefix + StagedTwiceReason, [], null, StagedTwiceReason);
 

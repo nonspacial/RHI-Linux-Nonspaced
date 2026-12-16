@@ -131,11 +131,14 @@ public interface IGameRunningProbe
 /// </summary>
 public sealed class LinuxGameRunningProbe : IGameRunningProbe
 {
-    public bool IsRunning(DetectedGame game)
+    public bool IsRunning(DetectedGame game) => IsRunningExecutable(game.ExecutablePath);
+
+    /// <summary>A process runs whose command line names <paramref name="executablePath"/> (w15/library #342 M5: safe mode's put-back waits for it).</summary>
+    public static bool IsRunningExecutable(string? executablePath)
     {
-        if (string.IsNullOrWhiteSpace(game.ExecutablePath)) return false;
+        if (string.IsNullOrWhiteSpace(executablePath)) return false;
         string expected;
-        try { expected = Path.GetFullPath(game.ExecutablePath); }
+        try { expected = Path.GetFullPath(executablePath); }
         catch { return false; }
         if (!Directory.Exists("/proc")) return false;
 

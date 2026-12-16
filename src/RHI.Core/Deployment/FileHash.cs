@@ -14,13 +14,13 @@ public static class FileHash
 
     public static byte[] Sha256(string path)
     {
-        using var stream = OpenRead(path);
+        using var stream = OpenRead(RemovalDryRun.ReadPath(path)); // S12: what a removal dry run would have put back
         return SHA256.HashData(stream);
     }
 
     public static async Task<byte[]> Sha256Async(string path, CancellationToken cancellationToken = default)
     {
-        await using var stream = OpenRead(path, asynchronous: true);
+        await using var stream = OpenRead(RemovalDryRun.ReadPath(path), asynchronous: true);
         return await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false);
     }
 

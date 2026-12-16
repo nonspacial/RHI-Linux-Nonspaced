@@ -294,7 +294,8 @@ public static class LinuxDeploymentRecovery
     /// commit point a failed operation reads again before it rolls back (<see cref="LedgerCommitCheck"/>).
     /// </param>
     public static DeploymentJournal CreateJournal(
-        WineDllOverrideService overrides, string? directory = null, Func<string, bool>? isPrefixInUse = null, LinuxDeploymentRecordStore? records = null)
+        WineDllOverrideService overrides, string? directory = null, Func<string, bool>? isPrefixInUse = null, LinuxDeploymentRecordStore? records = null,
+        Func<string, bool>? isGameRunning = null)
         => new(directory ?? JournalDirectory,
             [new WineOverrideCompensator(overrides, isPrefixInUse, records), new WineOverrideReapplyCompensator(overrides, isPrefixInUse),
              // w5/reshade-core (#92): registry values (the Vulkan implicit layer in system.reg)
@@ -303,7 +304,9 @@ public static class LinuxDeploymentRecovery
              // w5/reshade-core (#92 review finding 3): folders an operation created (the layer's ProgramData folders)
              new CreatedDirectoryCompensator(),
              // w8/renodx hook (#205): a user file's mode (a locked Engine.ini) back after the file rollback
-             new UserFileModeCompensator()],
+             new UserFileModeCompensator(),
+             // w15/library (#342): a safe mode launch's files back in place (in process, or here after a crash)
+             new SafeModeCompensator(isGameRunning ?? LinuxGameRunningProbe.IsRunningExecutable)],
             records is null ? null : new LedgerCommitCheck(records));
 
     /// <summary>Commit probe for an operation whose commit point is saving <paramref name="component"/>'s record.</summary>
@@ -351,6 +354,7 @@ public static class LinuxDeploymentRecovery
     {
         ArgumentNullException.ThrowIfNull(records);
         if (journal is null) return (null, null);
+        if (RemovalDryRun.IsActive) return (null, await DryRunHoldAsync(journal, RecordRemovalProbe(game, component)).ConfigureAwait(false));
         DeploymentOperation operation;
         try
         {
@@ -418,6 +422,7 @@ public static class LinuxDeploymentRecovery
         DeploymentJournal? journal, string description, DetectedGame game, ManagedComponentKind component, CancellationToken cancellationToken)
     {
         if (journal is null) return (null, null);
+        if (RemovalDryRun.IsActive) return (null, await DryRunHoldAsync(journal, RecordCommitProbe(game, component)).ConfigureAwait(false));
         try
         {
             return (await journal.BeginAsync(description, RecordCommitProbe(game, component), cancellationToken, GameFolders(game)).ConfigureAwait(false), null);
@@ -429,6 +434,23 @@ public static class LinuxDeploymentRecovery
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return (null, $"{JournalUnavailablePrefix}{ex.Message}); nothing was changed.");
+        }
+    }
+
+    /// <summary>
+    /// S10: under <see cref="RemovalDryRun"/> no operation is opened (the journal and the ledger stamp are writes); the
+    /// remover carries on unjournaled to its first change, where the dry run stops it. An earlier change that still holds
+    /// the game refuses as <see cref="DeploymentJournal.BeginAsync"/> would.
+    /// </summary>
+    private static async Task<string?> DryRunHoldAsync(DeploymentJournal journal, string probe)
+    {
+        try
+        {
+            return await journal.HoldRefusalAsync(probe).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return $"{JournalUnavailablePrefix}{ex.Message}); nothing was changed.";
         }
     }
 
@@ -666,9 +688,16 @@ internal sealed class LedgerCommitCheck(LinuxDeploymentRecordStore records) : ID
     /// </summary>
     public bool HoldsUp(string? waitingProbe, string? newProbe)
     {
-        if (LinuxDeploymentRecovery.GameKeyOfCommitProbe(newProbe) is not { } game) return false;
-        return LinuxDeploymentRecovery.GameKeyOfCommitProbe(waitingProbe) is not { } waiting || string.Equals(waiting, game, StringComparison.Ordinal);
+        // w15/library (#342, review round 1 M3): a safe mode probe names its game too, so a put-back whose undo failed
+        // registers its hold (HoldAfterFailedUndo asks HoldsUp(probe, probe)) and holds its own game only.
+        if (GameOf(newProbe) is not { } game) return false;
+        return GameOf(waitingProbe) is not { } waiting || string.Equals(waiting, game, StringComparison.Ordinal);
     }
+
+    private static string? GameOf(string? probe)
+        => probe?.StartsWith(SafeModeService.ProbePrefix, StringComparison.Ordinal) == true && probe.Length > SafeModeService.ProbePrefix.Length
+            ? probe[SafeModeService.ProbePrefix.Length..]
+            : LinuxDeploymentRecovery.GameKeyOfCommitProbe(probe);
 }
 
 /// <summary>What <see cref="LinuxDeploymentRecovery.RunAtStartupAsync"/> did.</summary>

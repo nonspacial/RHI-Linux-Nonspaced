@@ -105,6 +105,34 @@ public sealed partial class ControlUePostInstallTests : IDisposable
         Assert.Empty(Directory.EnumerateFiles(bin, "*" + ControlUePostInstallService.PreviousSnapshotSuffix));
     }
 
+    // w15/library round 5 (S16, #341): an update puts renderer.ini back before applying the step again; a renderer.ini the
+    // user locked is refused there (as the step refuses it), so it stays exactly as the user locked it. Only a removal
+    // writes through the lock (a lock never blocks a removal).
+    [Fact]
+    public async Task Update_ALockedRendererIni_StaysAsTheUserLockedIt_RemoveStillPutsItBackKeepingTheLock()
+    {
+        var (game, service, _) = Arrange(ControlUePostInstallService.GameName);
+        var bin = game.BinaryDirectory!;
+        var renderer = Path.Combine(bin, "renderer.ini");
+        File.WriteAllText(renderer, RendererIni);
+        Assert.True((await service.InstallAsync(game, [game.ExecutablePath!])).Success);
+        var locked = File.ReadAllBytes(renderer);
+        Assert.Contains("\"m_eHDRPreset\": 2", File.ReadAllText(renderer));
+        File.SetUnixFileMode(renderer, UnixFileMode.UserRead);
+
+        File.WriteAllText(Path.Combine(_sources, "nvngx_dlss.dll"), "NEWER-SR");
+        _srVersion = "310.5.0";
+        await service.UpdateAsync(game, [game.ExecutablePath!]);
+
+        Assert.Equal(locked, File.ReadAllBytes(renderer)); // preset 2, as the user locked it
+        Assert.False(File.GetUnixFileMode(renderer).HasFlag(UnixFileMode.UserWrite));
+
+        var removed = await service.RemoveAsync(game);
+        Assert.True(removed.Success, removed.Message);
+        Assert.Equal(RendererIni, File.ReadAllText(renderer));
+        Assert.False(File.GetUnixFileMode(renderer).HasFlag(UnixFileMode.UserWrite));
+    }
+
     [Fact]
     public async Task Update_ReappliesNewestDll_RemoveStillRestoresThePreRhiState()
     {
@@ -448,8 +476,10 @@ public sealed partial class ControlUePostInstallTests : IDisposable
         try { partial = await service.RemoveAsync(game); }
         finally { File.SetUnixFileMode(bin, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute); }
 
+        // w15/library round 4 (S13, #341): a folder that takes no new file is found before RenoDX's first write (renderer.ini
+        // goes back there), so the removal refuses before any Control UE file changed; RenoDX stays whole.
         Assert.False(partial.Success, partial.Message);
-        Assert.StartsWith("Control UE restore incomplete; RenoDX was kept:", partial.Message);
+        Assert.StartsWith("RenoDX removal failed: " + RHI.Core.Deployment.AtomicFile.FolderNotWritablePrefix, partial.Message);
         var kept = store.Find(game, ManagedComponentKind.RenoDX);
         Assert.NotNull(kept);
         var remaining = ControlUePostInstallService.Deserialize(kept)!;

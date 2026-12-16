@@ -296,6 +296,12 @@ public sealed partial class MainWindow
     {
         if (sender is not Control anchor || DataContext is not MainWindowViewModel vm) return;
         var menu = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft, FlyoutPresenterClasses = { "navy" } };
+        // w15/library (#342, upstream 2.9.6.10): Launch in safe mode (no mods) first, then a line.
+        if (vm.SelectedGame is { } safeGame && vm.SafeModeMenuItem(safeGame) is { } safeMode)
+        {
+            menu.Items.Add(CardMenuView(safeMode with { SeparatorBefore = false }));
+            menu.Items.Add(new Separator());
+        }
         var edit = new MenuItem { Header = vm.LaunchMenuExecutableText, IsEnabled = vm.CanEditSelectedGame, Name = "LaunchMenuExecutable" };
         ToolTip.SetTip(edit, T("LcMenu.ExecutableTip"));
         edit.Click += (_, _) => OpenGameSettings(anchor, "GameSettingsChangeExe"); // upstream 2.9.6.3: the game's settings

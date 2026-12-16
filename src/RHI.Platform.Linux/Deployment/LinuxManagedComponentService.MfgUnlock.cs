@@ -37,6 +37,10 @@ public sealed partial class LinuxManagedComponentService
     private async Task<ComponentOperationResult> RemoveMfgUnlockAsync(DetectedGame game, CancellationToken cancellationToken)
     {
         var notes = "";
+        // S11 (#341): the add-on's own checks first, so a refusal comes before the XeSS files are put back (and an
+        // uninstall's dry run, stopped at the first write, sees it).
+        if (await _mfgAdaUnlock.RemovalRefusalAsync(game, cancellationToken).ConfigureAwait(false) is { } refused)
+            return ComponentOperationResult.Fail(refused);
         if (MfgUnlockFiles is not null)
         {
             var (refusal, restored) = await MfgUnlockFiles.RestoreAsync(game, cancellationToken).ConfigureAwait(false);

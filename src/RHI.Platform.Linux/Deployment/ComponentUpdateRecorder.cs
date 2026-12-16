@@ -1,3 +1,4 @@
+using RHI.Core.Deployment;
 using RHI.Core.Models;
 using RHI.Core.Services;
 
@@ -173,6 +174,7 @@ public sealed class ComponentUpdateRecorder
         ComponentOperationResult? result,
         Exception? error)
     {
+        if (RemovalDryRun.IsActive) return; // S10: a dry run changed nothing, so there is nothing to log
         try
         {
             var after = Snapshot(game);

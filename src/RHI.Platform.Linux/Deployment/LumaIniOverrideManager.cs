@@ -120,7 +120,9 @@ internal static class LumaIniOverrideManager
             nextEntries.Values.OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase).ToArray());
     }
 
-    public static void Cleanup(LumaIniOverrideState? state)
+    // S13 (#341): <paramref name="linkPolicy"/> is the policy the removal tracked the file with (a linked ReShade.ini it may
+    // write through, as the HDR setting does); without one a link is refused.
+    public static void Cleanup(LumaIniOverrideState? state, UserFileLinkPolicy? linkPolicy = null)
     {
         if (state is null || !File.Exists(state.IniPath)) return;
 
@@ -156,7 +158,7 @@ internal static class LumaIniOverrideManager
         }
 
         if (changed)
-            AtomicFile.ReplaceUserFileLines(state.IniPath, lines, readOnly: ReadOnlyUserFile.WriteKeepingLock); // removal: a lock never blocks it
+            AtomicFile.ReplaceUserFileLines(state.IniPath, lines, linkPolicy: linkPolicy, readOnly: ReadOnlyUserFile.WriteKeepingLock); // removal: a lock never blocks it
     }
 
     /// <summary>

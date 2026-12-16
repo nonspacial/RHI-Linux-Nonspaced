@@ -77,6 +77,7 @@ public sealed class OwnedFileSet
         // A path enters a deployment only through here: an Xbox package file, or a title the installer app is working on, is
         // refused before the operation owns (and so before it changes) anything of it (Refs #90).
         RHI.Core.Services.XboxWriteGate.ThrowIfRefused(full); // w3/scan hook
+        RemovalDryRun.ThrowIfActive("tracking a file"); // S10: a file is tracked right before it changes
         var exists = File.Exists(full);
         var state = new OwnedFileState
         {

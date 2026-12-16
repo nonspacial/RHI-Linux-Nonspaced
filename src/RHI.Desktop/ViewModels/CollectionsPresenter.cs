@@ -76,6 +76,19 @@ public sealed partial class CollectionsPresenter : ObservableObject
     /// <summary>Set by the window: asks for a new collection's name (with the game to put in it, or null) and creates it.</summary>
     public Func<DetectedGame?, Task>? AskNewCollectionAsync { get; set; }
 
+    /// <summary>w15/library (#344): set by the window: asks for a new collection's name and creates it with these games.</summary>
+    public Func<IReadOnlyList<DetectedGame>, Task>? AskNewCollectionManyAsync { get; set; }
+
+    /// <summary>w15/library (#344): set by the window: opens Manage collections (with this collection picked, or the first).</summary>
+    public Func<string?, Task>? OpenManagerAsync { get; set; }
+
+    /// <summary>The saved collections in the user's order (Manage collections reads them).</summary>
+    public IReadOnlyList<LinuxGameCollection> Saved => _saved;
+
+    /// <summary>The Manage button beside "+ Collection" (and the chip and game menus' Manage collections…).</summary>
+    [RelayCommand]
+    private Task Manage(string? name) => OpenManagerAsync?.Invoke(name) ?? Task.CompletedTask;
+
     /// <summary>Brings the chips and the active collection in line with <paramref name="state"/> (every filter pass).</summary>
     internal void Sync(LinuxGameLibraryState state)
     {
@@ -218,6 +231,93 @@ public sealed partial class CollectionsPresenter : ObservableObject
     }
 
     /// <summary>
+    /// w15/library (#344, upstream 2.9.5 Manage collections / bulk menu): puts every key in a collection or takes it out,
+    /// in one save. Keys rather than games, so Manage collections can also untick games RHI no longer finds. The number of
+    /// games that changed (0: nothing to save).
+    /// </summary>
+    public int SetMembershipKeys(string collection, IEnumerable<string> keys, bool member)
+    {
+        if (RefusedDuringRepair()) return 0;
+        var state = _library.WorkingLibraryCopy();
+        var list = state.GameCollections ?? [];
+        var changed = keys.Distinct(StringComparer.OrdinalIgnoreCase).Count(key => LinuxGameCollections.SetMembership(list, collection, key, member));
+        if (changed == 0) return 0;
+        state.GameCollections = list;
+        if (Save(state) is { } refused)
+        {
+            _shell.StatusText = refused;
+            return 0;
+        }
+        var name = LinuxGameCollections.Find(list, collection)?.Name ?? collection;
+        _shell.StatusText = changed == 1
+            ? UiLocalizationService.Format(member ? "Coll.AddedOneGame" : "Coll.RemovedOneGame", name)
+            : UiLocalizationService.Format(member ? "Coll.AddedMany" : "Coll.RemovedMany", changed, name);
+        return changed;
+    }
+
+    /// <summary>The bulk menu's add / remove for the picked games.</summary>
+    public int SetMembershipMany(string collection, IReadOnlyList<DetectedGame> games, bool member)
+        => SetMembershipKeys(collection, games.Select(LinuxGameLibraryStore.GameKey), member);
+
+    /// <summary>Creates a collection holding <paramref name="games"/> (the bulk menu's "New collection with these games…").</summary>
+    public (bool Done, string Message) CreateWith(string? name, IReadOnlyList<DetectedGame> games)
+    {
+        var (done, message) = Create(name, null);
+        if (!done || games.Count == 0) return (done, message);
+        var created = LinuxGameCollections.Find(_saved, name)?.Name ?? name!.Trim();
+        SetMembershipMany(created, games, true);
+        return (true, _shell.StatusText);
+    }
+
+    /// <summary>A collection's members RHI doesn't find any more (by key), in the collection's order.</summary>
+    public IReadOnlyList<string> MissingKeys(string collection, IEnumerable<DetectedGame> library)
+    {
+        var known = library.Select(LinuxGameLibraryStore.GameKey).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return (LinuxGameCollections.Find(_saved, collection)?.Games ?? []).Where(key => !known.Contains(key)).ToArray();
+    }
+
+    /// <summary>Moves a collection one place earlier or later (Manage collections' Move up / Move down).</summary>
+    public bool MoveBy(string name, int delta)
+    {
+        if (RefusedDuringRepair()) return false;
+        var state = _library.WorkingLibraryCopy();
+        var list = state.GameCollections ?? [];
+        if (!LinuxGameCollections.Move(list, name, delta)) return false;
+        state.GameCollections = list;
+        if (Save(state) is { } refused)
+        {
+            _shell.StatusText = refused;
+            return false;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// w15/library (#344, upstream 2.9.5 <c>ShowBulkGameMenu</c>): the right-click menu of several picked games (Ctrl / Shift
+    /// click): add them all to a collection, start a new collection with them, take them out of one, or manage collections.
+    /// </summary>
+    internal IReadOnlyList<CardMenuItem> BulkMenuFor(IReadOnlyList<DetectedGame> games)
+    {
+        var keys = games.Select(LinuxGameLibraryStore.GameKey).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var add = _saved.Select(c => c.Name).Select(name => new CardMenuItem("bulk-add-" + name, name,
+            new RelayCommand(() => SetMembershipMany(name, games, true)))).ToList();
+        add.Add(new CardMenuItem("bulk-new", UiLocalizationService.Text("Coll.New"),
+            new AsyncRelayCommand(() => AskNewCollectionManyAsync?.Invoke(games) ?? Task.CompletedTask), SeparatorBefore: add.Count > 0));
+        var items = new List<CardMenuItem>
+        {
+            new("bulk-add", UiLocalizationService.Text("Coll.AddPicked"), CardMenuItem.OpensSubmenu, Children: add)
+        };
+        var holding = _saved.Where(c => c.Games.Any(keys.Contains)).Select(c => c.Name).ToArray();
+        if (holding.Length > 0)
+            items.Add(new CardMenuItem("bulk-remove", UiLocalizationService.Text("Coll.RemovePicked"), CardMenuItem.OpensSubmenu,
+                Children: holding.Select(name => new CardMenuItem("bulk-remove-" + name, name,
+                    new RelayCommand(() => SetMembershipMany(name, games, false)))).ToArray()));
+        items.Add(new CardMenuItem("bulk-manage", UiLocalizationService.Text("Coll.ManageMenu"),
+            new AsyncRelayCommand(() => OpenManagerAsync?.Invoke(null) ?? Task.CompletedTask), SeparatorBefore: true));
+        return items;
+    }
+
+    /// <summary>
     /// The game menu's "Add to collection" submenu (upstream <c>BuildCollectionsMenu</c>): a ticked or plain entry per
     /// collection (choosing it flips the game's membership), then "New collection…" (<paramref name="newCollection"/>
     /// asks for the name; the window supplies it).
@@ -234,6 +334,9 @@ public sealed partial class CollectionsPresenter : ObservableObject
         }
         children.Add(new CardMenuItem("collection-new", UiLocalizationService.Text("Coll.New"),
             new AsyncRelayCommand(() => AskNewCollectionAsync?.Invoke(game) ?? Task.CompletedTask), SeparatorBefore: children.Count > 0));
+        // w15/library (#344): Manage collections… from a game's menu too (upstream 2.9.5).
+        children.Add(new CardMenuItem("collection-manage", UiLocalizationService.Text("Coll.ManageMenu"),
+            new AsyncRelayCommand(() => OpenManagerAsync?.Invoke(null) ?? Task.CompletedTask)));
         return new CardMenuItem("add-to-collection", UiLocalizationService.Text("Coll.AddTo"), CardMenuItem.OpensSubmenu,
             Children: children);
     }

@@ -176,9 +176,10 @@ public sealed class RenoDxPeakNits(LinuxDeploymentRecordStore records, Deploymen
     }
 
     /// <summary>Puts back every section's value from before RHI (a value the user changed since stays).</summary>
-    internal static void Cleanup(IReadOnlyDictionary<string, RenoDxIniOverrideState> states, string? gameRoot)
+    internal static void Cleanup(IReadOnlyDictionary<string, RenoDxIniOverrideState> states, string? gameRoot,
+        ReadOnlyUserFile readOnly = ReadOnlyUserFile.Refuse)
     {
-        foreach (var state in states.Values) RenoDxIniOverrideManager.Cleanup(state, gameRoot: gameRoot);
+        foreach (var state in states.Values) RenoDxIniOverrideManager.Cleanup(state, gameRoot: gameRoot, readOnly: readOnly);
     }
 
     /// <summary>The sections for the global setting: <c>renodx-preset1..3</c> as chosen.</summary>

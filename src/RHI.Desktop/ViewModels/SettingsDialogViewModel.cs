@@ -312,6 +312,7 @@ public sealed partial class SettingsDialogViewModel : ObservableObject
             NvidiaDriverNoticeDismissed = _shell.NvidiaDriverNoticeDismissed, // #374: dismissed outside Settings; kept as in use
             MainLayout = _shell.Layout.Saved.ToString(), // w14/layouts-a (#303/#306): saved as they change, kept as in use
             DetailSelectedTab = _shell.Layout.SelectedTab == GamePageSections.Overview ? "" : _shell.Layout.SelectedTab,
+            GameSortOrder = _shell.GameSortOrder.ToString(), // #343: the list's order is saved as it changes; kept as in use
             UiScale = _shell.UiScale,
             TopBarScale = _shell.TopBarScale,
             GameListScale = _shell.GameListScale,

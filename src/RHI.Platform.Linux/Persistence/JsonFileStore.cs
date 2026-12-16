@@ -107,6 +107,9 @@ public static class JsonStoreQuarantine
 
         public string? Quarantine(string path, byte[]? bytes, bool writesRefused)
         {
+            // S13 (#341): under a removal dry run an unreadable store is reported (the load says unreadable, so a check
+            // refuses), but no copy is written and no notice is raised: the real removal makes both.
+            if (RHI.Core.Deployment.RemovalDryRun.IsActive) return null;
             var fullPath = Path.GetFullPath(path);
             (DateTime Mtime, long Length) stamp;
             try

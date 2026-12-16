@@ -330,6 +330,7 @@ internal static class RenoDxEngineIni
     public static void ReleaseLock(RenoDxEngineIniState? state)
     {
         if (state is not { LockedByRhi: true } || !File.Exists(state.IniPath) || OperatingSystem.IsWindows()) return;
+        RemovalDryRun.ThrowIfActive("a mode change"); // S10
         File.SetUnixFileMode(LumaEngineIniOverrideManager.ResolveWriteTarget(state.IniPath),
             state.ModeBefore is { } mode ? (UnixFileMode)mode : DefaultMode);
     }
@@ -342,6 +343,7 @@ internal static class RenoDxEngineIni
     {
         if (createdByRhi && text.Lines.Count == 0 && new FileInfo(iniPath).LinkTarget is null)
         {
+            RemovalDryRun.ThrowIfActive("a delete"); // S10
             File.Delete(iniPath);
             return;
         }

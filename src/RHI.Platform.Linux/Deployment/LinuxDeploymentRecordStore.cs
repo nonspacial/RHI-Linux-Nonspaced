@@ -64,6 +64,7 @@ public sealed class LinuxDeploymentRecordStore
     /// <summary>Runs one read-modify-write under both locks, the ledger read fresh from the file.</summary>
     private T Change<T>(Func<T> change)
     {
+        RemovalDryRun.ThrowIfActive("a change to RHI's install records"); // S10: nothing changes under a dry run
         var gate = Gate;
         lock (gate)
         {
@@ -221,7 +222,7 @@ public sealed class LinuxDeploymentRecordStore
         lock (Gate)
         {
             LookupsForTesting++;
-            return ReadUnsafe().Select(Clone).ToArray();
+            return ReadUnsafe().Where(r => !RemovalDryRun.IsHidden(r.GameKey, r.Component)).Select(Clone).ToArray();
         }
     }
 
@@ -298,14 +299,15 @@ public sealed class LinuxDeploymentRecordStore
     }
 
     // Records under the current key first, so a legacy duplicate (left by a failed migration) never wins.
+    // S10: a component a removal dry run already passed is hidden (RemovalDryRun.IsHidden), as its real removal would take it.
     private static IEnumerable<LinuxDeploymentRecord> ForGame(IReadOnlyList<LinuxDeploymentRecord> records, DetectedGame game)
     {
         var key = GameKey(game);
         var current = records.Where(r => r.GameKey == key).ToList();
         var legacy = GameRecordIdentity.LegacyKeys(game);
-        if (legacy.Count == 0) return current;
-        return current.Concat(records.Where(r => legacy.Contains(r.GameKey, StringComparer.Ordinal)
-                                                 && current.All(c => c.Component != r.Component)));
+        var all = legacy.Count == 0 ? current : current.Concat(records.Where(r => legacy.Contains(r.GameKey, StringComparer.Ordinal)
+                                                                                  && current.All(c => c.Component != r.Component)));
+        return RemovalDryRun.IsActive ? all.Where(r => !RemovalDryRun.IsHidden(key, r.Component)) : all;
     }
 
     public void Upsert(LinuxDeploymentRecord record)
@@ -465,7 +467,9 @@ public sealed class LinuxDeploymentRecordStore
         {
             _cached = null;
             _cachedStamp = null;
-            _corruptQuarantinePath ??= Quarantine();
+            // S13 (#341): a removal dry run reads it as unreadable (nothing listed) without copying it aside or remembering
+            // that it did not: the next read outside the dry run quarantines it as always (the dry run's writes are stopped).
+            if (!RemovalDryRun.IsActive) _corruptQuarantinePath ??= Quarantine();
             return [];
         }
     }

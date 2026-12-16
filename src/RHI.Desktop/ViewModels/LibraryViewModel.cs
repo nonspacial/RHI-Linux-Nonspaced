@@ -46,6 +46,27 @@ public sealed class GameRowViewModel(DetectedGame game) : ObservableObject
     /// </summary>
     public bool HasUpdate { get; private set; }
 
+    /// <summary>
+    /// w15/library (#343, upstream 2.9.6.10 Spotlight headings): the Last played heading this card starts ("Played today"…),
+    /// or null: only the first card of each group has one, and only while the list is sorted by Last played without a search.
+    /// </summary>
+    public string? GroupHeading { get; private set; }
+
+    public bool HasGroupHeading => GroupHeading is not null;
+
+    /// <summary>The list is in Last played order: Spotlight's tiles keep a heading line (empty after a group's first) so they line up.</summary>
+    public bool ShowsHeadingSlot { get; private set; }
+
+    internal void SetGroupHeading(string? heading, bool slot)
+    {
+        if (GroupHeading == heading && ShowsHeadingSlot == slot) return;
+        GroupHeading = heading;
+        ShowsHeadingSlot = slot;
+        OnPropertyChanged(nameof(GroupHeading));
+        OnPropertyChanged(nameof(HasGroupHeading));
+        OnPropertyChanged(nameof(ShowsHeadingSlot));
+    }
+
     /// <summary>Sets the update mark; true when it changed.</summary>
     public bool SetHasUpdate(bool hasUpdate)
     {
@@ -98,6 +119,19 @@ public sealed class LibraryViewModel
             if (!_rows.ContainsKey(game)) _rows[game] = new GameRowViewModel(game);
     }
 
+    /// <summary>The shown list is in Last played order (a search shows the best match first instead).</summary>
+    public bool SortedByLastPlayed { get; private set; }
+
+    /// <summary>Upstream's headings (Spotlight's games list sorted by Last played).</summary>
+    public static string HeadingText(LastPlayedGroup group) => RHI.Desktop.Localization.UiLocalizationService.Text(group switch
+    {
+        LastPlayedGroup.Today => "Lib.PlayedToday",
+        LastPlayedGroup.Week => "Lib.PlayedWeek",
+        LastPlayedGroup.Month => "Lib.PlayedMonth",
+        LastPlayedGroup.Earlier => "Lib.PlayedEarlier",
+        _ => "Lib.NeverPlayed"
+    });
+
     /// <summary>The card of <paramref name="game"/>, or null when it is not in the library.</summary>
     public GameRowViewModel? RowFor(DetectedGame? game)
         => game is not null && _rows.TryGetValue(game, out var row) ? row : null;
@@ -123,12 +157,23 @@ public sealed class LibraryViewModel
     /// </summary>
     /// <param name="customQuery">The active saved custom filter's search (Refs #193); null = none.</param>
     /// <param name="inCollection">#300: the active collection's membership test (it replaces the filter tab); null = none.</param>
+    /// <param name="options">w15/library (#343): the sort button's order and the installed-component search words.</param>
     public void ApplyFilter(GameLibraryFilterMode mode, string? search, Func<DetectedGame, GameLibraryFilterFacts>? facts, string? customQuery = null,
-        Func<DetectedGame, bool>? inCollection = null)
+        Func<DetectedGame, bool>? inCollection = null, GameListOptions? options = null)
     {
-        var wanted = GameLibraryFilter.Filter(_all, mode, search, facts, customQuery, inCollection)
+        var wanted = GameLibraryFilter.Filter(_all, mode, search, facts, customQuery, inCollection, options)
             .Select(game => _rows[game])
             .ToList();
+        SortedByLastPlayed = options?.Sort == GameSortOrder.LastPlayed && string.IsNullOrWhiteSpace(search);
+        LastPlayedGroup? previous = null;
+        var now = DateTime.Now;
+        foreach (var row in wanted)
+        {
+            if (!SortedByLastPlayed) { row.SetGroupHeading(null, slot: false); continue; }
+            var group = GameSort.GroupFor(options!.LastPlayed?.Invoke(row.Game), now);
+            row.SetGroupHeading(group == previous ? null : HeadingText(group), slot: true);
+            previous = group;
+        }
         var wantedSet = wanted.ToHashSet(ReferenceEqualityComparer.Instance);
         for (var i = Games.Count - 1; i >= 0; i--)
             if (!wantedSet.Contains(Games[i])) Games.RemoveAt(i);

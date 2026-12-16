@@ -122,6 +122,7 @@ public sealed class DeploymentJournal
     {
         if (await SettleWaitingAsync(commitProbe).ConfigureAwait(false) is { } heldUp)
             throw new DeploymentDecisionPendingException(heldUp);
+        RemovalDryRun.ThrowIfActive("a journal entry"); // S10: an operation begins only to change something
         AtomicFile.CreateDirectoryDurable(Directory);
         var id = Guid.NewGuid().ToString("N");
         var lockStream = new FileStream(LockPath(id), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
@@ -237,6 +238,39 @@ public sealed class DeploymentJournal
         }
     }
 
+    /// <summary>
+    /// w15/library review round 1 (#342 M3/M5): runs the undo of the kept entry <paramref name="id"/> again now, as start-up
+    /// recovery would (its commit point read fresh; not committed → rolled back in crash-recovery mode). True when the entry
+    /// is gone afterwards (undone, or settled elsewhere); false while it is still kept (its undo failed or was deferred
+    /// again, or another process holds it).
+    /// </summary>
+    public async Task<bool> RetryKeptAsync(string id)
+    {
+        if (!File.Exists(EntryPath(id))) return true;
+        await _settling.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            var check = CommitCheck ?? NoCommitCheck.Instance;
+            await SettleWaitingEntryAsync(id, null, check).ConfigureAwait(false);
+            if (File.Exists(EntryPath(id))) return false;
+            lock (_waiting) _waiting.Remove(id);
+            return true;
+        }
+        finally
+        {
+            _settling.Release();
+        }
+    }
+
+    /// <summary>A journal without a commit check: nothing was ever committed (every kept entry rolls back).</summary>
+    private sealed class NoCommitCheck : IDeploymentCommitCheck
+    {
+        public static readonly NoCommitCheck Instance = new();
+        public string? Mark() => null;
+        public CommitDecision Decide(JournalEntryInfo entry, string? mark) => entry.Committed ? CommitDecision.Committed : CommitDecision.NotCommitted;
+        public bool HoldsUp(string? waitingProbe, string? newProbe) => false;
+    }
+
     /// <summary>Ids of the entries waiting to be settled (tests).</summary>
     internal IReadOnlyCollection<string> WaitingForTesting
     {
@@ -260,6 +294,7 @@ public sealed class DeploymentJournal
         {
             if (_waiting.Count == 0) return null;
         }
+        if (RemovalDryRun.IsActive) return WaitingUnderDryRun(check, newProbe);
         await _settling.WaitAsync().ConfigureAwait(false);
         try
         {
@@ -298,6 +333,23 @@ public sealed class DeploymentJournal
         {
             _settling.Release();
         }
+    }
+
+    /// <summary>
+    /// S10: under <see cref="RemovalDryRun"/> nothing is settled (a settle commits or rolls back): an entry that still waits
+    /// and holds up <paramref name="newProbe"/> (by its probe on disk, else the one known for it) refuses, the cautious side.
+    /// </summary>
+    private string? WaitingUnderDryRun(IDeploymentCommitCheck check, string? newProbe)
+    {
+        KeyValuePair<string, (string? Mark, string? Probe)>[] waiting;
+        lock (_waiting) waiting = _waiting.ToArray();
+        foreach (var (id, (_, knownProbe)) in waiting)
+        {
+            var entryPath = EntryPath(id);
+            if (!File.Exists(entryPath)) continue;
+            if ((ProbeOf(entryPath) ?? knownProbe) is { } probe && check.HoldsUp(probe, newProbe)) return EarlierChangeUndecidedMessage;
+        }
+        return null;
     }
 
     /// <summary>How a waiting entry stands after a settle; a later member wins when several hold up one operation.</summary>

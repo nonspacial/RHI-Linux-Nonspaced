@@ -23,6 +23,8 @@ public sealed class CollectionsRow : ContentControl
 
     private readonly WrapPanel _panel = new() { Orientation = Orientation.Horizontal, ItemSpacing = 4, LineSpacing = 4 };
     private readonly Button _add = new() { Classes = { "chip", "collectionNew" }, Content = T("Coll.NewChip"), Name = "NewCollection" };
+    // w15/library (#344, upstream 2.9.5): Manage beside "+ Collection".
+    private readonly Button _manage = new() { Classes = { "chip", "collectionManage" }, Content = T("Coll.Manage"), Name = "ManageCollections" };
     private CollectionsPresenter? _presenter;
 
     public CollectionsRow()
@@ -33,6 +35,12 @@ public sealed class CollectionsRow : ContentControl
         _add.Click += (_, _) =>
         {
             if (TopLevel.GetTopLevel(this) is MainWindow window) UiExceptionGuard.Forget(window.NewCollectionAsync(null), "NewCollection");
+        };
+        ToolTip.SetTip(_manage, T("Coll.ManageTip"));
+        ToolTip.SetShowDelay(_manage, MiddleEllipsisText.TooltipDelay);
+        _manage.Click += (_, _) =>
+        {
+            if (TopLevel.GetTopLevel(this) is MainWindow window) UiExceptionGuard.Forget(window.ManageCollectionsAsync(null), "ManageCollections");
         };
         Content = _panel;
     }
@@ -95,6 +103,7 @@ public sealed class CollectionsRow : ContentControl
                 _panel.Children.Add(ChipButton(_presenter, chip));
             }
         _panel.Children.Add(_add);
+        _panel.Children.Add(_manage);
     }
 
     private Button ChipButton(CollectionsPresenter presenter, CollectionChip chip)
@@ -146,6 +155,12 @@ public sealed class CollectionsRow : ContentControl
         items.Add(rename);
         if (chip.CanMoveLeft) items.Add(new MenuItem { Header = T("Coll.MoveLeft"), Command = presenter.MoveLeftCommand, CommandParameter = chip.Name });
         if (chip.CanMoveRight) items.Add(new MenuItem { Header = T("Coll.MoveRight"), Command = presenter.MoveRightCommand, CommandParameter = chip.Name });
+        var manage = new MenuItem { Header = T("Coll.ManageMenu") };
+        manage.Click += (_, _) =>
+        {
+            if (TopLevel.GetTopLevel(this) is MainWindow window) UiExceptionGuard.Forget(window.ManageCollectionsAsync(chip.Name), "ManageCollections");
+        };
+        items.Add(manage);
         items.Add(new Separator());
         var delete = new MenuItem { Header = T("Coll.Delete") };
         delete.Click += (_, _) =>

@@ -62,9 +62,15 @@ public sealed partial class LinuxManagedComponentService
     /// Removes every component of <see cref="RemovableComponents"/>, each through its own removal (journaled, with its own
     /// guards: a running game, a moved folder, a changed file refuse it). A component refused because another depends on it
     /// is tried again once the others are gone; whatever still cannot be removed is kept with its reason.
+    /// <para>w15/library review round 3 (safety net, #341): with <paramref name="stopAtFirstRefusal"/> (Uninstall game where
+    /// RHI does it all, after its pre-check passed) the first refusal ends it at once: nothing more is tried, and the
+    /// refused component (with its reason) and every one not reached are kept, in removal order.</para>
     /// </summary>
-    public async Task<RemoveAllComponentsResult> RemoveAllComponentsAsync(DetectedGame game, CancellationToken cancellationToken = default)
+    public async Task<RemoveAllComponentsResult> RemoveAllComponentsAsync(DetectedGame game, CancellationToken cancellationToken = default,
+        bool stopAtFirstRefusal = false)
     {
+        // S14 (#341): unreadable records list no component; that is a refusal, not "all removed".
+        if (RemovalLedgerRefusal() is { } unreadable) return new([], [(ManagedComponentKind.Unknown, unreadable)]);
         var pending = RemovableComponents(game).ToList();
         var removed = new List<ManagedComponentKind>();
         var reasons = new Dictionary<ManagedComponentKind, string>();
@@ -84,13 +90,18 @@ public sealed partial class LinuxManagedComponentService
                     progress = true;
                     continue;
                 }
-                var result = kind switch
+                ComponentOperationResult result;
+                try
                 {
-                    ManagedComponentKind.NrCostScaler => await RemoveNrCostScalerAsync(game, cancellationToken).ConfigureAwait(false),
-                    ManagedComponentKind.UltimateAsiLoader => await RemoveUltimateAsiLoaderAsync(game, cancellationToken).ConfigureAwait(false),
-                    ManagedComponentKind.Hsf => await RemoveHsfAsync(game, cancellationToken).ConfigureAwait(false),
-                    _ => await RemoveAsync(game, kind, cancellationToken).ConfigureAwait(false)
-                };
+                    result = await RemoveOneAsync(game, kind, cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (stopAtFirstRefusal && ex is not OperationCanceledException)
+                {
+                    // S13 (#341): a remover whose checks threw (a file unreadable since the pre-check) is the refusal that
+                    // stops the run, with the pre-check's fixed line; nothing after it is tried.
+                    RHI.Core.Services.AppLog.Warn("uninstall", $"{game.Name}: {kind}'s removal threw", ex);
+                    result = ComponentOperationResult.Fail(RemovalUnreadableMessage);
+                }
                 if (result.Success || _records.Find(game, kind) is null)
                 {
                     pending.Remove(kind);
@@ -98,9 +109,24 @@ public sealed partial class LinuxManagedComponentService
                     reasons.Remove(kind);
                     progress = true;
                 }
-                else reasons[kind] = result.Message;
+                else
+                {
+                    reasons[kind] = result.Message;
+                    if (stopAtFirstRefusal)
+                        return new(removed, pending.OrderBy(k => k == kind ? 0 : 1).Select(k => (k, reasons.GetValueOrDefault(k, ""))).ToArray());
+                }
             }
         }
         return new(removed, pending.Select(kind => (kind, reasons.GetValueOrDefault(kind, ""))).ToArray());
     }
+
+    /// <summary>One component through its own removal (the one "uninstall every component" and its dry run both call).</summary>
+    private async Task<ComponentOperationResult> RemoveOneAsync(DetectedGame game, ManagedComponentKind kind, CancellationToken cancellationToken)
+        => kind switch
+        {
+            ManagedComponentKind.NrCostScaler => await RemoveNrCostScalerAsync(game, cancellationToken).ConfigureAwait(false),
+            ManagedComponentKind.UltimateAsiLoader => await RemoveUltimateAsiLoaderAsync(game, cancellationToken).ConfigureAwait(false),
+            ManagedComponentKind.Hsf => await RemoveHsfAsync(game, cancellationToken).ConfigureAwait(false),
+            _ => await RemoveAsync(game, kind, cancellationToken).ConfigureAwait(false)
+        };
 }

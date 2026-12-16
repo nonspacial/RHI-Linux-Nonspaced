@@ -26,6 +26,14 @@ public sealed class ShelfTile : StackPanel
     private readonly Border _badge;
     private readonly TextBlock _name = new() { Classes = { "shelfName" }, FontSize = 12, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(2, 0) };
     private MainWindow? _window;
+    // w15/library (#343, upstream 2.9.6.10): the Last played heading ("Played today"…) over a group's first cover; the
+    // other covers keep an empty line of the same height so the row stays level.
+    private readonly TextBlock _heading = new()
+    {
+        Classes = { "shelfHeading" }, FontSize = 11, FontWeight = FontWeight.SemiBold, Height = 16, Margin = new Thickness(2, 0),
+        TextTrimming = TextTrimming.CharacterEllipsis, IsVisible = false,
+    };
+    private GameRowViewModel? _watched;
 
     public ShelfTile()
     {
@@ -41,8 +49,23 @@ public sealed class ShelfTile : StackPanel
             Classes = { "shelfCover" }, CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(2), ClipToBounds = true,
             Child = new Grid { Children = { _fallback, _image, _badge } },
         };
+        Children.Add(_heading);
         Children.Add(_cover);
         Children.Add(_name);
+    }
+
+    /// <summary>The heading line (tests read it).</summary>
+    internal TextBlock Heading => _heading;
+
+    private void RowChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(GameRowViewModel.GroupHeading) or nameof(GameRowViewModel.ShowsHeadingSlot)) ShowHeading();
+    }
+
+    private void ShowHeading()
+    {
+        _heading.Text = Row?.GroupHeading ?? "";
+        _heading.IsVisible = Row?.ShowsHeadingSlot == true;
     }
 
     /// <summary>The game this tile shows.</summary>
@@ -57,6 +80,9 @@ public sealed class ShelfTile : StackPanel
     protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);
+        if (_watched is not null) _watched.PropertyChanged -= RowChanged;
+        _watched = Row;
+        if (_watched is not null) _watched.PropertyChanged += RowChanged;
         Refresh();
         _window?.LoadShelfCover(this);
     }
@@ -66,6 +92,7 @@ public sealed class ShelfTile : StackPanel
         base.OnAttachedToVisualTree(e);
         _window = TopLevel.GetTopLevel(this) as MainWindow;
         _window?.RegisterShelfTile(this, true);
+        if (_watched is null && Row is { } row) (_watched = row).PropertyChanged += RowChanged;
         Refresh();
         _window?.LoadShelfCover(this);
     }
@@ -75,6 +102,8 @@ public sealed class ShelfTile : StackPanel
         base.OnDetachedFromVisualTree(e);
         _window?.RegisterShelfTile(this, false);
         _window = null;
+        if (_watched is not null) _watched.PropertyChanged -= RowChanged; // a detached tile is not kept alive by its game
+        _watched = null;
     }
 
     /// <summary>Name, hidden look, size and update state from the game and the window.</summary>
@@ -83,6 +112,7 @@ public sealed class ShelfTile : StackPanel
         var row = Row;
         _name.Text = row?.Name ?? "";
         _fallback.Text = row?.Name ?? "";
+        ShowHeading();
         _name.Classes.Set("hidden", row?.IsHidden == true);
         ToolTip.SetTip(this, row is null ? null : HasUpdate ? UiLocalizationService.Format("Spot.CoverUpdateTip", row.Name) : row.Name);
         if (_window is { } window) ApplySize(window.ShelfTileWidth, window.ShelfCoverHeight);

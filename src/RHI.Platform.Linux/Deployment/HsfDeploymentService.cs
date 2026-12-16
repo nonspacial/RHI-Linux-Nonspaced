@@ -340,6 +340,11 @@ public sealed class HsfDeploymentService
             .Concat(Directory.Exists(streamline) ? Directory.EnumerateFiles(streamline, "*.log", SearchOption.TopDirectoryOnly) : [])
             .Where(File.Exists).ToArray();
 
+        // S13 (#341): Launchpad's search-path clean-up, resolved as it resolves ReShade.ini, before the first write.
+        if (ImmerseLaunchpadService.RemoveSearchPathsRefusal(game, record.BinaryDirectory, _records, ManagedComponentKind.Hsf,
+                record.Metadata.GetValueOrDefault(MetaLaunchpadIniCreated)) is { } searchPathRefusal)
+            return ComponentOperationResult.Fail(searchPathRefusal);
+
         var (opened, refusal) = await DeploymentScope.BeginRemovalAsync(_journal, _records, "HSF removal: " + game.Name, game, ManagedComponentKind.Hsf, cancellationToken).ConfigureAwait(false);
         if (refusal is not null) return ComponentOperationResult.Fail(refusal);
         await using var scope = opened!;

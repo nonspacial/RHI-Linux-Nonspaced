@@ -86,30 +86,22 @@ public sealed class RenoDxControlUeJournalTests : IDisposable
         }
     }
 
-    // A Control UE file that cannot be put back (a renderer.ini the user locked) undoes the whole removal: RenoDX stays with
-    // every file and its record as they were; once the file can be written again a retry finishes.
+    // A renderer.ini the user locked used to be a Control UE file that could not be put back (the whole removal undone).
+    // w15/library round 4 (S13, #341): as every removal-time INI write, it goes back keeping the lock.
     [Fact]
-    public async Task Remove_AControlUeFileCannotBePutBack_KeepsRenoDxWhole_RetryFinishes()
+    public async Task Remove_ALockedRendererIni_GoesBackKeepingItsLock()
     {
         var fx = Arrange("remove-locked-renderer");
         var renderer = Path.Combine(fx.Bin, "renderer.ini");
         File.WriteAllText(renderer, RendererIni);
         Assert.True((await fx.Service.InstallAsync(fx.Game, [fx.Game.ExecutablePath!])).Success);
         File.SetUnixFileMode(renderer, UnixFileMode.UserRead);
-        var before = CancelAtWritePhase.Snapshot(fx.Root);
-        var recordBefore = RenoDxJournalTests.Describe(fx.Records.Find(fx.Game, ManagedComponentKind.RenoDX));
 
-        var failed = await fx.Service.RemoveAsync(fx.Game);
+        var removed = await fx.Service.RemoveAsync(fx.Game);
 
-        Assert.False(failed.Success, failed.Message);
-        Assert.StartsWith(RenoDxDeploymentService.ControlUeRestoreIncompletePrefix, failed.Message, StringComparison.Ordinal);
-        CancelAtWritePhase.AssertUnchanged(before, fx.Root);
-        Assert.Equal(recordBefore, RenoDxJournalTests.Describe(fx.Records.Find(fx.Game, ManagedComponentKind.RenoDX)));
-
-        File.SetUnixFileMode(renderer, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-        var retry = await fx.Service.RemoveAsync(fx.Game);
-        Assert.True(retry.Success, retry.Message);
+        Assert.True(removed.Success, removed.Message);
         Assert.Equal(RendererIni, File.ReadAllText(renderer));
+        Assert.False(File.GetUnixFileMode(renderer).HasFlag(UnixFileMode.UserWrite)); // still locked
         Assert.False(File.Exists(Path.Combine(fx.Bin, "nvngx_dlssd.dll")));
         Assert.Null(fx.Records.Find(fx.Game, ManagedComponentKind.RenoDX));
     }

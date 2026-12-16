@@ -114,6 +114,9 @@ internal sealed class AppComposition
     // w14/optiscaler-2 rows
     /// <summary>#271: the app's download client, for custom OptiScaler builds added from a link.</summary>
     public HttpClient? Http { get; init; }
+    // w15/library rows
+    /// <summary>#342: safe mode launches (RHI's mods set aside for one launch, journaled).</summary>
+    public SafeModeService? SafeMode { get; init; }
 
     public MainWindowViewModel CreateViewModel()
     {
@@ -129,6 +132,7 @@ internal sealed class AppComposition
             RHI.Desktop.Diagnostics.UiExceptionGuard.Forget(Task.Run(() => presets.RefreshAsync()), "optiscaler-presets");
         }
         if (PcgwData is { } pcgw) vm.CustomFolderTitleLookup = name => pcgw.Current?.TryLookup(name, null)?.PageTitle; // #293
+        vm.SafeMode = SafeMode; // w15/library hook (#342)
         vm.OptiScalerCustomBuilds.Http = Http; // w14/optiscaler-2 hook (#271): custom builds added from a link
         vm.UseSpotlightServices(Http, PcgwData); // w14/layouts-b hook (#305): Spotlight's artwork and SteamGridDB
         // w14/optiscaler-2 hook (#271): the manifest's OptiScaler forks replace the built-in four once it is read.
@@ -155,6 +159,17 @@ internal sealed class AppComposition
         isUiThread ??= () => Avalonia.Threading.Dispatcher.UIThread.CheckAccess();
         var overrides = new WineDllOverrideService(new WineRegistryEditor(isPrefixInUse, lockTimeout, mayBlock: () => !isUiThread()));
         return new WineRecovery(overrides, LinuxDeploymentRecovery.CreateJournal(overrides, journalDirectory, isPrefixInUse, records));
+    }
+
+    /// <summary>
+    /// w15/library (#342, review round 1 M5): safe mode, with the sessions start-up recovery kept (a game still running when
+    /// RHI started again keeps its mods aside until it closes) brought back. Start-up recovery has run before this.
+    /// </summary>
+    internal static SafeModeService CreateSafeMode(DeploymentJournal journal, LinuxDeploymentRecordStore records)
+    {
+        var service = new SafeModeService(journal, records);
+        service.ResumeKept();
+        return service;
     }
 
     /// <summary>
@@ -489,6 +504,7 @@ internal sealed class AppComposition
             OptiScalerVariantStore = optiScalerVariantStore,
             OptiScalerRecommendedPresets = new OptiScalerRecommendedPresets(http), // w14/optiscaler (#269)
             Http = http, // w14/optiscaler-2 (#271)
+            SafeMode = CreateSafeMode(journal, records), // w15/library (#342)
             SettingsStore = settingsStore,
             UpdateAll = new LinuxUpdateAllService(records, managedComponents),
             DlssDefaults = new LinuxDlssDefaultsService(dlss, records) { History = new ComponentHistory(updateLog) }, // #289

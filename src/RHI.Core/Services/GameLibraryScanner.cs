@@ -18,6 +18,9 @@ public sealed class GameLibraryScanner
         _policies = policies?.ToArray() ?? [];
     }
 
+    /// <summary>w15/library (#345): the detectors' names (what <see cref="ScanWithReportAsync"/>'s onlyDetectors takes).</summary>
+    public IReadOnlyList<string> DetectorNames => _detectors.Select(detector => detector.Name).ToArray();
+
     public Task<IReadOnlyList<DetectedGame>> ScanAsync(CancellationToken cancellationToken = default)
         => ScanAsync(null, cancellationToken);
 

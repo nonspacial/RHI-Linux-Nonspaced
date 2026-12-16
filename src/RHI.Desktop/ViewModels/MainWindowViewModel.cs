@@ -662,6 +662,7 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
         if (!value)
         {
             _filterFacts.Clear();
+            _installedTags.Clear(); // w15/library (#343)
             UiExceptionGuard.Forget(RefreshLibraryFactsAsync(), "RefreshLibraryFactsAsync");
         }
         _statusNotice.SetBusy(value);
@@ -1109,6 +1110,7 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
             if (adoptedDisplayModes && DisplayModes.SaveAdopted() is { } displayModesRefused)
                 adoptRefused = adoptRefused is null ? displayModesRefused : adoptRefused + " " + displayModesRefused;
             _filterFacts.Clear();
+            _installedTags.Clear(); // w15/library (#343)
             _library.SetGames(merged);
             ApplyFilter();
             SelectedGame = currentKey is null
@@ -1123,6 +1125,7 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
             var scanDone = LibraryScanStatusText.Done(_library.AllGames.Count);
             StatusText = scanProblems is null ? scanDone : _statusNotice.Raise(scanProblems, scanDone);
             await RefreshLibraryFactsAsync(); // Update All / DLSS batch availability for the new library, off the UI thread
+            ResumeSafeModeWatches(); // w15/library (#342 M5): a session a restart kept is watched once its game is known
             if (onlyDetectors is null) _ = Updates.RequestFollowNewest(); // w5/update-policy hook (#177): start-up and Full Refresh
             if (onlyDetectors is null) StartCustomFolderScan(); // #293: custom game folders at start and on Refresh
             return true;
@@ -1288,6 +1291,7 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
         try
         {
             await launch();
+            NoteLaunched(game); // w15/library (#343): Last played
             GameLaunched?.Invoke(game); // w14/layouts-b (#308): Spotlight's controller brings RHI back when it closes
             return true;
         }
@@ -1851,9 +1855,16 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
         // w3/parity card menu slot: Create shortcut (#162; only from this explicit choice, owner decision) and the game's
         // Nexus Mods page (#99, #174; only for a game Nexus has a page for). Both are left out where they do not apply.
         var separated = false;
+        // w15/library (#342, upstream 2.9.6.10): Launch in safe mode (no mods), above Create shortcut.
+        var safeMode = SafeModeMenuItem(game);
+        if (safeMode is not null)
+        {
+            items.Add(safeMode);
+            separated = true;
+        }
         if (Parity is { } parity)
         {
-            items.Add(new("create-shortcut", T("Parity.ShortcutCreate"), CardMenuItem.OpensSubmenu, SeparatorBefore: true,
+            items.Add(new("create-shortcut", T("Parity.ShortcutCreate"), CardMenuItem.OpensSubmenu, SeparatorBefore: safeMode is null,
                 Children:
                 [
                     new("shortcut-desktop", T("Parity.ShortcutOnDesktopItem"), new AsyncRelayCommand(async () => StatusText = await parity.Shortcuts.CreateAsync(game, ShortcutPlace.Desktop))),
@@ -1902,6 +1913,7 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
         // w11/nightly-switch rows
         // w11/nr-check rows
         if (NrCheck.MenuItemFor(game) is { } nrCheck) items.Add(nrCheck); // #234: last item, only where the page has something to show
+        items.Add(UninstallMenuItem(game)); // w15/library (#341, upstream 2.9.6.10): Uninstall game…, the menu's last entry
         // w12/mfg rows
         // w12/shaders rows
         // w12/update-all rows
@@ -1946,7 +1958,9 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
         var needsManagedFacts = mode is GameLibraryFilterMode.Installed or GameLibraryFilterMode.RenoDX or GameLibraryFilterMode.Luma;
         CustomFilters.Sync(_libraryState); // #193: the saved filters' chips, and the active one's search
         Collections.Sync(_libraryState); // #300: the collection chips, and the active one's games
-        _library.ApplyFilter(mode, SearchText, needsManagedFacts ? CachedLibraryFilterFacts : null, CustomFilters.ActiveQuery, Collections.Membership);
+        _library.ApplyFilter(mode, SearchText, needsManagedFacts ? CachedLibraryFilterFacts : null, CustomFilters.ActiveQuery, Collections.Membership,
+            ListOptions()); // w15/library (#343): the sort button's order and the installed-component words
+        OnPropertyChanged(nameof(SortedByLastPlayed));
         Collections.UpdateEmptyText(Games.Count, !string.IsNullOrWhiteSpace(SearchText) || CustomFilters.ActiveQuery is not null);
         OnPropertyChanged(nameof(GameCountText));
         NotifyLibraryFilterSwitch(); // w14/layouts-a (#303)
@@ -2471,7 +2485,11 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
     }
     void ILibraryEditHost.Select(DetectedGame game) => RevealAndSelect(game); // #309: a search or filter hiding it is cleared
     string? IPanelHost.PersistLibraryState(string whatKey) => TryPersist(() => _libraryStore.Save(_libraryState), whatKey);
-    void IPanelHost.ForgetFilterFacts(DetectedGame game) => _filterFacts.Remove(game);
+    void IPanelHost.ForgetFilterFacts(DetectedGame game)
+    {
+        _filterFacts.Remove(game);
+        _installedTags.Remove(game); // w15/library (#343)
+    }
 }
 
 /// <summary>One component's manifest warning in the install-warning dialog; <see cref="Heading"/> names the component when several are shown.</summary>

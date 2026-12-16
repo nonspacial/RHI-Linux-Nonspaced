@@ -252,8 +252,6 @@ public static class ControlAvailability
         ["tune-preset"] = "Tune presets, #347",
         ["tune"] = "Tune presets, #347",
         ["untune"] = "Tune presets, #347",
-        ["game-uninstall"] = "uninstalling a game, #341",
-        ["game-mods-back"] = "safe mode, #342",
         ["custom-dll-list"] = "custom DLLs, #348",
         ["custom-dll-install"] = "custom DLLs, #348",
         ["custom-dll-uninstall"] = "custom DLLs, #348",
@@ -277,8 +275,6 @@ public static class ControlAvailability
     public static IEnumerable<string> NotAvailableCommands
         => NotYetCommands.Select(p => $"{p.Key}: not available yet ({p.Value})")
             .Concat([
-                "launch --safe-mode: not available yet (safe mode, #342)",
-                "refresh <game>: not available yet (refreshing one game, #345)",
                 "dlss batch-deploy --sr-preset/--rr-preset/--fg-preset: not available yet (DLSS presets from rhi-cli)",
                 "settings set --driver-branch: not available on Linux",
                 "driver-settings --vsync/--low-latency/--power/--smooth-motion: not available on Linux (NVIDIA driver profile settings)",
@@ -301,9 +297,6 @@ public static class ControlAvailability
                 return ControlErrors.NotOnLinux($"driver-settings --{option}",
                     "it is an NVIDIA driver profile setting, and there is no NVIDIA driver profile under Wine/Proton");
         if (NotYetCommands.TryGetValue(command, out var feature)) return ControlErrors.NotYet(command, feature);
-        if (command == "launch" && Has("safe-mode")) return ControlErrors.NotYet("launch --safe-mode", "safe mode, #342");
-        if (command == "refresh" && !string.IsNullOrWhiteSpace(request.Game))
-            return ControlErrors.NotYet("refresh <game>", "refreshing one game, #345; plain refresh rescans the library");
         if (command == "cache-clear" && ControlTargets.Normalize(request.Value ?? "") is "nvidiashaders" or "nvidiashadercache")
             return ControlErrors.NotYet("cache clear nvidia-shaders", "clearing NVIDIA's shader caches");
         if (command == "dlss-batch-deploy" && (Has("sr-preset") || Has("rr-preset") || Has("fg-preset")))

@@ -252,7 +252,7 @@ public sealed class NeuralRenderingCheckViewModelTests : IDisposable
             }));
 
         Assert.True(fx.Vm.NrCheck.IsAvailable);
-        Assert.Equal("nr-check", fx.Vm.CardMenuFor(fx.Vm.Games.Single()).Last().Id);
+        Assert.Equal("nr-check", fx.Vm.CardMenuFor(fx.Vm.Games.Single())[^2].Id); // before Uninstall game, the last entry
         Assert.Equal(["DLSS5 DX11 Bridge"], (await DiagnoseAsync(fx, bl3.Game)).Method.InUse);
     }
 
@@ -323,9 +323,12 @@ public sealed class NeuralRenderingCheckViewModelTests : IDisposable
         var shown = new TaskCompletionSource<NeuralRenderingCheckDialogViewModel>(TaskCreationOptions.RunContinuationsAsynchronously);
         fx.Vm.NrCheck.ShowDialogAsync = model => { shown.TrySetResult(model); return Task.CompletedTask; };
         var items = fx.Vm.CardMenuFor(fx.Vm.Games.Single());
-        var item = items.Last(); // the owner's pick: the menu's last entry, after Copy game report
+        // The owner's pick: right after Copy game report. Since w15/library (#341) upstream 2.9.6.10's Uninstall game is the
+        // menu's last entry, so the check is the one before it.
+        var item = items[^2];
         Assert.Equal("nr-check", item.Id);
-        Assert.Equal("game-report", items[^2].Id);
+        Assert.Equal("game-report", items[^3].Id);
+        Assert.Equal("uninstall-game", items[^1].Id);
         Assert.Equal(UiLocalizationService.Text("Nrc.MenuItem"), item.Label);
         await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)item.Command).ExecuteAsync(null).WaitAsync(HangGuard);
         return await shown.Task.WaitAsync(HangGuard);
@@ -455,7 +458,7 @@ public sealed class NeuralRenderingCheckViewModelTests : IDisposable
 
         var opening = fx.Vm.NrCheck.OpenCommand.ExecuteAsync(null);
         await first.Task.WaitAsync(HangGuard);
-        var menu = fx.Vm.CardMenuFor(fx.Vm.Games.Single()).Last();
+        var menu = fx.Vm.CardMenuFor(fx.Vm.Games.Single()).Single(item => item.Id == "nr-check");
         await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)menu.Command).ExecuteAsync(null).WaitAsync(HangGuard);
         release.TrySetResult();
         await opening.WaitAsync(HangGuard);

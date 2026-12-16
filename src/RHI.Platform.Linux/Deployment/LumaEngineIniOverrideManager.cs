@@ -151,8 +151,11 @@ internal static class LumaEngineIniOverrideManager
 
         if (!changed) return;
         TrimTrailingBlankLines(lines);
-        if (state.FileCreatedByRhi && lines.All(string.IsNullOrWhiteSpace))
+        // S15 (#341): a file RHI created goes when nothing is left in it, unless the user made that path a link since: the
+        // link stays (written through below, under the policy every Engine.ini write uses), never deleted.
+        if (state.FileCreatedByRhi && lines.All(string.IsNullOrWhiteSpace) && new FileInfo(state.IniPath).LinkTarget is null)
         {
+            RemovalDryRun.ThrowIfActive("a delete"); // S10
             File.Delete(state.IniPath);
             return;
         }

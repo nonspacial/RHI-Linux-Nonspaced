@@ -19,7 +19,9 @@ public static class FileCleanup
         {
             // An Xbox package file RHI must never change is never deleted either (Refs #90): reported, not removed.
             RHI.Core.Services.PackageFileProtection.ThrowIfProtected(path); // w3/scan hook
-            if (File.Exists(path)) File.Delete(path);
+            if (!File.Exists(path)) return true;
+            RemovalDryRun.ThrowIfActive("a delete"); // S10: nothing changes under a dry run
+            File.Delete(path);
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -62,6 +64,7 @@ public static class FileCleanup
         try
         {
             if (!Directory.Exists(directory) || Directory.EnumerateFileSystemEntries(directory).Any()) return true;
+            RemovalDryRun.ThrowIfActive("a folder delete");
             Directory.Delete(directory);
             return true;
         }

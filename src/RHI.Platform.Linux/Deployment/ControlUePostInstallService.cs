@@ -360,7 +360,10 @@ public sealed class ControlUePostInstallService
     /// it is (ownership relinquished). Never cancellable: a half-restored game must not be left behind.
     /// </summary>
     /// <param name="files">#205: as <see cref="ApplyAsync"/>'s.</param>
-    internal async Task<ControlUeRestoreResult> RestoreAsync(ControlUePostInstallState state, IFileDeploymentService? files = null)
+    /// <param name="removal">S16 (#341): true for RenoDX's removal, which writes renderer.ini back through a user's lock (a lock
+    /// never blocks a removal); an update's restore refuses a locked renderer.ini, as the step it applies again refuses it, so
+    /// a renderer.ini the user locked stays exactly as they locked it.</param>
+    internal async Task<ControlUeRestoreResult> RestoreAsync(ControlUePostInstallState state, IFileDeploymentService? files = null, bool removal = false)
     {
         var notes = new List<string>();
         var remaining = new List<ControlUeOwnedDll>();
@@ -387,7 +390,7 @@ public sealed class ControlUePostInstallService
         {
             try
             {
-                if (!RestoreRendererIni(ini, notes))
+                if (!RestoreRendererIni(ini, notes, removal ? ReadOnlyUserFile.WriteKeepingLock : ReadOnlyUserFile.Refuse))
                     keptUserChanges.Add(Path.GetFullPath(ini.Path));
                 ini = null;
             }
@@ -465,7 +468,7 @@ public sealed class ControlUePostInstallService
     }
 
     /// <returns>False when the user changed the HDR preset since the install and it was left as it is.</returns>
-    private static bool RestoreRendererIni(ControlUeRendererIniEdit ini, List<string> notes)
+    private static bool RestoreRendererIni(ControlUeRendererIniEdit ini, List<string> notes, ReadOnlyUserFile readOnly)
     {
         if (!File.Exists(ini.Path))
         {
@@ -476,7 +479,7 @@ public sealed class ControlUePostInstallService
         var current = File.ReadAllBytes(ini.Path);
         if (string.Equals(FileHash.Sha256HexOf(current), ini.AppliedSha256, StringComparison.OrdinalIgnoreCase))
         {
-            AtomicFile.ReplaceUserFile(ini.Path, Convert.FromBase64String(ini.OriginalBase64));
+            AtomicFile.ReplaceUserFile(ini.Path, Convert.FromBase64String(ini.OriginalBase64), readOnly: readOnly); // S16: kept only by a removal
             notes.Add($"{RendererIniName}: restored.");
             return true;
         }
@@ -490,7 +493,7 @@ public sealed class ControlUePostInstallService
             notes.Add($"{RendererIniName}: m_eHDRPreset was changed outside RHI and was left as it is.");
             return false;
         }
-        AtomicFile.ReplaceUserFile(ini.Path, Encode(HdrPresetPattern.Replace(text, $"\"m_eHDRPreset\": {ini.PreviousValue}"), bom));
+        AtomicFile.ReplaceUserFile(ini.Path, Encode(HdrPresetPattern.Replace(text, $"\"m_eHDRPreset\": {ini.PreviousValue}"), bom), readOnly: readOnly);
         notes.Add($"{RendererIniName}: m_eHDRPreset restored to {ini.PreviousValue}; other settings kept.");
         return true;
     }

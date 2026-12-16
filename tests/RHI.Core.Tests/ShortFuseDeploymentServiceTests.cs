@@ -666,8 +666,10 @@ public sealed partial class ShortFuseDeploymentServiceTests : IDisposable
         Assert.False(ctx.ShortFuse.GetZzzLoadOrderEnabled(fixture.Game));
     }
 
+    // w15/library review round 3 (S11, #341): every refusal comes before the first write, so a removal blocked by a later
+    // check no longer saves the repaired path first (the next removal follows the add-on again).
     [Fact]
-    public async Task Remove_AfterInterruptedRename_PersistsRepairedRecordEvenWhenBlockedLater()
+    public async Task Remove_AfterInterruptedRename_BlockedLater_LeavesTheRecordAsItWas()
     {
         using var fixture = CreateGame("zzz-remove-repair");
         var ctx = CreateContext(fixture, fullNetwork: true);
@@ -681,7 +683,7 @@ public sealed partial class ShortFuseDeploymentServiceTests : IDisposable
 
         Assert.False(remove.Success);
         Assert.True(File.Exists(zzz));
-        Assert.Equal(zzz, AddonEntryPath(new LinuxDeploymentRecordStore(LedgerPath(fixture)), fixture));
+        Assert.Equal(normal, AddonEntryPath(new LinuxDeploymentRecordStore(LedgerPath(fixture)), fixture));
     }
 
     // w2/vmsplit review finding 1: Cancel must never break a rollback, and is honoured only before the first write.

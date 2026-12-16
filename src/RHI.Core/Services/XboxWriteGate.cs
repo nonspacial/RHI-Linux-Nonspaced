@@ -80,6 +80,7 @@ public static class XboxWriteGate
     public static string? Refusal(DetectedGame game)
     {
         ArgumentNullException.ThrowIfNull(game);
+        if (SafeModeGate.Refusal(game) is { } aside) return aside; // w15/library (#342): its mods are set aside for safe mode
         if (game.XboxPackage is { } package)
             return JobRefusal(package.StoreId, package.OwningApp, package.JobsFile, game.InstallPath);
         // A card that is not the Xbox card itself (a manual entry inside an installer-app folder) is judged by its folders.
@@ -98,7 +99,7 @@ public static class XboxWriteGate
 
     /// <summary>The refusal for changing the file at <paramref name="path"/> now (protected file, or its title is busy); null when RHI may.</summary>
     public static string? Refusal(string path)
-        => PackageFileProtection.Refusal(path) ?? PathJobRefusal(path);
+        => PackageFileProtection.Refusal(path) ?? PathJobRefusal(path) ?? SafeModeGate.PathRefusal(path); // w15/library (#342 M1)
 
     /// <summary><paramref name="path"/> itself, after <see cref="ThrowIfRefused"/> (for an argument checked before anything else runs).</summary>
     public static string Checked(string path)
@@ -112,6 +113,7 @@ public static class XboxWriteGate
     {
         PackageFileProtection.ThrowIfProtected(path);
         if (PathJobRefusal(path) is { } busy) throw new XboxTitleBusyException(busy);
+        if (SafeModeGate.PathRefusal(path) is { } aside) throw new XboxTitleBusyException(aside); // w15/library (#342 M1)
     }
 
     /// <summary>The first refusal among <paramref name="paths"/> (a batch is refused whole, before anything changes).</summary>

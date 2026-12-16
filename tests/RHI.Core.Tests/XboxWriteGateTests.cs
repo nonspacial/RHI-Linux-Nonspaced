@@ -377,6 +377,7 @@ public sealed class XboxWriteGateTests : IDisposable
         [
             "TempPathFor", "ResolveUserFileTarget", "FsyncDirectoryOf", "FsyncDirectory", "CreateDirectoryDurable",
             "CanCreateFilesIn", // asks access(2); writes nothing
+            "UserFileWriteRefusal", // S13 (#341): ReplaceUserFile's refusal, asked before a removal's first write; writes nothing
             "WriteStoreFile", "WriteNew", // RHI's own store files and quarantine copies
             "WriteAllTextAsync", "ReplaceUserFileLines" // delegate to WriteAllBytesAsync / ReplaceUserFile
         ];

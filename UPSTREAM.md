@@ -3267,7 +3267,7 @@ Not ported here:
   - *Launches.* Upstream starts each `launch` as it comes. RHI Linux runs rhi-cli's launches one at a time: a second waits until the first has started (or failed), then finds its game in the library again (`not_found` if it was removed meanwhile). Why: a launch can switch the display (the resolution toggle), and two preparing at once would each record and put back the other's mode. Play in the window is unchanged.
   - *Deleting the Custom mode a game is in.* Upstream turns the game's mode off, then deletes its Custom mode and saves. RHI Linux saves display-modes.json first, as it will be without the mode, and only then turns the mode off and puts the game's settings back (in rhi-cli and in the game's ⚙ alike). If that save fails, the request fails and nothing has changed, in RHI or on disk. Why: a turn-off that ran before a failed save left the game's settings changed while the file still said it was in Custom.
 - **Linux additions in replies** (the contract test allows only these): `status` and each `list` entry add `nativeLinux` (a game that runs natively gets no Windows component: `refused`); `describe` adds `notAvailable` (the targets and commands below, with why) and `platform` ("linux"); `settings` adds `languages`, `reshadeChannel` and `configFolder`; `settings set --restart` adds a `note`, and `problems` when it didn't restart because something was running; `display-mode custom --delete` adds `restored` (false when the game was in its Custom mode and not every normal value could be written back, or they couldn't be saved in game-library.json, the reason then in `problems`: they stay pending, as in the window, and Off writes them again).
-- **Not available, answered under upstream's name** (error `not_available`, exit 1; `describe` lists them). Not on Linux: `driver-settings --reset` (there is no NVIDIA driver profile under Wine/Proton; RHI sets each game's NVIDIA settings as launch variables, #211) and `settings set --driver-branch` (the Linux driver comes from the distribution's packages); the `dxvk` Extra (Wine and Proton already run Direct3D 8–11 through DXVK; DX9 HDR is the DXVK HDR build). Not yet, each waiting for the wave-15 lane that ports the feature: Tune (`tune …`, `untune`, #347), `game uninstall` (#341), `launch --safe-mode` and `game mods-back` (#342), `refresh <game>` (#345), `custom-dll …` (#348), `gyro4all` (#365), `zerohook` and `ultraplus-manager` (#368), `app-update` (#323), `game times | activity | changes | news | about | notes` (#338), `reshade-settings`, `reshade-write-all`, `addons` (#349), `optiscaler-settings` (#370), `game overrides` (#331), `dlss preset` and the batch's `--sr-preset` / `--rr-preset` / `--fg-preset` (DLSS presets are each game's NVIDIA settings in its ⚙), `cache clear nvidia-shaders`, the `neural-sliders` (#369), `bfi-presenter` (#360) and `dgvoodoo2` targets, `install neural-rendering --addon-version / --nr-dll-version` other than `latest`, and `settings set` options other than language, the default DLSS versions and `--restart`. `component-config` too: RHI Linux's ⚙ dialogs change those settings files one setting at a time, each with its own checks and journaled write, and have no Section.Key editor to share; a generic one would skip their checks. A lane that ports one removes its line from `ControlAvailability` and routes the command in `MainWindowViewModel.RunControlRequestCoreAsync`.
+- **Not available, answered under upstream's name** (error `not_available`, exit 1; `describe` lists them). Not on Linux: `driver-settings --reset` (there is no NVIDIA driver profile under Wine/Proton; RHI sets each game's NVIDIA settings as launch variables, #211) and `settings set --driver-branch` (the Linux driver comes from the distribution's packages); the `dxvk` Extra (Wine and Proton already run Direct3D 8–11 through DXVK; DX9 HDR is the DXVK HDR build). Not yet, each waiting for the wave-15 lane that ports the feature: Tune (`tune …`, `untune`, #347), `custom-dll …` (#348), `gyro4all` (#365), `zerohook` and `ultraplus-manager` (#368), `app-update` (#323), `game times | activity | changes | news | about | notes` (#338), `reshade-settings`, `reshade-write-all`, `addons` (#349), `optiscaler-settings` (#370), `game overrides` (#331), `dlss preset` and the batch's `--sr-preset` / `--rr-preset` / `--fg-preset` (DLSS presets are each game's NVIDIA settings in its ⚙), `cache clear nvidia-shaders`, the `neural-sliders` (#369), `bfi-presenter` (#360) and `dgvoodoo2` targets, `install neural-rendering --addon-version / --nr-dll-version` other than `latest`, and `settings set` options other than language, the default DLSS versions and `--restart`. `component-config` too: RHI Linux's ⚙ dialogs change those settings files one setting at a time, each with its own checks and journaled write, and have no Section.Key editor to share; a generic one would skip their checks. A lane that ports one removes its line from `ControlAvailability` and routes the command in `MainWindowViewModel.RunControlRequestCoreAsync`.
 
 ## Parity notes (upstream 2.9.5–2.9.6.10, lane settings-ui)
 
@@ -3536,6 +3536,215 @@ Plasma with kscreen-doctor; elsewhere the cards and rows say so.
   - *A record kept for the old folder after a game moved* (2.9.6.7): records are keyed by the game, not its folder. Repair after move and Change install folder carry them over (`GameRecordRelocationTests`), and RHI Linux never copies a component back in from files at launch.
   - *Battle.net's version folders listed as games* (2.9.6.4): a Battle.net folder with its own launcher exe is one launcher entry, and its version folders are never read as games (`BattleNetVersionFolders_AreNeverListedAsGames`).
 - **What you get (Reset).** *Reset this game's settings leaving settings* (2.9.6.10, upstream fe2d754): the game ⚙ › Reset (settings-ui's place for upstream's Reset, #331) now also turns the game's HDR on launch mode and its resolution switch off. Those are RHI Linux's HDR and RES buttons; there is no Settings-wide default for them to follow again, as upstream's do. Each is saved as its own control saves it, and the status line names "HDR and resolution on launch". When the library file can't be saved, the line lists it, and the NVIDIA settings likewise, under "could not reset" with the save's own reason and "The change only lasts until RHI is closed.", never as reset (`ResetThisGamesSettings_WhenTheHdrProfileCannotBeSaved_SaysSo_AndThatItLastsForThisSession`). DLSS › Restore all says the same for its NVIDIA settings. The resolution size picked and the legacy WSI choice stay, as upstream keeps them. RE Framework's Update All choice was already cleared: it is one of the Update All exclusions the reset removes. Upstream's Neural Rendering preset does not exist on Linux, where the NVIDIA settings hold the SR, RR and FG presets only; those are reset with the NVIDIA settings (`ResetThisGamesSettings_PutsTheHdrAndResButtons_AndReFrameworksUpdateAllChoice_Back`).
+
+### #341 — Uninstall game… (2.9.6.10)
+
+Lane `w15/library` (#341–#345). Code: `MainWindowViewModel.{Library,SafeMode,UninstallGame,GameRefresh}.cs`,
+`MainWindow.Library.cs`, `ManageCollectionsViewModel.cs`, `RHI.Core/Services/{GameSort,SafeModeGate}.cs`,
+`RHI.Platform.Linux/Deployment/{SafeModeService,InstallRecordCheck,LinuxManagedComponentService.RemovalCheck}.cs`,
+`RHI.Platform.Linux/Launch/{GameUninstallService,GameLastPlayed}.cs`.
+
+What you get:
+
+- The game's right-click menu ends with **Uninstall game…** (upstream's last entry). The dialog says what happens, when
+  RHI's components go, the folder that goes to the Trash, and that RHI's settings and notes are kept.
+- **The store first, the mods once the game is gone** (upstream: "Once the game is gone, RHI also uninstalls {0}"): Steam's
+  own uninstall, Heroic, Lutris and the game's own uninstaller act first; RHI waits (every 5 s, up to 30 min, as upstream;
+  the menu entry turns into **Stop waiting for the uninstall**) and only once the store no longer has the game removes its
+  components (each through its own journaled removal) and moves what's left of the folder to the freedesktop Trash.
+  Cancelled there, stopped waiting or timed out: nothing changes, mods included.
+- **Where RHI does it all** (Steam closed, or no store and no uninstaller) every component is checked first, and the
+  folder too (`FolderProblem`); anything in the way refuses before anything changes. Then the components go, then the
+  folder. The component check (`RemovalBlockersAsync`) asks each component's own removal, in the order and with the
+  retries the real one uses, as a dry run (`RemovalDryRun`): the remover makes all of its own checks (hashes, a file the
+  game had there before such as RTX Encore under a Bink name, the Wine prefix, the write gates, a moved game, an earlier
+  change still held) and is stopped at its first write (the start of its writes, a tracked file, any `AtomicFile` or
+  `FileCleanup` write, a journal entry, a ledger change). A component that got that far is hidden from the ledger for the
+  rest of the check, as the real removal would take it, so ReShade under its add-ons is not a refusal. A busy Wine
+  prefix also refuses when RHI's Wine settings would have to be undone. Every remover makes all of its refusal checks
+  before its first write, so the dry run reaches them: MFG Unlock checks its add-on before putting the game's XeSS files
+  back, OptiScaler checks itself before moving Universal MFG Unlocker out of its plugins folder (both through the
+  remover's own checks-only mode), and ShortFuse saves a repaired add-on path only after its ReShade and loader checks.
+  What a passed component would put back is read by the later checks: NR Cost Scaler puts the owner's runtime back from
+  `nvngx_dlssnr_real.dll` (`RemovalDryRun.PlanRestore`, read through by `FileHash`), so ShortFuse under it is not refused.
+  The check is one pass in removal order with no retries, as the real removal stops at the first refusal, and a remover
+  whose checks throw (a file it can't read) is a blocker. The removers also check, before their first write: Luma
+  Framework and the DLSS5 Feeder, that ReShade can come back from its DirectX 9 translation (the translated `dxgi.dll`
+  there and unchanged, ReShade's record, the prefix; their own dgVoodoo2 wrapper at `d3d9.dll` is allowed, as they delete
+  it first); every ReShade.ini, preset, Engine.ini and renderer.ini they edit, resolved with the link policy their write
+  uses and in a folder that takes a new file (RenoDX, Luma, the Feeder, GITC Uplift, HSF and Launchpad's search paths,
+  ShortFuse, ReShade in OptiScaler's chain); the shader-pack manifest (ReShade); the prefix and `user.reg` an override
+  needs (OptiScaler, Ultimate ASI Loader). Removal-time INI writes keep a user's lock and write through the link they
+  tracked. The refusal paths of every remover, before or after its first write, are tabled in the round-4 report.
+  RHI's install records that can't be read list no mods, which is not "none": Uninstall game then changes nothing
+  (nothing removed, nothing trashed), and after a store uninstall the line says the mods were not removed. An Engine.ini
+  Luma created that its removal empties goes only when it is not a link the user made since (a link is written through
+  and stays). Only a removal writes Control UE's renderer.ini back through a user's lock; an update leaves a locked
+  renderer.ini as the user locked it.
+- **A refusal part-way** (the pre-check passed, a real removal still refuses) stops the uninstall at once: nothing more
+  is tried, the folder is never moved to the Trash, and the status line names what was removed and what is still
+  installed, with the reason.
+- **Block Steam updates** is turned off first (`SteamUpdateBlockService.SetAsync(..., false)`, upstream
+  `SteamUpdateBlocker.SetBlocked`): neither Steam nor the Trash can take a locked appmanifest. A lock that can't be lifted
+  (the password prompt dismissed) changes nothing.
+- The game leaves the list; its library state (favourite, hidden, edits, collections) stays.
+
+Linux deviations:
+
+- **Steam.** With Steam closed RHI does it itself: the folder, `steamapps/appmanifest_<id>.acf` and Steam's caches of the
+  game (`steamapps/shadercache|downloading|temp/<id>`, upstream `ForgetGame`; never through a link) go to the Trash. Steam
+  is asked again right before RHI acts: opened meanwhile, the uninstall is Steam's own. With Steam open, or with **Let
+  Steam uninstall it instead**, RHI opens `steam://uninstall/<appid>` and Steam asks to confirm; RHI waits until the
+  appmanifest is gone. RHI never closes the user's Steam to do it (upstream closes and reopens Steam): on a Steam Deck or
+  in a gamescope session Steam is the session, and only a Steam running under RHI's own HOME counts. Checked: Valve's
+  protocol page refuses scripted reads (HTTP 403); the Steam client's `steamui.so` carries
+  `Installs.RegisterForShowConfirmUninstall` and the uninstall wizard, which `steam://uninstall/<id>` opens.
+- **Heroic and Lutris** have no uninstall link or command, so RHI opens the launcher (`xdg-open heroic://ping`;
+  `lutris`, or `flatpak run net.lutris.Lutris` when the game's own launch uses Flatpak Lutris) and the user removes the
+  game there; RHI waits until that store's scan no longer finds the game. A scan that failed or skipped something (its
+  detector's error or warnings) never counts as "gone": RHI keeps waiting and, at the limit, says it couldn't tell.
+  Checked on this machine: Heroic 2.22.4's `handleProtocol` (main.js in its app.asar) knows only `ping` and `launch`;
+  Lutris 0.5.23's `parse_installer_url` and `application.py` know `rungame`, `rungameid` and `install` and its command
+  line has `--uninstall-runner` only. RHI never runs legendary / gogdl / nile behind Heroic's back.
+- **Wine and manually added games**: the game's own `unins*.exe` / `uninstall*.exe` / `uninst*.exe` (top of its folder)
+  runs in its prefix with its Wine (`WINEPREFIX`, the game's detected Wine, else `wine` on PATH). An Inno Setup
+  `unins###.exe` with its `.dat` beside it runs quietly with upstream's `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART`, and
+  the dialog says "RHI runs the game's uninstaller, which doesn't ask again."; any other opens and the dialog says "The
+  game's uninstaller opens. If you cancel there, nothing changes." When it ends and the game's exe is gone the mods and
+  the rest go; else RHI says it was cancelled and nothing changed.
+- **No uninstaller: the folder goes to the Trash.** Upstream refuses a game it finds no uninstaller for; RHI Linux moves
+  the folder of a Wine or manually added game without one to the Trash (restorable from the file manager), because on
+  Linux many such games are a plain folder with no uninstaller at all. A manual entry is taken out of the library with
+  it (its edits stay).
+- **The Wine prefix is never deleted.** A folder is trashed only when `GameUninstallService.FolderProblem` lets it, by
+  filesystem identity (symlinks resolved, `PathIdentity`): never a drive, the home folder or one of its containers, a
+  system folder, a Steam library folder (`GameRootGuard`); never a folder that is or holds the game's prefix or another
+  game's folder or prefix, or sits inside another game's folder. Then its whole subtree is scanned without following
+  links (`SafeFileEnumeration`): a prefix (`drive_c`, `pfx`, `system.reg`, `user.reg`) or a Steam library (`steamapps`,
+  `libraryfolders.vdf`) anywhere in it refuses, and so does a scan that can't finish.
+- Upstream's **Epic / EA / Ubisoft / Battle.net / Rockstar** uninstallers are the Heroic and Wine routes here; **Xbox**
+  and **itch** games have no route (uninstall them in the installer app / the itch app): RHI says so (upstream's "RHI
+  couldn't find an uninstaller for this game…") and changes nothing.
+- rhi-cli: `game uninstall "<game>" [--keep-folder] [--ask-in-steam] [--force]` is routed as upstream: without
+  `--force` it answers `needs_confirmation` with what would happen. `--keep-folder` on a game with no store or
+  uninstaller is refused (it would only be Remove from RHI: `game remove`). Upstream's `uninstall-components` belongs to
+  `game remove` (`game remove "<game>" --uninstall-components`), which #329 already routes.
+
+Not ported:
+
+- Upstream's "Delete what's left in the game folder" box in the dialog: on Linux the leftovers always go to the Trash,
+  which keeps them restorable (the dialog says so); rhi-cli's `--keep-folder` keeps them in place.
+
+### #342 — Launch in safe mode (no mods), Put mods back (2.9.6.10)
+
+What you get:
+
+- **Launch in safe mode (no mods)** is first in the Tabs Launch drop-down (then a line) and in the game's right-click
+  menu above Create shortcut, as upstream. RHI's mods are set aside, the game starts, and they come back by themselves
+  once it closes. A game that never shows up (3 minutes, the controller's return-after-game wait) keeps them aside, and
+  the bar at the bottom ("… is in safe mode: its mods come back when it closes") has **Put mods back**.
+- What is set aside comes from RHI's deployment records only: every loadable file RHI placed (`.dll`, `.asi`,
+  `.addon`, `.addon32`, `.addon64`; ReShade's `vulkan-1.dll` too, which turns its Vulkan layer off for this game). A game
+  file RHI replaced and kept as `.original` goes back in its place meanwhile. Shaders, presets and configs stay. Mods
+  RHI didn't install stay and the status line names them ("Not from RHI, so still active: …").
+- While a game's mods are aside RHI changes nothing of it: `SafeModeGate`, asked by `XboxWriteGate.Refusal(game)` and
+  by the path checks every file write runs (`XboxWriteGate.Refusal(path)`, `Refusal(paths)`, `ThrowIfRefused`), for any
+  path inside the game's folders however it is spelled: installs, updates, removals, DLSS / Streamline swaps and
+  restores, shader and INI writes. Shift + Refresh, Uninstall game and a data move are refused too. Only the put-back
+  writes there (its renames go through `AtomicFile`, which asks the package protection only).
+- One safe-mode change per game at a time: a launch takes the game's transition and the operation gate before its
+  first await and holds them while the folder is read and the files move; a second launch (the menu and rhi-cli at
+  once) is refused and touches nothing. Put mods back and the close watch take the same transition.
+- A file that took a mod's name meanwhile (a game update) is kept as `<name>.during-safemode` (then `-2`, `-3`…), never
+  overwritten or deleted.
+
+Linux deviations:
+
+- **Crash-safe through the deployment journal**, not upstream's `safe_mode.json`: the set-aside is one journal
+  operation whose undo step (`safe-mode-set-aside`, `SafeModeCompensator`, holding the game and every rename) is
+  written before the first rename. Putting the mods back rolls the operation back; when RHI dies meanwhile, start-up
+  recovery rolls it back the same way (its recovery notice names "Safe mode launch: <game>"). A game that is still
+  running at that start keeps its mods aside: the step is deferred, the session (bar, refusal, Put mods back) comes
+  back (`SafeModeService.ResumeKept`), and the mods go back once the game has closed.
+- A put-back that fails (a file in use, a folder that can't be written) keeps the session and the refusal; Put mods
+  back retries the kept journal entry (`DeploymentJournal.RetryKeptAsync`), and the entry holds only its own game
+  meanwhile (`LedgerCommitCheck.HoldsUp` knows safe-mode probes).
+- **Launch variables**: the safe mode launch skips RHI's HDR plan, resolution switch, NVIDIA settings and launch
+  arguments. A launch RHI starts itself gets RHI's Wine DLL overrides as builtin (`WINEDLLOVERRIDES=<dlls>=b`, after the
+  user's own), except where the game's own copy is back in place. A store hand-off (Steam, Heroic, Lutris) can't take
+  variables: with RHI's files aside its overrides find no native DLL and Wine loads its own anyway. Launch options the
+  user or RHI saved in the store itself (Steam's launch options, #318) are the store's and stay.
+- rhi-cli: `launch "<game>" --safe-mode` and `game mods-back ["<game>"]` are routed (out of `ControlAvailability`).
+
+### #343 — Sort the game list, Last played headings, search by installed component, "star" (2.9.6.5, 2.9.6.6, 2.9.6.10)
+
+What you get:
+
+- The sort button right of the search box (Classic+ / Tabs sidebar and Spotlight's search row) cycles **A-Z → Last
+  played → Platform**, saved as `GameSortOrder`; its tooltip is upstream's "Game order: {0}. Click for {1}." A search
+  still shows the best match first.
+- **Last played** is the newest of Steam's `LastPlayed` (every account's `userdata/<id>/config/localconfig.vdf`, each
+  app's own value, read only when the file changed) and RHI's own record (`<state>/last-played.json`: a launch from RHI,
+  and the close of a safe mode launch). Read off the UI thread when the order is picked, after a launch and when RHI's
+  window comes to the front (at most every 30 s).
+- Spotlight's covers get upstream's headings in Last played order: Played today, this week (7 days), this month (30
+  days), earlier, Never played; covers after a group's first keep an empty line so the row stays level.
+- **Platform** sorts by store A to Z (Steam, Heroic/Epic, Heroic/GOG, Lutris, Wine, Manual…), games without one last.
+- Typing an installed component or extra finds the games that have it, as whole words like the other tags
+  (OptiScaler, ReShade, RenoDX, Luma, ReLimiter, Display Commander, DOF Fix, RE Framework, DXVK, Neural Rendering /
+  DLSS 5, MFG Unlock, Universal MFG, RTX Encore, DLSS Enabler, 20/30 FG, ASI Loader, ShortFuse, HSF…), from RHI's ledger;
+  a saved custom filter does the same.
+- Fixed as upstream: "star" keeps Starfield beside Star Wars Outlaws (a name with a word that starts with the search
+  stays next to whole-word matches; the middle of a word, "Kickstarter", still drops).
+
+Linux deviations:
+
+- "Counted playtime": RHI Linux has no playtime counter (upstream's overlay counts the minutes a game is in front), so
+  RHI's own record is launches from RHI and the close of a game RHI watched. Heroic's and Lutris' own last played times
+  are not read (upstream reads Steam's only).
+- The headings are Spotlight's only, as upstream; the sidebar list is not split.
+
+Not ported:
+
+- Upstream's `Tuned` and `Gyro4All` / `dgVoodoo2` / `BFI` words: those components are not in RHI Linux (Tune is #347,
+  the others are other lanes'); their words join `InstalledComponentTags` when they land.
+
+### #344 — Manage collections, Ctrl / Shift multi-select (2.9.5)
+
+What you get:
+
+- **Manage** beside "+ Collection" (and **Manage collections…** in a chip's menu, the game menu's Add to collection
+  and the bulk menu) opens upstream's window: COLLECTIONS on the left with New, Rename, Move up, Move down and Delete
+  (inline name box, "Collection 1" offered; inline delete confirmation), the picked collection on the right with
+  **In collection | All games**, a search, a tick per game, **Add all (n)** / **Add all matching (n)** and **Remove all**
+  (a second click confirms), "Show more" past 200 rows. Members RHI no longer finds are listed as "not detected".
+- The sidebar list (Classic+ and Tabs share it) takes Ctrl / Shift click; right-click on one of several picked games
+  opens upstream's bulk menu: Add to collection (each collection, New collection…), Remove from collection (the ones
+  that hold any of them), Manage collections….
+
+Linux deviations:
+
+- A missing member's name comes from its library key (a folder game's folder name, a Heroic app name, "Steam app <id>"):
+  the key holds no name. The window is an Avalonia window over `ManageCollectionsView`; controller navigation is the
+  window's own Tab / arrow focus, not upstream's pad-specific focus code.
+
+### #345 — Shift + Refresh: a full refresh of one game (2.9.6.10)
+
+What you get:
+
+- Select a game, hold **Shift** and click Refresh (or press it with Shift held): after upstream's question RHI forgets
+  what it cached for that game (its analysis: engine, graphics API, DLSS / Streamline files; its list facts), finds it
+  again with its own store's detector only, swaps that one game in, and drops each component record whose files RHI
+  placed are all gone from a folder that is there. Nothing is uninstalled; the game's settings stay; other games keep
+  their instances, analyses and records. The status line says what is no longer installed and what was found.
+- rhi-cli: `refresh "<game>" [--full]` runs the same and replies with `noLongerInstalled` and `found`.
+
+Linux deviations:
+
+- A record is only dropped when its folder is there (an unplugged drive or a moved game is never "gone"; a moved game
+  is Repair after move's) and only for files RHI placed (a game file it swapped in place, or a config, never counts).
+- Upstream's "Puts back any of its shaders and addons that are missing" is not part of it: RHI Linux's shader and add-on
+  deploys are their own journaled operations and the game's ReShade row offers them.
 
 ## Parity notes (upstream 2.9.5–2.9.6.10, lane fixes-components)
 

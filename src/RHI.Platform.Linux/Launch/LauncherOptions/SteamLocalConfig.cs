@@ -67,6 +67,31 @@ public static class SteamLocalConfig
         return ByteText.ToBytes(result);
     }
 
+    /// <summary>
+    /// w15/library (#343, upstream 2.9.6.5 <c>SteamPlaytimeService.ParseAllLastPlayed</c>): every app's own <c>LastPlayed</c>
+    /// (Unix seconds, UTC) under <c>apps</c>; a nested block's value (an app's <c>cloud</c> block) is not the app's.
+    /// Apps without one, or with 0, are left out. A file without the apps block reads empty.
+    /// </summary>
+    public static Dictionary<int, DateTime> ReadAllLastPlayed(byte[] file)
+    {
+        var result = new Dictionary<int, DateTime>();
+        Node? apps;
+        try { apps = Find(Parse(ByteText.From(file)), AppsPath); }
+        catch (FormatException) { return result; }
+        if (apps is null) return result;
+        foreach (var (key, node) in apps.Children)
+        {
+            if (!int.TryParse(key, NumberStyles.None, CultureInfo.InvariantCulture, out var appId) || appId <= 0) continue;
+            if (node.Value("LastPlayed") is not { } value
+                || !long.TryParse(value.Decoded, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds) || seconds <= 0)
+                continue;
+            if (seconds > 32503680000) continue; // past year 3000: not a time
+            var played = DateTimeOffset.FromUnixTimeSeconds(seconds).UtcDateTime;
+            if (!result.TryGetValue(appId, out var known) || played > known) result[appId] = played;
+        }
+        return result;
+    }
+
     private static string Id(int appId) => appId.ToString(CultureInfo.InvariantCulture);
 
     // The value as Steam escapes it, as bytes-as-chars (UTF-8).

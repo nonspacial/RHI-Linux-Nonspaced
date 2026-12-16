@@ -230,6 +230,7 @@ public sealed class NrCostScalerService
         var changed = record.Files.Where(f => !f.AllowUserChanges && (!File.Exists(f.Path) || f.Sha256 is null || !FileHash.HexEquals(FileHash.Sha256Hex(f.Path), f.Sha256)))
             .Select(f => f.Path).ToList();
         if (changed.Count > 0) return ComponentOperationResult.Fail(ScalerModifiedPrefix + string.Join(", ", changed));
+        RemovalDryRun.PlanRestore(proxyPath, realPath); // S12 (#341): the owner's runtime comes back under its own name
 
         // Journaled removal (w3/journal's record-removed commit probe): the scaler's record is stamped with the removal's
         // id first; taking it out of the ledger is the commit point. A crash before that puts the proxy, INI and add-on

@@ -46,7 +46,9 @@ internal static class ReShadeIniTokenEditor
         return new(true, previous, value);
     }
 
-    internal static void RestorePresetPath(string iniPath, PresetPathMutation mutation)
+    // S13 (#341): <paramref name="linkPolicy"/> is the policy the removal tracked the file with (a linked ReShade.ini it may
+    // write through); without one a link is refused.
+    internal static void RestorePresetPath(string iniPath, PresetPathMutation mutation, UserFileLinkPolicy? linkPolicy = null)
     {
         if (!File.Exists(iniPath)) return;
         var lines = File.ReadAllLines(iniPath).ToList();
@@ -63,7 +65,7 @@ internal static class ReShadeIniTokenEditor
             lines[keyIndex] = $"PresetPath={mutation.PreviousValue ?? ""}";
         else
             lines.RemoveAt(keyIndex);
-        AtomicFile.ReplaceUserFileLines(iniPath, lines, readOnly: ReadOnlyUserFile.WriteKeepingLock); // removal: a lock never blocks it
+        AtomicFile.ReplaceUserFileLines(iniPath, lines, linkPolicy: linkPolicy, readOnly: ReadOnlyUserFile.WriteKeepingLock); // removal: a lock never blocks it
     }
 
     internal sealed record IniListTokenMutation(bool AddedByRhi, string Token);
@@ -99,7 +101,7 @@ internal static class ReShadeIniTokenEditor
         return new(true, token);
     }
 
-    internal static void RemoveLoadFromDllMainToken(string iniPath, IniListTokenMutation mutation)
+    internal static void RemoveLoadFromDllMainToken(string iniPath, IniListTokenMutation mutation, UserFileLinkPolicy? linkPolicy = null)
     {
         if (!mutation.AddedByRhi || !File.Exists(iniPath)) return;
         var lines = File.ReadAllLines(iniPath).ToList();
@@ -115,7 +117,7 @@ internal static class ReShadeIniTokenEditor
             lines.RemoveAt(keyIndex);
         else
             lines[keyIndex] = $"LoadFromDllMain={string.Join(',', values)}";
-        AtomicFile.ReplaceUserFileLines(iniPath, lines, readOnly: ReadOnlyUserFile.WriteKeepingLock); // removal: a lock never blocks it
+        AtomicFile.ReplaceUserFileLines(iniPath, lines, linkPolicy: linkPolicy, readOnly: ReadOnlyUserFile.WriteKeepingLock); // removal: a lock never blocks it
     }
 
     internal static List<string> SplitIniList(string raw)

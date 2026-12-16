@@ -854,6 +854,24 @@ public sealed partial class ReShadeDeploymentService
         // verified copy, and every override restore journals its put-back. The commit point is one ledger write that takes
         // ReShade's record away and, in the OptiScaler chain, saves OptiScaler's record with its edited INI. A failure, or
         // a crash before that write, puts every file and override back. Shader-pack folders are not journaled yet (#169).
+        // S13 (#341): an unreadable shader-pack manifest would make the shader clean-up throw after the first write; checked
+        // here, as the install does, so it refuses before anything changes.
+        try { ReShadeShaderPackService.EnsureManifestReadable(binaryDirectory); }
+        catch (JsonStoreUnavailableException ex)
+        {
+            return ComponentOperationResult.Fail(ex.Message);
+        }
+        // S13 (#341): in OptiScaler's chain, OptiScaler.ini is edited (LoadReshade off) through the one user-file write: its
+        // refusals (no file, a link) are asked here, before the first write.
+        if (coexist)
+        {
+            var chainIni = Path.Combine(binaryDirectory, "OptiScaler.ini");
+            if (!File.Exists(chainIni))
+                return ComponentOperationResult.Fail("OptiScaler.ini was not found beside the game executable.");
+            if (AtomicFile.UserFileWriteRefusal(chainIni, readOnly: ReadOnlyUserFile.WriteKeepingLock) is { } chainIniRefusal)
+                return ComponentOperationResult.Fail(chainIniRefusal);
+        }
+
         var (opened, journalRefusal) = await DeploymentScope.BeginRemovalAsync(
             _journal, _records, $"ReShade removal: {game.Name}", game, ManagedComponentKind.ReShade, cancellationToken).ConfigureAwait(false);
         if (journalRefusal is not null) return ComponentOperationResult.Fail(journalRefusal);

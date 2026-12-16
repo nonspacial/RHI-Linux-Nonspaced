@@ -274,7 +274,17 @@ public sealed class GitHubReShadeAddonDeploymentService
                                            + AddonPathFolder.LeftInGameFolderNote(game.BinaryDirectory, deployDir, [deployFileName]), target);
     }
 
-    public async Task<ComponentOperationResult> RemoveAsync(DetectedGame game, CancellationToken cancellationToken = default)
+    public Task<ComponentOperationResult> RemoveAsync(DetectedGame game, CancellationToken cancellationToken = default)
+        => RemoveAsync(game, checksOnly: false, cancellationToken);
+
+    /// <summary>
+    /// w15/library review round 3 (S11, #341): the refusal <see cref="RemoveAsync(DetectedGame, CancellationToken)"/> would
+    /// give now (its own checks, nothing changed), or null; for a caller that writes something of its own before the removal.
+    /// </summary>
+    public async Task<string?> RemovalRefusalAsync(DetectedGame game, CancellationToken cancellationToken = default)
+        => await RemoveAsync(game, checksOnly: true, cancellationToken).ConfigureAwait(false) is { Success: false } refused ? refused.Message : null;
+
+    private async Task<ComponentOperationResult> RemoveAsync(DetectedGame game, bool checksOnly, CancellationToken cancellationToken)
     {
         var record = _records.Find(game, _definition.Kind);
         if (record is null)
@@ -289,6 +299,7 @@ public sealed class GitHubReShadeAddonDeploymentService
             if (!string.Equals(currentHash, file.Sha256, StringComparison.OrdinalIgnoreCase))
                 return ComponentOperationResult.Fail($"Protected modified file: {file.Path} no longer matches the RHI-managed hash, so it was not deleted.");
         }
+        if (checksOnly) return ComponentOperationResult.Ok("");
 
         // Journaled (#23): a crash before the record is gone puts the files back as the record still describes them.
         var (opened, journalRefusal) = await DeploymentScope.BeginRemovalAsync(

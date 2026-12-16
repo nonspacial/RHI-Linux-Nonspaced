@@ -206,6 +206,22 @@ public sealed class ImmerseLaunchpadService
             await scope.DeclareWrittenContentAsync(target, CancellationToken.None).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// S13 (#341): the refusal <see cref="RemoveSearchPathsIfLastAsync"/> would give (the same conditions, then the same
+    /// resolution of ReShade.ini's write target), asked by a remover before its first write; null when it would go ahead.
+    /// </summary>
+    public static string? RemoveSearchPathsRefusal(DetectedGame game, string binaryDirectory, LinuxDeploymentRecordStore records,
+        ManagedComponentKind owner, string? createdIniSha256 = null)
+    {
+        if (InUseElsewhere(records, game, owner)) return null;
+        var iniPath = ReShadeIniManager.ResolveIniPath(binaryDirectory);
+        if (!File.Exists(iniPath)) return null;
+        if (!string.IsNullOrWhiteSpace(createdIniSha256) && new FileInfo(iniPath).LinkTarget is null
+            && FileHash.HexEquals(FileHash.Sha256Hex(iniPath), createdIniSha256))
+            return null; // deleted whole, not written
+        return RemovalPreflight.LinkRefusal(() => ReShadeIniManager.ResolveWriteTarget(iniPath, binaryDirectory, game.InstallPath));
+    }
+
     /// <summary>Launchpad's search paths left out of a component's own "added" lists (they are shared; see <see cref="RemoveSearchPathsIfLastAsync"/>).</summary>
     public static IReadOnlyList<string> WithoutSharedPaths(IReadOnlyList<string> paths)
         => paths.Where(p => !p.Equals(EffectSearchPath, StringComparison.OrdinalIgnoreCase) && !p.Equals(TextureSearchPath, StringComparison.OrdinalIgnoreCase)).ToArray();

@@ -38,6 +38,12 @@ public partial class MainWindow
         var item = source as ListBoxItem ?? source.FindAncestorOfType<ListBoxItem>(includeSelf: true);
         if (item?.DataContext is not GameRowViewModel row) return;
         e.Handled = true;
+        // w15/library (#344): several games picked (Ctrl / Shift click) and this is one of them: one menu for all of them.
+        if (sender is ListBox list && PickedRows(list, row) is { } picked)
+        {
+            ShowBulkMenu(vm, picked, item, atPointer: e.TryGetPosition(item, out _));
+            return;
+        }
         ShowCardMenu(vm, row, item, atPointer: e.TryGetPosition(item, out _));
     }
 

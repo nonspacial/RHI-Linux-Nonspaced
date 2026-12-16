@@ -122,7 +122,7 @@ public partial class MainWindowViewModel
             "launch" => await ControlLaunchAsync(request, cancellationToken),
             "check-updates" => await ControlCheckUpdatesAsync(cancellationToken),
             "update" => await ControlUpdateAsync(request, cancellationToken),
-            "refresh" => await ControlRefreshAsync(cancellationToken),
+            "refresh" => string.IsNullOrWhiteSpace(request.Game) ? await ControlRefreshAsync(cancellationToken) : await ControlRefreshGameAsync(request, cancellationToken),
             "dlss-status" => await ControlDlssStatusAsync(request, cancellationToken),
             "dlss-swap" or "dlss-quick-apply" or "dlss-restore" => await ControlDlssChangeAsync(command, request, cancellationToken),
             "dlss-batch-deploy" => await ControlDlssBatchAsync(request, cancellationToken),
@@ -137,6 +137,8 @@ public partial class MainWindowViewModel
             "game-remove" => await ControlGameRemoveAsync(request, cancellationToken),
             "game-set-folder" or "game-reset-folder" => await ControlGameFolderAsync(command, request, cancellationToken),
             "cache-clear" => await ControlCacheClearAsync(request),
+            "game-mods-back" => await ControlModsBackAsync(request), // w15/library (#342)
+            "game-uninstall" => await ControlGameUninstallAsync(request), // w15/library (#341)
             // w15/driver-displays (#371 #372 #373 #374)
             "monitors" => await ControlMonitorsAsync(request),
             "display-layout" => await ControlDisplayLayoutAsync(request),
@@ -768,11 +770,11 @@ public partial class MainWindowViewModel
         try { await _controlLaunchGate.WaitAsync(cancellationToken); }
         catch (OperationCanceledException) { return ControlErrors.Stopped(); }
         // S30: the game as the library has it now (it may have been removed or changed while this launch waited)
-        try { return FindControlGame(request, out var live) is { } gone ? gone : await ControlLaunchOneAsync(live, cancellationToken); }
+        try { return FindControlGame(request, out var live) is { } gone ? gone : await ControlLaunchOneAsync(live, ControlFlag(request, "safe-mode"), cancellationToken); }
         finally { _controlLaunchGate.Release(); }
     }
 
-    private async Task<ControlReply> ControlLaunchOneAsync(DetectedGame game, CancellationToken cancellationToken)
+    private async Task<ControlReply> ControlLaunchOneAsync(DetectedGame game, bool safeMode, CancellationToken cancellationToken)
     {
         if (!await Task.Run(() => !string.IsNullOrWhiteSpace(game.InstallPath) && Directory.Exists(game.InstallPath)))
             return ControlErrors.FolderMissing(game.DisplayName(), game.InstallPath);
@@ -783,11 +785,18 @@ public partial class MainWindowViewModel
         if (cancellationToken.IsCancellationRequested) return ControlErrors.Stopped(); // S2 (review r2): stopped during the selection's wait
         if (!LaunchCommand.CanExecute(null))
             return ControlErrors.Refused($"{game.DisplayName()} can't be launched now.", NullIfBlank(EnOrNull(LaunchToolTip)));
-        var outcome = await PlaySelectedAsync(cancellationToken); // S2 (review r3): checked again right before the launcher
+        // w15/library (#342): launch --safe-mode runs the menus' safe mode launch (mods set aside, back when the game closes).
+        var outcome = safeMode
+            ? await PlaySelectedInSafeModeAsync(cancellationToken)
+            : await PlaySelectedAsync(cancellationToken); // S2 (review r3): checked again right before the launcher
         if (outcome.Kind != PlayOutcomeKind.Launched && cancellationToken.IsCancellationRequested) return ControlErrors.Stopped();
         return outcome.Kind switch
         {
-            PlayOutcomeKind.Launched => ControlReply.Success(new JsonObject { ["game"] = game.DisplayName(), ["store"] = game.Source, ["launched"] = true }),
+            PlayOutcomeKind.Launched => ControlReply.Success(new JsonObject
+            {
+                ["game"] = game.DisplayName(), ["store"] = game.Source, ["launched"] = true, ["safeMode"] = safeMode,
+                ["setAside"] = safeMode ? SafeModeFor(game)?.Plan.Files.Count ?? 0 : 0,
+            }),
             PlayOutcomeKind.Refused => ControlErrors.Refused(En(outcome.Line)),
             _ => ControlErrors.Failed(En(outcome.Line), "RHI's status line and the launch log say why."),
         };

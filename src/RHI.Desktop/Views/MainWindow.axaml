@@ -242,7 +242,7 @@
 
         <TextBlock x:Name="TopBarCheckedText" Text="{Binding TopBar.CheckedText}" Classes="topChecked" VerticalAlignment="Center"
                    ToolTip.Tip="{DynamicResource Top.CheckedTip}"/>
-        <Button x:Name="TopBarRefresh" Classes="rhi topIcon" Content="⟳" Command="{Binding RefreshCommand}"
+        <Button x:Name="TopBarRefresh" Classes="rhi topIcon" Content="⟳" Click="TopBarRefresh_Click"
                 ToolTip.Tip="{DynamicResource Top.RefreshTip}" AutomationProperties.Name="{DynamicResource Ui.Refresh}"/>
         <!-- Update All: purple with the number of games that have updates, else "✓ All up to date" once the library-wide check
              (w14/layouts-c) found none; disabled then, as upstream (TopBarPresenter). -->
@@ -296,11 +296,14 @@
         <Grid RowDefinitions="Auto,Auto,Auto,*">
           <Border Grid.Row="0" Padding="10,10,10,6" Background="{DynamicResource RhiFilterBarBrush}">
             <StackPanel Spacing="8">
-              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+              <!-- w15/library (#343, upstream 2.9.6.5): the sort button right of the search box, then the green +. -->
+              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
                 <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
                          PlaceholderText="{DynamicResource Ui.SearchGames}" Background="{DynamicResource RhiControlBrush}" Foreground="{DynamicResource RhiSecondaryTextBrush}"
                          BorderBrush="{DynamicResource RhiBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="10,7" FontSize="12"/>
-                <Button x:Name="SidebarAddGame" Grid.Column="1" Classes="rhi addGame" Content="+" Click="AddGame_Click"
+                <Button x:Name="SidebarGameSort" Grid.Column="1" Classes="rhi gameSort" Content="{Binding GameSortText}" Command="{Binding CycleGameSortCommand}"
+                        ToolTip.Tip="{Binding GameSortTip}" AutomationProperties.Name="{Binding GameSortTip}"/>
+                <Button x:Name="SidebarAddGame" Grid.Column="2" Classes="rhi addGame" Content="+" Click="AddGame_Click"
                         ToolTip.Tip="{DynamicResource Top.AddGameTip}" AutomationProperties.Name="{DynamicResource Ui.AddGame}"/>
               </Grid>
               <views:SegmentedSwitch x:Name="LibraryMainFilter" Stretch="True"/>
@@ -326,7 +329,8 @@
             <TextBlock Grid.Column="1" Text="{Binding GameCountText}" Foreground="{DynamicResource RhiMutedTextBrush}" FontSize="10"
                        VerticalAlignment="Center" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis"/>
           </Grid>
-          <ListBox x:Name="GameLibraryList" Grid.Row="3" ItemsSource="{Binding Games}" SelectedItem="{Binding SelectedGameRow}"
+          <!-- w15/library (#344, upstream 2.9.5): Ctrl / Shift click picks several games for the bulk collection menu. -->
+          <ListBox x:Name="GameLibraryList" Grid.Row="3" ItemsSource="{Binding Games}" SelectedItem="{Binding SelectedGameRow}" SelectionMode="Multiple"
                    SelectionChanged="GameLibrary_SelectionChanged" Tapped="GameLibrary_Tapped" ClipToBounds="True"
                    ContextRequested="GameLibrary_ContextRequested" KeyUp="GameLibrary_KeyUp"
                    ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto"
@@ -373,6 +377,8 @@
                 <TextBox x:Name="SpotlightSearch" Width="320" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
                          PlaceholderText="{DynamicResource Ui.SearchGames}" Background="{DynamicResource RhiControlBrush}" Foreground="{DynamicResource RhiSecondaryTextBrush}"
                          BorderBrush="{DynamicResource RhiBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="10,7" FontSize="12"/>
+                <Button x:Name="SpotlightGameSort" Classes="rhi gameSort" Content="{Binding GameSortText}" Command="{Binding CycleGameSortCommand}"
+                        ToolTip.Tip="{Binding GameSortTip}" AutomationProperties.Name="{Binding GameSortTip}"/>
                 <Button x:Name="SpotlightAddGame" Classes="rhi addGame" Content="+" Click="AddGame_Click"
                         ToolTip.Tip="{DynamicResource Top.AddGameTip}" AutomationProperties.Name="{DynamicResource Ui.AddGame}"/>
               </StackPanel>
@@ -1200,10 +1206,19 @@
             PointerPressed="LibraryBackdrop_PointerPressed"/>
     <Border x:Name="StatusBar" Grid.Row="2" Padding="12,6" Background="{DynamicResource RhiStatusBarBrush}" BorderBrush="{DynamicResource RhiBorderBrush}" BorderThickness="0,1,0,0">
       <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+        <StackPanel Orientation="Horizontal" Spacing="12">
         <!-- #293: games found in the custom game folders; a link, never a modal (upstream 2.9.0's status-bar notice). -->
         <Button x:Name="CustomGamesNotice" Content="{Binding CustomGamesNoticeText}" IsVisible="{Binding ShowCustomGamesNotice}"
                 ToolTip.Tip="{Binding CustomGamesNoticeTip}" Click="CustomGamesNotice_Click" Background="Transparent" BorderThickness="0"
                 Padding="0" FontSize="10" Foreground="{DynamicResource RhiLinkBrush}" Cursor="Hand" VerticalAlignment="Center"/>
+        <!-- w15/library (#342, upstream 2.9.6.10): the safe mode bar, with Put mods back. -->
+        <StackPanel x:Name="SafeModeBar" Orientation="Horizontal" Spacing="8" IsVisible="{Binding ShowSafeModeBar}" VerticalAlignment="Center">
+          <TextBlock Text="{Binding SafeModeBarText}" Foreground="{DynamicResource RhiWarningBrush}" FontSize="10" VerticalAlignment="Center"
+                     TextTrimming="CharacterEllipsis" MaxWidth="520"/>
+          <Button x:Name="PutModsBack" Classes="rhi" Content="{l:T Safe.PutBack}" Command="{Binding PutModsBackCommand}" Padding="10,2" FontSize="10"
+                  ToolTip.Tip="{l:T Safe.PutBackTip}" AutomationProperties.Name="{l:T Safe.PutBack}"/>
+        </StackPanel>
+        </StackPanel>
         <!-- #298: background activity, a status line for a while, else when RHI last checked for updates and the next check. -->
         <TextBlock x:Name="StatusBarText" Grid.Column="1" Text="{Binding StatusBar.Text}" Foreground="{DynamicResource RhiMutedTextBrush}" FontSize="10"
                    TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{Binding StatusBar.ToolTip}"/>

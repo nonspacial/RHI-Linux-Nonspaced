@@ -535,6 +535,7 @@ public sealed class SettingsLayoutParityTests
         nameof(LinuxAppSettings.DisplayLayoutDefault) => "Clone",
         nameof(LinuxAppSettings.NvidiaDriverNoticeDismissed) => "620.73.04",
         nameof(LinuxAppSettings.SettingsLastSection) => "Driver",
+        nameof(LinuxAppSettings.GameSortOrder) => "LastPlayed", // w15/library #343: Name, LastPlayed or Platform
         nameof(LinuxAppSettings.WhatsNewFontSize) => 16d,
         nameof(LinuxAppSettings.MainLayout) => "Tabs",
         nameof(LinuxAppSettings.DetailSelectedTab) => "Extras",

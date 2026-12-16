@@ -195,7 +195,10 @@ internal static class RenoDxIniOverrideManager
         return new(state, applied, preservedUserEdits);
     }
 
-    public static void Cleanup(RenoDxIniOverrideState? state, Func<Stream, Stream>? wrapOutput = null, string? gameRoot = null)
+    // S13 (#341): a removal passes <see cref="ReadOnlyUserFile.WriteKeepingLock"/> (as every removal-time INI write: a lock
+    // never blocks it), so a read-only ReShade.ini cannot refuse after the removal's first write.
+    public static void Cleanup(RenoDxIniOverrideState? state, Func<Stream, Stream>? wrapOutput = null, string? gameRoot = null,
+        ReadOnlyUserFile readOnly = ReadOnlyUserFile.Refuse)
     {
         if (state is null || !File.Exists(state.IniPath)) return;
 
@@ -237,7 +240,7 @@ internal static class RenoDxIniOverrideManager
         }
 
         if (changed)
-            WriteLines(state.IniPath, lines, wrapOutput, LinkPolicy(Path.GetDirectoryName(state.IniPath) ?? state.IniPath, gameRoot));
+            WriteLines(state.IniPath, lines, wrapOutput, LinkPolicy(Path.GetDirectoryName(state.IniPath) ?? state.IniPath, gameRoot), readOnly);
     }
 
 
@@ -295,11 +298,12 @@ internal static class RenoDxIniOverrideManager
     }
 
     // Same bytes File.WriteAllLines produced (UTF-8 without BOM, "\n" after every line), written atomically.
-    private static void WriteLines(string path, IReadOnlyList<string> lines, Func<Stream, Stream>? wrapOutput, UserFileLinkPolicy linkPolicy)
+    private static void WriteLines(string path, IReadOnlyList<string> lines, Func<Stream, Stream>? wrapOutput, UserFileLinkPolicy linkPolicy,
+        ReadOnlyUserFile readOnly = ReadOnlyUserFile.Refuse)
     {
         var text = new StringBuilder();
         foreach (var line in lines) text.Append(line).Append('\n');
-        AtomicFile.ReplaceUserFile(path, new UTF8Encoding(false).GetBytes(text.ToString()), linkPolicy, wrapOutput);
+        AtomicFile.ReplaceUserFile(path, new UTF8Encoding(false).GetBytes(text.ToString()), linkPolicy, wrapOutput, readOnly);
     }
 
     /// <summary>A section RHI may own keys in: <c>renodx</c> or <c>renodx-…</c> of plain INI characters.</summary>

@@ -1218,6 +1218,36 @@ public sealed class RenoDxDeploymentService
     /// <summary>Fixed text of a removal stopped by a Control UE file that could not be put back (PT-BR pair); the reason follows.</summary>
     public const string ControlUeRestoreIncompletePrefix = "Control UE restore incomplete; RenoDX was kept: ";
 
+    /// <summary>The ReShade.ini files RenoDX's removal cleans (each once, those that exist).</summary>
+    private static IEnumerable<string> ReShadeInisToClean(RenoDxIniOverrideState? iniState, RenoDxIniOverrideState? fgHdrState,
+        RenoDxIniOverrideState? nativeState, IReadOnlyDictionary<string, RenoDxIniOverrideState> peakStates)
+        => new[] { iniState?.IniPath, fgHdrState?.IniPath, nativeState?.IniPath }.Concat(peakStates.Values.Select(state => state.IniPath))
+            .Where(path => !string.IsNullOrWhiteSpace(path) && File.Exists(path)).Distinct(StringComparer.Ordinal).Select(path => path!);
+
+    /// <summary>
+    /// S13 (#341): the refusal resolving RenoDX's removal INIs gives (each ReShade.ini as <c>TrackReShadeIniAsync</c>
+    /// resolves it, the template Engine.ini as <c>TrackEngineIniAsync</c> does); null when every one can be written.
+    /// </summary>
+    private static string? RemovalIniRefusal(DetectedGame game, LinuxDeploymentRecord record)
+    {
+        RenoDxIniOverrideState? State(string key) => record.Metadata.TryGetValue(key, out var json) ? RenoDxIniOverrideManager.Deserialize(json) : null;
+        var inis = ReShadeInisToClean(State(RenoDxIniOverrideManager.MetadataKey), State(ControlUeFrameGenerationService.HdrMetadataKey),
+            RenoDxIniOverrideManager.Deserialize(record.Metadata.GetValueOrDefault(RenoDxEngineIni.NativeHdrMetadataKey)), RenoDxPeakNits.Read(record));
+        foreach (var ini in inis)
+            if (RemovalPreflight.LinkRefusal(() => ReShadeIniManager.ResolveWriteTarget(ini, Path.GetDirectoryName(ini) ?? ini, game.InstallPath)) is { } refused)
+                return refused;
+        var engineIniState = record.Metadata.TryGetValue(UpstreamEngineIniFileManager.MetadataKey, out var engineIniJson)
+            ? UpstreamEngineIniFileManager.Deserialize(engineIniJson)
+            : null;
+        if (engineIniState?.IniPath is { Length: > 0 } engineIni && File.Exists(engineIni)
+            && RemovalPreflight.LinkRefusal(() => LumaEngineIniOverrideManager.ResolveWriteTarget(engineIni)) is { } engineRefusal)
+            return engineRefusal;
+        // Control UE's renderer.ini goes back through the one user-file write (no link followed; a lock kept).
+        return ControlUePostInstallService.Deserialize(record)?.RendererIni?.Path is { Length: > 0 } rendererIni && File.Exists(rendererIni)
+            ? AtomicFile.UserFileWriteRefusal(rendererIni, readOnly: ReadOnlyUserFile.WriteKeepingLock)
+            : null;
+    }
+
     /// <summary>
     /// Removes RHI's RenoDX: the Control UE files go back first, then RHI's [renodx], peak-brightness and Engine.ini keys
     /// come out (a value the user changed since stays), then the add-on. One journaled operation (#205) whose commit point is
@@ -1245,6 +1275,10 @@ public sealed class RenoDxDeploymentService
             return ComponentOperationResult.Fail($"RenoDX removal failed: {ex.Message}");
         }
 
+        // S13 (#341): every INI the clean-up tracks, resolved as the tracking resolves it, before the first write (a link
+        // RHI may not write through refuses here, not after the Control UE restore and the first files).
+        if (RemovalIniRefusal(game, record) is { } iniRefusal) return ComponentOperationResult.Fail($"RenoDX removal failed: {iniRefusal}");
+
         var (opened, journalRefusal) = await DeploymentScope.BeginRemovalAsync(
             _journal, _records, "RenoDX removal: " + game.Name, game, ManagedComponentKind.RenoDX, cancellationToken).ConfigureAwait(false);
         if (journalRefusal is not null) return ComponentOperationResult.Fail(journalRefusal);
@@ -1264,7 +1298,7 @@ public sealed class RenoDxDeploymentService
                 inControlStep = true;
                 var controlPaths = await ControlUePostInstallService.TrackAsync(
                     scope, game, game.BinaryDirectory ?? record.BinaryDirectory, controlState, null, cancellationToken).ConfigureAwait(false);
-                var restored = await _controlUe.RestoreAsync(controlState, InsideOperation).ConfigureAwait(false);
+                var restored = await _controlUe.RestoreAsync(controlState, InsideOperation, removal: true).ConfigureAwait(false); // S16
                 if (restored.Remaining is not null) throw new IOException(string.Join(" ", restored.Notes));
                 await ControlUePostInstallService.DeclareWrittenAsync(scope, controlPaths, cancellationToken).ConfigureAwait(false);
                 controlSummary = $" Control UE: {string.Join(" ", restored.Notes)}";
@@ -1284,9 +1318,8 @@ public sealed class RenoDxDeploymentService
                 : null;
             // Every INI the clean-up edits, at the file a write through it replaces (a shared ReShade.ini, not its link).
             var nativeState = RenoDxIniOverrideManager.Deserialize(record.Metadata.GetValueOrDefault(RenoDxEngineIni.NativeHdrMetadataKey)); // #218
-            foreach (var ini in new[] { iniState?.IniPath, fgHdrState?.IniPath, nativeState?.IniPath }.Concat(peakStates.Values.Select(state => state.IniPath))
-                         .Where(path => !string.IsNullOrWhiteSpace(path) && File.Exists(path)).Distinct(StringComparer.Ordinal))
-                await inis.TrackReShadeIniAsync(ini!, Path.GetDirectoryName(ini!) ?? ini!, game.InstallPath, cancellationToken).ConfigureAwait(false);
+            foreach (var ini in ReShadeInisToClean(iniState, fgHdrState, nativeState, peakStates))
+                await inis.TrackReShadeIniAsync(ini, Path.GetDirectoryName(ini) ?? ini, game.InstallPath, cancellationToken).ConfigureAwait(false);
             if (engineIniState?.IniPath is { Length: > 0 } engineIni && File.Exists(engineIni))
                 await inis.TrackEngineIniAsync(engineIni, cancellationToken).ConfigureAwait(false);
             var engineKeysState = RenoDxEngineIni.Read(record); // #217
@@ -1307,10 +1340,10 @@ public sealed class RenoDxDeploymentService
                     await inis.TrackEngineIniAsync(keysIni, cancellationToken).ConfigureAwait(false);
             }
 
-            RenoDxIniOverrideManager.Cleanup(iniState, gameRoot: game.InstallPath);
-            RenoDxIniOverrideManager.Cleanup(nativeState, gameRoot: game.InstallPath); // #218: after the manifest's values, as installed before them
-            RenoDxIniOverrideManager.Cleanup(fgHdrState, gameRoot: game.InstallPath);
-            RenoDxPeakNits.Cleanup(peakStates, game.InstallPath); // #182
+            RenoDxIniOverrideManager.Cleanup(iniState, gameRoot: game.InstallPath, readOnly: ReadOnlyUserFile.WriteKeepingLock);
+            RenoDxIniOverrideManager.Cleanup(nativeState, gameRoot: game.InstallPath, readOnly: ReadOnlyUserFile.WriteKeepingLock); // #218: after the manifest's values, as installed before them
+            RenoDxIniOverrideManager.Cleanup(fgHdrState, gameRoot: game.InstallPath, readOnly: ReadOnlyUserFile.WriteKeepingLock);
+            RenoDxPeakNits.Cleanup(peakStates, game.InstallPath, ReadOnlyUserFile.WriteKeepingLock); // #182
             UpstreamEngineIniFileManager.Cleanup(engineIniState);
             if (engineKeysLeft is null) RenoDxEngineIni.Cleanup(engineKeysState); // #217: only RHI's keys come out, the earlier lock state goes back
             else if (releaseLockOnly) RenoDxEngineIni.ReleaseLock(engineKeysState);

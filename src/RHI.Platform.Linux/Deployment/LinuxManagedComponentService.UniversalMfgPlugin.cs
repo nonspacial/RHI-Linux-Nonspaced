@@ -21,6 +21,11 @@ public sealed partial class LinuxManagedComponentService
 
     private async Task<ComponentOperationResult> RemoveOptiScalerMovingUniversalMfgAsync(DetectedGame game, CancellationToken cancellationToken)
     {
+        // S11 (#341): OptiScaler's own checks before the plugin is moved out (a committed move of its own), so a refused
+        // removal leaves the plugin where it is and an uninstall's dry run, stopped at the first write, sees the refusal.
+        if (_rtx40Mfg is not null && _optiscaler.GetRecord(game) is not null
+            && await _optiscaler.RemovalRefusalAsync(game, cancellationToken).ConfigureAwait(false) is { } refused)
+            return ComponentOperationResult.Fail(refused);
         var moved = _rtx40Mfg is null || _optiscaler.GetRecord(game) is null ? null : await _rtx40Mfg.MoveOutOfOptiScalerAsync(game, cancellationToken).ConfigureAwait(false);
         var result = await _optiscaler.RemoveAsync(game, cancellationToken).ConfigureAwait(false);
         return moved is null ? result : result with { Message = result.Message + moved };

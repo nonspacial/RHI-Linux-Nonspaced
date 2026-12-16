@@ -27,6 +27,8 @@ public static class AtomicFile
     // Fixed message fragments (localisation keys: PT-BR presentation pairs match them); the path follows each.
     public const string ReadOnlyRefusalPrefix = "Read-only file not replaced (RHI never overwrites a file you locked; make it writable to let RHI change it): ";
     public const string LinkRefusalPrefix = "Symbolic link not followed (RHI does not write through this link): ";
+    /// <summary>S13 (#341): a write would create its temp file (and a removal its copy) in a folder that takes no new file.</summary>
+    public const string FolderNotWritablePrefix = "RHI can't create files in this folder, so it can't change the file there: ";
     public const string VerifyFailurePrefix = "Written content did not verify; the original file was kept: ";
     public const string TempLeftoverFragment = " A temporary file could not be removed: ";
     public const string NoFolderPrefix = "Cannot resolve the folder of this path: ";
@@ -49,7 +51,12 @@ public static class AtomicFile
     /// first: an Xbox package file RHI must never change is refused before anything is written (Refs #90,
     /// <see cref="PackageFileProtection"/>). Store files (<see cref="WriteStoreFile"/>, <see cref="WriteNew"/>) are RHI's own.
     /// </summary>
-    private static string Checked(string path) => PackageFileProtection.Checked(path); // w3/scan hook (Refs #90)
+    private static string Checked(string path)
+    {
+        var target = PackageFileProtection.Checked(path); // w3/scan hook (Refs #90)
+        RemovalDryRun.ThrowIfActive("a file write"); // S10: nothing changes under a dry run
+        return target;
+    }
 
     // ---- whole-content writes -------------------------------------------------------------------
 
@@ -105,6 +112,7 @@ public static class AtomicFile
     /// </param>
     public static void WriteStoreFile(string path, ReadOnlySpan<byte> bytes, UnixFileMode? mode, Action? renamed)
     {
+        RemovalDryRun.ThrowIfActive("a store write");
         var target = FinalLinkTarget(Path.GetFullPath(path));
         mode ??= ExistingMode(target);
         var directory = Path.GetDirectoryName(target) ?? throw new IOException(NoFolderPrefix + target);
@@ -124,6 +132,7 @@ public static class AtomicFile
     /// <param name="wrapOutput">Test seam: wraps the file stream (e.g. to fail mid-write like a full disk).</param>
     internal static void WriteNew(string path, ReadOnlySpan<byte> bytes, UnixFileMode? mode, Func<Stream, Stream>? wrapOutput)
     {
+        RemovalDryRun.ThrowIfActive("a file write");
         var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
         if (mode is { } createMode && !OperatingSystem.IsWindows()) options.UnixCreateMode = createMode;
         var file = new FileStream(path, options); // throws when the name is taken: nothing of ours to remove
@@ -252,7 +261,7 @@ public static class AtomicFile
                 var current = File.GetUnixFileMode(target);
                 // A locked file kept locked: the replacement gets the same mode, write bit still off (rename needs
                 // only the folder to be writable, so the lock is never lifted on disk).
-                if (!current.HasFlag(UnixFileMode.UserWrite) && readOnly != ReadOnlyUserFile.WriteKeepingLock)
+                if (IsLocked(current) && readOnly != ReadOnlyUserFile.WriteKeepingLock)
                     throw new IOException(ReadOnlyRefusalPrefix + target);
                 mode = current;
             }
@@ -266,6 +275,34 @@ public static class AtomicFile
         {
             if (relockWindowsFile && File.Exists(target))
                 File.SetAttributes(target, File.GetAttributes(target) | FileAttributes.ReadOnly);
+        }
+    }
+
+    private static bool IsLocked(UnixFileMode mode) => !mode.HasFlag(UnixFileMode.UserWrite);
+
+    /// <summary>
+    /// w15/library review round 4 (S13, #341): the refusal <see cref="ReplaceUserFile"/> (or <see cref="ReplaceUserFileLines"/>)
+    /// would give for <paramref name="path"/> now, with the same <paramref name="linkPolicy"/> and
+    /// <paramref name="readOnly"/>: a link the policy refuses, a read-only file, no folder. Null when the write would go
+    /// ahead (or there is no file yet). Writes nothing: a remover asks it before its first write, so a refusal comes before
+    /// anything changed (and an uninstall's dry run, stopped at the first write, sees it).
+    /// </summary>
+    public static string? UserFileWriteRefusal(string path, UserFileLinkPolicy? linkPolicy = null, ReadOnlyUserFile readOnly = ReadOnlyUserFile.Refuse)
+    {
+        try
+        {
+            var target = ResolveUserFileTarget(path, linkPolicy);
+            if (Path.GetDirectoryName(Path.GetFullPath(target)) is not { Length: > 0 } folder) return NoFolderPrefix + path;
+            if (Directory.Exists(folder) && !CanCreateFilesIn(folder)) return FolderNotWritablePrefix + folder;
+            if (readOnly == ReadOnlyUserFile.WriteKeepingLock || !File.Exists(target)) return null;
+            var locked = OperatingSystem.IsWindows()
+                ? File.GetAttributes(target).HasFlag(FileAttributes.ReadOnly)
+                : IsLocked(File.GetUnixFileMode(target));
+            return locked ? ReadOnlyRefusalPrefix + target : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return ex.Message;
         }
     }
 
@@ -600,6 +637,7 @@ public static class AtomicFile
         for (var current = full; !string.IsNullOrEmpty(current) && !Directory.Exists(current); current = Path.GetDirectoryName(current)!)
             missing.Push(current);
         if (missing.Count == 0) return;
+        RemovalDryRun.ThrowIfActive("a new folder");
         Directory.CreateDirectory(full);
         foreach (var created in missing) FsyncDirectoryOf(created);
     }

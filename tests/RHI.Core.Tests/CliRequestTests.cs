@@ -200,9 +200,7 @@ public sealed class CliRequestTests : IDisposable
     [InlineData("install", "dxvk", null, "not available on Linux")]
     [InlineData("install", "neural-sliders", null, "not available yet")]
     [InlineData("tune-list", null, null, "not available yet")]
-    [InlineData("game-uninstall", null, null, "not available yet")]
     [InlineData("driver-settings", null, "reset", "not available on Linux")]
-    [InlineData("launch", null, "safe-mode", "not available yet")]
     [InlineData("zerohook", null, null, "not available yet")]
     public async Task UpstreamsCommandsRhiLinuxCantRun_AnswerNotAvailable_UnderTheirOwnName(string command, string? component, string? option, string why)
     {

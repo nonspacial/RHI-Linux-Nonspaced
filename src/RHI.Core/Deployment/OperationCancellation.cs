@@ -90,6 +90,7 @@ public sealed class OperationCancellation : IDisposable
     /// </summary>
     public static CancellationToken BeginWrites(CancellationToken cancellationToken)
     {
+        RemovalDryRun.ThrowIfActive("the first change"); // S10: a dry run's remover got through all of its checks
         if (cancellationToken.CanBeCanceled && Live.TryGetValue(cancellationToken, out var operation))
             operation.EnterWritePhase();
         else

@@ -193,6 +193,10 @@ public sealed class UpstreamRhiAddonDeploymentService
         => BuildService(_options.DisplayName, _options.ReleaseApiUrlFallback)
             .RemoveAsync(game, cancellationToken);
 
+    /// <summary>S11 (#341): the refusal <see cref="RemoveAsync"/> would give now, or null; nothing is changed.</summary>
+    public Task<string?> RemovalRefusalAsync(DetectedGame game, CancellationToken cancellationToken = default)
+        => BuildService(_options.DisplayName, _options.ReleaseApiUrlFallback).RemovalRefusalAsync(game, cancellationToken);
+
     private GitHubReShadeAddonDeploymentService BuildService(string displayName, string releaseApiUrl)
         => new(
             _http,

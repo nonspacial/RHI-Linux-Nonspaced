@@ -97,5 +97,6 @@ public partial class MainWindowViewModel
     };
 
     /// <summary>A game in the library runs now (the running probe Update All defers games with).</summary>
-    internal bool AnyGameRunning() => _library.AllGames.Any(Updates.UpdateAll.IsRunning);
+    /// <para>w15/library (#342): a game in safe mode counts as running (its set-aside is an open journal entry in RHI's data).</para>
+    internal bool AnyGameRunning() => SafeMode?.Active.Count > 0 || _library.AllGames.Any(Updates.UpdateAll.IsRunning);
 }

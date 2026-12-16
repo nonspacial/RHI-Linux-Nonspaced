@@ -250,7 +250,7 @@ public sealed class GameCollectionsTests : IDisposable
         Assert.Equal(ids.IndexOf("hide") + 1, ids.IndexOf("add-to-collection")); // under Hide, as upstream
         var add = menu.Single(item => item.Id == "add-to-collection");
         Assert.Equal("Add to collection", add.Label);
-        Assert.Equal(["    Unreal faves", "New collection…"], add.Children!.Select(c => c.Label));
+        Assert.Equal(["    Unreal faves", "New collection…", "Manage collections…"], add.Children!.Select(c => c.Label)); // w15/library (#344): Manage
 
         add.Children![0].Command.Execute(null);
         Assert.True(fx.Vm.Collections.IsMember("Unreal faves", stray.Game));
@@ -352,11 +352,11 @@ public sealed class GameCollectionsTests : IDisposable
         var row = new CollectionsRow { DataContext = fx.Vm };
 
         var buttons = row.GetLogicalDescendants().OfType<Button>().ToList();
-        Assert.Equal(["Racing", "RPG__2", "+ Collection"], buttons.Select(b => b.Content as string));
+        Assert.Equal(["Racing", "RPG__2", "+ Collection", "Manage"], buttons.Select(b => b.Content as string)); // w15/library (#344): Manage beside it
         var racing = buttons[0];
-        Assert.Equal(["Rename…", "Move right", "Delete…"],
+        Assert.Equal(["Rename…", "Move right", "Manage collections…", "Delete…"],
             row.MenuItemsFor(fx.Vm.Collections, fx.Vm.Collections.Chips[0]).OfType<MenuItem>().Select(item => item.Header as string));
-        Assert.Equal(["Rename…", "Move left", "Delete…"],
+        Assert.Equal(["Rename…", "Move left", "Manage collections…", "Delete…"],
             row.MenuItemsFor(fx.Vm.Collections, fx.Vm.Collections.Chips[1]).OfType<MenuItem>().Select(item => item.Header as string));
 
         racing.Command!.Execute(racing.CommandParameter);

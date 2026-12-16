@@ -140,6 +140,9 @@ public sealed partial class LinuxAppSettings
     public bool WhatsNewNavHidden { get; set; }
     public double WhatsNewFontSize { get; set; } = WhatsNewDefaultFontSize;
     public const double WhatsNewMinFontSize = 10, WhatsNewMaxFontSize = 20, WhatsNewDefaultFontSize = 12;
+    // w15/library rows
+    /// <summary>#343 (upstream 2.9.6.5 GameSortOrder): the game list's order, "Name" (A-Z), "LastPlayed" or "Platform".</summary>
+    public string GameSortOrder { get; set; } = "Name";
     // w14/layouts-a rows
     /// <summary>#303 (upstream 2.9.0 MainLayout): the game page layout, "Classic" (Classic+), "Tabs" or "Spotlight".</summary>
     public string MainLayout { get; set; } = "Classic";

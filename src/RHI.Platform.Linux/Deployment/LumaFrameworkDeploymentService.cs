@@ -968,6 +968,14 @@ public sealed class LumaFrameworkDeploymentService
         var feederStillUsesDx9 = dx9State is not null && ReadDx9Migration(feederRecord, Dlss5FeederFullDeploymentService.MetaDx9Migration) is not null;
         if (dx9State is not null && !feederStillUsesDx9 && _dx9ReShade is null)
             return ComponentOperationResult.Fail("Luma DX9 removal needs the ReShade migration coordinator, but it is unavailable.");
+        // S13 (#341): the INIs the clean-up writes, resolved with the policies their writes use, before the first write.
+        if (LumaIniRefusal(game, record) is { } iniRefusal) return ComponentOperationResult.Fail($"Luma Framework removal failed: {iniRefusal}");
+        // S13 (#341): the DX9 restore's own checks before the first write (the wrapper this removal deletes may still be
+        // at d3d9.dll), so a restore that would refuse leaves Luma as it is.
+        if (dx9State is not null && !feederStillUsesDx9
+            && await _dx9ReShade!.RestoreRefusalAsync(game, dx9State, record.Files.FirstOrDefault(file =>
+                   Path.GetFileName(file.Path).Equals("D3D9.dll", StringComparison.OrdinalIgnoreCase) && IsLumaPlace(game, file.Path)), cancellationToken).ConfigureAwait(false) is { } dx9Refusal)
+            return ComponentOperationResult.Fail($"Luma Framework removal failed: {dx9Refusal}");
 
         // #23/#169: one journaled removal (files, ReShade.ini, Engine.ini, the DX9 translation); taking the record out of
         // the ledger (with ReShade's restored record in the same write) is the commit point.
@@ -994,9 +1002,16 @@ public sealed class LumaFrameworkDeploymentService
             var lumaIni = iniState?.IniPath is { Length: > 0 } recordedIni
                 ? ReShadeIniManager.ResolveWriteTarget(recordedIni, Path.GetDirectoryName(recordedIni)!, game.InstallPath)
                 : null;
-            var iniFiles = new[] { lumaIni, engineIniState?.IniPath }.OfType<string>().Distinct(StringComparer.Ordinal).ToArray();
+            // S13 (#341): Engine.ini too is tracked at the file a write through it replaces (as RenoDX tracks it), so its copy
+            // goes in the folder the up-front check looked at.
+            var engineIni = engineIniState?.IniPath is { Length: > 0 } recordedEngineIni && File.Exists(recordedEngineIni)
+                ? LumaEngineIniOverrideManager.ResolveWriteTarget(recordedEngineIni)
+                : engineIniState?.IniPath;
+            var iniFiles = new[] { lumaIni, engineIni }.OfType<string>().Distinct(StringComparer.Ordinal).ToArray();
             await scope.TrackAllAsync(iniFiles, CancellationToken.None).ConfigureAwait(false);
-            LumaIniOverrideManager.Cleanup(iniState);
+            LumaIniOverrideManager.Cleanup(iniState, iniState?.IniPath is { Length: > 0 } iniPath
+                ? ReShadeIniManager.LinkPolicy(iniPath, Path.GetDirectoryName(iniPath)!, game.InstallPath) // the file tracked above (S13)
+                : null);
             LumaEngineIniOverrideManager.Cleanup(engineIniState);
             foreach (var written in iniFiles.Where(File.Exists))
                 await scope.DeclareWrittenContentAsync(written, CancellationToken.None).ConfigureAwait(false);
@@ -1044,6 +1059,24 @@ public sealed class LumaFrameworkDeploymentService
         // Past the commit point: emptied folders RHI created go (best effort; never rolled back).
         FileCleanup.TryDeleteEmptyDirectories(record.DirectoriesCreatedByRhi.Where(directory => IsLumaPlace(game, directory)));
         return ComponentOperationResult.Ok("Luma Framework removed. ReShade, DLSS and user/runtime data were preserved; [Luma] and RHI-owned wiki Engine.ini settings were restored.", changed.ToArray());
+    }
+
+    /// <summary>
+    /// S13 (#341): the refusal resolving the removal's INI targets gives: the recorded ReShade.ini (tracked at the file a
+    /// write through it replaces) and Engine.ini (written under its own link policy); null when both can be written.
+    /// </summary>
+    private static string? LumaIniRefusal(DetectedGame game, LinuxDeploymentRecord record)
+    {
+        var iniState = record.Metadata.TryGetValue(LumaIniOverrideManager.MetadataKey, out var iniJson) ? LumaIniOverrideManager.Deserialize(iniJson) : null;
+        if (iniState?.IniPath is { Length: > 0 } recordedIni
+            && RemovalPreflight.LinkRefusal(() => ReShadeIniManager.ResolveWriteTarget(recordedIni, Path.GetDirectoryName(recordedIni)!, game.InstallPath)) is { } iniRefusal)
+            return iniRefusal;
+        var engineIniState = record.Metadata.TryGetValue(LumaEngineIniOverrideManager.MetadataKey, out var engineIniJson)
+            ? LumaEngineIniOverrideManager.Deserialize(engineIniJson)
+            : null;
+        return engineIniState?.IniPath is { Length: > 0 } engineIni && File.Exists(engineIni)
+            ? RemovalPreflight.LinkRefusal(() => LumaEngineIniOverrideManager.ResolveWriteTarget(engineIni))
+            : null;
     }
 
     internal static bool RequiresDx9RemovalBeforeUpdate(LinuxDeploymentRecord? existingRecord, bool newRequiresDgVoodoo)

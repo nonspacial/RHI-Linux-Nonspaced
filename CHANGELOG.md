@@ -31,6 +31,30 @@ Not on `main` yet: wave 15 (upstream RHI 2.9.5 to 2.9.6.10).
   talks to RHI over a socket only your user can open; Settings › General › RHI.Cli (scripts and agents) turns it off.
   Replies keep upstream's JSON field names and types. Commands RHI Linux can't run yet answer `not_available`.
 
+### Your games
+
+- **Uninstall a game from RHI** (#341, upstream 2.9.6.10): right-click a game › **Uninstall game…**. The store goes
+  first: Steam asks to confirm (or, with Steam closed, RHI does it itself), Heroic and Lutris open for you to uninstall
+  it there, other games run their own uninstaller. Once the game is gone RHI removes its mods and moves what's left of
+  the folder to the Trash; cancelled there, nothing changes. A game with no store or uninstaller goes to the Trash. The
+  Wine prefix, and RHI's settings and notes for the game, are kept. rhi-cli: `game uninstall`.
+- **Launch in safe mode (no mods)** (#342, upstream 2.9.6.10): from the Launch drop-down or a game's right-click menu.
+  RHI sets its mods aside for this launch, without its launch variables and Wine DLL overrides, and puts them back when
+  the game closes; **Put mods back** in the bar at the bottom does it by hand. Mods RHI didn't install stay, and RHI
+  names them. A crash meanwhile puts them back at the next start, once the game has closed. rhi-cli: `launch
+  --safe-mode`, `game mods-back`.
+- **Sort the game list** (#343, upstream 2.9.6.5): the button beside the search box switches between A-Z, Last played
+  (Steam's own last played, launches from RHI and their close) and Platform. Spotlight's covers get the Last played
+  headings (Played today, this week, this month, earlier, never).
+- **Search by installed component** (#343, upstream 2.9.6.6): type OptiScaler, ReLimiter, Luma, DXVK and the like to
+  see the games that have it; save it as a filter if you use it often. Fixed: typing "star" no longer hides Starfield.
+- **Manage collections** (#344, upstream 2.9.5): the Manage button beside + Collection (or a chip's or game's menu)
+  creates, renames, reorders and deletes collections and ticks games in or out with a search, Add all / Remove all,
+  and games RHI no longer finds listed. Ctrl / Shift click several games, then right-click to add, start or remove.
+- **Fully refresh one game** (#345, upstream 2.9.6.10): select it, hold **Shift** and click Refresh. RHI looks at that
+  game from scratch (its store, engine, graphics API, DLSS files, its components against the disk) and leaves its
+  settings and your other games alone. rhi-cli: `refresh "<game>" --full`.
+
 ### RHI updates and data
 
 - **RHI updates itself** (upstream 2.9.6.3): Settings › General › Updates › Update Now downloads the new release, checks

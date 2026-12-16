@@ -488,13 +488,19 @@ public sealed class UltimateAsiLoaderDeploymentService
 
         // Journaled (#23): the record is stamped with the removal's id first; a crash before it is removed puts the
         // proxy, the chained original and the override back as the record still describes them.
+        // #284: an extra RHI moved to (or installed under) the Hooked name goes back to the name ASI Loader had.
+        var released = hadOriginal ? null : ExtraDllNames.MovableExtraAt(_records, game, Path.Combine(record.BinaryDirectory, HookedName(proxyName)));
+        // S13 (#341): that extra gets the name's override in the prefix: the prefix and its user.reg are checked here, not
+        // after the proxy went.
+        if (released is not null && ExtraDllNames.ProxyOf(released) is { } releasedFile && File.Exists(releasedFile.Path)
+            && !WineRegistryEditor.HasUserHive(game.PrefixPath))
+            return ComponentOperationResult.Fail(WineRegistryEditor.MissingHiveMessage);
+
         var (opened, journalRefusal) = await DeploymentScope.BeginRemovalAsync(
             _journal, _records, "Ultimate ASI Loader removal: " + game.Name, game, ManagedComponentKind.UltimateAsiLoader, cancellationToken).ConfigureAwait(false);
         if (journalRefusal is not null) return ComponentOperationResult.Fail(journalRefusal);
         await using var scope = opened!;
         WineOverrideRestoreResult? overrideRestore = null;
-        // #284: an extra RHI moved to (or installed under) the Hooked name goes back to the name ASI Loader had.
-        var released = hadOriginal ? null : ExtraDllNames.MovableExtraAt(_records, game, Path.Combine(record.BinaryDirectory, HookedName(proxyName)));
         LinuxDeploymentRecord? releasedAfter = null;
         WineOverrideRecord? releasedOverride = null;
 

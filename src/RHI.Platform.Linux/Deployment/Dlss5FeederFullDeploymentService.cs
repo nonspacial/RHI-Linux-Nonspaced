@@ -787,6 +787,16 @@ public sealed class Dlss5FeederFullDeploymentService
         var restoreDx9 = dx9State is not null && !lumaStillUsesDx9;
         if (restoreDx9 && _dx9ReShade is null)
             return ComponentOperationResult.Fail("DX9 Feeder removal needs the ReShade migration coordinator, but it is unavailable.");
+        // S13 (#341): the ReShade.ini the clean-up writes, resolved with the policy its writes use, before the first write.
+        if (record.Metadata.GetValueOrDefault(MetaIniPath) is { Length: > 0 } preflightIni
+            && RemovalPreflight.LinkRefusal(() => ReShadeIniManager.ResolveWriteTarget(preflightIni, Path.GetDirectoryName(preflightIni)!, gameRoot: null)) is { } iniRefusal)
+            return ComponentOperationResult.Fail($"DLSS5 Feeder Full removal failed: {iniRefusal}");
+        // S13 (#341): the DX9 restore's own checks before the first write (the wrapper this removal deletes may still be
+        // at d3d9.dll), so a restore that would refuse leaves the Feeder as it is.
+        if (restoreDx9
+            && await _dx9ReShade!.RestoreRefusalAsync(game, dx9State!, record.Files.FirstOrDefault(file =>
+                   Path.GetFileName(file.Path).Equals("D3D9.dll", StringComparison.OrdinalIgnoreCase)), cancellationToken).ConfigureAwait(false) is { } dx9Refusal)
+            return ComponentOperationResult.Fail($"DLSS5 Feeder Full removal failed: {dx9Refusal}");
 
         // #23/#169: one journaled removal (files, ReShade.ini, the DX9 translation and the overrides); taking the record
         // out of the ledger (with ReShade's restored record in the same write) is the commit point.
@@ -828,9 +838,11 @@ public sealed class Dlss5FeederFullDeploymentService
                     ReadStringList(record.Metadata.GetValueOrDefault(MetaIniTextureAdded)),
                     record.Metadata.GetValueOrDefault(MetaIniEffectKeyCreated) == "1",
                     record.Metadata.GetValueOrDefault(MetaIniTextureKeyCreated) == "1");
-                if (mutation is not null) RestorePresetPath(iniPath, mutation);
+                // S13 (#341): through the link the clean-up tracked (and wrote) above, never refused after it.
+                var iniPolicy = ReShadeIniManager.LinkPolicy(iniPath, Path.GetDirectoryName(iniPath)!, gameRoot: null);
+                if (mutation is not null) RestorePresetPath(iniPath, mutation, iniPolicy);
                 if (record.Metadata.GetValueOrDefault(MetaLoadFromDllMainAdded) == "1")
-                    RemoveLoadFromDllMainToken(iniPath, new IniListTokenMutation(true, DeepFriedAddonName));
+                    RemoveLoadFromDllMainToken(iniPath, new IniListTokenMutation(true, DeepFriedAddonName), iniPolicy);
                 if (File.Exists(iniTarget)) await scope.DeclareWrittenContentAsync(iniTarget, CancellationToken.None).ConfigureAwait(false);
             }
 

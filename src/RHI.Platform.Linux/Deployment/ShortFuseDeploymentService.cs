@@ -646,17 +646,6 @@ public sealed class ShortFuseDeploymentService
                 return ComponentOperationResult.Fail($"ShortFuse-owned file was modified outside RHI: {file.Path}. Remove is blocked to protect the external change.");
         }
 
-        // The followed add-on passed the hash guard, so it is ours: persist the repaired path. Doing it
-        // here also proves the ledger is writable before any teardown starts.
-        if (addonFollowed)
-        {
-            try { _records.Upsert(record); }
-            catch (Exception ex)
-            {
-                return ComponentOperationResult.Fail($"{RemoveRepairSaveFailedPrefix}{ex.Message}{RemoveRepairSaveFailedSuffix}");
-            }
-        }
-
         var reshadeRecord = _records.Find(game, ManagedComponentKind.ReShade);
         var ualByUs = record.Metadata.GetValueOrDefault(MetaUalInstalledByShortFuse) == "1";
 
@@ -689,6 +678,29 @@ public sealed class ShortFuseDeploymentService
                 var current = await FileHash.Sha256HexAsync(file.Path, cancellationToken).ConfigureAwait(false);
                 if (!string.Equals(current, file.Sha256, StringComparison.OrdinalIgnoreCase))
                     return ComponentOperationResult.Fail($"ShortFuse-owned UAL proxy was modified outside RHI: {file.Path}. Remove is blocked.");
+            }
+        }
+
+        // S13 (#341): ReShade.ini goes back through the one user-file write, which refuses a link and a read-only file:
+        // asked here, before the first write, so it never refuses after ShortFuse's files changed.
+        if (record.Metadata.ContainsKey(MetaIniPath) && ReadIniSnapshot(record.Metadata).Path is { Length: > 0 } snapshotIni && File.Exists(snapshotIni)
+            && AtomicFile.UserFileWriteRefusal(snapshotIni) is { } iniRefusal)
+            return ComponentOperationResult.Fail(iniRefusal);
+
+        // S13 (#341): an earlier change that still holds the game refuses before the repaired path is saved (the removal's
+        // own begin asks it again).
+        if (addonFollowed && await DeploymentScope.HoldRefusalAsync(_journal, game, ManagedComponentKind.ShortFuse).ConfigureAwait(false) is { } held)
+            return ComponentOperationResult.Fail(held);
+
+        // The followed add-on passed the hash guard, so it is ours: persist the repaired path. Doing it here, after every
+        // check (S11, #341: a write before a refusal would change the ledger for a removal that then refuses, and hide that
+        // refusal from an uninstall's dry run), also proves the ledger is writable before any teardown starts.
+        if (addonFollowed)
+        {
+            try { _records.Upsert(record); }
+            catch (Exception ex)
+            {
+                return ComponentOperationResult.Fail($"{RemoveRepairSaveFailedPrefix}{ex.Message}{RemoveRepairSaveFailedSuffix}");
             }
         }
 
