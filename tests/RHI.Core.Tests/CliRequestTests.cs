@@ -181,6 +181,21 @@ public sealed class CliRequestTests : IDisposable
             Assert.True(await fx.Vm.ConfirmAsync!("Title", "Question", "OK"));
     }
 
+    [Fact]
+    public async Task ANoticeWhoseTextStartsWithItsTitle_IsAskedOnce_NotTitleColonTitle()
+    {
+        // RTX Encore's closed-source notice: title "RTX Encore is closed source", text "RTX Encore is closed source: …".
+        using var scope = ControlPromptScope.Begin(force: false);
+        var notice = InstallNoticePresenter.ClosedSource(ClosedSourceMod.RtxEncore);
+        Assert.StartsWith(notice.Title, notice.Paragraphs[0]);
+
+        await scope.ConfirmDismissible(notice);
+
+        var asked = Assert.Single(scope.Asked);
+        Assert.Equal(string.Join(" ", notice.Paragraphs), asked);
+        Assert.DoesNotContain(notice.Title + ": " + notice.Title, asked);
+    }
+
     [Theory]
     [InlineData("install", "dxvk", null, "not available on Linux")]
     [InlineData("install", "neural-sliders", null, "not available yet")]

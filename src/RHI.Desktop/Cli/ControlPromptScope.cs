@@ -49,7 +49,10 @@ internal sealed class ControlPromptScope : IDisposable
 
     private Task<bool> Answer(string title, string message)
     {
-        _asked.Add(string.IsNullOrWhiteSpace(message) ? title : $"{title}: {message}");
+        // A text that already opens with its title (RTX Encore's closed-source notice) is asked once, not "title: title: …".
+        _asked.Add(string.IsNullOrWhiteSpace(message) ? title
+                   : message.StartsWith(title, StringComparison.Ordinal) ? message
+                   : $"{title}: {message}");
         return Task.FromResult(Force);
     }
 
