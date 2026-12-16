@@ -25,7 +25,16 @@ internal sealed class UiThreadStandIn : SynchronizationContext, IDisposable
 
     public bool IsCurrent => Environment.CurrentManagedThreadId == ThreadId;
 
-    public override void Post(SendOrPostCallback d, object? state) => _queue.Add((d, state));
+    /// <summary>
+    /// Queues <paramref name="d"/> for the stand-in thread. A continuation that arrives after the test disposed the stand-in
+    /// (a task the test didn't wait for, finishing late) is dropped: throwing here would be unhandled on a pool thread and
+    /// crash the whole test host, aborting every test still to run.
+    /// </summary>
+    public override void Post(SendOrPostCallback d, object? state)
+    {
+        try { _queue.Add((d, state)); }
+        catch (InvalidOperationException) when (_queue.IsAddingCompleted) { }
+    }
 
     public void Post(Action action) => Post(_ => action(), null);
 
