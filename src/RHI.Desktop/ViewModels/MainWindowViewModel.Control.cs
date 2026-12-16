@@ -534,19 +534,32 @@ public partial class MainWindowViewModel
         return await ControlChangeAsync($"{verb} {target.Name} {game.DisplayName()}", [game], cancellationToken, async token =>
         {
             var analysis = await _session.AnalyzeDetachedAsync(game, token);
-            var (outcome, changed) = await ControlApplyAsync(game, analysis, kind, install, force, ControlFlag(request, "reinstall"), token);
+            var (outcome, changed, warnings) = await ControlApplyAsync(game, analysis, kind, install, force, ControlFlag(request, "reinstall"), token);
             if (outcome is not null) return outcome;
             _session.Invalidate(game);
             var after = await _session.AnalyzeDetachedAsync(game, token);
-            return ControlReply.Success(target.Kind == ControlTargets.Kind.Component
+            return ControlReply.Success(WithWarnings(target.Kind == ControlTargets.Kind.Component
                 ? ControlComponentJson(game, after, kind, changed)
-                : ControlExtraJson(game, after, kind, changed));
+                : ControlExtraJson(game, after, kind, changed), warnings));
         });
+    }
+
+    /// <summary>
+    /// w15/experimental round 3 (Sol S9): what a request accepted with <c>--force</c>, in English, for the success reply's
+    /// <c>warnings</c> (a Linux addition): the manifest's warnings, the VAC and other notices, a component's own notes.
+    /// </summary>
+    internal static IReadOnlyList<string> ControlWarnings(ControlPromptScope scope) => scope.Asked.Select(En).ToArray();
+
+    /// <summary>The reply with <c>warnings</c> added when the install accepted any.</summary>
+    private static JsonObject WithWarnings(JsonObject reply, IReadOnlyList<string> warnings)
+    {
+        if (warnings.Count > 0) reply["warnings"] = new JsonArray(warnings.Select(w => (JsonNode)JsonValue.Create(w)!).ToArray());
+        return reply;
     }
 
     /// <summary>What an install will do, worked out (and agreed to) before anything changes.</summary>
     private sealed record ControlInstallPlan(ManagedComponentKind Kind, bool Installed, bool Update, IReadOnlyList<string> Files, ControlUeInstallDialogModel? ControlUe,
-        OptiScalerVariant Variant);
+        OptiScalerVariant Variant, IReadOnlyList<string>? Warnings = null);
 
     /// <summary>S18 (review r2): the OptiScaler version the row would install (its own resolution, the global default included).</summary>
     private OptiScalerVariant ControlOptiScalerVariant(DetectedGame game)
@@ -577,7 +590,7 @@ public partial class MainWindowViewModel
             return (prompts.Asked.Count > 0
                 ? ControlErrors.NeedsConfirmation("install-warning", string.Join(" ", prompts.Asked.Select(En)))
                 : ControlErrors.Failed($"The {name} install was cancelled."), null);
-        return (null, new ControlInstallPlan(kind, installed, Update: false, files, controlUe, variant));
+        return (null, new ControlInstallPlan(kind, installed, Update: false, files, controlUe, variant, ControlWarnings(prompts)));
     }
 
     /// <summary>Runs an agreed install (the row's install step, ComponentActions); whether it ended installed.</summary>
@@ -603,24 +616,25 @@ public partial class MainWindowViewModel
     }
 
     /// <summary>One install or removal, the way its row does it. The error to reply, or null with whether anything changed.</summary>
-    private async Task<(ControlReply? Error, bool Changed)> ControlApplyAsync(DetectedGame game, GameAnalysis analysis, ManagedComponentKind kind,
-                                                                             bool install, bool force, bool reinstall, CancellationToken token)
+    private async Task<(ControlReply? Error, bool Changed, IReadOnlyList<string> Warnings)> ControlApplyAsync(DetectedGame game, GameAnalysis analysis,
+        ManagedComponentKind kind, bool install, bool force, bool reinstall, CancellationToken token)
     {
         if (install)
         {
             // Review r4 (Linux deviation, UPSTREAM.md): an Extra RHI already installed in the game is left as it is
             // (changed: false), --reinstall and bulk-install included; `update` updates it. Upstream reinstalls it.
-            if (ControlTargets.ByManaged(kind)?.Kind == ControlTargets.Kind.Extra && _deploymentRecords.Find(game, kind) is not null) return (null, false);
+            if (ControlTargets.ByManaged(kind)?.Kind == ControlTargets.Kind.Extra && _deploymentRecords.Find(game, kind) is not null) return (null, false, []);
             var (error, plan) = await ControlPrepareInstallAsync(game, analysis, kind, force, reinstall);
-            if (error is not null) return (error, false);
-            if (plan is null) return (null, false); // installed and current
-            return await ControlRunInstallAsync(game, plan, reinstall, token);
+            if (error is not null) return (error, false, []);
+            if (plan is null) return (null, false, []); // installed and current
+            var (runError, changed) = await ControlRunInstallAsync(game, plan, reinstall, token);
+            return (runError, changed, plan.Warnings ?? []); // S9: what --force accepted, for the reply
         }
         var name = ControlTargets.NameOf(kind);
-        if (!ControlState(game, analysis, kind).Installed) return (null, false);
-        if (Updates.UpdateAll.IsRunning(game)) return (ControlErrors.GameRunning(game.DisplayName()), false);
+        if (!ControlState(game, analysis, kind).Installed) return (null, false, []);
+        if (Updates.UpdateAll.IsRunning(game)) return (ControlErrors.GameRunning(game.DisplayName()), false, []);
         var result = await RemoveComponentAsync(game, kind, token);
-        return result.Success ? (null, true) : (ControlErrors.Failed(EnOrNull(result.Message) ?? $"{name} is still installed."), false);
+        return result.Success ? (null, true, []) : (ControlErrors.Failed(EnOrNull(result.Message) ?? $"{name} is still installed."), false, []);
     }
 
     /// <summary>
@@ -856,7 +870,8 @@ public partial class MainWindowViewModel
                 try
                 {
                     var analysis = await _session.AnalyzeDetachedAsync(game, token);
-                    var (outcome, didChange) = await ControlApplyAsync(game, analysis, kind, install, force, reinstall, token);
+                    var (outcome, didChange, warnings) = await ControlApplyAsync(game, analysis, kind, install, force, reinstall, token);
+                    WithWarnings(entry, warnings); // S9
                     _session.Invalidate(game);
                     if (outcome?.Error is { } problem)
                     {

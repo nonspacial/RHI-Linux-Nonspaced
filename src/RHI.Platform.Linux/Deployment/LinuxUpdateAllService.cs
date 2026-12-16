@@ -242,6 +242,9 @@ public sealed class LinuxUpdateAllService
         ManagedComponentKind.GitcUplift, // #274: Latest follows new releases (add-on, helper and effects together); a pin stays
         // w14/nr-2 rows
         ManagedComponentKind.Dlss5Tool, // #317: Latest follows its build's releases (#276: Foveated follows Foveated); a pin stays
+        // w15/experimental rows
+        ManagedComponentKind.Urti, // #367 (upstream RefreshUrtiInstallsAsync: kept up to date at launch; urti.ini stays)
+        ManagedComponentKind.Crcgi, // #367 (upstream RefreshCrcgiInstallsAsync: the installed build follows new releases)
     ];
 
     private static readonly ReadOnlyCollection<ManagedComponentKind> SupportedReadOnly = Array.AsReadOnly(Supported);

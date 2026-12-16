@@ -35,6 +35,7 @@ internal static class TooltipSweep
         ["DriverSettings"] = "Tip.SectionDriver",
         ["Management"] = "Sec.ManagementNote",
         ["Extras"] = "Tip.SectionExtras",
+        ["Experimental"] = "Exp.Notice", // #367
     };
 
     /// <summary>The tooltip key for a library filter's parameter; null when it has none.</summary>

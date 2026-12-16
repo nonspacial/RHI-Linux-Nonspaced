@@ -247,8 +247,6 @@ public static class ControlAvailability
     /// <summary>The whole commands that answer not_available (options that do are checked in <see cref="Unavailable"/>).</summary>
     private static readonly IReadOnlyDictionary<string, string> NotYetCommands = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        ["zerohook"] = "ZeroHook, #368 decides whether it runs under Wine",
-        ["ultraplus-manager"] = "Ultra+ Mod Manager, #368 decides whether it runs under Wine",
         ["app-update"] = "RHI updates from rhi-cli, #323",
         ["game-times"] = "Time to beat, #338",
         ["game-info"] = "Spotlight's activity, changes, news and about cards, #338",
@@ -261,9 +259,20 @@ public static class ControlAvailability
         ["dlss-preset"] = "DLSS presets from rhi-cli; each game's NVIDIA settings (its ⚙) set them as launch variables",
     };
 
+    /// <summary>
+    /// #368: whole commands with no Linux equivalent, with why (tested 2026-12-16 in a throwaway Proton prefix, UPSTREAM.md lane
+    /// experimental).
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, string> NotOnLinuxCommands = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["zerohook"] = "ZeroHook is a Windows PowerShell tool that changes the whole Windows system, and it doesn't start under Wine or Proton (Windows PowerShell 5.1 is missing)",
+        ["ultraplus-manager"] = "Ultra+ Manager doesn't start under Wine or Proton yet (its WinUI 3 window needs a Windows function Wine doesn't have)",
+    };
+
     /// <summary>For describe: every command (or command option) that answers not_available, with why.</summary>
     public static IEnumerable<string> NotAvailableCommands
-        => NotYetCommands.Select(p => $"{p.Key}: not available yet ({p.Value})")
+        => NotOnLinuxCommands.Select(p => $"{p.Key}: not available on Linux ({p.Value})")
+            .Concat(NotYetCommands.Select(p => $"{p.Key}: not available yet ({p.Value})"))
             .Concat([
                 "dlss batch-deploy --sr-preset/--rr-preset/--fg-preset: not available yet (DLSS presets from rhi-cli)",
                 "settings set --driver-branch: not available on Linux",
@@ -286,6 +295,7 @@ public static class ControlAvailability
             if (command == "driver-settings" && Has(option))
                 return ControlErrors.NotOnLinux($"driver-settings --{option}",
                     "it is an NVIDIA driver profile setting, and there is no NVIDIA driver profile under Wine/Proton");
+        if (NotOnLinuxCommands.TryGetValue(command, out var why)) return ControlErrors.NotOnLinux(command, why);
         if (NotYetCommands.TryGetValue(command, out var feature)) return ControlErrors.NotYet(command, feature);
         if (command == "cache-clear" && ControlTargets.Normalize(request.Value ?? "") is "nvidiashaders" or "nvidiashadercache")
             return ControlErrors.NotYet("cache clear nvidia-shaders", "clearing NVIDIA's shader caches");

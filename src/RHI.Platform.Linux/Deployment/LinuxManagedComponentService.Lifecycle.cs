@@ -74,6 +74,8 @@ public sealed partial class LinuxManagedComponentService
             // w10/journal-holds rows
             ManagedComponentKind.Hsf when Hsf is not null => await Hsf.CheckUpdateAsync(game, cancellationToken).ConfigureAwait(false), // w14/extras-addons (#277)
             ManagedComponentKind.Gyro4All when Gyro4All is not null => await Gyro4All.CheckUpdateAsync(game, cancellationToken).ConfigureAwait(false), // #365
+            ManagedComponentKind.Urti when Urti is not null => await Urti.CheckUpdateAsync(game, cancellationToken).ConfigureAwait(false), // #367
+            ManagedComponentKind.Crcgi when Crcgi is not null => await Crcgi.CheckUpdateAsync(game, cancellationToken).ConfigureAwait(false), // #367
             // w11 lane rows: update checks (one arm each)
             // w11/download-idle rows
             // w11/nr-gpu rows
@@ -163,6 +165,8 @@ public sealed partial class LinuxManagedComponentService
             // w10/journal-holds rows
             ManagedComponentKind.Hsf when Hsf is not null => Hsf.UpdateAsync(game, cancellationToken), // w14/extras-addons (#277)
             ManagedComponentKind.Gyro4All when Gyro4All is not null => Gyro4All.UpdateAsync(game, cancellationToken), // #365: its settings kept
+            ManagedComponentKind.Urti when Urti is not null => Urti.UpdateAsync(game, cancellationToken), // #367: urti.ini kept
+            ManagedComponentKind.Crcgi when Crcgi is not null => Crcgi.UpdateAsync(game, cancellationToken), // #367: its build kept
             // w11 lane rows: updates (one arm each)
             // w11/download-idle rows
             // w11/nr-gpu rows
@@ -275,6 +279,10 @@ public sealed partial class LinuxManagedComponentService
             ManagedComponentKind.GitcUplift => InstallGitcUpliftCoreAsync(game, cancellationToken), // #274
             // w14/nr-2 rows
             ManagedComponentKind.Dlss5Tool => InstallDlss5ToolCoreAsync(game, withBridge: false, cancellationToken), // #317
+            // w15/experimental rows (#367)
+            ManagedComponentKind.Urti when Urti is not null => Urti.InstallAsync(game, cancellationToken),
+            ManagedComponentKind.Crcgi when Crcgi is not null => Crcgi.InstallAsync(game, cancellationToken),
+            ManagedComponentKind.FrameWarp => Task.FromResult(ComponentOperationResult.Fail(FrameWarpSupport.NotOnProtonMessage)),
             _ => Task.FromResult(ComponentOperationResult.Fail($"{component} installation is not available yet."))
         };
 
@@ -384,6 +392,8 @@ public sealed partial class LinuxManagedComponentService
             ManagedComponentKind.Dlss5Tool when Dlss5Tool is not null => Dlss5Tool.RemoveAsync(game, cancellationToken), // #317
             ManagedComponentKind.Hsf when Hsf is not null => Hsf.RemoveAsync(game, cancellationToken), // w14 final review M1 (#277)
             ManagedComponentKind.Gyro4All when Gyro4All is not null => Gyro4All.RemoveAsync(game, cancellationToken), // #365
+            ManagedComponentKind.Urti when Urti is not null => Urti.RemoveAsync(game, cancellationToken), // #367
+            ManagedComponentKind.Crcgi when Crcgi is not null => Crcgi.RemoveAsync(game, cancellationToken), // #367
             ManagedComponentKind.CustomDll when CustomDlls is not null => CustomDlls.RemoveAllAsync(game, cancellationToken), // #348
             _ => Task.FromResult(ComponentOperationResult.Fail($"{component} removal is not available yet."))
         });

@@ -192,6 +192,20 @@ Not on `main` yet: wave 15 (upstream RHI 2.9.5 to 2.9.6.10).
   take over a copy installed by hand, rename the game's old Visual C++ files; it says whether Steam Input may already
   hold the gyro. `rhi-cli gyro4all` works too (#365).
 
+### Experimental
+
+- **Experimental section** (#367, upstream 2.9.6): new, not fully tested features, between Neural Rendering and
+  Management in Classic+, Tabs and Spotlight (Spotlight's Tune now has six tiles). Each says what it needs.
+- **URTI** (upstream 2.9.6): ray-traced reflections for 64-bit DirectX 12 games, with its ⚙ (urti.ini settings, Use
+  RHI's profile). RHI installs URTI v108, the newest release with URTI.zip; v109 is URTI's Unreal Engine build.
+- **CRCGI v3 global illumination** (upstream 2.9.6.9): compute build for 64-bit DirectX 11, 12 and Vulkan games, pixel
+  shader build otherwise; Build, Effect resolution and the main settings in its ⚙.
+- **FrameWarp** is listed in Experimental but can't be installed yet: its presenter needs Windows' DirectComposition,
+  which Wine and Proton don't have yet.
+- URTI and CRCGI turn on ReShade's Generic Depth add-on, and the last of them (or HSF) to leave turns it off again.
+- **ZeroHook and Ultra+ Mod Manager** are not in the top bar (#368): neither starts under Wine or Proton. rhi-cli's
+  `zerohook` and `ultraplus-manager` say so (`not_available`, "not available on Linux").
+
 ### Displays and driver settings
 
 - **Monitors in Settings › Displays** (upstream 2.9.6.2 / 2.9.6.5): every connected monitor with its resolution, exact

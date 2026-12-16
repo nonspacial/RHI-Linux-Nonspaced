@@ -52,6 +52,8 @@
                         Click="IniSettings_Click" ToolTip.Tip="{Binding IniSettingsTip}" Padding="10,6"/>
                 <Button Grid.Column="4" Classes="rhi" Content="⚙" IsVisible="{Binding HasDxvkHdrSettings}"
                         Click="DxvkHdrSettings_Click" ToolTip.Tip="{Binding DxvkHdrSettingsTip}" ToolTip.ShowDelay="2000" Padding="10,6"/>
+                <Button Grid.Column="4" Classes="rhi" Content="⚙" IsVisible="{Binding HasExperimentalSettings}"
+                        Click="ExperimentalSettings_Click" ToolTip.Tip="{Binding ExperimentalSettingsTip}" ToolTip.ShowDelay="2000" Padding="10,6"/><!-- w15/experimental (#367): URTI's and CRCGI's ⚙ -->
                 <Button Grid.Column="4" Classes="rhi" Content="⚙" IsVisible="{Binding HasEmptySettings}"
                         Click="EmptySettings_Click" ToolTip.Tip="{Binding EmptySettingsTip}" ToolTip.ShowDelay="2000" Padding="10,6"/><!-- w14/ui-settings (#297) -->
                 <Button Grid.Column="5" Classes="rhi" Classes.remove="{Binding IsRemoveAction}"
@@ -1022,6 +1024,37 @@
                       </StackPanel>
                     </StackPanel>
                   </views:AutoFitPanel>
+                </StackPanel>
+              </StackPanel>
+            </Border>
+
+            <!-- w15/experimental (#367, upstream 2.9.6 DetailPanelBuilder.Experimental): new features not fully tested yet, just
+                 before Management. Upstream's groups: Ray Tracing (URTI), Global Illumination (CRCGI), Reprojection (FrameWarp),
+                 each with the Components row shape. Tabs and Spotlight show the same section. -->
+            <Border x:Name="ExperimentalSection" Tag="Experimental" Classes="card" BorderBrush="{DynamicResource RhiExtrasBorderBrush}"
+                    DataContext="{Binding Extras}" x:DataType="vm:ExtrasViewModel"
+                    DragDrop.AllowDrop="True" DragDrop.DragOver="Section_DragOver" DragDrop.Drop="Section_Drop">
+              <StackPanel Spacing="10">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                  <TextBlock Grid.Column="0" Text="≡" Tag="Experimental" FontSize="18" Foreground="{DynamicResource RhiMutedTextBrush}"
+                             VerticalAlignment="Center" ToolTip.Tip="{DynamicResource Ui.DragSectionTip}"
+                             PointerPressed="SectionDragHandle_PointerPressed"/>
+                  <StackPanel Grid.Column="1">
+                    <TextBlock Text="{DynamicResource Sec.Experimental}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource RhiTextBrush}"/>
+                    <TextBlock x:Name="ExperimentalSectionSummary" FontSize="11" Margin="0,3,0,0" IsVisible="False"
+                               TextTrimming="CharacterEllipsis"/>
+                  </StackPanel>
+                  <Button x:Name="ExperimentalSectionToggle" Grid.Column="2" Tag="Experimental" Classes="rhi" Content="▼"
+                          Click="ToggleSection_Click" ToolTip.Tip="{DynamicResource Ui.CollapseExpandTip}" Padding="8,4"/>
+                </Grid>
+                <StackPanel x:Name="ExperimentalSectionBody" Spacing="10">
+                  <TextBlock x:Name="ExperimentalNotice" Text="{DynamicResource Exp.Notice}" Classes="muted" TextWrapping="Wrap"/>
+                  <TextBlock Text="{DynamicResource Exp.RayTracing}" Classes="extrasGroup"/>
+                  <ItemsControl x:Name="ExperimentalRayTracing" ItemsSource="{Binding List.RayTracingRows}" ItemTemplate="{StaticResource ComponentRowTemplate}"/>
+                  <TextBlock Text="{DynamicResource Exp.GlobalIllumination}" Classes="extrasGroup"/>
+                  <ItemsControl x:Name="ExperimentalGlobalIllumination" ItemsSource="{Binding List.GlobalIlluminationRows}" ItemTemplate="{StaticResource ComponentRowTemplate}"/>
+                  <TextBlock Text="{DynamicResource Exp.Reprojection}" Classes="extrasGroup"/>
+                  <ItemsControl x:Name="ExperimentalReprojection" ItemsSource="{Binding List.ReprojectionRows}" ItemTemplate="{StaticResource ComponentRowTemplate}"/>
                 </StackPanel>
               </StackPanel>
             </Border>

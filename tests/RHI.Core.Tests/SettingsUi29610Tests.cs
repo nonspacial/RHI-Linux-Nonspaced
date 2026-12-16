@@ -266,7 +266,7 @@ public sealed class SettingsUi29610Tests : IDisposable
         Assert.DoesNotContain("Runtime", DetailSectionLayoutStore.DefaultSectionOrder);
         Assert.DoesNotContain("Runtime", DetailSectionLayoutStore.Normalize(new() { SectionOrder = ["Runtime", "Extras"], CollapsedSections = ["Runtime"] }).SectionOrder);
         Assert.Equal([GamePageSections.Overview, GamePageSections.Extras, GamePageSections.Dlss, GamePageSections.Driver, GamePageSections.NeuralRendering,
-            GamePageSections.Management], GamePageSections.TabOrder);
+            GamePageSections.Experimental, GamePageSections.Management], GamePageSections.TabOrder); // #367: upstream's FixedTabOrder has Experimental
         var xaml = File.ReadAllText(Path.Combine(LocalizationKeyUsageTests.RepoRoot(), "src", "RHI.Desktop", "Views", "MainWindow.axaml"));
         Assert.DoesNotContain("RuntimeSection", xaml);
         Assert.DoesNotContain("GameOverridesReShadeCard", xaml);

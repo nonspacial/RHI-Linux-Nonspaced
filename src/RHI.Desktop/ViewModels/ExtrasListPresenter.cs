@@ -38,8 +38,17 @@ public sealed partial class ExtrasListPresenter : ObservableObject
     public static readonly IReadOnlyList<ManagedComponentKind> GamesWithDlssFrameGen =
         [ManagedComponentKind.DlssEnablerStandalone, ManagedComponentKind.Rtx40MfgStandalone, ManagedComponentKind.MfgAdaUnlock, ManagedComponentKind.Dlssg2030Unlock];
 
+    /// <summary>
+    /// #367 (upstream 2.9.6 DetailPanelBuilder.Experimental): the Experimental section's groups, in upstream's order: Ray
+    /// Tracing (URTI), Global Illumination (CRCGI), Reprojection (FrameWarp).
+    /// </summary>
+    public static readonly IReadOnlyList<ManagedComponentKind> Experimental = [ManagedComponentKind.Urti, ManagedComponentKind.Crcgi, ManagedComponentKind.FrameWarp];
+
     /// <summary>Whether a component's row is in Extras (and not in Components).</summary>
     public static bool IsExtrasRow(ManagedComponentKind kind) => FrameGenAnyGame.Contains(kind) || GamesWithDlssFrameGen.Contains(kind);
+
+    /// <summary>#367: whether a component's row is in Experimental (and not in Components).</summary>
+    public static bool IsExperimentalRow(ManagedComponentKind kind) => Experimental.Contains(kind);
 
     public static string IdOf(ManagedComponentKind kind) => kind switch
     {
@@ -99,6 +108,16 @@ public sealed partial class ExtrasListPresenter : ObservableObject
 
     public ObservableCollection<ComponentRowViewModel> GamesWithDlssFrameGenRows { get; } = [];
 
+    /// <summary>#367: Experimental › Ray Tracing (URTI), Global Illumination (CRCGI) and Reprojection (FrameWarp).</summary>
+    public ObservableCollection<ComponentRowViewModel> RayTracingRows { get; } = [];
+    public ObservableCollection<ComponentRowViewModel> GlobalIlluminationRows { get; } = [];
+    public ObservableCollection<ComponentRowViewModel> ReprojectionRows { get; } = [];
+
+    /// <summary>#367: what the collapsed Experimental header lists (upstream: each installed item and its version).</summary>
+    public IReadOnlyList<ComponentRowViewModel> ExperimentalInstalled
+        => RayTracingRows.Concat(GlobalIlluminationRows).Concat(ReprojectionRows)
+            .Where(row => row.Availability is ComponentAvailability.Installed or ComponentAvailability.UpdateAvailable).ToArray();
+
     /// <summary>"Show hidden" is on. Not saved: hidden components are out of sight again the next time RHI starts (upstream).</summary>
     [ObservableProperty] private bool showHidden;
 
@@ -147,7 +166,17 @@ public sealed partial class ExtrasListPresenter : ObservableObject
         _last = components.ToArray();
         var hiddenCount = 0;
         ComponentSectionRows.Clear();
-        foreach (var row in _last.Where(row => !IsExtrasRow(row.Kind))) ComponentSectionRows.Add(row);
+        foreach (var row in _last.Where(row => !IsExtrasRow(row.Kind) && !IsExperimentalRow(row.Kind))) ComponentSectionRows.Add(row);
+        // #367: Experimental rows are never hidden (upstream has no Hide there); each group holds its one row.
+        void Group(ObservableCollection<ComponentRowViewModel> target, ManagedComponentKind kind)
+        {
+            target.Clear();
+            if (_last.FirstOrDefault(row => row.Kind == kind) is { } row) target.Add(row);
+        }
+        Group(RayTracingRows, ManagedComponentKind.Urti);
+        Group(GlobalIlluminationRows, ManagedComponentKind.Crcgi);
+        Group(ReprojectionRows, ManagedComponentKind.FrameWarp);
+        OnPropertyChanged(nameof(ExperimentalInstalled));
 
         void Fill(ObservableCollection<ComponentRowViewModel> target, IReadOnlyList<ManagedComponentKind> kinds)
         {

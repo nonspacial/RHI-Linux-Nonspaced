@@ -108,11 +108,11 @@ public sealed class LayoutsTests : IDisposable
     public void Tabs_FollowUpstreamsFixedOrder_AndNames()
     {
         var (layout, _, _) = NewLayout();
-        Assert.Equal(["Overview", "Extras", "DLSS / Streamline", "Driver Settings", "Neural Rendering", "Management"],
+        Assert.Equal(["Overview", "Extras", "DLSS / Streamline", "Driver Settings", "Neural Rendering", "Experimental", "Management"],
             layout.Tabs.Select(t => t.Title));
         Assert.Equal(GamePageSections.Overview, layout.SelectedTab);
         UiLocalizationService.Apply("pt-BR");
-        Assert.Equal(["Visão geral", "Extras", "DLSS / Streamline", "Configurações do driver", "Renderização Neural", "Gerenciamento"],
+        Assert.Equal(["Visão geral", "Extras", "DLSS / Streamline", "Configurações do driver", "Renderização Neural", "Experimental", "Gerenciamento"],
             layout.Tabs.Select(t => t.Title));
     }
 
@@ -177,8 +177,8 @@ public sealed class LayoutsTests : IDisposable
     [Fact]
     public void Sections_AreUpstreamsSeven_InClassicPlusDefaultOrder()
     {
-        // #331: no Game Overrides since upstream 2.9.6.3 (Experimental is not on Linux).
-        Assert.Equal(["Components", "Neural Rendering", "DLSS / Streamline", "Driver Settings", "Management", "Extras"],
+        // #331: no Game Overrides since upstream 2.9.6.3. #367: Experimental (upstream 2.9.6), just before Management.
+        Assert.Equal(["Components", "Neural Rendering", "DLSS / Streamline", "Driver Settings", "Experimental", "Management", "Extras"],
             DetailSectionLayoutStore.DefaultSectionOrder.Select(GamePageSections.Title));
     }
 
@@ -201,7 +201,7 @@ public sealed class LayoutsTests : IDisposable
             CollapsedSections = ["ReShadeProfile"]
         });
         // #331: a saved Game Overrides ("Runtime") is dropped, as upstream 2.9.6.3 drops its saved GameOverrides keys.
-        Assert.Equal(["Extras", "NeuralRendering", "ManagedComponents", "DlssStreamline", "DriverSettings", "Management"],
+        Assert.Equal(["Extras", "NeuralRendering", "ManagedComponents", "DlssStreamline", "DriverSettings", "Experimental", "Management"],
             normalised.SectionOrder);
         Assert.Equal(["NeuralRendering"], normalised.CollapsedSections);
     }

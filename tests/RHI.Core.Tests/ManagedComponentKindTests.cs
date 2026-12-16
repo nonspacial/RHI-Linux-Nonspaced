@@ -41,6 +41,8 @@ public sealed class ManagedComponentKindTests
             [ManagedComponentKind.Gyro4All] = 27, // w15/extras-fg (#365); wave 15: 26 NeuralSliders, 31 CustomDll
             [ManagedComponentKind.NeuralSliders] = 26, // w15/nr-optiscaler (#369)
             [ManagedComponentKind.CustomDll] = 31, // w15/tune (#348)
+            // w15/experimental (#367): URTI 29, CRCGI 32, FrameWarp 33 (28 is BFI Presenter on w15/relimiter)
+            [ManagedComponentKind.Urti] = 29, [ManagedComponentKind.Crcgi] = 32, [ManagedComponentKind.FrameWarp] = 33,
         };
         Assert.Equal(expected.Count, Enum.GetValues<ManagedComponentKind>().Length); // a new member is added here too
         Assert.All(expected, pair => Assert.Equal(pair.Value, (int)pair.Key));

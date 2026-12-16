@@ -379,7 +379,8 @@ public partial class MainWindowViewModel
             GamePageSections.Driver => FrameRateLimit.IsShown && FrameRateLimit.Selected is { } fps ? fps.Label : T("Glance.Empty"),
             GamePageSections.NeuralRendering => Or(Runtime.NeuralRenderingRecommendation),
             GamePageSections.Management => T("Sec.ManagementNote"),
-            GamePageSections.Components => Or(DetailSectionSummaryPresenter.Text(DetailSectionSummaryPresenter.ManagedComponents(Components))),
+            GamePageSections.Experimental => Or(DetailSectionSummaryPresenter.Text(DetailSectionSummaryPresenter.ManagedComponents(Extras.List.ExperimentalInstalled))), // #367
+            GamePageSections.Components => Or(DetailSectionSummaryPresenter.Text(DetailSectionSummaryPresenter.ManagedComponents(Extras.List.ComponentSectionRows))), // #367
             _ => "",
         };
     }

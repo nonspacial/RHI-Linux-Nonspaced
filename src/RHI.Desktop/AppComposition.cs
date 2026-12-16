@@ -473,6 +473,9 @@ internal sealed class AppComposition
         managedComponents.DisplayCommanderSettings = new DisplayCommanderSettingsService(records, journal, managedComponents.IniWriteRefusal); // #282
         managedComponents.Hsf = new HsfDeploymentService(http, records, journal, new ImmerseLaunchpadService(http)); // #277; w14/nr-2: the shared Launchpad
         managedComponents.Gyro4All = new Gyro4AllDeploymentService(http, records, wineOverrides, journal); // #365
+        var displayVendors = new Lazy<IReadOnlyList<string>>(() => RHI.Platform.Linux.Hdr.NvidiaGpuProbe.DisplayVendors());
+        managedComponents.Urti = new UrtiDeploymentService(http, records, journal: journal) { DisplayVendors = () => displayVendors.Value }; // #367
+        managedComponents.Crcgi = new CrcgiDeploymentService(http, records, journal: journal); // #367
         managedComponents.CustomDlls = new CustomDllDeploymentService(records, wineOverrides, journal: journal); // w15/tune (#348)
         managedComponents.RenoDxPeakNits = new RenoDxPeakNits(records, journal, managedComponents.IniWriteRefusal); // #182
         _ = managedComponents.RefreshLumaStandaloneFlagAsync(upstreamManifest); // r1 C6: the Luma card's manifest flag, in the background

@@ -24,7 +24,9 @@ internal static class LinuxComponentDependencyPolicy
         ManagedComponentKind.LumaFramework,
         ManagedComponentKind.GitcUplift, // w14/nr (#274): a ReShade add-on
         ManagedComponentKind.Dlss5Tool, // w14/nr-2 (#317): a ReShade add-on
-        ManagedComponentKind.NeuralSliders // w15 (#369): a ReShade add-on
+        ManagedComponentKind.NeuralSliders, // w15 (#369): a ReShade add-on
+        ManagedComponentKind.Urti, // w15/experimental (#367): a ReShade add-on with its effects
+        ManagedComponentKind.Crcgi // w15/experimental (#367): a ReShade effect (and the compute build's add-on)
     };
 
     internal static IReadOnlyList<ManagedComponentKind> ManagedDependenciesFor(

@@ -47,11 +47,12 @@ public static class GamePageSections
     public const string Driver = "DriverSettings";
     public const string Management = "Management";
     public const string Extras = "Extras";
+    public const string Experimental = "Experimental"; // w15/experimental (#367)
 
     /// <summary>Upstream 2.9.6.10's fixed tab order (DetailLayoutHost.FixedTabOrder: Overview, Extras, DLSS / Streamline, Driver
-    /// Settings, Neural Rendering, Experimental, Management; no Experimental on Linux), separate from Classic+'s drag order.
-    /// #331: no Game Overrides tab since upstream 2.9.6.3.</summary>
-    public static readonly IReadOnlyList<string> TabOrder = [Overview, Extras, Dlss, Driver, NeuralRendering, Management];
+    /// Settings, Neural Rendering, Experimental, Management), separate from Classic+'s drag order. #331: no Game Overrides tab
+    /// since upstream 2.9.6.3. #367: Experimental (upstream 2.9.6).</summary>
+    public static readonly IReadOnlyList<string> TabOrder = [Overview, Extras, Dlss, Driver, NeuralRendering, Experimental, Management];
 
     /// <summary>The sections the At a glance tiles summarise (every tab after Overview), in tab order.</summary>
     public static IReadOnlyList<string> GlanceSections => TabOrder.Skip(1).ToArray();
@@ -66,6 +67,7 @@ public static class GamePageSections
         Driver => "Sec.Driver",
         Management => "Sec.Management",
         Extras => "Sec.Extras",
+        Experimental => "Sec.Experimental",
         _ => key,
     };
 

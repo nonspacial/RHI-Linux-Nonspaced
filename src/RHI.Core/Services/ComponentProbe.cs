@@ -128,6 +128,13 @@ public static class ComponentProbe
         // w14/nr-2 (#317): DLSS5 Tool (RenoDX's renodx-dlss5.addon64 as the method; DLSS5 Feeder's consumer is the same file,
         // the row decorator tells them apart by RHI's records).
         result = [.. result, Make(ManagedComponentKind.Dlss5Tool, Dlss5ToolDisplayName, files.Contains("renodx-dlss5.addon64"))];
+        // w15/experimental (#367): the Experimental section's rows (upstream's IsInstalledIn: the add-on in the game). CRCGI's
+        // pixel shader build has no add-on: RHI's record makes it Installed (the row pass).
+        result = [.. result,
+            Make(ManagedComponentKind.Urti, UrtiDisplayName, files.Contains("urti.addon64")),
+            Make(ManagedComponentKind.Crcgi, CrcgiDisplayName, files.Any(name => name.StartsWith("crcgi", StringComparison.OrdinalIgnoreCase)
+                && (name.EndsWith(".addon64", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".addon32", StringComparison.OrdinalIgnoreCase)))),
+            Make(ManagedComponentKind.FrameWarp, FrameWarpDisplayName, files.Contains("FrameWarp.addon64"))];
 
         if (string.Equals(game.Runner, "Native Linux", StringComparison.OrdinalIgnoreCase))
         {
@@ -161,6 +168,11 @@ public static class ComponentProbe
     public const string ShortFuseDisplayName = "ShortFuse / DLSS Frame Generation";
     public const string GitcUpliftDisplayName = "GITC Uplift"; // w14/nr (#274)
     public const string Dlss5ToolDisplayName = "DLSS5 Tool"; // w14/nr-2 (#317)
+
+    /// <summary>w15/experimental (#367): the Experimental section's rows, upstream's names.</summary>
+    public const string UrtiDisplayName = "URTI";
+    public const string CrcgiDisplayName = "CRCGI";
+    public const string FrameWarpDisplayName = "FrameWarp";
 
     /// <summary>
     /// The Managed components row a Neural Rendering method or runtime owner shows as (the Check Neural Rendering page's

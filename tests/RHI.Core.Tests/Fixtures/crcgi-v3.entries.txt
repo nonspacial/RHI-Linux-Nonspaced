@@ -1,0 +1,13 @@
+Compute Shader/
+Compute Shader/ComputeOffload/
+Compute Shader/ComputeOffload/CRCGI_v3.compute.ini
+Compute Shader/ComputeOffload/CRCGI_v3.hlsl
+Compute Shader/CRCGI_v3_Compute.addon64
+Compute Shader/reshade-shaders/
+Compute Shader/reshade-shaders/Shaders/
+Compute Shader/reshade-shaders/Shaders/CRCGI_v3.fx
+Pixel Shaders (Use one at a time)/
+Pixel Shaders (Use one at a time)/CRCGI_Tonemapper.fx
+Pixel Shaders (Use one at a time)/CRCGI_v3_PixelShader.fx
+Pixel Shaders (Use one at a time)/CTAO.fx
+DONATIONS.txt

@@ -402,7 +402,7 @@ public sealed partial class HsfDeploymentService
                 await RestoreGameCopyAsync(scope, path, copies).ConfigureAwait(false);
             await ImmerseLaunchpadService.RemoveSearchPathsIfLastAsync(scope, game, record.BinaryDirectory, _records, ManagedComponentKind.Hsf,
                 record.Metadata.GetValueOrDefault(MetaLaunchpadIniCreated)).ConfigureAwait(false);
-            await RestoreGenericDepthAsync(scope, game, record).ConfigureAwait(false); // #361
+            await RestoreGenericDepthAsync(scope, game, record).ConfigureAwait(false); // #361; #367: the last of HSF, URTI and CRCGI
             _records.Remove(game, ManagedComponentKind.Hsf); // the commit point
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)

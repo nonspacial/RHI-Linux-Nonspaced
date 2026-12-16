@@ -63,6 +63,14 @@ public enum ManagedComponentKind
     // w15/tune (#348): the user's own DLLs from RHI's custom DLL folder (one record per game, a file per DLL). 31, not the
     // next free value, so another wave-15 lane's new kind cannot take the same number unnoticed (as HSF's 30).
     CustomDll = 31,
+    // w15/experimental rows (#367): upstream 2.9.6's Experimental section. 29 is the next free value (28 is BFI Presenter on
+    // w15/relimiter); 32 and 33 follow 31.
+    // URTI (Skynizz/URTI): ray-traced reflections for 64-bit DirectX 12 games, a ReShade add-on with its effects.
+    Urti = 29,
+    // CRCGI v3 (FlibbertigibbetLollygagger): global illumination, the compute build (an add-on) or the pixel shader build.
+    Crcgi = 32,
+    // FrameWarp (xPoiler/XPAR): asynchronous reprojection. Listed, not installed: its presenter needs DirectComposition.
+    FrameWarp = 33,
 }
 
 public enum ComponentAvailability

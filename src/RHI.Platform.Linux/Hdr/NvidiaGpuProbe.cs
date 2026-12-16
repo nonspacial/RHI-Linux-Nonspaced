@@ -202,6 +202,30 @@ public static partial class NvidiaGpuProbe
         return models;
     }
 
+    /// <summary>
+    /// w15/experimental round 2 (Sol S8): the vendor id of every PCI display controller (class 0x03xxxx) in the machine,
+    /// whatever its driver (NVIDIA 0x10de, AMD 0x1002, Intel 0x8086…). Empty when the PCI tree can't be read.
+    /// </summary>
+    public static IReadOnlyList<string> DisplayVendors(string sysRoot = "/sys")
+    {
+        var vendors = new List<string>();
+        var devices = Path.Combine(sysRoot, "bus", "pci", "devices");
+        try
+        {
+            if (!Directory.Exists(devices)) return vendors;
+            foreach (var dir in Directory.EnumerateDirectories(devices))
+                if (ReadSmall(Path.Combine(dir, "class"))?.StartsWith("0x03", StringComparison.OrdinalIgnoreCase) == true
+                    && ReadSmall(Path.Combine(dir, "vendor")) is { Length: > 0 } vendor)
+                    vendors.Add(vendor.ToLowerInvariant());
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            RHI.Core.Services.AppLog.Warn("nvidia", "PCI devices unreadable", ex);
+            return [];
+        }
+        return vendors;
+    }
+
     private static bool HasPciNvidiaDisplay(string sysRoot)
     {
         var devices = Path.Combine(sysRoot, "bus", "pci", "devices");

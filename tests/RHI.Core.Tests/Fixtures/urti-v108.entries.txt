@@ -1,0 +1,7 @@
+URTI/INSTALL.txt
+URTI/urti.addon64
+URTI/urti.ini
+URTI/reshade-shaders/Shaders/ReShade.fxh
+URTI/reshade-shaders/Shaders/ReShadeUI.fxh
+URTI/reshade-shaders/Shaders/urti.fx
+URTI/reshade-shaders/Shaders/urti_depth.fx

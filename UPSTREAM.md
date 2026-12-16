@@ -3308,7 +3308,7 @@ Where cards from other lanes go (so they slot in when they merge):
 | Minimise while a game runs | platform | Launch & presets › When a game starts, right column (upstream: "RHI's window") |
 | Data location | platform (#321) | Tools & Maintenance, after Game library, before Tools, in two columns as upstream — merged |
 | Backup and restore | platform-rest (#322) | Tools & Maintenance, after Game library, before Data location — merged |
-| ZeroHook | — | Tools & Maintenance, after Backup and restore |
+| ZeroHook | — | Not ported (#368, lane experimental): it doesn't start under Wine or Proton (upstream: Tools & Maintenance, after Backup and restore) |
 | Monitors / Colour / DLDSR / RTX Video | platform | Displays, in that order (the section then shows) |
 | Tune presets | tune (#347) | Launch & presets, after Display modes — merged |
 | Custom DLLs (opens the custom DLL folder) | tune (#348) | Tools & Maintenance › Tools, after Open data — merged |
@@ -4842,3 +4842,101 @@ Linux deviations:
   "unknown" before #386: upstream 2.9.6.10 and w15/reshade both treat an unreadable `appinfo.vdf` as not VAC, so no
   notice shows. This lane reports `Yes` / `No` / `Unknown`. Merged into w15/reshade: `Unknown` with an app cache
   present asks a "may use Valve Anti-Cheat" notice; with no app cache at all, nothing (see #353).
+
+## Parity notes (upstream 2.9.5–2.9.6.10, lane experimental)
+
+### #367 — Experimental section: URTI, CRCGI v3, FrameWarp (2.9.6–2.9.6.9)
+
+- **Section** (2.9.6 `16730f0f`): Experimental, with upstream's notice and groups (Ray Tracing: URTI, Global
+  Illumination: CRCGI, Reprojection: FrameWarp), in every layout. Classic+: just before Management by default; a saved
+  order without it gets it just before Management (upstream `DetailSectionOrderTests`). Tabs: between Neural Rendering
+  and Management (upstream's `FixedTabOrder`). Spotlight's Tune: six tiles, three per row (2.9.6.3). Collapsed header
+  and At a glance list each installed item with its version. The rows use the Components row (Install / Remove, ⓘ to the
+  GitHub page, ⚙), kinds URTI 29, CRCGI 32, FrameWarp 33; Update All keeps URTI and CRCGI current (upstream's refresh at
+  launch).
+- **URTI** (2.9.6 `16730f0f`, `451f0a6a`): `urti.addon64` and `urti.ini` in ReShade's add-on folder (an existing
+  urti.ini is the player's and stays), `urti.fx`, `urti_depth.fx` and the two ReShade headers in RHI's tree
+  `reshade-shaders/RHI/URTI/Shaders` (added to EffectSearchPaths), the URTI technique switched on in the preset, and
+  Generic Depth on. Removal takes `urti_log.txt` too. Refused, as upstream's `UrtiBlock`: not 64-bit, not DirectX 12,
+  anti-cheat list. The install says when HSF is in the game, and when ReShade is older than 6.8. ⚙: upstream's settings
+  (Start on, Shadow rays, Calibration, Capture length, Reflection F0, Jitter correction, UI snapshot, Measure sunlight,
+  UI zone) and Use RHI's profile, each write journaled on URTI's record.
+- Linux, **URTI's release**: upstream reads `releases/latest` for `URTI.zip`. Since v109 (2026-12-01) the latest holds
+  only `URTI-Unreal.zip` (URTI's Unreal Engine build, another layout with no effects), so upstream 2.9.6.10 finds
+  nothing. RHI Linux takes the newest full release with `URTI.zip` (v108, SHA-256 `32ffaed7…3279b5` = GitHub's digest).
+- **URTI with HSF**, and **one confirmation**: the rows ask through w15/reshade's `ConfirmUserInstallAsync` (the
+  manifest's warnings, then the VAC notice and the anti-cheat notice), and URTI's own notes are asked in that same step
+  after VAC: HSF in the game (upstream's Install anyway / Cancel) and a card RHI can't read. Continue installs, Cancel
+  installs nothing, and nothing is asked twice (the install message no longer repeats them).
+- Linux, **rhi-cli `--force`** (round 3, Sol S9): what a forced install accepted (the manifest's warnings, the VAC and
+  other notices, a component's own notes) comes back in the success reply's `warnings` (a Linux addition; in bulk
+  replies on each game's entry), so nothing it agreed to is lost. URTI and CRCGI have no rhi-cli target, upstream's
+  surface has none either; their notes reach `warnings` if one is added.
+- Linux, **URTI ⚙**: Calibration, Capture length and Reflection F0 are lists of values (upstream: text boxes); a value
+  set by hand is listed too.
+- **Ray tracing card** (upstream `UrtiBlock`, `GpuFamily.NotRtx`): RHI reads NVIDIA cards (the driver gives the model,
+  as for RTX Hair's files, #362) and every display controller's PCI vendor. URTI is refused, with upstream's line and
+  the model, only when every display controller is NVIDIA and the driver names a card without DirectX 12 ray tracing (a
+  GTX). Linux: with any other GPU in the machine (an AMD card beside a GTX), with no NVIDIA driver, or when the PCI tree
+  can't be read, RHI can't tell which card renders the game: URTI installs, and its confirmation says RHI can't read
+  whether the card has ray tracing.
+- **CRCGI v3** (2.9.6.9 `cb4ec497`, `082f9da8`): the zip's pixel effect (`CRCGI_v3_PixelShader.fx` as `CRCGI_v3.fx`) or
+  the compute build (`CRCGI_v3_Compute.addon64` in the add-on folder; `CRCGI_v3.fx`, `.hlsl`, `.compute.ini` in
+  `reshade-shaders/RHI/CRCGI/Shaders`), the technique read from the effect (`CRCGI_v3@CRCGI_v3.fx`) switched on, Generic
+  Depth on. Auto picks Compute for a 64-bit game whose ReShade runs on DirectX 11, 12 or Vulkan (or RHI's Vulkan-layer
+  ReShade), Pixel otherwise; Compute is 64-bit only. ⚙: Build (Auto / Compute / Pixel shader), upstream's Light and
+  Quality settings in the preset's `[CRCGI_v3.fx]` section (Effect resolution and Cascades as
+  `PreprocessorDefinitions`), Reset to CRCGI's defaults, Open ReShade preset. An update keeps the build.
+- Linux: upstream counts RHI's DXVK installs as Vulkan for Auto. Under Proton every DirectX 9–11 game runs on DXVK, but
+  ReShade sits on the game's own API (a DirectX 9 game's ReShade is a DirectX 9 one), so the game's API decides.
+- **Build switch**, in place as upstream's `Apply`: the newest release's other build is fetched and checked first (a
+  failed download changes nothing), then the old build's files go and the new ones come in one journaled operation whose
+  commit point is the record (one Update entry); an interrupted switch puts the old build back. The preset and every
+  value the ⚙ wrote in it, Generic Depth and the search path stay.
+- **Generic Depth** (RHI's ReShade.ini turns it off): HSF, URTI and CRCGI read depth through it. Whether RHI turned it
+  on is one fact of the game, kept on each of their records (`GenericDepth.RhiTurnedOn`; `GenericDepth.UserHadItOn` when
+  the player had it on; HSF's and the first build's older keys still read): an install that finds it off turns it on,
+  one that finds it on takes the fact from the others; the last one out turns it off only when RHI turned it on. Every
+  order of the three in and out ends where it started.
+- **Removal** is planned before its first write, so Uninstall game's dry run sees every refusal: a changed add-on or
+  effect, a file it hashes or snapshots that it can't read (the deletions, the preset it edits, the ReShade.ini it
+  resolves to), a folder it must write in that can't take a new file, a preset or ReShade.ini link RHI may not write
+  through, the game running. A preset RHI created goes only when it still holds RHI's bytes; one that stays (another
+  add-on's technique, the player's edits) loses only the technique RHI switched on, and a technique the player had on
+  stays on. Order: after Gyro4All, before the ReShade-family add-ons and ReShade.
+- Not ported: **parallel update checks** (upstream 2.9.6.10 notes: GITC Uplift, HSF, URTI, CRCGI and FrameWarp checked
+  several at a time). RHI Linux's update checks run one at a time (#324, as lane platform-rest notes).
+- **Not ported: FrameWarp's install** (2.9.6 `2cba6d27`, `f507eaee`). The row stays, with why, and Install is greyed
+  out. FrameWarp's add-on hands every frame to `FrameWarpPresenter.exe`, which presents through a composition swap
+  chain: `renderer.cpp` (v2.4.0) calls `CreateSwapChainForComposition`, then `DCompositionCreateDevice`, and ends with
+  "DirectComposition setup" when either fails (no fallback). Checked 2026-12-16: a test program calling
+  `DCompositionCreateDevice` in a throwaway GE-Proton11-18 prefix gets `0x80004001` (E_NOTIMPL, Wine's
+  `fixme:dcomp:DCompositionCreateDevice`); Proton Experimental 11.0-20261112's and system Wine 11.23's `dcomp.dll` are
+  the same stub. The presenter's imports confirm it (`dcomp.dll!DCompositionCreateDevice`, `d3d12.dll`, `dxgi.dll`). So
+  the Engine.ini cvar, the UE launch options and NVIDIA Latewarp are not ported either; a lane ports them when Wine has
+  DirectComposition.
+- **Not proven in a game**: no URTI or CRCGI run in a real game under Proton (this lane may not use the GPU). Checked
+  instead: URTI's add-on imports only `d3d12`, `dxgi`, `dbghelp`, `user32`, `kernel32` and the VC++ runtime (no
+  Windows-only API; DXR 1.1 under vkd3d-proton needs an RT card); CRCGI's compute add-on imports only `kernel32` (it
+  reaches the GPU through ReShade's API).
+
+### #368 — ZeroHook and Ultra+ Mod Manager in the top bar (2.9.6.3–2.9.6.8)
+
+Both tested 2026-12-16 in a throwaway prefix (GE-Proton11-18's Wine, with its wine-mono) inside a nested virtual KWin on
+llvmpipe, isolated HOME, no Vulkan driver; downloads checked against their publishers' hashes. Neither is ported, so
+#334's top bar gets no slot for them; rhi-cli's `zerohook` and `ultraplus-manager` answer `not_available` with "not
+available on Linux" and why.
+
+- **Not ported: ZeroHook** (v1.4.1, `ZeroHook.exe` 5469184 bytes, SHA-256 `a91c5a5b…0f590` = GitHub's digest). It is a
+  .NET Framework 4 launcher that hosts Windows PowerShell 5.1 and runs the embedded `ZeroHook.ps1`. Run: "ZeroHook
+  failed to start: Could not load file or assembly 'System.Management.Automation, Version=3.0.0.0 …'" (Wine has no
+  Windows PowerShell). What it does, read from the script, has no Linux meaning even if it started: deny read/execute
+  ACLs on overlay DLLs for INTERACTIVE / Everyone, scheduled tasks run as SYSTEM (`ZeroHook_AutoBlock`), HKLM policy
+  values, Windows services, Core Isolation and CFG. Linux overlays (Steam's, through `LD_PRELOAD`; Vulkan layers such as
+  MangoHud) are outside the prefix.
+- **Not ported: Ultra+ Mod Manager** (2.1.1.0, `UltraPlusManager-Setup-2.1.1.0.exe` 28954419 bytes, SHA-256
+  `2b122b4e…e1e06e` = its `version.json`). The Inno Setup installer works (`/VERYSILENT`: "Installation process
+  succeeded"). The manager, a self-contained .NET 8 WinUI 3 app, aborts at start: "unimplemented function
+  ntdll.dll.NtCreateWaitCompletionPacket" from `CoreMessagingXP.dll`. No `ntdll.dll` here has that function (system Wine
+  11.23, GE-Proton11-18, Proton Experimental 11.0-20261112). "Open in this game's prefix" waits until Wine has it.
+- The Ultra+ mod pages (Available Mods' count, the game's Ultra+ link) are unchanged.

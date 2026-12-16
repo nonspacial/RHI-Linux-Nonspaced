@@ -101,6 +101,19 @@ public sealed class InstallNoticePresenter
     /// <summary>#353: the store key of a game's VAC warning (upstream's per-game <c>VacWarningsDismissed</c>).</summary>
     public static string VacKey(DetectedGame game) => "VacWarningDismissed|" + GameRecordIdentity.Key(game);
 
+    /// <summary>w15/experimental: the store key of URTI's notes for a game (asked again until "Don't show this again" with Continue).</summary>
+    public static string UrtiKey(DetectedGame game) => "UrtiNotes|" + GameRecordIdentity.Key(game);
+
+    /// <summary>
+    /// w15/experimental (upstream ConfirmUrtiWithHsfAsync, and the card check RHI can't make): URTI's notes, asked in the one
+    /// confirmation after VAC: HSF in the game, a card RHI can't read. Continue installs.
+    /// </summary>
+    public static DismissibleNotice Urti(DetectedGame game, IReadOnlyList<string> notes)
+        => new(UrtiKey(game), "URTI", notes.Select(UiLocalizationService.Present).ToArray(), Language.L("Install anyway"))
+        {
+            RememberOnlyWhenAccepted = true,
+        };
+
     /// <summary>
     /// #353 (upstream 2.9.6.6 <c>ConfirmVacAsync</c>): before installing into a Steam game Valve Anti-Cheat protects (read
     /// offline from Steam's appinfo.vdf), Continue / Cancel and "Don't show this again for this game".
@@ -216,6 +229,8 @@ public sealed class InstallNoticePresenter
         var go = kind switch
         {
             ManagedComponentKind.RtxEncore => await ConfirmClosedSourceAsync(ClosedSourceMod.RtxEncore),
+            // w15/experimental: URTI's own notes in the same confirmation, so nothing is asked twice.
+            ManagedComponentKind.Urti when _managed.Urti?.ConfirmNotes(game) is { Count: > 0 } urtiNotes => await ConfirmAsync(Urti(game, urtiNotes)),
             ManagedComponentKind.Dlssg2030Unlock => await ConfirmClosedSourceAsync(ClosedSourceMod.Dlssg2030),
             ManagedComponentKind.Rtx40MfgStandalone when !SkipsDismissed(UniversalMfgReShadeKey)
                 && await Task.Run(() => _managed.UniversalMfgNeedsReShadeWarning(game, alsoInstalled)) => await ConfirmAsync(UniversalMfgReShade()),

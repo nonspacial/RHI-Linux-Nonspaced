@@ -239,6 +239,13 @@ public static class DownloadSources
     /// <summary>#274/#277: iMMERSE Launchpad, from the martymcmodding/iMMERSE branch archive (codeload.github.com; no digest is published).</summary>
     public static readonly TrustedDownloadPolicy ImmerseLaunchpad = new(
         "iMMERSE Launchpad", "GitHub", [.. GitHubReleaseHosts, "codeload.github.com"], maxBytes: 64L * 1024 * 1024);
+    // w15/experimental rows
+    /// <summary>
+    /// #367: the Experimental section's ReShade add-ons from their GitHub releases (Skynizz/URTI's URTI.zip,
+    /// FlibbertigibbetLollygagger's CRCGI zip): GitHub's published digest is checked when there is one.
+    /// </summary>
+    public static readonly TrustedDownloadPolicy ExperimentalAddons = new(
+        "Experimental add-on", "GitHub", GitHubReleaseHosts, maxBytes: 64L * 1024 * 1024);
     // w14/extras-fg rows
     /// <summary>
     /// Intel's XeSS SDK files for the frame-generation mods (Universal MFG Unlocker, MFG Unlock, RTX Encore; upstream's
@@ -371,6 +378,8 @@ public static class DownloadSources
         ShaderPackPatreon,
         // w15/spotlight rows
         TimeToBeatData, SteamStoreInfo,
+        // w15/experimental rows
+        ExperimentalAddons,
         // w15/renodx-luma rows
         AmdFidelityFx,
     ];

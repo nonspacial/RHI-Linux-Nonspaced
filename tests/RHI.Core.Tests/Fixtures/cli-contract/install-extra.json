@@ -1,5 +1,5 @@
 {
-  "source": "RHI-2.9.6.10:RenoDXCommander/Services/ControlCommands.cs ExtraResult (MainWindow.Control.cs InstallExtraForControlAsync); RHI Linux leaves an Extra it already installed as it is (changed: false)",
+  "source": "RHI-2.9.6.10:RenoDXCommander/Services/ControlCommands.cs ExtraResult (MainWindow.Control.cs InstallExtraForControlAsync); RHI Linux leaves an Extra it already installed as it is (changed: false); w15/experimental round 3 (S9): `warnings` lists what --force accepted",
   "reply": {
     "id": "string",
     "changed": "boolean",
@@ -7,5 +7,7 @@
     "installed": "boolean",
     "blocked?": "string"
   },
-  "linuxExtras": []
+  "linuxExtras": [
+    "warnings"
+  ]
 }

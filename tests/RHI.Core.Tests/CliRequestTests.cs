@@ -200,7 +200,7 @@ public sealed class CliRequestTests : IDisposable
     [InlineData("install", "dxvk", null, "not available on Linux")]
     [InlineData("app-update", null, null, "not available yet")] // w15/tune: Tune and custom DLLs run now (#347 #348); w15/library: game uninstall (#341); w15/extras-fg: gyro4all (#365)
     [InlineData("driver-settings", null, "reset", "not available on Linux")]
-    [InlineData("zerohook", null, null, "not available yet")]
+    [InlineData("zerohook", null, null, "not available on Linux")] // #368: it does not start under Wine/Proton
     public async Task UpstreamsCommandsRhiLinuxCantRun_AnswerNotAvailable_UnderTheirOwnName(string command, string? component, string? option, string why)
     {
         var (fx, service) = await StartAsync(WineGame("Cloudpunk"));

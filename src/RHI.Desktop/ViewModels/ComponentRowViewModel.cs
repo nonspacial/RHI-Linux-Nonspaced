@@ -49,7 +49,8 @@ public sealed class ComponentRowViewModel(ManagedComponent component, ICommand c
             // API-driven add-ons expose their installed version in the picker.
             if (component.Kind is ManagedComponentKind.RenoDXUpgrade or ManagedComponentKind.MfgAdaUnlock or ManagedComponentKind.Dlssg2030Unlock or ManagedComponentKind.DlssEnablerStandalone or ManagedComponentKind.Rtx40MfgStandalone or ManagedComponentKind.Dlss5Feeder or ManagedComponentKind.Dlss5Dx11Bridge or ManagedComponentKind.ShortFuse or ManagedComponentKind.DofFix or ManagedComponentKind.REFramework or ManagedComponentKind.LumaFramework or ManagedComponentKind.RtxEncore
                 or ManagedComponentKind.GitcUplift // w14/nr (#274)
-                or ManagedComponentKind.Dlss5Tool) // w14/nr-2 (#317)
+                or ManagedComponentKind.Dlss5Tool // w14/nr-2 (#317)
+                or ManagedComponentKind.Urti or ManagedComponentKind.Crcgi) // #367
             {
                 // Show the version actually installed on disk. If no installed version is
                 // available yet, fall back to the newest resolved version as informational data.
@@ -232,6 +233,9 @@ public sealed class ComponentRowViewModel(ManagedComponent component, ICommand c
     // w14/ui-settings (#297) rows
     public bool HasEmptySettings => component.Kind == ManagedComponentKind.DofFix && component.Availability is not ComponentAvailability.Unsupported; // upstream 2.9.0: DOF Fix's ⚙ says it has no settings
     public string EmptySettingsTip => RHI.Desktop.Views.CogDialog.TitleFor(component.DisplayName);
+    // w15/experimental (#367) rows: URTI's and CRCGI's ⚙ (upstream's cogs; shown before install too, as upstream)
+    public bool HasExperimentalSettings => component.Kind is ManagedComponentKind.Urti or ManagedComponentKind.Crcgi && component.Availability is not ComponentAvailability.Unsupported;
+    public string ExperimentalSettingsTip => RHI.Desktop.Views.CogDialog.TitleFor(component.DisplayName);
     public ICommand Command => command;
     public ManagedComponentKind CommandParameter => component.Kind;
 
@@ -245,6 +249,10 @@ public sealed class ComponentRowViewModel(ManagedComponent component, ICommand c
         ManagedComponentKind.Dlssg2030Unlock => RHI.Platform.Linux.Deployment.Dlssg2030UnlockDeploymentService.RepositoryUrl,
         ManagedComponentKind.Rtx40MfgStandalone => RHI.Platform.Linux.Deployment.Rtx40MfgStandaloneDeploymentService.RepositoryUrl,
         ManagedComponentKind.MfgAdaUnlock => MfgUnlockRepositoryUrl,
+        // #367: upstream's Info buttons open each Experimental item's GitHub page.
+        ManagedComponentKind.Urti => RHI.Platform.Linux.Deployment.UrtiDeploymentService.RepositoryUrl,
+        ManagedComponentKind.Crcgi => RHI.Platform.Linux.Deployment.CrcgiDeploymentService.RepositoryUrl,
+        ManagedComponentKind.FrameWarp => RHI.Platform.Linux.Deployment.FrameWarpSupport.RepositoryUrl,
         _ => null
     };
 

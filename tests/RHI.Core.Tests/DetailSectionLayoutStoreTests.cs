@@ -26,6 +26,7 @@ public sealed class DetailSectionLayoutStoreTests
         var expectedOrder = new[]
         {
             "Extras",
+            "Experimental", // #367
             "Management",
             "ManagedComponents",
             "DlssStreamline",
@@ -56,8 +57,31 @@ public sealed class DetailSectionLayoutStoreTests
         Assert.Equal(new[] { "Extras" }, normalized.CollapsedSections); // #331: Game Overrides ("Runtime") is gone
         // w14/layouts-a (#304): a missing section goes after the nearest section upstream's order puts before it.
         Assert.Equal(
-            new[] { "ManagedComponents", "NeuralRendering", "DlssStreamline", "DriverSettings", "Management", "Extras" },
+            new[] { "ManagedComponents", "NeuralRendering", "DlssStreamline", "DriverSettings", "Experimental", "Management", "Extras" },
             normalized.SectionOrder);
+    }
+
+    /// <summary>#367 (upstream DetailSectionOrderTests): Experimental is just before Management, wherever Management was dragged.</summary>
+    [Fact]
+    public void Experimental_IsJustBeforeManagement_InTheDefaultAndInASavedOrderWithoutIt_AndASavedPlaceIsKept()
+    {
+        var order = DetailSectionLayoutStore.DefaultSectionOrder.ToList();
+        Assert.Equal(order.IndexOf("Management") - 1, order.IndexOf("Experimental"));
+
+        var saved = DetailSectionLayoutStore.Normalize(new DetailSectionLayoutSettings
+        {
+            SectionOrder = ["Extras", "Management", "ManagedComponents", "NeuralRendering", "DlssStreamline", "DriverSettings"]
+        });
+        Assert.Equal(["Extras", "Experimental", "Management", "ManagedComponents", "NeuralRendering", "DlssStreamline", "DriverSettings"], saved.SectionOrder);
+
+        var kept = DetailSectionLayoutStore.Normalize(new DetailSectionLayoutSettings
+        {
+            SectionOrder = ["Experimental", "ManagedComponents", "NeuralRendering", "DlssStreamline", "DriverSettings", "Management", "Extras"],
+            CollapsedSections = ["Experimental"]
+        });
+        Assert.Equal("Experimental", kept.SectionOrder[0]);
+        Assert.Equal(7, kept.SectionOrder.Count);
+        Assert.Equal(["Experimental"], kept.CollapsedSections);
     }
 
     [Fact]

@@ -14,6 +14,7 @@ public sealed partial class LinuxManagedComponentService
         _rows.Decorate(game, components, snapshot);
         DecorateNeuralRenderingRows(game, components); // w11/nr-gpu hook (#230/#231): NR notes last
         DecorateExtraConflicts(game, components, snapshot); // #364 conflicts
+        DecorateExperimentalRows(game, components, snapshot); // #367: URTI, CRCGI, FrameWarp
     }
 
     /// <summary>

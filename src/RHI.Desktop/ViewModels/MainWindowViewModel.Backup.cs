@@ -69,7 +69,7 @@ public partial class MainWindowViewModel : IRestoreShell
             try
             {
                 var analysis = await _session.AnalyzeDetachedAsync(game, op.Token);
-                var (error, _) = await ControlApplyAsync(game, analysis, kind, install: true, force: false, reinstall: false, op.Token);
+                var (error, _, _) = await ControlApplyAsync(game, analysis, kind, install: true, force: false, reinstall: false, op.Token);
                 if (error is not null)
                     return error.Error is { } failure ? UiLocalizationService.Present(failure.Message).Trim() : T("Backup.InstallFailed");
                 return _deploymentRecords.Find(game, kind) is not null ? null : T("Backup.InstallFailed");

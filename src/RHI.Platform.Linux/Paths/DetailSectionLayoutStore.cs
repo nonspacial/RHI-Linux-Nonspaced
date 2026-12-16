@@ -27,6 +27,7 @@ public sealed class DetailSectionLayoutStore
         "NeuralRendering",
         "DlssStreamline",
         "DriverSettings",
+        "Experimental", // w15/experimental (#367, upstream 2.9.6): just before Management
         "Management",
         "Extras"
     ];
@@ -88,10 +89,16 @@ public sealed class DetailSectionLayoutStore
         }
 
         // A section the saved order lacks goes where upstream's order puts it: after the nearest earlier section present.
+        // #367 (upstream DetailSectionOrderTests): Experimental goes just before Management wherever Management was dragged.
         for (var i = 0; i < DefaultSectionOrder.Count; i++)
         {
             var section = DefaultSectionOrder[i];
             if (!orderSeen.Add(section)) continue;
+            if (section == "Experimental" && order.IndexOf("Management") is >= 0 and var management)
+            {
+                order.Insert(management, section);
+                continue;
+            }
             var at = 0;
             for (var j = i - 1; j >= 0; j--)
             {

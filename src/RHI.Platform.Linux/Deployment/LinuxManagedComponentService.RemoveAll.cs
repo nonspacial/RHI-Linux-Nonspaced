@@ -27,6 +27,7 @@ public sealed partial class LinuxManagedComponentService
         ManagedComponentKind.NeuralSliders, // #369: an add-on beside the Neural Rendering method
         ManagedComponentKind.Dlss5Tool, ManagedComponentKind.ShortFuse, ManagedComponentKind.Dlss5Dx11Bridge, ManagedComponentKind.Dlss5Feeder,
         ManagedComponentKind.GitcUplift, ManagedComponentKind.Hsf, ManagedComponentKind.Gyro4All,
+        ManagedComponentKind.Urti, ManagedComponentKind.Crcgi, ManagedComponentKind.FrameWarp, // #367: ReShade add-ons (before ReShade)
         ManagedComponentKind.RenoDXUpgrade, ManagedComponentKind.RenoDX, ManagedComponentKind.LumaFramework, ManagedComponentKind.DofFix,
         ManagedComponentKind.ReLimiter, ManagedComponentKind.DisplayCommander, ManagedComponentKind.RtxEncore, ManagedComponentKind.MfgAdaUnlock,
         ManagedComponentKind.Dlssg2030Unlock, ManagedComponentKind.DlssEnablerStandalone, ManagedComponentKind.Rtx40MfgStandalone,

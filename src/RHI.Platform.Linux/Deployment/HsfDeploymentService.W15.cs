@@ -253,38 +253,37 @@ public sealed partial class HsfDeploymentService
 
     // ── Generic Depth (upstream 2.9.6.2 75d17058) ─────────────────────────────────────────────────────────────────
 
-    private const string MetaGenericDepth = "HSF.GenericDepthEnabled";
-    internal const string GenericDepthAddon = "Generic Depth";
+    internal const string GenericDepthAddon = GenericDepthOwnership.Addon;
 
     /// <summary>
     /// HSF needs ReShade's Generic Depth add-on, which RHI's ReShade.ini turns off: it is taken out of
-    /// <c>[ADDON] DisabledAddons</c> (journaled in <paramref name="scope"/>) and the record remembers RHI did it.
+    /// <c>[ADDON] DisabledAddons</c> (journaled in <paramref name="scope"/>). #367 round 1 (Sol S1): whether RHI turned it on is
+    /// one fact of the game, shared with URTI and CRCGI (<see cref="GenericDepthOwnership"/>).
     /// </summary>
-    private static async Task EnableGenericDepthAsync(DeploymentScope scope, DetectedGame game, IDictionary<string, string> metadata)
+    private async Task EnableGenericDepthAsync(DeploymentScope scope, DetectedGame game, IDictionary<string, string> metadata)
     {
         var ini = ReShadeIniManager.ResolveIniPath(game.BinaryDirectory!);
-        if (!File.Exists(ini)) return;
-        var lines = IniLines.Read(ini);
-        var disabled = IniLines.Get(lines, "ADDON", "DisabledAddons");
-        if (disabled is null) return;
-        var names = disabled.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList();
-        if (names.RemoveAll(name => name.Equals(GenericDepthAddon, StringComparison.OrdinalIgnoreCase)) == 0) return;
-        IniLines.Set(lines, "ADDON", "DisabledAddons", string.Join(",", names));
-        await WriteThroughLinkAsync(scope, ini, lines, ReShadeIniManager.LinkPolicy(ini, game.BinaryDirectory!, game.InstallPath)).ConfigureAwait(false);
-        metadata[MetaGenericDepth] = "1";
+        var turnedOn = false;
+        if (File.Exists(ini))
+        {
+            var lines = IniLines.Read(ini);
+            if (GenericDepthOwnership.Enable(lines))
+            {
+                await WriteThroughLinkAsync(scope, ini, lines, ReShadeIniManager.LinkPolicy(ini, game.BinaryDirectory!, game.InstallPath)).ConfigureAwait(false);
+                turnedOn = true;
+            }
+        }
+        GenericDepthOwnership.Record(metadata, turnedOn, _records, game, ManagedComponentKind.Hsf);
     }
 
-    /// <summary>HSF left: Generic Depth goes back off where RHI turned it on (RHI's default), unless it is listed again already.</summary>
-    private static async Task RestoreGenericDepthAsync(DeploymentScope scope, DetectedGame game, LinuxDeploymentRecord record)
+    /// <summary>HSF left: Generic Depth goes back off when HSF is the last of its users and RHI turned it on.</summary>
+    private async Task RestoreGenericDepthAsync(DeploymentScope scope, DetectedGame game, LinuxDeploymentRecord record)
     {
-        if (record.Metadata.GetValueOrDefault(MetaGenericDepth) != "1") return;
+        if (!GenericDepthOwnership.TurnOffAtRemoval(_records, game, record)) return;
         var ini = ReShadeIniManager.ResolveIniPath(record.BinaryDirectory);
         if (!File.Exists(ini)) return;
         var lines = IniLines.Read(ini);
-        var names = (IniLines.Get(lines, "ADDON", "DisabledAddons") ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList();
-        if (names.Contains(GenericDepthAddon, StringComparer.OrdinalIgnoreCase)) return;
-        names.Insert(0, GenericDepthAddon);
-        IniLines.Set(lines, "ADDON", "DisabledAddons", string.Join(",", names));
+        if (!GenericDepthOwnership.Disable(lines)) return;
         await WriteThroughLinkAsync(scope, ini, lines, ReShadeIniManager.LinkPolicy(ini, record.BinaryDirectory, game.InstallPath)).ConfigureAwait(false);
     }
 
@@ -293,9 +292,9 @@ public sealed partial class HsfDeploymentService
     /// through, a folder it can't write in), asked before the removal's first write, under the same link rule. Null when it
     /// would go ahead or has nothing to do.
     /// </summary>
-    private static string? GenericDepthRestoreRefusal(DetectedGame game, LinuxDeploymentRecord record)
+    private string? GenericDepthRestoreRefusal(DetectedGame game, LinuxDeploymentRecord record)
     {
-        if (record.Metadata.GetValueOrDefault(MetaGenericDepth) != "1") return null;
+        if (!GenericDepthOwnership.TurnOffAtRemoval(_records, game, record)) return null;
         var ini = ReShadeIniManager.ResolveIniPath(record.BinaryDirectory);
         return File.Exists(ini) ? RemovalPreflight.LinkRefusal(() => ReShadeIniManager.ResolveWriteTarget(ini, record.BinaryDirectory, game.InstallPath)) : null;
     }
