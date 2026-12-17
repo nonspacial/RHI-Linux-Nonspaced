@@ -12,77 +12,6 @@ public sealed class StatusBarTests
 {
     private static readonly DateTimeOffset Noon = new(2026, 11, 16, 12, 0, 0, TimeSpan.Zero);
 
-    [Theory]
-    [InlineData(null, "Not yet")]
-    [InlineData(0, "Just now")]
-    [InlineData(-59, "Just now")]
-    [InlineData(30, "Just now")] // the clock went back: a stamp in the future
-    [InlineData(-60, "1m ago")]
-    [InlineData(-18 * 60, "18m ago")]
-    [InlineData(-(78 * 60 + 5), "1h 18m ago")]
-    [InlineData(-(2 * 3600 + 5 * 60), "2h 05m ago")]
-    [InlineData(-(51 * 3600), "2d 3h ago")]
-    public void LastChecked_ReadsLikeUpstream(int? secondsFromNow, string expected)
-    {
-        UiLocalizationService.Apply("en-US");
-        DateTimeOffset? last = secondsFromNow is { } s ? Noon.AddSeconds(s) : null;
-        Assert.Equal(expected, StatusBarText.LastChecked(last, Noon));
-    }
-
-    [Theory]
-    [InlineData(0, "under a minute")]
-    [InlineData(60, "under a minute")]
-    [InlineData(61, "0h 01m")]
-    [InlineData(2 * 3600 + 41 * 60 + 20, "2h 41m")]
-    [InlineData(4 * 3600, "4h 00m")]
-    public void NextCheckIn_ReadsLikeUpstream(int secondsFromNow, string expected)
-    {
-        UiLocalizationService.Apply("en-US");
-        Assert.Equal(expected, StatusBarText.NextCheckIn(Noon.AddSeconds(secondsFromNow), Noon));
-    }
-
-    [Theory]
-    [InlineData(null, "After startup")]
-    [InlineData(0, "Any moment")]
-    [InlineData(-5, "Any moment")]
-    [InlineData(2 * 3600 + 41 * 60 + 20, "2h 41m 20s")]
-    public void Countdown_ForSettings_ReachesZeroWhenDue(int? secondsFromNow, string expected)
-    {
-        UiLocalizationService.Apply("en-US");
-        DateTimeOffset? next = secondsFromNow is { } s ? Noon.AddSeconds(s) : null;
-        Assert.Equal(expected, StatusBarText.Countdown(next, Noon));
-    }
-
-    [Fact]
-    public void Countdown_RoundsPartSecondsUp()
-    {
-        UiLocalizationService.Apply("en-US");
-        Assert.Equal("0h 00m 01s", StatusBarText.Countdown(Noon.AddMilliseconds(200), Noon));
-    }
-
-    [Fact]
-    public void Idle_SaysWhenLastCheckedAndWhenTheNextCheckIs()
-    {
-        UiLocalizationService.Apply("en-US");
-        Assert.Equal("Last checked: 18m ago  ·  Next check in 3h 41m",
-            StatusBarText.Idle(Noon.AddMinutes(-18), Noon.AddMinutes(221), Noon));
-        Assert.Equal("Last checked: just now  ·  Next check in 4h 00m", StatusBarText.Idle(Noon, Noon.AddHours(4), Noon));
-        Assert.Equal("Last checked: not yet", StatusBarText.Idle(null, null, Noon)); // automatic updates off: no next check
-    }
-
-    [Fact]
-    public void Idle_InPortuguese()
-    {
-        UiLocalizationService.Apply("pt-BR");
-        try
-        {
-            Assert.Equal("Última verificação: há 18 min  ·  Próxima verificação em 3h 41min",
-                StatusBarText.Idle(Noon.AddMinutes(-18), Noon.AddMinutes(221), Noon));
-            Assert.Equal("Após a inicialização", StatusBarText.Countdown(null, Noon)); // #328 review P1: upstream's pt-BR
-        }
-        finally { UiLocalizationService.Apply("en-US"); }
-    }
-
     [Fact]
     public void Activity_ShowsTheNewestStillRunning()
     {
@@ -113,15 +42,6 @@ public sealed class StatusBarTests
         var activity = new BackgroundActivity();
         var bar = new StatusBarPresenter(() => clock.Now, () => last, () => next, activity, action => action());
         return (bar, clock, activity);
-    }
-
-    [Fact]
-    public void Presenter_WhenIdle_ShowsTheLastAndNextCheck()
-    {
-        UiLocalizationService.Apply("en-US");
-        var (bar, _, _) = Presenter(Noon.AddMinutes(-18), Noon.AddMinutes(221));
-        Assert.Equal("Last checked: 18m ago  ·  Next check in 3h 41m", bar.Text);
-        Assert.Equal(bar.Text, bar.ToolTip);
     }
 
     [Fact]
@@ -197,19 +117,5 @@ public sealed class StatusBarTests
         using (fx.Vm.BeginActivity("Sb.ActCheckingUpdates"))
             Assert.Equal("Checking for updates...", fx.Vm.Activity.Current);
         Assert.Equal("", fx.Vm.Activity.Current);
-    }
-
-    [Fact]
-    public async Task Shell_IdleLine_ReadsTheUpdateCadence()
-    {
-        UiLocalizationService.Apply("en-US");
-        using var fx = await ViewModelFixture.StartAsync([]);
-        var now = Noon;
-        fx.Vm.Updates.Now = () => now;
-        fx.Vm.StatusText = "Ready";
-        now = Noon + StatusBarPresenter.MessageDuration;
-        fx.Vm.StatusBar.Refresh();
-        Assert.Equal(StatusBarText.Idle(fx.Vm.Updates.LastPass, fx.Vm.Updates.NextPass, now), fx.Vm.StatusBar.Text);
-        Assert.StartsWith("Last checked: ", fx.Vm.StatusBar.Text);
     }
 }

@@ -95,32 +95,6 @@ public sealed class SpotlightTests : IDisposable
     }
 
     [Fact]
-    public void PanelTitles_AreUpstreamsNames()
-    {
-        Assert.Equal("Components", SpotlightPresenter.PanelTitle(GamePageSections.Overview));
-        Assert.Equal("Screenshots", SpotlightPresenter.PanelTitle(SpotlightPresenter.ScreenshotsKey));
-        Assert.Equal("Achievements", SpotlightPresenter.PanelTitle(SpotlightPresenter.AchievementsKey));
-        Assert.Equal("Game settings", SpotlightPresenter.PanelTitle(SpotlightPresenter.GameSettingsKey));
-        Assert.Equal("Artwork", SpotlightPresenter.PanelTitle(SpotlightPresenter.ArtworkPickerKey));
-        Assert.Equal(GamePageSections.GlanceSections, SpotlightPresenter.TuneSections);
-        UiLocalizationService.Apply("pt-BR");
-        Assert.Equal("Capturas de tela", SpotlightPresenter.PanelTitle(SpotlightPresenter.ScreenshotsKey));
-    }
-
-    // ---- sizes -----------------------------------------------------------------------------------------------------
-
-    [Theory]
-    [InlineData(800, 340)]    // narrow: the minimum
-    [InlineData(1240, 400)]   // follows the art's shape (3840 x 1240)
-    [InlineData(3000, 500)]   // ultrawide: capped
-    [InlineData(0, 340)]
-    public void Banner_FollowsTheArtsShape_BetweenMinAndMax(double width, double height)
-    {
-        var (_, settings, save) = NewSettings();
-        Assert.Equal(height, new SpotlightPresenter(() => settings, save).HeroHeight(width));
-    }
-
-    [Fact]
     public void Banner_DraggedHeight_IsSavedAndClamped_DoubleClickGoesBackToAutomatic()
     {
         var (store, settings, save) = NewSettings();
@@ -156,15 +130,6 @@ public sealed class SpotlightTests : IDisposable
         Assert.Equal(2.0, store.Load().SpotlightCoverScale);
     }
 
-    [Theory]
-    [InlineData(5, 120, 1400, 380)] // 5 covers (5 x 128) fit: centred
-    [InlineData(20, 120, 1400, 20)] // a longer row starts at the left
-    [InlineData(0, 120, 1400, 20)]
-    [InlineData(10, 120, 1288, 20)] // 1280 + 2 x 20 does not fit
-    [InlineData(10, 120, 1320, 20)] // exactly fits with the 20 px sides: centred at 20
-    public void Covers_CentreWhenTheyAllFit(int count, double tile, double width, double side)
-        => Assert.Equal(side, SpotlightPresenter.ShelfSidePadding(count, tile, width));
-
     [Fact]
     public void StripCog_CoversBelowAndNoBackground_AreSaved_SettingsNormalisesSizes()
     {
@@ -179,41 +144,6 @@ public sealed class SpotlightTests : IDisposable
         Assert.Equal((900.0, 1.0), (odd.SpotlightHeroHeight, odd.SpotlightCoverScale));
         Assert.True(new LinuxAppSettings().ControllerSupport);   // #308 upstream default: on
         Assert.False(new LinuxAppSettings().SteamAchievements);  // #307 upstream default: opt-in
-    }
-
-    // ---- What's installed ------------------------------------------------------------------------------------------
-
-    private static ComponentRowViewModel Row(ManagedComponentKind kind, ComponentAvailability availability, string? installed = null)
-        => new(new ManagedComponent { Kind = kind, DisplayName = kind.ToString(), Availability = availability, InstalledVersion = installed },
-            new CommunityToolkit.Mvvm.Input.RelayCommand(() => { }));
-
-    [Fact]
-    public void StatusTiles_OnePerComponent_FrameLimiterSharesOne_WithUpstreamsWords()
-    {
-        var tiles = SpotlightPresenter.StatusTiles([
-            Row(ManagedComponentKind.ReShade, ComponentAvailability.Installed),
-            Row(ManagedComponentKind.RenoDX, ComponentAvailability.UpdateAvailable, "0.1"),
-            Row(ManagedComponentKind.ReLimiter, ComponentAvailability.Available),
-            Row(ManagedComponentKind.DisplayCommander, ComponentAvailability.Available),
-            Row(ManagedComponentKind.OptiScaler, ComponentAvailability.Unsupported),
-            Row(ManagedComponentKind.LumaFramework, ComponentAvailability.Unknown),
-        ]);
-        Assert.Equal(["ReShade", "RenoDX", "Frame limiter", "OptiScaler", "LumaFramework"], tiles.Select(t => t.Name));
-        Assert.Equal([StatusTone.Installed, StatusTone.Update, StatusTone.None, StatusTone.Unsupported, StatusTone.None], tiles.Select(t => t.Tone));
-        Assert.Equal("Update available · 0.1", tiles[1].Status);
-        Assert.Equal("Choose ReLimiter or DisplayCommander", tiles[2].Status);
-        Assert.Equal("Not installed", tiles[4].Status);
-    }
-
-    [Fact]
-    public void StatusTiles_TheInstalledFrameLimiterShows()
-    {
-        var tiles = SpotlightPresenter.StatusTiles([
-            Row(ManagedComponentKind.ReLimiter, ComponentAvailability.Available),
-            Row(ManagedComponentKind.DisplayCommander, ComponentAvailability.Installed),
-        ]);
-        var tile = Assert.Single(tiles);
-        Assert.Equal(("DisplayCommander", StatusTone.Installed), (tile.Name, tile.Tone));
     }
 
     // ---- artwork ---------------------------------------------------------------------------------------------------

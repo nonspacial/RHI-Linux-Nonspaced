@@ -173,24 +173,4 @@ public sealed class SpotlightArtworkTests : IDisposable
         Assert.Null(await sgdb.GetAutoAsync("G", null, "Game", ArtworkKind.Cover, CancellationToken.None));
         Assert.Equal(asked, http.Requests.Count); // SteamGridDB had none: asked again after a week
     }
-
-    // ---- the views (AXAML) -------------------------------------------------------------------------------------------------
-
-    private static readonly XNamespace X = "http://schemas.microsoft.com/winfx/2006/xaml";
-
-    private static XElement Named(XDocument doc, string name) => doc.Descendants().Single(e => (string?)e.Attribute(X + "Name") == name);
-
-    [Fact]
-    public void MainWindow_ThePagePanelHoldsTheBannerAndTheTileSections_AndEditLayoutsBar_FiltersPopUp_PanelArrows()
-    {
-        var doc = XDocument.Load(Path.Combine(LocalizationKeyUsageTests.RepoRoot(), "src", "RHI.Desktop", "Views", "MainWindow.axaml"));
-        var page = Named(doc, "SpotlightPage");
-        Assert.Equal("SpotlightPagePanel", page.Name.LocalName);
-        Assert.Equal(["Hero", "Installed", "Tune"], page.Elements().Select(e => (string?)e.Attribute("Tag")));
-        Assert.Equal(["SpotlightEditAdd", "SpotlightEditUndo", "SpotlightEditReset", "SpotlightEditDone"],
-            Named(doc, "SpotlightEditButtons").Elements().Select(e => (string?)e.Attribute(X + "Name")));
-        Assert.Equal("Popup", Named(doc, "SpotlightFilterBar").Parent!.Name.LocalName); // Filters open in a pop-up
-        Assert.Equal("{Binding #SpotlightFiltersButton}", (string?)Named(doc, "SpotlightFiltersPopup").Attribute("PlacementTarget"));
-        foreach (var name in new[] { "SpotlightPanelPrev", "SpotlightPanelNext", "SpotlightPanelGrip", "AchPin" }) Named(doc, name);
-    }
 }

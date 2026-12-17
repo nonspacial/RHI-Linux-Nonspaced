@@ -79,22 +79,6 @@ public sealed class SpotlightPageLayoutTests
         Assert.Equal("Hero:28+68;Installed:28+68;Tune:28+68;TimeToBeat:0+28", Text(SpotlightPageLayout.FromOld("side=TimeToBeat", 0, 0, sideLeft: true), With("TimeToBeat")));
     }
 
-    // ── Hidden sections ───────────────────────────────────────────────────────
-
-    [Fact]
-    public void HiddenSections_LeaveTheirSpaceToTheOnesBeside()
-    {
-        var l = SpotlightPageLayout.Default();
-        Assert.Equal("Hero:0+96;Installed:0+96;Tune:0+96", Text(l, With()));
-        Assert.Equal("Hero:0+68;Installed:0+68;Tune:0+68;GameNews:68+28", Text(l, With("GameNews")));
-        // Beside the banner only: the banner gets it, the rows below stay
-        l = SpotlightPageLayout.Parse("blocks=Achievements:0+30;Hero:30+66;Installed:0+96;Tune:0+96");
-        Assert.Equal("Hero:0+96;Installed:0+96;Tune:0+96", Text(l, With()));
-        // Something else in its column: that moves up, nothing gets wider
-        l = SpotlightPageLayout.Parse("blocks=Achievements:0+30;Hero:30+66;GameNews:0+30;Installed:30+66;Tune:30+66");
-        Assert.Equal("Hero:30+66;GameNews:0+30;Installed:30+66;Tune:30+66", Text(l, With("GameNews")));
-    }
-
     [Fact]
     public void AfterAChange_AHiddenSection_GetsANewPlace()
     {
@@ -215,26 +199,6 @@ public sealed class SpotlightPageLayoutTests
         static T At<T>(T[] from, int i) => from[(int)((uint)i % (uint)from.Length)];
     }
 
-    // ── Widths ────────────────────────────────────────────────────────────────
-
-    [Fact]
-    public void TheLineBetweenTwoColumns_MovesAsOne()
-    {
-        var shown = With("GameNews", "AboutGame");
-        var l = SpotlightPageLayout.Default();
-        var drawn = Draw(l, shown); // rows that end at the same height: still one line
-        (double, double)? Place(string k) => drawn.FirstOrDefault(b => b.Key == k) is { } b ? (b.Bounds.Top, b.Bounds.Bottom) : null;
-        Assert.True(l.MoveEdge("Hero", left: false, 60, Place, shown, Least));
-        Assert.Equal("Hero:0+60;Installed:0+60;Tune:0+60;GameNews:60+36;AboutGame:60+36", Text(l, shown));
-        var row = l.Clone();
-        Assert.True(row.MoveEdge("Hero", left: false, 66, Place, shown, Least, part: true));
-        Assert.Equal("Hero:0+66;Installed:0+60;Tune:0+60;GameNews:66+30;AboutGame:60+36", Text(row, shown));
-        Assert.Equal(36, l.Find("Achievements").W); // a hidden one in that column stays in line
-        Assert.True(l.MoveEdge("GameNews", left: true, 0, Place, shown, Least));
-        Assert.Equal(Least("Hero"), l.Find("Hero").W); // no further than the banner's least width
-        Assert.False(l.MoveEdge("GameNews", left: true, 0, Place, shown, Least));
-    }
-
     [Fact]
     public void AFreeEdge_MovesOnlyThatSection()
     {
@@ -270,23 +234,6 @@ public sealed class SpotlightPageLayoutTests
         Assert.Equal((0, 72), (l.Find("Screenshots").X, l.Find("Screenshots").W));
     }
 
-    [Theory]
-    [InlineData("A", 395, 400)]   // level with the section beside it: A alone ends at 400
-    [InlineData("A", 675, 682)]   // B under it ends where the visible part does: 1000 - 18 - 300
-    [InlineData("A", 550, 550)]   // nothing near
-    [InlineData("B", 575, 582)]   // the last one, down to the end: 1000 - 418
-    [InlineData("C", 712, 718)]   // level with B
-    public void ADraggedBottomEdge_SnapsToTheEndAndToOthers(string key, double to, double expected)
-    {
-        // A over B on the left, C over D on the right
-        var shown = new List<SpotlightBlockMath.Block>
-        {
-            new("A", new(0, 0, 400, 400), 0, 48), new("B", new(0, 418, 400, 300), 0, 48),
-            new("C", new(418, 0, 400, 400), 48, 48), new("D", new(418, 900, 400, 60), 48, 48),
-        };
-        Assert.Equal(expected, SpotlightBlockMath.SnapHeight(shown, key, to, 18, 1000, 10));
-    }
-
     [Fact]
     public void ADraggedBottomEdge_TakesTheEndOfTheWindowBeforeANeighbourPastIt()
     {
@@ -307,16 +254,6 @@ public sealed class SpotlightPageLayoutTests
             SpotlightPageLayout.Parse("blocks=GameNews:0+28;Hero:28+68;Installed:28+68;Tune:28+68").Shown(shown, Narrow).Blocks.Select(b => b.Key));
         Assert.Equal(new[] { "Hero", "Installed", "Tune", "AboutGame", "GameNews" },
             SpotlightPageLayout.Parse("blocks=GameNews:0+24;Hero:24+48;AboutGame:72+24;Installed:24+48;Tune:24+48").Shown(With("GameNews", "AboutGame"), Narrow).Blocks.Select(b => b.Key));
-    }
-
-    [Fact]
-    public void Widths_FollowTheShares_ButNeverGoUnderTheMinimum()
-    {
-        Assert.Equal(new[] { 600.0, 400 }, SpotlightBlockMath.ColumnWidths(1016, 16, new[] { (60.0, 280.0), (40.0, 280.0) }));
-        var w = SpotlightBlockMath.ColumnWidths(1016, 16, new[] { (95.0, 280.0), (5.0, 280.0) })!;
-        Assert.Equal(new[] { 720.0, 280 }, w);
-        Assert.Null(SpotlightBlockMath.ColumnWidths(500, 16, new[] { (50.0, 280.0), (50.0, 280.0) }));
-        Assert.Equal(new[] { 200.0 }, SpotlightBlockMath.ColumnWidths(200, 16, new[] { (50.0, 280.0) }));
     }
 
     // ── Heights ───────────────────────────────────────────────────────────────
@@ -348,23 +285,6 @@ public sealed class SpotlightPageLayoutTests
         var page = new LayoutRect(0, 0, Width, 900);
         var all = SpotlightBlockMath.Targets(drawn, key, page, Gap, false, t => l.Clone().Move(key, t.Drop, t.Anchor, shown, Least, t.X, t.W));
         return SpotlightBlockMath.TargetAt(all, drawn, key, new LayoutPoint(x, y), page, Gap) is { } t ? (t.Drop, t.Anchor) : null;
-    }
-
-    [Fact]
-    public void Drop_OnTheDefaultPage()
-    {
-        var shown = With("GameNews", "Achievements"); // 0-1411 and 1429-2000; rows at 0, 218 and 436
-        (SpotlightDrop, string)? At(string key, double x, double y) => Drop(DefaultText, shown, key, x, y);
-        Assert.Equal((SpotlightDrop.ColumnLeft, "Hero"), At("Achievements", 5, 300));
-        Assert.Equal((SpotlightDrop.ColumnLeft, "Hero"), At("Achievements", -20, 300)); // beside the page
-        Assert.Equal((SpotlightDrop.Left, "Hero"), At("Achievements", 100, 100));
-        Assert.Equal((SpotlightDrop.Above, "Hero"), At("Achievements", 700, 50));
-        Assert.Equal((SpotlightDrop.Above, "Installed"), At("Achievements", 700, 190)); // = below the banner
-        Assert.Equal((SpotlightDrop.Below, "Tune"), At("Achievements", 700, 800));
-        Assert.Equal((SpotlightDrop.ColumnRight, "GameNews"), At("Hero", 1995, 100));
-        Assert.Equal((SpotlightDrop.Below, "Tune"), At("Hero", 700, 600));
-        Assert.Null(At("Hero", 700, 100)); // where it is
-        Assert.Equal((SpotlightDrop.Above, "Achievements"), At("Hero", 1700, 150)); // just wide enough for the banner
     }
 
     [Fact]

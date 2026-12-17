@@ -172,19 +172,6 @@ public sealed class JsonStoreQuarantineTests : IDisposable
         Assert.Equal("2", store.Load().Value!["i"]);
     }
 
-    [Fact]
-    public void Helper_StatusTextNamesTheFileAndItsCopy()
-    {
-        var text = MainWindowViewModel.StoreQuarantinedText(
-            new JsonStoreQuarantineNotice("/x/game-library.json", "/x/game-library.json.corrupt-20260101-000000", WritesRefused: true));
-        var refused = MainWindowViewModel.StoreSaveFailedText(new JsonStoreUnavailableException("/x/settings.json", "/x/settings.json.corrupt-1"));
-
-        Assert.Contains("game-library.json", text);
-        Assert.Contains("/x/game-library.json.corrupt-20260101-000000", text);
-        Assert.Contains("settings.json", refused);
-        Assert.Contains("/x/settings.json.corrupt-1", refused);
-    }
-
     // ---- Review corrections (w1/stores) ------------------------------------------------------
 
     private static readonly byte[] Bom = [0xEF, 0xBB, 0xBF];

@@ -220,20 +220,6 @@ public sealed class EditGameNamesTests : IDisposable
         Assert.Empty(fx.Library.Load().GameEdits);
     }
 
-    [Fact]
-    public async Task PortugueseUi_ShowsTheNewLines()
-    {
-        UiLocalizationService.Apply("pt-BR");
-        try
-        {
-            Assert.Equal("Tunic: alterações salvas.", UiLocalizationService.Format("Shell.EditSavedNames", "Tunic"));
-            Assert.Contains("arquitetura", UiLocalizationService.Text("Shell.RemoveComponentsBeforeBitness"));
-            Assert.Equal("32 bits", RHI.Desktop.ViewModels.OptionLists.Bitness.Display(PeArchitecture.X86));
-        }
-        finally { UiLocalizationService.Apply("en-US"); }
-        await Task.CompletedTask;
-    }
-
     private DetectedGame SteamGame(string name, int appId)
     {
         var install = Directory.CreateDirectory(Path.Combine(_root, "steamapps", "common", name)).FullName;

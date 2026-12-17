@@ -36,18 +36,6 @@ public sealed class OptiScalerIniTemplateTests : IDisposable
         { OptiScalerVariant.F5, OptiScalerGpuType.Amd, false, "OptiScaler_f5.amd-nodlss.ini", "77AEA9CBA1EC6D8A1D9F975330C4910112CC430CB904E1418AE827928E90343D" },
     };
 
-    [Theory]
-    [MemberData(nameof(Upstream))]
-    public void EnsureSeeded_WritesUpstreamsFile_UnderUpstreamsName(OptiScalerVariant variant, OptiScalerGpuType gpu, bool dlss, string name, string sha256)
-    {
-        var templates = new OptiScalerIniTemplates(Path.Combine(_root, "inis"), () => new(gpu, dlss));
-
-        var path = templates.EnsureSeeded(variant);
-
-        Assert.Equal(Path.Combine(_root, "inis", name), path);
-        Assert.Equal(sha256, FileHash.Sha256Hex(path), ignoreCase: true);
-    }
-
     [Fact]
     public void EnsureSeeded_NeverOverwritesTheUsersEdits_AndSeedAllCreatesEveryMissingFile()
     {

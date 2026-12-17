@@ -75,28 +75,4 @@ public sealed class NeuralRenderingMoveViewModelTests : IDisposable
         Assert.Equal(Dll(ForAll), File.ReadAllBytes(nr));
         Assert.Equal(ForAll, fx.Records.Find(game, ManagedComponentKind.Dlss5Feeder)!.Metadata[NeuralRenderingDllSwap.MetaDllVersion]);
     }
-
-    [Theory]
-    [MemberData(nameof(Languages))]
-    public async Task AHandPickedNrDllForAnotherCard_StaysAndItsRowSaysSo(string language)
-    {
-        var (game, nr) = Borderlands();
-        UiLocalizationService.Apply(language);
-        using var fx = await ViewModelFixture.StartAsync([game], uiLanguage: language, httpResponse: Answer,
-            hdrProfiles: Hdr(Facts(RtxGeneration.Rtx40)), nvidiaGpu: () => Facts(RtxGeneration.Rtx40));
-        SeedFeeder(fx, game, nr);
-        fx.Managed.SetNeuralRenderingDllVersionPin(game, For50);
-        UiLocalizationService.Apply(language);
-
-        await fx.Vm.Updates.UpdateAllCommand.ExecuteAsync(null).WaitAsync(TimeSpan.FromSeconds(60));
-        var component = new ManagedComponent { Kind = ManagedComponentKind.Dlss5Feeder, DisplayName = "DLSS5 Feeder", Availability = ComponentAvailability.Installed };
-        fx.Managed.Decorate(game, [component]);
-        var row = new ComponentRowViewModel(component, new CommunityToolkit.Mvvm.Input.RelayCommand(() => { }));
-
-        Assert.Equal(Dll(For50), File.ReadAllBytes(nr));
-        Assert.EndsWith(language == "pt-BR"
-                ? "A DLL do Neural Rendering escolhida para este jogo é feita para outra geração de placa de vídeo; o Atualizar tudo a mantém como escolhida: " + For50
-                : "The Neural Rendering DLL picked for this game is made for another graphics card generation; Update All leaves it as picked: " + For50,
-            row.Note, StringComparison.Ordinal);
-    }
 }

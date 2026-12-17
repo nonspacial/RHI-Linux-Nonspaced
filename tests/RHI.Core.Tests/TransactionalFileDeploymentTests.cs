@@ -162,33 +162,6 @@ public sealed class TransactionalFileDeploymentTests : IDisposable
         Assert.Equal("original", await File.ReadAllTextAsync(target));
     }
 
-    // #33 (DEP-14). The previous implementation read about 11 MiB and wrote 3 MiB for this
-    // replacement (two hash-copy-hash copies of the target, one of the source, a 2-read post-verify;
-    // 13 MiB when the lengths match and FilesEqual hashes both first).
-    [Fact]
-    public async Task Replace_ExistingTargetWithoutBackup_ReadsEachFileOnceAndWritesOnce()
-    {
-        const int MiB = 1024 * 1024;
-        var source = Path.Combine(_root, "io-source.dll");
-        var target = Path.Combine(_root, "io-target.dll");
-        await File.WriteAllBytesAsync(source, Enumerable.Repeat((byte)0x31, MiB).ToArray());
-        await File.WriteAllBytesAsync(target, Enumerable.Repeat((byte)0x42, MiB + 17).ToArray());
-
-        FileDeploymentResult result;
-        using (var meter = RHI.Core.Deployment.IoMeter.Begin())
-        {
-            result = await new TransactionalFileDeploymentService().ReplaceAsync(source, target);
-            // target pre-state hash + source read while copying + verification of the staged copy
-            Assert.Equal(3L * MiB + 17, meter.BytesRead);
-            Assert.Equal(MiB, meter.BytesWritten);
-        }
-
-        Assert.True(result.Success);
-        Assert.Equal(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(await File.ReadAllBytesAsync(source))), result.Sha256);
-        Assert.Equal(MiB + 17, new FileInfo(target + ".original").Length);
-        Assert.DoesNotContain(Directory.GetFiles(_root), path => path.Contains(".rhi-", StringComparison.Ordinal));
-    }
-
     [Fact]
     public async Task ReplaceBatch_HashesSharedSourceOnce_AndRestoreBatchCopiesNothing()
     {

@@ -582,43 +582,6 @@ public sealed class BackupSettingsTests : IDisposable
         Assert.Equal("""{"after":true}""", File.ReadAllText(Path.Combine(_folders.Config, "settings.json")));
     }
 
-    // ── Layout ─────────────────────────────────────────────────────────────────
-
-    // No theme or font manager in the test host (text isn't measured, as in the repo's other layout tests): the structure that
-    // keeps the review usable at any width — buttons that wrap, docked below a list that scrolls only down, every line wrapping.
-    [Fact]
-    public void ReviewDialog_ButtonsWrapBelowAScrollingList_TheBoxesWrap_AndEveryLineWraps()
-    {
-        var (review, _, _, _) = Review();
-        RestoreReviewAnswer? answered = null;
-        var content = Assert.IsType<DockPanel>(RestoreReviewDialog.Content(review, hasGitHubToken: false, a => answered = a));
-
-        var buttons = content.Children.OfType<WrapPanel>().Single(p => p.Name == "RestoreReviewButtons");
-        Assert.Equal(Dock.Bottom, DockPanel.GetDock(buttons)); // outside the scrolling part, so always on screen
-        Assert.Equal(["RestoreReviewLater", "RestoreReviewDecline", "RestoreReviewRestore"], buttons.Children.OfType<Button>().Select(b => b.Name));
-        var scroller = content.Children.OfType<ScrollViewer>().Single();
-        Assert.Same(content.Children[^1], scroller);
-        Assert.Equal(Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, scroller.HorizontalScrollBarVisibility);
-        Assert.True(scroller.MaxHeight <= 420);
-        var list = Assert.IsType<StackPanel>(scroller.Content);
-        Assert.Equal("RestoreReviewList", list.Name);
-        Assert.Equal(3, list.Children.Count);
-        Assert.All(list.Children.OfType<StackPanel>(), row => Assert.Single(row.Children.OfType<WrapPanel>())); // the boxes wrap
-        Assert.Equal(["ReShade (installed)", "Luma Framework", "ReLimiter", "OptiScaler", "1 config file"],
-            list.Children.OfType<StackPanel>().First().GetLogicalDescendants().OfType<CheckBox>().Select(b => b.Content as string));
-        Assert.All(content.GetLogicalDescendants().OfType<TextBlock>().Where(t => t.FontWeight != Avalonia.Media.FontWeight.SemiBold),
-            t => Assert.Equal(Avalonia.Media.TextWrapping.Wrap, t.TextWrapping));
-        Assert.Contains(content.GetLogicalDescendants().OfType<TextBlock>(), t => t.Name == "RestoreReviewTokenTip");
-
-        var box = list.Children.OfType<StackPanel>().First().GetLogicalDescendants().OfType<CheckBox>().Single(b => b.Content as string == "ReLimiter");
-        box.IsChecked = false; // unticking a box unticks its choice
-        Assert.False(review.Rows[0].Choices.Single(c => c.Kind == ManagedComponentKind.ReLimiter).IsSelected);
-        buttons.Children.OfType<Button>().Last().RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-        Assert.Equal(RestoreReviewAnswer.Restore, answered);
-        Assert.DoesNotContain(RestoreReviewDialog.Content(review, hasGitHubToken: true, _ => { }).GetLogicalDescendants().OfType<TextBlock>(),
-            t => t.Name == "RestoreReviewTokenTip"); // with a token, no tip
-    }
-
     [Fact]
     public async Task SettingsCard_SitsAfterGameLibrary_InTwoColumns_AndBackUpNowWaitsForAFolder()
     {

@@ -564,17 +564,6 @@ public sealed partial class ReShadeChannelTests : IDisposable
         if (status == HttpStatusCode.OK) AssertPtBr(result.Message, "versão inválida");
     }
 
-    // Review finding 5: the Feeder's host64 ReShade says when it came from the cache.
-    [Fact]
-    public void FeederHost64CacheNote_MentionsCacheAndIsLocalised()
-    {
-        Assert.Equal("", Dlss5FeederFullDeploymentService.Host64CacheNote(false));
-        var note = Dlss5FeederFullDeploymentService.Host64CacheNote(true);
-        Assert.Contains("reshade.me was unavailable", note);
-        var message = "DLSS5 Feeder Full 1.2 installed with RenoDX DLSS5 0.3. No Deep Fried Chicken files or LoadFromDllMain token were installed." + note;
-        AssertPtBr(message, "veio do cache do ReShade");
-    }
-
     private static void AssertPtBr(string english, string expectedFragment)
     {
         var pt = UiLocalizationService.PresentFor("pt-BR", english);

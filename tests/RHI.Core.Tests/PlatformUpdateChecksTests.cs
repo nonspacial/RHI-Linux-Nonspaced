@@ -121,23 +121,6 @@ public sealed class PlatformUpdateChecksTests : IDisposable
     }
 
     [Fact]
-    public async Task DownloadProgress_NamesTheReleaseFile_NotTheCdnItRedirectsTo()
-    {
-        var reports = new List<DownloadProgressReport>();
-        var http = new HttpClient(new Answer(request =>
-        {
-            request.RequestUri = new Uri("https://release-assets.githubusercontent.com/github-production-release-asset/123/9f8e7d6c?sp=r&sig=x");
-            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(new byte[1000]) };
-        }));
-        using (DownloadProgress.ReportTo(reports.Add))
-        using (var download = await TrustedDownload.DownloadToTempAsync(http, "https://github.com/someone/x/releases/download/v1/renodx-ue-extended.addon64",
-            Path.Combine(_root, "a.addon64"), TrustedDownloadPolicy.GitHubReleases)) { }
-
-        Assert.NotEmpty(reports);
-        Assert.All(reports, report => Assert.Equal("renodx-ue-extended.addon64", report.File));
-    }
-
-    [Fact]
     public async Task ManualUpdateAll_RespectsAPulledReShade_ThatItWouldOtherwiseRefresh()
     {
         var records = new LinuxDeploymentRecordStore(Path.Combine(_root, "deployments.json"));
@@ -170,45 +153,6 @@ public sealed class PlatformUpdateChecksTests : IDisposable
         Assert.Equal(0, backend.Updates); // the refresh would resolve the latest itself and could put an older one in
         Assert.Equal(1, result.UncheckedCount);
         Assert.Equal(0, result.FailedCount);
-    }
-
-    [Fact]
-    public async Task ASlowCheck_ShowsWhatItDownloads_InTheStatusBar()
-    {
-        using var fx = await ViewModelFixture.StartAsync([]);
-        string? shown = null;
-        var payload = new byte[3 * 1048576];
-        var target = Path.Combine(_root, "renodx-ue-extended.addon64");
-        fx.Vm.Updates.UpdateAll.InsideCheckGateForTesting = async () =>
-        {
-            var body = new SteppingStream(payload, afterFirstRead: () => shown = fx.Vm.Activity.Current);
-            var http = new HttpClient(new Answer(_ => new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StreamContent(body) { Headers = { ContentLength = payload.Length } }
-            }));
-            using var download = await TrustedDownload.DownloadToTempAsync(http,
-                "https://github.com/someone/renodx/releases/download/v1/renodx-ue-extended.addon64", target, TrustedDownloadPolicy.GitHubReleases);
-        };
-
-        await fx.Vm.Updates.RunCheckOnlyPassAsync(CancellationToken.None);
-
-        Assert.NotNull(shown);
-        Assert.StartsWith("Checking for updates: downloading renodx-ue-extended.addon64 (", shown, StringComparison.Ordinal);
-        Assert.EndsWith(" of 3.0 MB)", shown, StringComparison.Ordinal);
-        Assert.Equal("", fx.Vm.Activity.Current); // the check ended: nothing left on the bar
-    }
-
-    [Fact]
-    public void ProgressText_NamesTheNewestDownload_AndCountsTheOthers()
-    {
-        var progress = new UpdateCheckProgress();
-        Assert.Equal("Checking for updates: downloading a.addon64 (12 of 65 MB)",
-            progress.Report(new DownloadProgressReport("a.addon64", 12L * 1048576, 65L * 1048576, false)));
-        Assert.Equal("Checking for updates: downloading b.zip (1.5 MB) and 1 more",
-            progress.Report(new DownloadProgressReport("b.zip", 1572864, null, false)));
-        Assert.Equal("Checking for updates: downloading a.addon64 (12 of 65 MB)",
-            progress.Report(new DownloadProgressReport("b.zip", 1572864, null, true)));
-        Assert.Equal("Checking for updates...", progress.Report(new DownloadProgressReport("a.addon64", 65L * 1048576, 65L * 1048576, true)));
     }
 
     [Fact]

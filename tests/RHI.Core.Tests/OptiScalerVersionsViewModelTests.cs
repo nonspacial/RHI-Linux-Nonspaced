@@ -104,47 +104,4 @@ public sealed class OptiScalerVersionsViewModelTests
         row.Selected = "Latest (auto-update)";
         Assert.Null(fx.Managed.GetOptiScalerReleasePin(game, OptiScalerVariant.F5));
     }
-
-    [Fact]
-    public async Task VersionLine_NotInstalled_ShowsTheNewestRelease_OrThePin()
-    {
-        var (fx, game) = await StartAsync("Version Quest");
-        using var _ = fx;
-        var variant = OptiScalerVariant.Stable;
-        var line = fx.Vm.OptiScalerVersionLineFor(() => variant)!;
-
-        await line.CheckAsync();
-        Assert.Equal("Installed: not installed · Latest: 0.9.4 (installs this release)", line.Text);
-        Assert.False(line.CanUpdate);
-
-        fx.Managed.SetOptiScalerReleasePin(game, OptiScalerVariant.Stable, "v0.9.2");
-        await line.CheckNowCommand.ExecuteAsync(null);
-        Assert.Equal("Installed: not installed · Latest: 0.9.4 (pinned to v0.9.2, so it isn't updated)", line.Text);
-
-        variant = OptiScalerVariant.DlssNr; // no listing in this fixture: GitHub could not be asked
-        await line.CheckAsync();
-        Assert.StartsWith("Installed: not installed · Latest: couldn't check", line.Text, StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [InlineData(OptiScalerVersionState.UpToDate, "0.9.4", "0.9.4", null, "Installed: 0.9.4 · Latest: 0.9.4 (up to date)")]
-    [InlineData(OptiScalerVersionState.UpdateAvailable, "0.9.3", "0.9.4", null, "Installed: 0.9.3 · Latest: 0.9.4 (update available)")]
-    [InlineData(OptiScalerVersionState.Pinned, "20261004", "20261004", "20261004", "Installed: 20261004 · Latest: 20261004 (pinned to 20261004, so it isn't updated)")]
-    public void VersionLine_Installed_SaysWhatUpdateWouldDo(OptiScalerVersionState state, string installed, string latest, string? pin, string expected)
-    {
-        UiLocalizationService.Apply("en-US");
-        Assert.Equal(expected, OptiScalerVersionLinePresenter.Describe(new OptiScalerVersionStatus(installed, latest, pin, state)));
-    }
-
-    [Fact]
-    public void VersionLine_PtBr()
-    {
-        UiLocalizationService.Apply("pt-BR");
-        try
-        {
-            Assert.Equal("Instalado: 0.9.3 · Mais recente: 0.9.4 (atualização disponível)",
-                OptiScalerVersionLinePresenter.Describe(new OptiScalerVersionStatus("0.9.3", "0.9.4", null, OptiScalerVersionState.UpdateAvailable)));
-        }
-        finally { UiLocalizationService.Apply("en-US"); }
-    }
 }

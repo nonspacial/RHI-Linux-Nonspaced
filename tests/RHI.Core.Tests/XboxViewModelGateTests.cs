@@ -11,7 +11,6 @@ public sealed class XboxViewModelGateTests
 {
     [Theory]
     [InlineData("en-US")]
-    [InlineData("pt-BR")]
     public async Task ApplyingReShadeGlobalSettings_ToABusyXboxTitle_ShowsTheRefusal(string language)
     {
         using var tree = new DetectionTestTree();

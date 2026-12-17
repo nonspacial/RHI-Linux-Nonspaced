@@ -232,19 +232,6 @@ public sealed class UpdateCheckPassTests : IDisposable
         fx.Vm.Updates.StopBackgroundLoop();
     }
 
-    [Fact]
-    public void Strings_ExistInBothLanguages()
-    {
-        foreach (var key in new[] { "Top.AllUpToDate", "Top.AllUpToDateTip", "Top.UpdateAllFoundTip", "Top.CheckCutShort", "Top.CheckCutShortStatus", "Sb.ActCheckingLibrary", "Lib.UpdateTip" })
-        {
-            // Read from the language files, not by switching the UI language (other tests read it).
-            Assert.Contains(key, RHI.Desktop.Localization.UiLocalizationService.Keys);
-            var en = RHI.Desktop.Localization.UiLocalizationService.TextFor("en-US", key);
-            Assert.False(string.IsNullOrWhiteSpace(en));
-            Assert.NotEqual(en, RHI.Desktop.Localization.UiLocalizationService.TextFor("pt-BR", key));
-        }
-    }
-
     // ── Helpers ────────────────────────────────────────────────────────────────
 
     private static readonly Func<DetectedGame, CancellationToken, Task<IReadOnlyList<string>>> NoFiles = (_, _) => Task.FromResult<IReadOnlyList<string>>([]);

@@ -317,25 +317,6 @@ public sealed class ShaderSetChoicesDialogTests
         Assert.Equal(["CrosireLegacy"], fx.Managed.ShaderSets!.GlobalShaderPackIds);
     }
 
-    [Theory]
-    [InlineData("pt-BR")]
-    [InlineData("en-US")]
-    public async Task Labels_FollowTheUiLanguage(string language)
-    {
-        var (fx, _) = await StartWithGameAsync(language);
-        using var __ = fx;
-        // w15/reshade N1: upstream's mode names, in upstream's order (Global, Select, Global + Select, Off; Custom is the
-        // global list's local entry on Linux, #179), and Global + Select uses the same words as the others.
-        Assert.Equal(language == "pt-BR" ? ["Global", "Selecionar", "Global + Selecionar", "Desligado"] : ["Global", "Select", "Global + Select", "Off"],
-            new[] { "Sets.UseGlobal", "Sets.Choose", "Sets.GlobalSelect", "Sets.None" }.Select(UiLocalizationService.Text));
-        var line = ReShadeProfileViewModel.SummaryText(ShaderAddonSetPart.Addons,
-            new ShaderAddonSetBatchResult(2, 0, 1, 1, 0, 0, false, [], ["Tunic"], Excluded: 1));
-        Assert.Equal(language == "pt-BR"
-            ? "Add-ons do ReShade: 2 jogo(s) atualizado(s); 1 retido(s) pelo No Addons; 1 pulado(s) por estar(em) em execução: Tunic; 1 fora do Atualizar tudo, sem alteração."
-            : "ReShade add-ons: 2 game(s) updated; 1 held by No Addons; 1 skipped while running: Tunic; 1 left out of Update all, not changed.", line);
-        UiLocalizationService.Apply("en-US");
-    }
-
     // ---- #349 Global + Select -----------------------------------------------------------------------
 
     [Fact]

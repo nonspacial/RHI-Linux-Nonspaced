@@ -183,24 +183,6 @@ public sealed class ManifestInstallWarningTests
     }
 
     [Fact]
-    public void InstallWarningSections_NameEachComponentWhenTheDialogShowsMoreThanTheRequestedOne()
-    {
-        var note = ManifestInstallWarning.Parse("Note.");
-        var single = Assert.Single(MainWindowViewModel.InstallWarningSections([new ComponentInstallWarning(ManagedComponentKind.RenoDX, false, note)], "RenoDX"));
-        Assert.Null(single.Heading);
-
-        var sections = MainWindowViewModel.InstallWarningSections(
-            [new ComponentInstallWarning(ManagedComponentKind.ReShade, true, note), new ComponentInstallWarning(ManagedComponentKind.RenoDX, false, note)], "RenoDX HDR");
-        Assert.Equal(2, sections.Count);
-        Assert.Contains("ReShade", sections[0].Heading);
-        Assert.Contains("RenoDX HDR", sections[0].Heading);
-        Assert.Equal("RenoDX HDR", sections[1].Heading);
-
-        var dependencyOnly = Assert.Single(MainWindowViewModel.InstallWarningSections([new ComponentInstallWarning(ManagedComponentKind.ReShade, true, note)], "ShortFuse"));
-        Assert.Contains("ReShade", dependencyOnly.Heading);
-    }
-
-    [Fact]
     public void Parse_KeepsABalancedClosingBracketInALink()
     {
         var wiki = ManifestInstallWarning.Parse("See https://en.wikipedia.org/wiki/HDR_(disambiguation)");

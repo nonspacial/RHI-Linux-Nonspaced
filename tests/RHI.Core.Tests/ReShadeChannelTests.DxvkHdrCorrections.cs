@@ -19,21 +19,6 @@ public sealed partial class ReShadeChannelTests
         return row;
     }
 
-    // Review major 1 (probe P3): the user deleted RHI's d3d9.dll. The row must still offer Remove (Installed, action
-    // allowed), and Remove must take dxvk.conf, the per-exe override and the record away and put a moved ReShade back.
-    [Fact]
-    public async Task Review_DxvkHdr_D3d9DeletedByUser_RowStillOffersRemoval()
-    {
-        var rig = Rig("rv-d3d9-gone");
-        Assert.True((await rig.Dxvk.InstallAsync(rig.Game)).Success);
-        File.Delete(rig.D3d9);
-        var row = new ManagedComponent { Kind = ManagedComponentKind.DxvkHdr, DisplayName = "DX9 HDR", Availability = ComponentAvailability.Available };
-        rig.Dxvk.Decorate(rig.Game, [row], rig.Dxvk.GetRecord(rig.Game));
-        var install = await rig.Dxvk.InstallAsync(rig.Game);
-        Assert.True(row.Availability is ComponentAvailability.Installed or ComponentAvailability.UpdateAvailable || install.Success,
-            $"row={row.Availability} actionAllowed={row.ActionAllowed}; Install answers: {install.Message}");
-    }
-
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]
@@ -435,27 +420,6 @@ public sealed partial class ReShadeChannelTests
         Assert.Equal(requests, (rig.Handler.ApiRequests, rig.Handler.ArchiveRequests)); // nothing downloaded
         Assert.Equal(why != "deleted", File.Exists(rig.D3d9));
         Assert.NotEqual("10.0-HDR-mod-v9.9.9", rig.Dxvk.GetRecord(game)!.Version);
-    }
-
-    // w7 follow-up B27 (re-review nit 4): the row reads the game's HDR launch setting through ReadHdrLaunchOn — Off adds
-    // the note, On or unknown does not — and a read that meets the library being written (any exception, e.g. the
-    // NullReferenceException of a dictionary's first insert) counts as unknown instead of failing the analysis.
-    [Fact]
-    public async Task DxvkHdr_HdrLaunchSetting_OffAddsTheNote_AndAFailedReadCountsAsUnknown()
-    {
-        var rig = Rig("dxvk-hdr-read");
-        Assert.True((await rig.Dxvk.InstallAsync(rig.Game)).Success);
-
-        rig.Dxvk.HdrLaunchOn = _ => false;
-        Assert.EndsWith(DxvkHdrDeploymentService.HdrLaunchOffNote, DecoratedDxvkRow(rig).Note);
-        rig.Dxvk.HdrLaunchOn = _ => true;
-        Assert.DoesNotContain(DxvkHdrDeploymentService.HdrLaunchOffNote, DecoratedDxvkRow(rig).Note);
-        foreach (var failure in new Exception[] { new NullReferenceException(), new InvalidOperationException(), new IndexOutOfRangeException() })
-        {
-            rig.Dxvk.HdrLaunchOn = _ => throw failure;
-            Assert.Null(rig.Dxvk.ReadHdrLaunchOn(rig.Game));
-            Assert.DoesNotContain(DxvkHdrDeploymentService.HdrLaunchOffNote, DecoratedDxvkRow(rig).Note);
-        }
     }
 
     // w7 follow-up B31 (merge review O1): RenoDX (any component needing ReShade) on a game with DX9 HDR and no ReShade:

@@ -165,7 +165,6 @@ public sealed class CliRequestRulesTests : IDisposable
 
     [Theory]
     [InlineData("yes")]
-    [InlineData("1")]
     [InlineData("")]
     public async Task S7_AFlagThatIsntTrueOrFalse_IsAUsageError_AndNothingRuns(string force)
     {

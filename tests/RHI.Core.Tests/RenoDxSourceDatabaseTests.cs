@@ -117,13 +117,6 @@ public sealed class RenoDxSourceDatabaseTests : IDisposable
     }
 
     [Fact]
-    public void ThePinnedCopy_IsTheRhiRepoFileAtUpstream288_OnGitHubRaw()
-    {
-        Assert.Equal("https://raw.githubusercontent.com/RankFTW/rhi-repo/main/database/RenoDXdb-source.json", RenoDxSourceDatabaseService.LiveUrl);
-        Assert.StartsWith("https://raw.githubusercontent.com/RankFTW/rhi-repo/9a9cf39e403039cbee843bd39cb69c3020bc4d08/", RenoDxSourceDatabaseService.PinnedUrl);
-    }
-
-    [Fact]
     public async Task Loader_RevalidatesWithTheETag_AndKeepsTheLastGoodCopy()
     {
         var cache = Path.Combine(_root, "source.json");

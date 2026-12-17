@@ -25,38 +25,6 @@ public sealed partial class WaveTenIntegrationTests
     private static async Task<RHI.Desktop.ViewModels.DroppedRenoDxOffer> ArchiveOfferAsync(ViewModelFixture fx, string zip)
         => (await fx.Vm.DroppedRenoDx.OfferForArchiveAsync(fx.Vm, zip)).Offer!.AddOns.Single();
 
-    [Theory]
-    [MemberData(nameof(Languages))]
-    public async Task AnArchiveInstall_WhoseSaveLanded_KeepsTheAddon_AndItsLineSaysTheSaveReportedAnError(string language)
-    {
-        var (fx, game) = await StartAsync(language);
-        using var _ = fx;
-        var addon = AddonBytes();
-        var zip = Zip(Path.Combine(Folder(fx, "Downloads"), "Foo Game HDR.zip"), ("readme.txt", "r"u8.ToArray()), ("renodx-foogame.addon64", addon));
-        var offer = await ArchiveOfferAsync(fx, zip);
-        var lines = Lines(fx);
-
-        LandedLedgerWrite.Arm(fx.Records, LandedShape.AfterCache, at: 1);
-        bool installed;
-        try
-        {
-            installed = await fx.Vm.DroppedRenoDx.InstallAsync(fx.Vm, offer, game);
-        }
-        finally
-        {
-            LandedLedgerWrite.Disarm(fx.Records);
-        }
-
-        Assert.True(installed, string.Join(" | ", lines));
-        var note = UiLocalizationService.PresentFor(language, DeploymentScope.Landed("RenoDX").Message);
-        Assert.Contains(lines, line => line.StartsWith(note, StringComparison.Ordinal));
-        Assert.DoesNotContain(UiLocalizationService.UnlocalizedFallbackFor(language), string.Join(" | ", lines), StringComparison.Ordinal);
-        Assert.Equal(addon, File.ReadAllBytes(Path.Combine(game.BinaryDirectory!, "renodx-foogame.addon64")));
-        Assert.NotNull(new LinuxDeploymentRecordStore(Path.Combine(fx.DataDir, "deployments.json")).Find(game, ManagedComponentKind.RenoDX));
-        Assert.True(File.Exists(zip));
-        Assert.True(ScratchIsEmpty(fx));
-    }
-
     /// <summary>
     /// An earlier RenoDX change to <paramref name="game"/> on the app's own RenoDX journal whose commit write fails (not
     /// landed) while the folder it changed turns read-only: its undo cannot finish, so the game is held (#220). The

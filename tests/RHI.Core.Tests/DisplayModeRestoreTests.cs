@@ -166,21 +166,6 @@ public sealed class DisplayModeRestoreTests : IDisposable
         Assert.Equal("700", f.Peak());
     }
 
-    [Fact]
-    public void Summary_NamesTheReadErrorAndTheValuesOffCouldNotPutBack()
-    {
-        var item = DisplayModeItems.Get(DisplayModeItemKeys.RdxPeakNits)!;
-        var stopped = new DisplayModeService.SwitchResult("Game", null, "Off", []) { Error = "Access to the path '/x/relimiter.ini' is denied." };
-        Assert.Equal("Game: the display mode was not changed: Access to the path '/x/relimiter.ini' is denied. What had been written was put back; nothing was recorded.",
-            RHI.Desktop.ViewModels.DisplayModeText.Summary(stopped));
-        var kept = new DisplayModeService.SwitchResult("Game", "tv", "TV", [new(item, false, "1000", DisplayModeUnavailable.None, "disk full", NotRestored: true)]) { OffRequested = true };
-        Assert.StartsWith("Game: still in TV mode: ", RHI.Desktop.ViewModels.DisplayModeText.Summary(kept), StringComparison.Ordinal);
-        Assert.EndsWith(" couldn't be put back. The values from before modes are kept; try Off again. (disk full)", RHI.Desktop.ViewModels.DisplayModeText.Summary(kept), StringComparison.Ordinal);
-
-        UiLocalizationService.Apply("pt-BR");
-        Assert.StartsWith("Game: continua no modo TV: ", RHI.Desktop.ViewModels.DisplayModeText.Summary(kept), StringComparison.Ordinal);
-    }
-
     // ── m8: what was not there before modes goes again ───────────────────────
 
     [Fact]

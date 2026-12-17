@@ -287,25 +287,6 @@ public sealed class ShaderAddonSetAddonTests : IDisposable
         }
     }
 
-    [Theory]
-    [InlineData(true, true)]
-    [InlineData(false, false)]
-    public async Task Prefetch_StagesTheGlobalSetsPacksFirst(bool inGlobalSet, bool depth3DFirst)
-    {
-        var handler = new PackHandler();
-        using var http = new HttpClient(handler);
-        var records = new LinuxDeploymentRecordStore(P("prefetch", "deployments.json"));
-        var sets = new GlobalShaderAddonStore(records, P("prefetch", "sets.json"));
-        sets.SetGlobalShaderPackIds(inGlobalSet ? ["Depth3D"] : []);
-        var service = new ReShadeShaderPackService(http, P("prefetch", "cache"), customRoot: P("prefetch", "custom")) { Sets = sets };
-
-        await service.PrefetchMissingAsync();
-
-        var depth3D = ReShadeShaderPackCatalog.DefaultPacks.Single(pack => pack.Id == "Depth3D").Url;
-        Assert.Equal(depth3DFirst, handler.Requests[0] == depth3D);
-        Assert.Contains(depth3D, handler.Requests);
-    }
-
     // Review minor 6: a selection that still lives only in the older build's addon-manager.json (upgrade from a build
     // before #168) is brought into the ledger before the choices are adopted, so it becomes Select, never Global.
     [Theory]

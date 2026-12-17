@@ -35,20 +35,6 @@ public sealed partial class WaveTenIntegrationTests : IDisposable
         return (fx, fx.Vm.AllLibraryGames.Single(g => g.Name == "Foo Game"));
     }
 
-    // Every dropped archive goes to the archive offer — a Luma .zip too (it used to get the old Luma package prompt for
-    // the selected game); a single dropped add-on file keeps its own prompt.
-    [Theory]
-    [InlineData("Luma_Mod.zip", true)]
-    [InlineData("luma-foo.zip", true)]
-    [InlineData("renodx-foogame.zip", true)]
-    [InlineData("Foo Game HDR.7z", true)]
-    [InlineData("pack.rar", true)]
-    [InlineData("Luma-Foo.addon64", false)]
-    [InlineData("renodx-foogame.addon64", false)]
-    [InlineData("Game.exe", false)]
-    public void EveryDroppedArchive_GoesToTheArchiveOffer_ALumaZipIncluded(string fileName, bool archive)
-        => Assert.Equal(archive, DroppedRenoDxPresenter.OffersDroppedArchive(LinuxDroppedFileClassifier.Classify(Path.Combine(_root, fileName))));
-
     // The dropped Luma .zip through that offer: the Luma add-on inside is offered in the drop dialog for the game it
     // names, RHI's copy of the whole archive goes to the Luma package install, and the dropped file stays.
     [Fact]

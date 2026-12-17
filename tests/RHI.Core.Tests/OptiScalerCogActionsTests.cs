@@ -43,24 +43,6 @@ public sealed class OptiScalerCogActionsTests
         Assert.False(model.ShowUninstall); // RHI's OptiScaler is not installed
         Assert.False(model.AsiOn);
 
-        // Upstream's row: [version line] Check now, Update (only with an update), Install / Reinstall, Uninstall; Load as ASI
-        // right after the DLL name. Read from the ⚙'s layout (Views/Dialogs/OptiScalerSettingsDialogView.axaml).
-        var doc = System.Xml.Linq.XDocument.Load(Path.Combine(LocalizationKeyUsageTests.RepoRoot(), "src", "RHI.Desktop", "Views", "Dialogs", "OptiScalerSettingsDialogView.axaml"));
-        System.Xml.Linq.XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
-        var install = doc.Descendants().Single(e => (string?)e.Attribute(x + "Name") == "OptiScalerCogInstall");
-        var uninstall = doc.Descendants().Single(e => (string?)e.Attribute(x + "Name") == "OptiScalerCogUninstall");
-        var row = install.Parent!;
-        Assert.Same(row, uninstall.Parent);
-        var columns = row.Elements().Select(e => (e.Name.LocalName, (string?)e.Attribute("Content"), (string?)e.Attribute("Grid.Column"))).ToList();
-        Assert.Equal(("Button", "{l:T Osv.CheckNow}", "1"), columns[1]);
-        Assert.Equal(("Button", "{l:T Vm.Update}", "2"), columns[2]);
-        Assert.Equal(("Button", "{Binding InstallText}", "3"), columns[3]);
-        Assert.Equal(("Button", "{l:T Osv.Uninstall}", "4"), columns[4]);
-        Assert.Equal("{Binding !VersionLine.CanUpdate}", (string?)install.Attribute("IsVisible")); // Update does it then
-        Assert.Equal("{Binding ShowUninstall}", (string?)uninstall.Attribute("IsVisible"));
-        var rows = doc.Descendants().Where(e => e.Name.LocalName == "CogRow").Select(e => (string?)e.Attribute("Label")).ToList();
-        Assert.Equal("{l:T Osv.LoadAsAsi}", rows[rows.IndexOf("{l:T Names.DllNameLabel}") + 1]);
-
         // Install asks the host to close the ⚙, run the row's own install, then reopen.
         Func<Task>? step = null;
         model.CloseRunAndReopenRequested += requested => step = requested;

@@ -62,38 +62,6 @@ public sealed class Dlss5ToolMethodTests
     }
 
     [Fact]
-    public async Task Row_WithoutNativeDlss_SaysWhyItCannotGoThere()
-    {
-        using var fx = await ViewModelFixture.StartAsync([]);
-        var game = Game(fx.Root, "NoDlssGame", withDlss: false);
-
-        var row = MfgUpdateAllTests.Row(fx, game, ManagedComponentKind.Dlss5Tool);
-
-        Assert.Equal(ComponentAvailability.Available, row.Availability);
-        Assert.False(row.ActionAllowed);
-        Assert.Equal(Dlss5ToolDeploymentService.NeedsDlssMessage, row.Note);
-    }
-
-    [Fact]
-    public async Task Row_ADx11BridgeInstalledBeforeTheDlss5ToolMethods_SaysItNeedsDlss5Tool()
-    {
-        using var fx = await ViewModelFixture.StartAsync([]);
-        var game = Game(fx.Root, "BridgeGame");
-        game.GraphicsApi = GraphicsApi.DirectX11;
-        var bridge = Path.Combine(game.BinaryDirectory!, "dlss5-bridge.addon64");
-        File.WriteAllBytes(bridge, CacheForeignFileRejectionTests.Pe(0x8664, 4096, 6));
-        fx.Records.Upsert(new LinuxDeploymentRecord
-        {
-            GameKey = LinuxDeploymentRecordStore.GameKey(game), GameName = game.Name, Component = ManagedComponentKind.Dlss5Dx11Bridge,
-            BinaryDirectory = game.BinaryDirectory!, Version = "1.0", Files = [new LinuxDeployedFile { Path = bridge }]
-        });
-
-        var row = MfgUpdateAllTests.Row(fx, game, ManagedComponentKind.Dlss5Dx11Bridge);
-
-        Assert.Contains(LinuxManagedComponentService.BridgeWithoutToolNote, row.Note);
-    }
-
-    [Fact]
     public async Task FoveatedSwitch_NotInstalled_IsSavedForTheInstall_AndTheVersionStartsFromLatest()
     {
         using var fx = await ViewModelFixture.StartAsync([]);
@@ -196,22 +164,4 @@ public sealed class Dlss5ToolMethodTests
 /// <summary>w14/nr-2 (#317/#276): the DLSS5 Tool's controls sit with the other Neural Rendering versions (upstream's NR section).</summary>
 public sealed class Dlss5ToolLayoutTests
 {
-    [Fact]
-    public void MainWindow_PutsDlss5ToolVersionWithTheOtherNrVersions_AndTheFoveatedSwitchUnderThem()
-    {
-        var path = Path.Combine(LocalizationKeyUsageTests.RepoRoot(), "src", "RHI.Desktop", "Views", "MainWindow.axaml");
-        var named = System.Xml.Linq.XDocument.Load(path).Descendants()
-            .Where(e => e.Attributes().Any(a => a.Name.LocalName == "Name"))
-            .ToDictionary(e => (string)e.Attributes().First(a => a.Name.LocalName == "Name"));
-
-        var version = named["Dlss5ToolVersion"];
-        Assert.Equal("{Binding SelectedDlss5ToolVersion, Mode=TwoWay}", (string?)version.Attribute("SelectedItem"));
-        Assert.Equal("{Binding Dlss5ToolVersionOptions}", (string?)version.Attribute("ItemsSource"));
-        // Its label follows the switch ("DLSS5 Tool Version (Foveated)"), as upstream's.
-        Assert.Contains(version.Parent!.Elements(), e => (string?)e.Attribute("Text") == "{Binding Dlss5ToolVersionLabel}");
-        var wrap = version.Parent!.Parent!;
-        Assert.Contains(wrap.Elements(), e => e.Descendants().Any(d => (string?)d.Attribute("SelectedItem") == "{Binding SelectedGitcUpliftVersion, Mode=TwoWay}"));
-        Assert.Equal("{Binding Dlss5ToolFoveated, Mode=TwoWay}", (string?)named["Dlss5ToolFoveated"].Attribute("IsChecked"));
-        Assert.Equal("{Binding OpenFoveatedDlss5LinkCommand}", (string?)named["FoveatedDlss5Link"].Attribute("Command"));
-    }
 }

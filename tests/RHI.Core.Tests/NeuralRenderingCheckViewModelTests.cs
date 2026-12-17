@@ -191,21 +191,6 @@ public sealed class NeuralRenderingCheckViewModelTests : IDisposable
         Assert.True(dll.FaultsOnThisDriver);
     }
 
-    [Fact]
-    public async Task AHandPickedVersion_IsShown()
-    {
-        var bl3 = Borderlands(For50);
-        using var fx = await StartAsync([bl3.Game], Facts(RtxGeneration.Rtx40), seed: fx =>
-        {
-            var listed = Listed(fx, bl3.Game.Name);
-            NrGpuGames.SeedOwner(fx.Records, listed, ManagedComponentKind.Dlss5Feeder, bl3.Nr,
-                new Dictionary<string, string> { [NeuralRenderingDllSwap.MetaDllVersion] = For50 });
-            new RHI.Platform.Linux.Paths.NeuralAddonVersionPreferenceStore(Path.Combine(fx.ConfigDir, "prefs", "neural.json")).SetNeuralRenderingDllVersion(listed, For50);
-        });
-
-        Assert.Equal(For50, (await DiagnoseAsync(fx, bl3.Game)).Dll.PickedVersion);
-    }
-
     // ---- where the page shows (hide rule) ---------------------------------------------------------------------------------
 
     [Fact]
@@ -336,86 +321,6 @@ public sealed class NeuralRenderingCheckViewModelTests : IDisposable
 
     [Theory]
     [MemberData(nameof(Languages))]
-    public async Task ThePage_ShowsTheSectionsInOrder_WithWarningsAndFixHints(string language)
-    {
-        var (fx, bl3) = await PrototypeShapeAsync(language);
-        using var _ = fx;
-
-        var page = await OpenThroughPanelAsync(fx);
-
-        var pt = language == "pt-BR";
-        Assert.Equal(pt ? "Verificar Renderização Neural" : "Check Neural Rendering", page.WindowTitle);
-        Assert.Equal(pt ? "O que o RHI encontrou em Borderlands 3. Esta página só lê arquivos." : "What RHI found for Borderlands 3. This page only reads files.", page.Intro);
-        Assert.Equal(["gpu", "dll", "method", "anti-cheat", "logs"], page.Sections.Select(s => s.Id));
-        Assert.Equal(pt ? ["Placa de vídeo", "DLL do Neural Rendering", "Método recomendado", "Pastas de anti-cheat", "Erros nos logs"]
-                        : ["Graphics card", "Neural Rendering DLL", "Recommended method", "Anti-cheat folders", "Log findings"],
-            page.Sections.Select(s => s.Label));
-
-        var gpu = page.Sections[0].Lines;
-        Assert.Equal("NVIDIA GeForce RTX 4090", gpu[0].Text);
-        Assert.Equal(pt ? "Geração: RTX 40" : "Generation: RTX 40", gpu[1].Text);
-        Assert.Contains("615.78.08", gpu[0].Tip); // provenance only in the tooltip
-
-        var dll = page.Sections[1].Lines;
-        Assert.Equal(pt ? "310.8.3 (50xx): não é para esta placa" : "310.8.3 (50xx): not for this card", dll[0].Text);
-        Assert.True(dll[0].IsWarning);
-        Assert.Contains(bl3.Nr, dll[0].Tip);
-        Assert.Equal(pt ? "Colocada por DLSS5 Feeder" : "Put in by DLSS5 Feeder", dll[1].Text);
-        Assert.Contains(dll, line => line.Text == (pt ? "Feita para esta placa: 310.8.2 (20/30/40/50)" : "Made for this card: 310.8.2 (20/30/40/50)"));
-        Assert.Contains(dll, line => line.Text == (pt
-            ? "Como resolver: escolha 310.8.2 (20/30/40/50) na lista NR DLL em Versões NR, na seção Renderização Neural; a troca substitui só essa DLL."
-            : "Fix: choose 310.8.2 (20/30/40/50) in the NR DLL list under NR versions in the Neural Rendering section; it swaps only that DLL."));
-
-        var method = page.Sections[2].Lines;
-        Assert.Equal("GITC Uplift", method[0].Text); // #369 (upstream 2.9.6.4): GITC Uplift is the default for every game
-        Assert.Equal(pt ? "Em uso neste jogo: DLSS5 Feeder" : "In use in this game: DLSS5 Feeder", method[1].Text);
-
-        var antiCheat = page.Sections[3].Lines;
-        Assert.Equal(pt ? "Encontrado: EasyAntiCheat" : "Found: EasyAntiCheat", antiCheat[0].Text);
-        Assert.Equal(pt ? "Só informação: o RHI não altera nada neles." : "Information only: RHI changes nothing about them.", antiCheat[1].Text);
-        Assert.Contains(Path.Combine(bl3.Folder, "EasyAntiCheat"), antiCheat[0].Tip);
-
-        var logs = page.Sections[4].Lines;
-        Assert.Equal(pt ? "2 erros conhecidos" : "2 known errors", logs[0].Text);
-        Assert.Equal(pt ? "ReShade.log, linha 214: o compilador de shaders não conseguiu compilar os shaders"
-                        : "ReShade.log, line 214: the shader compiler could not build the shaders", logs[1].Text);
-        Assert.True(logs[1].IsWarning);
-        Assert.Contains("error E5017", logs[1].Tip);
-        // A Wine game with its own prefix: the D3DCompiler 47 line shows Winetricks (not Protontricks) — the hint names that one.
-        Assert.True(fx.Vm.ReShadeProfile.CanInstallD3DCompilerWithWinetricks);
-        Assert.False(fx.Vm.ReShadeProfile.CanInstallD3DCompilerWithProtontricks);
-        Assert.Equal(pt ? "Como resolver: na linha D3DCompiler 47 do ⚙ do ReShade › Configuração, use o botão do Winetricks. Procurar só escolhe a DLL da Microsoft para a próxima vez que o RHI configurar o ReShade ou o DLSS5 Feeder."
-                        : "Fix: on the D3DCompiler 47 line of the ReShade ⚙ › Setup, use the Winetricks button. Browse only chooses Microsoft's DLL for the next time RHI sets up ReShade or the DLSS5 Feeder.", logs[2].Text);
-        Assert.Equal(pt ? "dlss5-feed.log, linha 88: recurso não suportado (0xBAD00001)" : "dlss5-feed.log, line 88: feature not supported (0xBAD00001)", logs[3].Text);
-        Assert.StartsWith(pt ? "Como resolver: escolha 310.8.2" : "Fix: choose 310.8.2", logs[4].Text);
-        Assert.Equal(pt ? "Somente leitura: o RHI não alterou nenhum arquivo." : "Read only: RHI changed no files.", page.Footer);
-
-        // Read only: nothing on the page offers or words an install.
-        var texts = page.Sections.SelectMany(s => s.Lines.Select(l => l.Text).Append(s.Label)).Append(page.Intro).Append(page.Footer).Append(page.WindowTitle);
-        Assert.DoesNotContain(texts, text => text.Contains("install", StringComparison.OrdinalIgnoreCase) || text.Contains("instal", StringComparison.OrdinalIgnoreCase));
-    }
-
-    [Theory]
-    [MemberData(nameof(Languages))]
-    public async Task ACleanGame_SaysSo(string language)
-    {
-        var bl3 = Borderlands(ForAll);
-        using var fx = await StartAsync([bl3.Game], Facts(RtxGeneration.Rtx40), language);
-
-        var page = await OpenThroughMenuAsync(fx);
-
-        var pt = language == "pt-BR";
-        Assert.Equal(pt ? "310.8.2 (20/30/40/50): feita para esta placa" : "310.8.2 (20/30/40/50): made for this card", page.Sections[1].Lines[0].Text);
-        Assert.False(page.Sections[1].Lines[0].IsWarning);
-        Assert.Equal(pt ? "Não foi colocada pelo RHI (é do jogo ou foi adicionada à mão)" : "Not put in by RHI (the game's own, or added by hand)", page.Sections[1].Lines[1].Text);
-        Assert.Equal(pt ? "Nenhum configurado pelo RHI neste jogo" : "None set up by RHI in this game", page.Sections[2].Lines[1].Text);
-        Assert.Equal(pt ? "Nenhuma encontrada" : "None found", page.Sections[3].Lines[0].Text);
-        Assert.Equal(pt ? "Nenhum log encontrado" : "No logs found", Assert.Single(page.Sections[4].Lines).Text);
-        Assert.DoesNotContain(page.Sections.SelectMany(s => s.Lines), line => line.IsWarning);
-    }
-
-    [Theory]
-    [MemberData(nameof(Languages))]
     public async Task AnUnreadableOrSpecialLog_IsALine_NeverAnError(string language)
     {
         var bl3 = Borderlands(ForAll);
@@ -519,38 +424,6 @@ public sealed class NeuralRenderingCheckViewModelTests : IDisposable
         Assert.Equal(before, Snapshot(watched));
     }
 
-    // #248 review F1: NGX's NotImplemented answer to the feature-18 requirements query does not prove the neural pass cannot
-    // run (some drivers give it while the pass runs), so the row says only that the driver did not confirm support, and
-    // the page's DLSS5 Feeder recommendation above it stays without a line that contradicts it.
-    [Theory]
-    [MemberData(nameof(Languages))]
-    public async Task NotImplementedRow_SaysOnlyWhatTheLineProves_BesideTheFeederRecommendation(string language)
-    {
-        var bl3 = Borderlands(ForAll);
-        File.WriteAllText(Path.Combine(bl3.Bin, "dlss5-feed.log"),
-            "dlss5-feed 1.19.0 attached.\n[feed] NGX feature requirements: feature 18 (neural rendering, what nvngx_dlssnr.dll backs) -> the query itself failed 0xBAD00012 (NotImplemented)\n");
-        using var fx = await StartAsync([bl3.Game], Facts(RtxGeneration.Rtx40), language,
-            seed: fx => NrGpuGames.SeedOwner(fx.Records, Listed(fx, bl3.Game.Name), ManagedComponentKind.Dlss5Feeder, bl3.Nr, version: "0.13.1-beta.1"));
-
-        var page = await OpenThroughPanelAsync(fx);
-
-        var pt = language == "pt-BR";
-        var method = page.Diagnosis.Method.RecommendedName;
-        Assert.False(string.IsNullOrEmpty(method));
-        Assert.Equal(method, page.Sections[2].Lines[0].Text);
-        var logs = page.Sections[4].Lines.Select(line => line.Text).ToArray();
-        Assert.Equal(pt
-            ? ["1 erro conhecido",
-               "dlss5-feed.log, linha 2: o driver não confirmou o suporte ao Neural Rendering (0xBAD00012)",
-               "Como resolver: não há nada a mudar no RHI nem no jogo. Alguns drivers dão esta resposta mesmo quando a etapa neural roda: se a imagem não mostra nenhum efeito neural, este driver e o Proton (dxvk-nvapi) ainda não a rodam. O DLSS Super Resolution continua funcionando."]
-            : ["1 known error",
-               "dlss5-feed.log, line 2: the driver did not confirm Neural Rendering support (0xBAD00012)",
-               "Fix: there is nothing to change in RHI or in the game. Some drivers give this answer even though the neural pass runs: if the picture shows no neural effect, this driver and Proton (dxvk-nvapi) do not run it yet. DLSS Super Resolution still works."],
-            logs);
-        foreach (var claim in new[] { "cannot run", "not available", "do not offer", "não está disponível", "não roda", "não oferecem" })
-            Assert.DoesNotContain(logs, line => line.Contains(claim, StringComparison.OrdinalIgnoreCase));
-    }
-
     [Fact]
     public async Task OpeningThePage_WritesNothing_GameFolderPrefixOrRhiData()
     {
@@ -595,9 +468,6 @@ public sealed class NeuralRenderingCheckViewModelTests : IDisposable
 /// </summary>
 public sealed class FixHintControlTests
 {
-    // #331: the D3DCompiler 47 line moved with Game Overrides' ReShade card into the ReShade ⚙ › Setup (ReShadeSetupView).
-    private static readonly string MainWindow = string.Concat(new[] { "MainWindow.axaml", "ReShadeSetupView.axaml" }
-        .Select(file => File.ReadAllText(Path.Combine(LocalizationKeyUsageTests.RepoRoot(), "src", "RHI.Desktop", "Views", file))));
 
     private static NrCheckDiagnosis Diagnosis(ManagedComponentKind? owner, NrDllFit fit, NrCheckControls controls, params ManagedComponentKind[] inUse)
     {
@@ -616,50 +486,6 @@ public sealed class FixHintControlTests
                 foreach (var fit in new[] { NrDllFit.NotForThisCard, NrDllFit.ChangedOutsideRhi, NrDllFit.NoDll })
                     data.Add(hint, owner, fit);
         return data;
-    }
-
-    // #364: RTX Encore's row moved into Extras (Frame Gen for Any Game). A hint that has the user remove RTX Encore names
-    // that section's row, and one whose Remove is not offered says its row in Extras says why.
-    [Fact]
-    public void ARemoveHintForRtxEncore_NamesItsRowInExtras()
-    {
-        ManagedComponentKind[] removable = [ManagedComponentKind.RtxEncore, ManagedComponentKind.OptiScaler];
-        var withRow = Diagnosis(ManagedComponentKind.RtxEncore, NrDllFit.NotForThisCard, new NrCheckControls(false, false, [], true, true, removable));
-        var noRow = Diagnosis(ManagedComponentKind.RtxEncore, NrDllFit.NotForThisCard, new NrCheckControls(false, false, [], true, true, []));
-        var optiScaler = Diagnosis(ManagedComponentKind.OptiScaler, NrDllFit.NotForThisCard, new NrCheckControls(false, false, [], true, true, removable));
-
-        foreach (var hint in new[] { NrFixHint.NrDllForCard, NrFixHint.RemoveNrMethod })
-        {
-            Assert.Equal("extras-remove", NeuralRenderingCheckDialogViewModel.FixControl(hint, withRow));
-            Assert.EndsWith("on its row in Extras.", NeuralRenderingCheckDialogViewModel.FixText(hint, withRow), StringComparison.Ordinal);
-            Assert.Equal(NeuralRenderingCheckDialogViewModel.NoControl, NeuralRenderingCheckDialogViewModel.FixControl(hint, noRow));
-            Assert.Contains("its row in Extras says why", NeuralRenderingCheckDialogViewModel.FixText(hint, noRow), StringComparison.Ordinal);
-            Assert.Equal("component-remove", NeuralRenderingCheckDialogViewModel.FixControl(hint, optiScaler)); // OptiScaler stays in Components
-        }
-        foreach (var marker in NeuralRenderingCheckDialogViewModel.FixControls["extras-remove"]) Assert.Contains(marker, MainWindow);
-    }
-
-    [Theory]
-    [MemberData(nameof(Cases))]
-    public void EveryFixHint_NamesAControlThatExists_OrNone(NrFixHint hint, ManagedComponentKind? owner, NrDllFit fit)
-    {
-        ManagedComponentKind[] every = [ManagedComponentKind.ShortFuse, ManagedComponentKind.Dlss5Feeder, ManagedComponentKind.Dlss5Dx11Bridge,
-            ManagedComponentKind.OptiScaler, ManagedComponentKind.RtxEncore];
-        foreach (var line in new[] { false, true })
-            foreach (var list in new[] { false, true })
-                foreach (var held in new[] { false, true })
-                    foreach (var tricks in new[] { false, true })
-                        foreach (var rows in new ManagedComponentKind[]?[] { null, [], every })
-                    {
-                        ManagedComponentKind[] heldKinds = held && owner is { } o ? [o] : [];
-                        var diagnosis = Diagnosis(owner, fit, new NrCheckControls(line, list, heldKinds, tricks, !tricks, rows), ManagedComponentKind.Dlss5Dx11Bridge);
-
-                        var control = NeuralRenderingCheckDialogViewModel.FixControl(hint, diagnosis);
-
-                        Assert.True(NeuralRenderingCheckDialogViewModel.FixControls.TryGetValue(control, out var markers), $"{hint}/{owner}/{fit}: {control} is no known control");
-                        foreach (var marker in markers!) Assert.Contains(marker, MainWindow);
-                        Assert.False(string.IsNullOrWhiteSpace(NeuralRenderingCheckDialogViewModel.FixText(hint, diagnosis)));
-                    }
     }
 
     [Fact]

@@ -48,22 +48,6 @@ public sealed class LayoutsTests : IDisposable
         return (new GameLayoutPresenter(() => settings, Save), store, settings);
     }
 
-    // ---- #303 the layout switch ------------------------------------------------------------------------------------
-
-    [Fact]
-    public void Switch_OffersClassicPlusTabsSpotlight_InUpstreamsOrder_ClassicPlusByDefault_SpotlightAPlaceholder()
-    {
-        var (layout, _, _) = NewLayout();
-        Assert.Equal(["Classic+", "Tabs", "Spotlight"], layout.Choices.Select(c => c.Label));
-        Assert.Equal(MainLayout.Classic, layout.Layout);
-        Assert.True(layout.Choices[0].IsSelected);
-        var spotlight = layout.Choices[2];
-        Assert.False(spotlight.IsEnabled);
-        Assert.Equal("Spotlight comes in a later update of RHI Linux.", spotlight.Tip);
-        Assert.Contains("Classic+: Every section of the game page in one long page", layout.SwitchTip);
-        Assert.Contains("Tabs: An Overview, then one tab per section", layout.SwitchTip);
-    }
-
     [Fact]
     public void ChoosingTabs_ShowsAndSavesIt_SpotlightIsRefusedWhileAPlaceholder()
     {
@@ -102,20 +86,6 @@ public sealed class LayoutsTests : IDisposable
     public void MainLayout_IsNormalised(string? saved, string expected)
         => Assert.Equal(expected, new LinuxAppSettings { MainLayout = saved! }.Normalize().MainLayout);
 
-    // ---- #304 Tabs -------------------------------------------------------------------------------------------------
-
-    [Fact]
-    public void Tabs_FollowUpstreamsFixedOrder_AndNames()
-    {
-        var (layout, _, _) = NewLayout();
-        Assert.Equal(["Overview", "Extras", "DLSS / Streamline", "Driver Settings", "Neural Rendering", "Experimental", "Management"],
-            layout.Tabs.Select(t => t.Title));
-        Assert.Equal(GamePageSections.Overview, layout.SelectedTab);
-        UiLocalizationService.Apply("pt-BR");
-        Assert.Equal(["Visão geral", "Extras", "DLSS / Streamline", "Configurações do driver", "Renderização Neural", "Experimental", "Gerenciamento"],
-            layout.Tabs.Select(t => t.Title));
-    }
-
     [Fact]
     public void TheTabYouWereOn_IsRemembered()
     {
@@ -144,55 +114,6 @@ public sealed class LayoutsTests : IDisposable
     }
 
     [Fact]
-    public void ClassicPlus_ShowsEverySection_Tabs_OnlyTheTabsOwn()
-    {
-        var (layout, _, _) = NewLayout();
-        Assert.All(DetailSectionLayoutStore.DefaultSectionOrder, key => Assert.True(layout.IsSectionShown(key)));
-        Assert.True(layout.ShowsSectionHeaders);
-        Assert.False(layout.CogsOpenInline);
-
-        layout.SetLayout(MainLayout.Tabs);
-        Assert.Equal([GamePageSections.Components], DetailSectionLayoutStore.DefaultSectionOrder.Where(layout.IsSectionShown));
-        Assert.True(layout.ShowsOverview);
-        Assert.False(layout.ShowsSectionHeaders);
-        Assert.True(layout.CogsOpenInline);
-
-        layout.ShowSection(GamePageSections.Driver); // an At a glance tile
-        Assert.Equal(GamePageSections.Driver, layout.SelectedTab);
-        Assert.Equal([GamePageSections.Driver], DetailSectionLayoutStore.DefaultSectionOrder.Where(layout.IsSectionShown));
-        Assert.False(layout.ShowsOverview);
-    }
-
-    [Fact]
-    public void EveryTabAfterOverview_IsASection_AndHasAnAtAGlanceTile()
-    {
-        Assert.Equal(GamePageSections.TabOrder.Skip(1), GamePageSections.GlanceSections);
-        Assert.All(GamePageSections.GlanceSections, key => Assert.Contains(key, DetailSectionLayoutStore.DefaultSectionOrder));
-        Assert.Equal(DetailSectionLayoutStore.DefaultSectionOrder.OrderBy(k => k),
-            GamePageSections.TabOrder.SelectMany(GamePageSections.SectionsOnTab).OrderBy(k => k));
-    }
-
-    // ---- #303/#304 the sections and their order --------------------------------------------------------------------
-
-    [Fact]
-    public void Sections_AreUpstreamsSeven_InClassicPlusDefaultOrder()
-    {
-        // #331: no Game Overrides since upstream 2.9.6.3. #367: Experimental (upstream 2.9.6), just before Management.
-        Assert.Equal(["Components", "Neural Rendering", "DLSS / Streamline", "Driver Settings", "Experimental", "Management", "Extras"],
-            DetailSectionLayoutStore.DefaultSectionOrder.Select(GamePageSections.Title));
-    }
-
-    [Fact]
-    public void AnOrderNeverDragged_OpensInUpstreamsOrder()
-    {
-        var normalised = DetailSectionLayoutStore.Normalize(new DetailSectionLayoutSettings
-        {
-            SectionOrder = [.. DetailSectionLayoutStore.PreviousDefaultSectionOrder]
-        });
-        Assert.Equal(DetailSectionLayoutStore.DefaultSectionOrder, normalised.SectionOrder);
-    }
-
-    [Fact]
     public void ADraggedOrder_IsKept_TheReShadeProfileBecomesNeuralRendering_NewSectionsGoWhereUpstreamPutsThem()
     {
         var normalised = DetailSectionLayoutStore.Normalize(new DetailSectionLayoutSettings
@@ -204,40 +125,6 @@ public sealed class LayoutsTests : IDisposable
         Assert.Equal(["Extras", "NeuralRendering", "ManagedComponents", "DlssStreamline", "DriverSettings", "Experimental", "Management"],
             normalised.SectionOrder);
         Assert.Equal(["NeuralRendering"], normalised.CollapsedSections);
-    }
-
-    // ---- #303 the top bar -----------------------------------------------------------------------------------------
-
-    [Fact]
-    public void HelpMenu_HasUpstreamsEntries_InItsOrderAndGroups()
-    {
-        Assert.Equal(
-            ["Quick Start", "Guide", "Discord", "|", "RenoDX Wiki", "Luma Wiki", "RHI Linux GitHub", "RHI GitHub", "ReLimiter GitHub",
-             "|", "Patch notes", "Message of the day", "Update log", "About", "Donate"],
-            TopBarPresenter.HelpMenu.SelectMany(i => i.SeparatorBefore ? new[] { "|", i.Text } : [i.Text]));
-        Assert.Equal("https://github.com/clshortfuse/renodx/wiki/Mods", TopBarPresenter.HelpMenu.Single(i => i.Action == HelpAction.RenoDxWiki).Url);
-        Assert.All(TopBarPresenter.HelpMenu.Where(i => i.Url is not null), i => Assert.StartsWith("https://", i.Url));
-    }
-
-    [Theory]
-    [InlineData(0, "just now")]
-    [InlineData(18, "18m ago")]
-    [InlineData(125, "2h 5m ago")]
-    [InlineData(60 * 24 * 3 + 7, "3d ago")]
-    public void Checked_SaysHowLongAgo_AsUpstream(int minutes, string expected)
-        => Assert.Equal(expected, TopBarPresenter.Ago(TimeSpan.FromMinutes(minutes)));
-
-    [Fact]
-    public void Checked_IsEmptyBeforeTheFirstCheck_ThenFollowsTheClock()
-    {
-        DateTimeOffset now = new(2026, 11, 16, 12, 0, 0, TimeSpan.Zero);
-        DateTimeOffset? last = null;
-        var bar = new TopBarPresenter(() => now, () => last, () => []);
-        Assert.Equal("", bar.CheckedText);
-        last = now.AddMinutes(-18);
-        Assert.Equal("Checked 18m ago", bar.CheckedText);
-        UiLocalizationService.Apply("pt-BR");
-        Assert.Equal("há 18min verificado", bar.CheckedText); // #328 review P1: upstream's pt-BR
     }
 
     [Fact]
@@ -282,19 +169,6 @@ public sealed class LayoutsTests : IDisposable
         bar.UpdateAllRan();
         Assert.Equal(0, bar.UpdateCount);
         Assert.False(bar.HasUpdateCount);
-    }
-
-    // ---- #306 sizes -------------------------------------------------------------------------------------------------
-
-    [Fact]
-    public void Sizes_Are50To200_In5PercentSteps()
-    {
-        Assert.Equal(31, InterfaceSize.Options.Count);
-        Assert.Equal(50, InterfaceSize.Options[0]);
-        Assert.Equal(200, InterfaceSize.Options[^1]);
-        Assert.All(InterfaceSize.Options.Zip(InterfaceSize.Options.Skip(1)), p => Assert.Equal(5, p.Second - p.First));
-        Assert.Equal("100% (normal)", InterfaceSize.Label(100));
-        Assert.Equal("85%", InterfaceSize.Label(85));
     }
 
     [Theory]
@@ -363,33 +237,6 @@ public sealed class LayoutsTests : IDisposable
     }
 
     [Fact]
-    public async Task GameListSwitch_LightsTheMainFilter_NoneForACollectionOrAFilterBehindFilters()
-    {
-        using var fx = await ViewModelFixture.StartAsync([Game(_root, "Switch Game")]);
-        Assert.Equal(["All", "Installed", "Favourites", "Hidden"], MainWindowViewModel.LibraryMainFilters.Select(f => UiLocalizationService.Text(f.LabelKey)));
-        Assert.Equal(0, fx.Vm.LibraryMainFilterIndex);
-        Assert.Equal("Filters", fx.Vm.LibraryFiltersText);
-
-        fx.Vm.ChooseLibraryMainFilter(2);
-        Assert.Equal("Favourites", fx.Vm.LibraryFilterMode);
-        Assert.Equal(2, fx.Vm.LibraryMainFilterIndex);
-
-        fx.Vm.SetLibraryFilterCommand.Execute("Unreal");
-        Assert.Equal(-1, fx.Vm.LibraryMainFilterIndex);
-        Assert.True(fx.Vm.LibraryFilterIsUnreal);
-        Assert.Equal("Filters (1)", fx.Vm.LibraryFiltersText);
-        Assert.Equal("Filters (1 on): engine and mod filters, and your saved searches", fx.Vm.LibraryFiltersTip);
-
-        fx.Vm.ChooseLibraryMainFilter(0);
-        Assert.Equal("Filters", fx.Vm.LibraryFiltersText);
-        Assert.False(fx.Vm.LibraryFilterIsUnreal);
-
-        Assert.True(fx.Vm.Collections.Create("Racing", fx.Vm.SelectedGame).Done);
-        fx.Vm.Collections.ToggleCommand.Execute("Racing");
-        Assert.Equal(-1, fx.Vm.LibraryMainFilterIndex);
-    }
-
-    [Fact]
     public async Task Management_ResetInstallFolder_OnlyForADetectedGameWithAChangedFolder_RemoveFromRhiForEveryGame()
     {
         using var fx = await ViewModelFixture.StartAsync([Game(_root, "Detected Game"), Game(_root, "Hand Added", manual: true)]);
@@ -409,27 +256,6 @@ public sealed class LayoutsTests : IDisposable
         Assert.Equal("You added this game yourself, so there's no detected folder to go back to. Use Change.", fx.Vm.ResetInstallFolderTip);
         Assert.True(fx.Vm.CanRemoveFromRhiAny);
         Assert.Equal("Remove this game you added yourself", fx.Vm.RemoveFromRhiDesc);
-    }
-
-    [Fact]
-    public void Management_ClassicPlusRow_AndTabsTiles_FollowUpstreamsOrderAndColours()
-    {
-        // Upstream 2.9.6.10 DetailPanelBuilder.Overrides.Dxvk.cs: the Classic+ row (Remove from RHI, Copy Report), then the Tabs
-        // tiles (Copy Report, Remove from RHI). #331: the install folder and Reset Overrides are in the game's ⚙.
-        Assert.Equal(["ManagementRemove", "ManagementCopyReport"], ManagementActions.Order(tiles: false));
-        Assert.Equal(["ManagementCopyReport", "ManagementRemove"], ManagementActions.Order(tiles: true));
-        Assert.True(ManagementActions.IsDanger(ManagementActions.Remove, tiles: true));
-        Assert.False(ManagementActions.IsDanger(ManagementActions.CopyReport, tiles: false));
-
-        // The window rearranges the same buttons both ways.
-        var panel = new Avalonia.Controls.StackPanel();
-        foreach (var name in ManagementActions.Order(tiles: false)) panel.Children.Add(new Avalonia.Controls.Button { Name = name });
-        MainWindow.ArrangeManagement(panel, tiles: true);
-        Assert.Equal(ManagementActions.Order(tiles: true), panel.Children.Select(c => c.Name));
-        Assert.Equal(["ManagementRemove"], panel.Children.Where(c => c.Classes.Contains("remove")).Select(c => c.Name));
-        MainWindow.ArrangeManagement(panel, tiles: false);
-        Assert.Equal(ManagementActions.Order(tiles: false), panel.Children.Select(c => c.Name));
-        Assert.Equal(["ManagementRemove"], panel.Children.Where(c => c.Classes.Contains("remove")).Select(c => c.Name));
     }
 
     [Fact]
@@ -507,157 +333,5 @@ public sealed class LayoutsTests : IDisposable
         Assert.EndsWith("The change only lasts until RHI is closed.)", line);
         var saved = new LinuxGameLibraryStore(Path.Combine(fx.DataDir, "game-library.json")).Load();
         Assert.Equal(LinuxHdrModes.NativeWayland, saved.HdrProfiles[LinuxGameLibraryStore.GameKey(game)].Mode); // nothing reached the file
-    }
-
-    // ---- the window ------------------------------------------------------------------------------------------------
-
-    private static XDocument MainWindowXaml()
-        => XDocument.Load(Path.Combine(LocalizationKeyUsageTests.RepoRoot(), "src", "RHI.Desktop", "Views", "MainWindow.axaml"));
-
-    private static string? Name(XElement e) => e.Attributes().FirstOrDefault(a => a.Name.LocalName == "Name")?.Value;
-
-    [Fact]
-    public void TopBar_HasUpstreamsItems_InItsOrder_AndTheOldToolbarButtonsAreGone()
-    {
-        var row = MainWindowXaml().Descendants().Single(e => Name(e) == "ToolbarRow");
-        Assert.Equal(
-            ["LibraryToggleButton", "TopBarBrand", "NavAvailableMods", "NavShadersAddons", "TopBarCheckedText", "TopBarRefresh", "TopBarUpdateAll",
-             "LayoutSwitch", "TopBarHelp", "ToolbarOverflowButton", "TopBarSettings"],
-            row.Elements().Select(Name));
-        var xaml = MainWindowXaml().ToString();
-        foreach (var gone in new[] { "Ui.BatchDlss", "ViewToggleText", "Links_Click", "Ui.QuickStart}", "Ui.Motd}", "Ui.Donate}" })
-            Assert.DoesNotContain(gone, xaml);
-    }
-
-    [Fact]
-    public void EverySection_HasItsContainerBodyAndToggle_AndManagementHasUpstreamsActionsInOrder()
-    {
-        var named = MainWindowXaml().Descendants().Where(e => Name(e) is not null).ToDictionary(e => Name(e)!);
-        foreach (var key in DetailSectionLayoutStore.DefaultSectionOrder)
-        {
-            Assert.Equal(key, (string?)named[key + "Section"].Attribute("Tag"));
-            Assert.True(named.ContainsKey(key + "SectionBody"), key);
-            Assert.True(named.ContainsKey(key + "SectionToggle"), key);
-        }
-        Assert.Equal(["ManagementRemove", "ManagementCopyReport"], named["ManagementActions"].Elements().Select(Name)); // #331
-        // Remove from RHI left the Game settings ⚙ (Management holds it, as upstream); Block Steam updates stays there.
-        Assert.DoesNotContain("RemoveFromRhi", File.ReadAllText(Path.Combine(LocalizationKeyUsageTests.RepoRoot(), "src", "RHI.Desktop", "Views", "GameSettingsView.cs")));
-    }
-
-    [Theory]
-    [InlineData("en-US", "Game list options")]
-    [InlineData("pt-BR", "Opções da lista de jogos")]
-    public void HeaderNexusLink_AndTheStripsGear_SayWhatUpstreamSays(string language, string stripGear)
-    {
-        Assert.Equal("Nexus Mods", UiLocalizationService.TextFor(language, "Tabs.NexusLink"));
-        Assert.Equal(stripGear, UiLocalizationService.TextFor(language, "Spot.ShelfOptionsTip"));
-    }
-
-    [Theory]
-    [InlineData(260)]
-    [InlineData(650)]
-    [InlineData(1100)]
-    public void AComponentCard_PutsItsButtonsOnALineOfTheirOwn_AtAnyWidth(double width)
-    {
-        // Upstream 2.9.4 OverviewCard: name and status, the description, then the buttons as a row of their own.
-        var row = new ResponsiveRow { ColumnSpacing = 12, LineSpacing = 8, HeadColumns = 2, SkipEmptyColumns = "3" };
-        Avalonia.Controls.Border Cell(int column, double w, double h = 20)
-        {
-            var cell = new Avalonia.Controls.Border { Width = w, Height = h };
-            if (column == 2) cell = new Avalonia.Controls.Border { MinWidth = w, Height = h };
-            Avalonia.Controls.Grid.SetColumn(cell, column);
-            row.Children.Add(cell);
-            return cell;
-        }
-        Cell(0, 90);
-        Cell(1, 70);
-        var description = Cell(2, 60, 18); // a short description
-        var gear = Cell(4, 32, 32);
-        var install = Cell(5, 80, 32);
-        var info = Cell(6, 32, 32);
-        MainWindow.ShapeComponentRow(row, cards: true);
-        row.Measure(new Avalonia.Size(width, double.PositiveInfinity));
-        row.Arrange(new Avalonia.Rect(0, 0, width, row.DesiredSize.Height));
-
-        Assert.True(gear.Bounds.Y >= description.Bounds.Bottom, $"{width}: the buttons share the description's line");
-        Assert.Equal(0, gear.Bounds.X);
-        Assert.Equal(gear.Bounds.Y, install.Bounds.Y);
-        Assert.Equal(gear.Bounds.Y, info.Bounds.Y);
-
-        MainWindow.ShapeComponentRow(row, cards: false); // Classic+'s row keeps one line where it fits
-        row.Measure(new Avalonia.Size(1100, double.PositiveInfinity));
-        row.Arrange(new Avalonia.Rect(0, 0, 1100, row.DesiredSize.Height));
-        Assert.False(row.IsWrapped);
-    }
-
-    [Fact]
-    public void TabsOverview_HeadsTheComponentCards_LikeTheGlanceTiles()
-    {
-        // Upstream 2.9.4 DetailLayoutHost.Overview: "Components" over the cards, "At a glance" over the tiles.
-        var named = MainWindowXaml().Descendants().Where(e => Name(e) is not null).ToDictionary(e => Name(e)!);
-        var heading = named["OverviewComponentsHeading"];
-        Assert.Contains(heading, named["ManagedComponentsSection"].Descendants());
-        Assert.Equal("{DynamicResource Sec.Components}", (string?)heading.Attribute("Text"));
-        Assert.Equal("glanceHeading", (string?)heading.Attribute("Classes"));
-    }
-
-    [Fact]
-    public void TabsHeader_HasUpstreamsTwoColumns_LaunchOnTopOfTheRightOne()
-    {
-        // Upstream 2.9.4 DetailLayoutHost.Header: the name, tags, path and links on the left; Launch, then HDR, resolution and
-        // display modes on the right.
-        var named = MainWindowXaml().Descendants().Where(e => Name(e) is not null).ToDictionary(e => Name(e)!);
-        Assert.Equal(["TabsHeaderLeft", "TabsHeaderRight"], named["TabsHeaderColumns"].Elements().Select(Name));
-        foreach (var left in new[] { "TabsTitle", "TabsTags", "TabsLinks", "TabsFavourite", "TabsGameSettings" })
-            Assert.Contains(named[left], named["TabsHeaderLeft"].Descendants());
-        var right = named["TabsHeaderRight"].Elements().ToList();
-        Assert.Equal("TabsLaunchSplit", Name(right[0]));
-        Assert.Contains(named["TabsHdrMode"], right[1].Descendants());
-        Assert.Equal("TabsResolution", Name(right[2]));
-        Assert.Equal("TabsDisplayModes", Name(right[3]));
-    }
-
-    [Fact]
-    public void TabsHeaderColumns_PutTheRightColumnUnderTheLeft_WhenTheLeftWouldGetTooNarrow()
-    {
-        Assert.False(HeaderColumnsPanel.Stacks(available: 1000, leftMinWidth: 340, rightWidth: 300, spacing: 20));
-        Assert.True(HeaderColumnsPanel.Stacks(available: 640, leftMinWidth: 340, rightWidth: 300, spacing: 20));
-        Assert.False(HeaderColumnsPanel.Stacks(double.PositiveInfinity, 340, 300, 20));
-
-        var left = new Avalonia.Controls.Border { Height = 120 };
-        var right = new Avalonia.Controls.Border { Width = 300, Height = 90, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top };
-        var panel = new HeaderColumnsPanel { Spacing = 20, LeftMinWidth = 340, Children = { left, right } };
-        void Lay(double width)
-        {
-            panel.Measure(new Avalonia.Size(width, double.PositiveInfinity));
-            panel.Arrange(new Avalonia.Rect(0, 0, width, panel.DesiredSize.Height));
-        }
-        Lay(1000);
-        Assert.False(panel.IsStacked);
-        Assert.Equal(new Avalonia.Rect(0, 0, 680, 120), left.Bounds);
-        Assert.Equal(new Avalonia.Rect(700, 0, 300, 90), right.Bounds); // beside it, at its own width
-        Lay(600);
-        Assert.True(panel.IsStacked);
-        Assert.Equal(new Avalonia.Rect(0, 0, 600, 120), left.Bounds);
-        Assert.Equal(140, right.Bounds.Y); // under the left column
-        Assert.Equal(230, panel.DesiredSize.Height);
-    }
-
-    [Fact]
-    public void TheDisplayModeSwitch_SitsBesideHdrAndResolution_InClassicPlusAndTabs()
-    {
-        // Upstream 2.9.3/2.9.4: the display mode buttons sit beside the HDR and resolution buttons in every layout (#311).
-        var named = MainWindowXaml().Descendants().Where(e => Name(e) is not null).ToDictionary(e => Name(e)!);
-        // #331: with Game Overrides gone, Classic+'s sit in the row under its header, as the Tabs header's do beside Launch.
-        var classic = named["DisplayModeSwitch"];
-        Assert.Contains(classic, named["ClassicLaunchRow"].Descendants());
-        Assert.Contains(named["ClassicResolution"], named["ClassicLaunchRow"].Descendants());
-        Assert.Contains(named["ClassicHdrMode"], named["ClassicLaunchRow"].Descendants());
-        var tabs = named["TabsDisplayModeSwitch"];
-        Assert.Contains(tabs, named["TabsHeader"].Descendants());
-        var row = named["TabsResolution"].Parent!;
-        Assert.Contains(tabs, row.Descendants());
-        Assert.Contains(named["TabsHdrMode"], row.Descendants());
-        Assert.Equal(["DisplayModeSwitch", "TabsDisplayModeSwitch"], MainWindow.SwitchHosts);
     }
 }

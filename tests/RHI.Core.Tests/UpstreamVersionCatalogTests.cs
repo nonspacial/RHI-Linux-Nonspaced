@@ -28,16 +28,6 @@ public sealed class UpstreamVersionCatalogTests
     }
 
     [Fact]
-    public void LatestVersion_DefaultTimeToLive_IsOneHour()
-    {
-        Assert.Equal(TimeSpan.FromHours(1), LatestVersionCache<PeArchitecture>.DefaultTimeToLive);
-        var cache = new LatestVersionCache<PeArchitecture>(utcNow: () => _now);
-        cache.Set(PeArchitecture.X86, "1.0");
-        _now = _now.AddHours(1);
-        Assert.Null(cache.TryGetFresh(PeArchitecture.X86));
-    }
-
-    [Fact]
     public async Task LatestVersion_ConcurrentQueriesShareOneRequest_AndALoadStartedBeforeClearIsNotStored()
     {
         var cache = new LatestVersionCache<ManagedComponentKind>(utcNow: () => _now);

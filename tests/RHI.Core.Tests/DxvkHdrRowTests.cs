@@ -72,7 +72,6 @@ public sealed class DxvkHdrRowTests
     [InlineData("dx11")]
     [InlineData("native")]
     [InlineData("xbox")]
-    [InlineData("dx8")]
     public async Task WhereItCannotApply_ThereIsNoRow(string kind)
     {
         using var fx = await ViewModelFixture.StartAsync([]);
@@ -136,25 +135,6 @@ public sealed class DxvkHdrRowTests
         Assert.False(new ComponentRowViewModel(row, null!).HasDxvkHdrSettings);
     }
 
-    // Review nit 8: the note reads the view model's in-memory library (what its HDR controls and the ⚙ dialog read),
-    // never a fresh read of the library file: a change kept in memory shows; one only on disk does not.
-    [Fact]
-    public async Task HdrLaunchOff_TheRowSaysSoAndNamesTheControl_OnTurnsTheLineOff()
-    {
-        using var fx = await ViewModelFixture.StartAsync([]);
-        var game = Game(fx, "Hdr");
-        var key = RHI.Platform.Linux.Settings.LinuxGameLibraryStore.GameKey(game);
-        Assert.EndsWith(DxvkHdrDeploymentService.HdrLaunchOffNote, Row(Decorated(fx, game))!.Note, StringComparison.Ordinal);
-
-        var onDisk = fx.Library.Load();
-        onDisk.HdrProfiles[key] = new LinuxHdrGameProfile { Mode = LinuxHdrModes.NativeWayland };
-        fx.Library.Save(onDisk);
-        Assert.EndsWith(DxvkHdrDeploymentService.HdrLaunchOffNote, Row(Decorated(fx, game))!.Note, StringComparison.Ordinal);
-
-        ((IPanelHost)fx.Vm).LibraryState.HdrProfiles[key] = new LinuxHdrGameProfile { Mode = LinuxHdrModes.NativeWayland };
-        Assert.DoesNotContain(DxvkHdrDeploymentService.HdrLaunchOffNote, Row(Decorated(fx, game))!.Note, StringComparison.Ordinal);
-    }
-
     // Coordinator decision 9: a launch command that turns on Proton's WineD3D (Wine's own DirectX 9, which beats the
     // per-exe override) gets a plain note on the row, installed or not; off values and other variables do not.
     [Theory]
@@ -187,29 +167,6 @@ public sealed class DxvkHdrRowTests
             Assert.StartsWith(DxvkHdrDeploymentService.RowNote, note, StringComparison.Ordinal);
             Assert.Equal(noted, note.Contains(DxvkHdrDeploymentService.WineD3dNote, StringComparison.Ordinal));
         }
-    }
-
-    [Fact]
-    public async Task WithADllReShade_TheRowAndTheConfirmationSayReShadeMovesToItsVulkanLayer()
-    {
-        using var fx = await ViewModelFixture.StartAsync([]);
-        var game = Game(fx, "WithReShade");
-        fx.Records.Upsert(new LinuxDeploymentRecord
-        {
-            GameKey = LinuxDeploymentRecordStore.GameKey(game), GameName = game.Name, Component = ManagedComponentKind.ReShade,
-            BinaryDirectory = game.BinaryDirectory!, Files = [new LinuxDeployedFile { Path = Path.Combine(game.BinaryDirectory!, "d3d9.dll"), Sha256 = "00" }]
-        });
-        (string Title, string Body, string Accept)? asked = null;
-        fx.Vm.ConfirmAsync = (title, body, accept) => { asked = (title, body, accept); return Task.FromResult(false); };
-
-        var note = Row(Decorated(fx, game))!.Note!;
-        var accepted = await fx.Vm.DxvkHdr.ConfirmInstallAsync(game);
-
-        Assert.Contains(DxvkHdrDeploymentService.RowReShadeNote, note, StringComparison.Ordinal);
-        Assert.False(accepted);
-        Assert.Equal(UiLocalizationService.Format("Dxvk.ConfirmTitle", "WithReShade"), asked!.Value.Title);
-        Assert.Equal(UiLocalizationService.Text("Dxvk.ConfirmBody") + "\n\n" + UiLocalizationService.Text("Dxvk.ConfirmReShade"), asked.Value.Body);
-        Assert.StartsWith(UiLocalizationService.Format("Vm.InstallationCancelled", "DX9 HDR"), fx.Vm.StatusText, StringComparison.Ordinal);
     }
 
     // The component row's Install goes through the confirmation first (w7/dxvk-hdr hook in ManageComponentAsync):
@@ -321,32 +278,5 @@ public sealed class DxvkHdrRowTests
         {
             try { Directory.Delete(root, recursive: true); } catch (IOException) { }
         }
-    }
-
-    [Fact]
-    public async Task WithoutReShade_TheConfirmationDoesNotMentionIt()
-    {
-        using var fx = await ViewModelFixture.StartAsync([]);
-        var game = Game(fx, "NoReShade");
-        string? body = null;
-        fx.Vm.ConfirmAsync = (_, text, _) => { body = text; return Task.FromResult(true); };
-
-        Assert.True(await fx.Vm.DxvkHdr.ConfirmInstallAsync(game));
-        Assert.Equal(UiLocalizationService.Text("Dxvk.ConfirmBody"), body);
-    }
-
-    [Fact]
-    public void PresetLabels_ArePlain_InBothLanguages()
-    {
-        try
-        {
-            foreach (var language in new[] { "en-US", "pt-BR" })
-            {
-                UiLocalizationService.Apply(language);
-                Assert.Equal(6, OptionLists.DxvkHdrPreset.Items.Count);
-                Assert.All(OptionLists.DxvkHdrPreset.Items, label => Assert.DoesNotMatch("(?i)scrgb|rgba|sfloat|unorm|hdr10", label));
-            }
-        }
-        finally { UiLocalizationService.Apply("en-US"); }
     }
 }

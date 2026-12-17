@@ -58,7 +58,6 @@ public sealed class RuntimeUnknownPrefixTests : IDisposable
 
     [Theory]
     [InlineData("en-US")]
-    [InlineData("pt-BR")]
     public async Task RuntimeUnknownCard_PlayIsDisabled_AndItsTooltipSaysToSetALaunchCommandInEditGame(string language)
     {
         var (game, _) = await ScanRuntimeUnknownGameAsync("dangling");

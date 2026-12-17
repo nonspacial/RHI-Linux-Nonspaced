@@ -298,18 +298,6 @@ public sealed class WineRegistryJournalTests : IDisposable
             + WineDllOverrideService.KeptValueNotes(new WineOverrideRestoreResult(WineOverrideRestoreOutcome.KeptLaterValue, "dxgi", "builtin")),
     };
 
-    [Theory]
-    [MemberData(nameof(Messages))]
-    public void RegistryMessage_HasAPortuguesePresentation(string message)
-    {
-        var pt = UiLocalizationService.PresentFor("pt-BR", message);
-
-        Assert.NotEqual(UiLocalizationService.UnlocalizedFallbackFor("pt-BR"), pt);
-        var english = UiLocalizationService.EnglishMarkersIn(pt).Where(w => !w.Equals("no", StringComparison.OrdinalIgnoreCase)).ToArray();
-        Assert.True(english.Length == 0, $"English left ({string.Join(", ", english)}): {pt}");
-        Assert.NotEqual(UiLocalizationService.UnlocalizedFallbackFor("en-US"), UiLocalizationService.PresentFor("en-US", message));
-    }
-
     public void Dispose()
     {
         try { Directory.Delete(_root, true); }

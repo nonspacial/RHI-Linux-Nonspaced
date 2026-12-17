@@ -78,16 +78,4 @@ public sealed class BackgroundUpdateLoopTests
 
         Assert.Equal((1, 0), (passes, failures));
     }
-
-    [Fact]
-    public void FailedStatus_NamesTheErrorAndTheRetry_InTheUiLanguage()
-    {
-        UiLocalizationService.Apply("pt-BR");
-        try
-        {
-            var text = BackgroundUpdateLoop.FailedStatus(new IOException("E/S negada"), TimeSpan.FromMinutes(30));
-            Assert.Equal("A atualização automática falhou: E/S negada. Nova tentativa em 30 min.", text);
-        }
-        finally { UiLocalizationService.Apply("en-US"); }
-    }
 }

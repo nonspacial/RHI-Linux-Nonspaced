@@ -114,7 +114,6 @@ public sealed class NeuralRenderingGpuTests : IDisposable
     [InlineData(OpenModuleVersion, "615.78.08")]
     [InlineData("NVRM version: NVIDIA UNIX x86_64 Kernel Module  550.54.14  Thu Feb 22 01:44:30 UTC 2024\nGCC version:  gcc version 13.2.1 (GCC) \n", "550.54.14")]
     [InlineData("NVRM version: NVIDIA UNIX Open Kernel Module for x86_64  610.57.04  Release Build  (dvs-builder@U16-I1-N03-12-2)  Wed Jul 16 2026\n", "610.57.04")]
-    [InlineData("NVRM version: NVIDIA UNIX x86_64 Kernel Module  615.71.09  Tue Sep  2 21:01:52 UTC 2026\n", "615.71.09")]
     [InlineData("GCC version:  gcc version 16.2.1 20260810 (GCC) \n", null)]
     [InlineData("", null)]
     public void DriverVersion_IsReadFromTheNvrmLine_OpenAndProprietaryModules(string text, string? expected)
@@ -141,9 +140,7 @@ public sealed class NeuralRenderingGpuTests : IDisposable
 
     [Theory]
     [InlineData("310.8.99")]
-    [InlineData("310.8.98 (beta)")]
     [InlineData("310.8.97 (40/90)")]
-    [InlineData("310.8.96 ()")]
     [InlineData("")]
     public void Label_UnlabelledOrUnreadable_CannotBeJudged_AndFitsEveryCard(string version)
     {

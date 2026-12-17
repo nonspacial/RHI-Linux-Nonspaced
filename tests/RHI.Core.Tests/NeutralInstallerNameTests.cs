@@ -13,7 +13,7 @@ public sealed class NeutralInstallerNameTests
     [Fact]
     public void SourcesAndTests_NameTheInstallerApp_OnlyInItsOneConstant()
     {
-        var root = LocalizationKeyUsageTests.RepoRoot();
+        var root = RepoFiles.Root;
         var name = new Regex(Regex.Escape(XboxInstallerApp.ProductTag), RegexOptions.IgnoreCase);
         var hits = new[] { "src", "tests" }
             .SelectMany(dir => Directory.EnumerateFiles(Path.Combine(root, dir), "*", SearchOption.AllDirectories))

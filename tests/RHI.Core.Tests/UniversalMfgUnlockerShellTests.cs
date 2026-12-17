@@ -76,27 +76,6 @@ public sealed class UniversalMfgUnlockerShellTests : IDisposable
         Assert.True(await fx.Vm.InstallNotices.ConfirmBeforeInstallAsync(plugin, ManagedComponentKind.Rtx40MfgStandalone, "Universal MFG Unlocker"));
     }
 
-    [Fact]
-    public void Settings_ShowXeMfg_PluginAndDxgiSections()
-    {
-        var proxy = ProxyComponentDialogViewModel.UniversalMfgLines(new UniversalMfgStatus(false, false, true, "version.dll"), installed: true);
-        Assert.Equal(
-            [ComponentDialogLine.Heading(T("Ui.UmfgXessHeading")), ComponentDialogLine.Plain(T("Ui.UmfgXessStandalone")),
-             ComponentDialogLine.Warning(T("Ui.UmfgXessMissing")), ComponentDialogLine.Warning(T("Ui.UmfgReShadeDxgi"))],
-            proxy);
-
-        var installed = ProxyComponentDialogViewModel.UniversalMfgLines(new UniversalMfgStatus(false, true, false, "version.dll"), installed: true);
-        Assert.Contains(ComponentDialogLine.Plain(T("Ui.UmfgXessInstalled")), installed);
-
-        var plugin = ProxyComponentDialogViewModel.UniversalMfgLines(new UniversalMfgStatus(true, null, false, Rtx40MfgStandaloneDeploymentService.PluginRelativePath), installed: true);
-        Assert.Equal(
-            [ComponentDialogLine.Heading(T("Ui.UmfgPluginHeading")), ComponentDialogLine.Plain(T("Ui.UmfgPluginText")), ComponentDialogLine.Plain(T("Ui.UmfgPluginNote")),
-             ComponentDialogLine.Heading(T("Ui.UmfgXessHeading")), ComponentDialogLine.Plain(T("Ui.UmfgXessPlugin"))],
-            plugin);
-        Assert.Equal(T("Ui.UmfgPluginBeforeInstall"),
-            ProxyComponentDialogViewModel.UniversalMfgLines(new UniversalMfgStatus(true, null, false, null), installed: false)[1].Text);
-    }
-
     // Removing RHI's OptiScaler first moves a plugin install back beside the game (upstream BeforeOptiScalerFolderRemovedHook).
     [Fact]
     public async Task RemovingOptiScaler_MovesThePluginBack()
@@ -123,6 +102,4 @@ public sealed class UniversalMfgUnlockerShellTests : IDisposable
         var record = fx.Records.Find(game, ManagedComponentKind.Rtx40MfgStandalone)!;
         Assert.Equal("winmm.dll", record.Metadata["UniversalMFG.ProxyName"]);
     }
-
-    private static string T(string key) => UiLocalizationService.Text(key);
 }

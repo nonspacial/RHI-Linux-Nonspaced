@@ -48,7 +48,7 @@ public sealed class PackagingScriptTests
     {
         var root = Path.Combine(Path.GetTempPath(), "rhi-build-packages-" + Guid.NewGuid().ToString("N"));
         var packaging = Directory.CreateDirectory(Path.Combine(root, "packaging")).FullName;
-        File.Copy(Path.Combine(LocalizationKeyUsageTests.RepoRoot(), "packaging", "build-packages.sh"),
+        File.Copy(Path.Combine(RepoFiles.Root, "packaging", "build-packages.sh"),
             Path.Combine(packaging, "build-packages.sh"));
         File.WriteAllText(Path.Combine(root, "Directory.Build.props"),
             $"<Project><PropertyGroup><Version>{version}</Version></PropertyGroup></Project>\n");

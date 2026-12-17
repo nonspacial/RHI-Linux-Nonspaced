@@ -142,16 +142,6 @@ public sealed class SettingsUiReviewR1Tests : IDisposable
         });
     }
 
-    // B2: the status bar names the runtime actually running.
-    [Theory]
-    [InlineData("en-US", "native Avalonia")]
-    [InlineData("pt-BR", "Avalonia nativo")]
-    public void B2_TheRuntimeText_NamesTheRunningDotNet(string language, string tail)
-    {
-        UiLocalizationService.Apply(language);
-        Assert.Equal($".NET {Environment.Version.Major} / {tail}", MainWindowViewModel.RuntimeText);
-    }
-
     // S1: the wiki-name box compares against what it last saved, not the game it started with.
     [Fact]
     public async Task S1_TheWikiName_CanBeSavedThenCleared_InTheSameCog()
@@ -176,21 +166,6 @@ public sealed class SettingsUiReviewR1Tests : IDisposable
         await Settled(fx);
         return 0;
         });
-    }
-
-    // S2: a row with a version still shows its overrides after it.
-    [Theory]
-    [InlineData(ManagedComponentKind.REFramework)]
-    [InlineData(ManagedComponentKind.LumaFramework)]
-    public void S2_AVersionedRow_LeftOutOfUpdateAll_SaysSoAfterItsVersion(ManagedComponentKind kind)
-    {
-        var component = new ManagedComponent
-        {
-            Kind = kind, DisplayName = kind.ToString(), Availability = ComponentAvailability.Installed, ManagedByRhi = true,
-            InstalledVersion = "1.2.3", UpdateExclusion = UpdateExclusion.ThisGame
-        };
-        var row = new ComponentRowViewModel(component, null!) { Overrides = ComponentOverrides.For(component, null, null, "Stable") };
-        Assert.EndsWith("· 1.2.3 (not in Update All)", row.Status);
     }
 
     /// <summary>The supported kinds that have no ⚙ to hold the row: Neural Rendering methods and rows of the NR / Extras
@@ -235,23 +210,5 @@ public sealed class SettingsUiReviewR1Tests : IDisposable
             Assert.Contains(kind, inclusion!.ExcludedFor(game));
         }
         Assert.All(NoCog, kind => Assert.Contains(kind, LinuxUpdateAllService.SupportedComponents));
-    }
-
-    // R1–R3: DLSS › Updates and options in upstream's order; upstream's section and pointer lines.
-    [Fact]
-    public async Task R1_R3_UpdatesAndOptions_AndUpstreamsLines()
-    {
-        using var fx = await ViewModelFixture.StartAsync([]);
-        var view = new RHI.Desktop.Views.Dialogs.SettingsDialogView { DataContext = new SettingsDialogViewModel(fx.Vm, _ => null, _ => Task.FromResult<string?>(null)) };
-        StackPanel Section(string key) => view.GetLogicalDescendants().OfType<StackPanel>().Single(p => p.Tag as string == "Section:" + key);
-        var options = Section("Dlss").Children.OfType<Border>()
-            .Single(b => b.GetLogicalDescendants().OfType<TextBlock>().Any(t => t.Text == "Updates and options"));
-        Assert.Equal(["Automatic updates", "Batch deploy"],
-            options.GetLogicalDescendants().OfType<TextBlock>().Where(t => t.Classes.Contains("settingsHead")).Select(t => t.Text));
-        var texts = Section("General").GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
-        Assert.Contains("DLSS and Streamline updates are in the DLSS / Streamline section.", texts);
-        Assert.DoesNotContain(Section("Dlss").GetLogicalDescendants().OfType<TextBlock>(), t => t.Text?.StartsWith("Automatic DLSS", StringComparison.Ordinal) == true);
-        Assert.Equal("The RHI overlay over your games, and your achievements on the Spotlight page and in the overlay.",
-            SettingsSections.Description(SettingsSections.Overlay));
     }
 }

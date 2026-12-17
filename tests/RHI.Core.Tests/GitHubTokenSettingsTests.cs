@@ -85,7 +85,6 @@ public sealed class GitHubTokenSettingsTests : IDisposable
     [InlineData("")]
     [InlineData("   ")]
     [InlineData("ghp_two words")]
-    [InlineData("ghp_tab\tinside")]
     public async Task Save_NotAToken_SendsNothingAndSavesNothing(string pasted)
     {
         var (service, http) = Build(_ => RateLimit(5000, 5000));

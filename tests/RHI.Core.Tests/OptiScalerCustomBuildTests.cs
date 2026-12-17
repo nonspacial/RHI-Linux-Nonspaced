@@ -32,21 +32,6 @@ public sealed partial class OptiScalerCustomBuildTests : IDisposable
         try { Directory.Delete(_root, true); } catch (IOException) { }
     }
 
-    // ── Upstream's OsCustomBuildTests ─────────────────────────────────────────
-
-    [Fact]
-    public void BuiltInVersions_KeepTheirLabelsAndTypes()
-    {
-        Assert.Equal("F5 DLSSNR", OptiScalerVersions.Label(OptiScalerVariant.F5));
-        Assert.Equal("DLSS NR", OptiScalerVersions.Label(OptiScalerVariant.DlssNr));
-        Assert.Equal("Stable", OptiScalerVersions.Label(default));
-        Assert.True(OptiScalerVersions.IsOs10(OptiScalerVariant.Nightly));
-        Assert.False(OptiScalerVersions.IsOs10(OptiScalerVariant.Stable));
-        Assert.True(OptiScalerVersions.NeedsNrDll(OptiScalerVariant.F5));
-        Assert.False(OptiScalerVersions.NeedsNrDll(OptiScalerVariant.Nightly));
-        Assert.True(OptiScalerVersions.IsKnown(OptiScalerVariant.Stable));
-    }
-
     [Fact]
     public void CustomIds_AreRecognised_AndMissingOnesAreUnknown()
     {

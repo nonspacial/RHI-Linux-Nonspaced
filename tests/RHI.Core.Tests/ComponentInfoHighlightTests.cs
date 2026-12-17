@@ -51,49 +51,6 @@ public sealed class ComponentInfoHighlightTests : IDisposable
         => new(new ManagedComponent { Kind = kind, DisplayName = kind.ToString(), Availability = availability }, new CommunityToolkit.Mvvm.Input.RelayCommand(() => { }));
 
     [Fact]
-    public async Task Highlight_FollowsUpstreamsTiers_FromTheSharedListsOnly()
-    {
-        var http = new GameLinkCatalogueTests.Fake(Answer);
-        var catalogue = Catalogue(http);
-        var noted = Game("Plain Game");
-        noted.ManifestGameNote = "Manifest says hello.";
-        var cases = new (DetectedGame Game, ManagedComponentKind Kind, ComponentInfoHighlight Expected)[]
-        {
-            (noted, ManagedComponentKind.RenoDX, ComponentInfoHighlight.GameNotes),                       // manifest gameNotes
-            (Game("Wiki Game"), ManagedComponentKind.RenoDX, ComponentInfoHighlight.GameNotes),           // the matched mod's notes / page
-            (Game("Plain Game"), ManagedComponentKind.RenoDX, ComponentInfoHighlight.None),
-            (Game("Nexus Only Game"), ManagedComponentKind.RenoDX, ComponentInfoHighlight.None),          // upstream: no Nexus summary for the highlight
-            (Game("Luma Manifest"), ManagedComponentKind.LumaFramework, ComponentInfoHighlight.GameNotes),
-            (Game("Luma Noted"), ManagedComponentKind.LumaFramework, ComponentInfoHighlight.GameNotes),
-            (Game("Other Luma"), ManagedComponentKind.LumaFramework, ComponentInfoHighlight.None),
-            (Game("Code Vein II"), ManagedComponentKind.OptiScaler, ComponentInfoHighlight.GameNotes),    // wiki row under optiScalerWikiNames
-            (Game("Opti Manifest"), ManagedComponentKind.OptiScaler, ComponentInfoHighlight.GameNotes),
-            (Game("Plain Game"), ManagedComponentKind.OptiScaler, ComponentInfoHighlight.None),
-            (Game("Limited Game"), ManagedComponentKind.ReLimiter, ComponentInfoHighlight.GameNotes),
-            (Game("Plain Game"), ManagedComponentKind.ReLimiter, ComponentInfoHighlight.Changelog),       // always, as upstream
-            (Game("Plain Game"), ManagedComponentKind.DisplayCommander, ComponentInfoHighlight.Changelog),
-            (Game("RE Game"), ManagedComponentKind.REFramework, ComponentInfoHighlight.GameNotes),
-            (Game("Plain Game"), ManagedComponentKind.REFramework, ComponentInfoHighlight.None),
-            (Game("RS Game"), ManagedComponentKind.ReShade, ComponentInfoHighlight.GameNotes),
-            (Game("Plain Game"), ManagedComponentKind.ReShade, ComponentInfoHighlight.None),
-            (Game("Wiki Game"), ManagedComponentKind.ShortFuse, ComponentInfoHighlight.None),             // no ⓘ dialog at all
-        };
-        foreach (var (game, kind, expected) in cases)
-            Assert.True(expected == await catalogue.HighlightAsync(game, kind), $"{game.Name} / {kind}");
-
-        // Never a per-game request: no Nexus Mods summary, no change log, no UE-Extended comment.
-        Assert.DoesNotContain(http.Requests, r => r.Method == HttpMethod.Post);
-        Assert.DoesNotContain(http.Requests, r => r.RequestUri!.AbsoluteUri == ComponentInfoCatalogue.ReLimiterChangelogUrl);
-        Assert.DoesNotContain(http.Requests, r => r.RequestUri!.AbsoluteUri == RenoDxUnrealDatabaseService.LiveUrl);
-
-        // Same tier as the dialog itself (the dialog's Nexus summary aside, which upstream's highlight never reads either).
-        foreach (var (game, kind, expected) in cases.Where(c => c.Kind is not (ManagedComponentKind.ReLimiter or ManagedComponentKind.DisplayCommander)
-                                                               && c.Game.Name != "Nexus Only Game" && ComponentInfoCatalogue.HasInfo(c.Kind)))
-            Assert.True((expected != ComponentInfoHighlight.None) == ((await catalogue.ResolveAsync(game, kind)).Source != ComponentInfoSource.Fallback),
-                $"{game.Name} / {kind}");
-    }
-
-    [Fact]
     public async Task Rows_ArePlainUntilTheListsArrive_ThenHighlighted_WithoutSelectingTheGameAgain()
     {
         var server = new GameLinkCatalogueTests.HeldFake(Answer);

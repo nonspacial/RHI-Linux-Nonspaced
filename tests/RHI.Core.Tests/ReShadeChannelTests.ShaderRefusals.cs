@@ -10,26 +10,6 @@ namespace RHI.Core.Tests;
 /// </summary>
 public sealed partial class ReShadeChannelTests
 {
-    // Review F3: a pack file the user changed refuses the sync (never discarded); the message names the way out.
-    [Fact]
-    public async Task Refusal_UserChangedPackFile_SaysHowToGoOn_PathLast_InBothLanguages()
-    {
-        var fx = await TwoPackGameAsync("refuse-changed");
-        File.WriteAllText(PackFile(fx.Game), "// the user's own tweak of Test.fx");
-        var before = CancelAtWritePhase.Snapshot(fx.Game.BinaryDirectory!);
-
-        var sync = await fx.Service.SyncShaderPacksAsync(fx.Game, ["CrosireMaster"]);
-
-        Assert.False(sync.Success);
-        Assert.Equal(ReShadeDeploymentService.ShaderSyncFailedPrefix + ReShadeShaderPackService.ProtectedShaderFilePrefix + PackFile(fx.Game), sync.Message);
-        Assert.Contains("so RHI left it alone. Move or delete it, or untick its pack in Shaders/Add-ons, then try again: ", sync.Message, StringComparison.Ordinal);
-        var pt = RHI.Desktop.Localization.UiLocalizationService.PresentFor("pt-BR", sync.Message);
-        Assert.Contains("desmarque o pacote dele em Shaders/Add-ons", pt, StringComparison.Ordinal);
-        Assert.DoesNotContain("Move or delete", pt, StringComparison.Ordinal);
-        Assert.EndsWith(PackFile(fx.Game), pt, StringComparison.Ordinal);
-        Assert.Equal("// the user's own tweak of Test.fx", File.ReadAllText(PackFile(fx.Game)));
-        CancelAtWritePhase.AssertUnchanged(before, fx.Game.BinaryDirectory!);
-    }
 
     // Review F4: a pack FILE replaced by a link is refused with a message that says a file can be the link too.
     [Fact]

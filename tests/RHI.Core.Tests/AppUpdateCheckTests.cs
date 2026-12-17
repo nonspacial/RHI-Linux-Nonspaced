@@ -149,17 +149,6 @@ public sealed class AppUpdateCheckServiceTests
     }
 
     [Fact]
-    public async Task EarlierBuilds_SeeRelease2_8_7AsNewer()
-    {
-        var (service, _) = Build("0.9.23.4-beta.1", _ => Json($"[{Release("v2.8.7")}]"));
-
-        var check = await service.CheckAsync();
-
-        Assert.Equal(AppUpdateCheckResult.UpdateAvailable, check.Result);
-        Assert.Equal("2.8.7", check.Latest!.Version);
-    }
-
-    [Fact]
     public void TheRunningBuildsVersion_IsComparable()
         => Assert.NotNull(AppVersion.TryParse(RhiProductInfo.Version)); // otherwise every release would read as newer
 

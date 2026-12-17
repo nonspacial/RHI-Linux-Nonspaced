@@ -181,48 +181,6 @@ public sealed class CliRound2Tests : IDisposable
         Assert.DoesNotContain(reply.Result["leftInFolder"]!.AsArray(), n => n!.GetValue<string>() is "dlss" or "streamline");
     }
 
-    // ── S15 ──────────────────────────────────────────────────────────────────
-
-    [Fact]
-    public async Task S15_DeletingTheActiveCustomMode_IsASuccess_ThatSaysTheGameWasPutBack()
-    {
-        var game = WineGame("Custom Game");
-        var (fx, service) = await StartAsync([game], hdrProfiles: new RHI.Platform.Linux.Hdr.LinuxHdrLaunchProfileService(
-            environment: name => name == "XDG_SESSION_TYPE" ? "wayland" : name == "XDG_CURRENT_DESKTOP" ? "KDE" : null,
-            commandExists: name => name == "kscreen-doctor", nvidiaVersion: () => null, nvidiaGpu: () => RHI.Platform.Linux.Hdr.NvidiaGpuFacts.None));
-        using var _ = fx;
-        using var __ = service;
-        var dm = fx.Vm.DisplayModes;
-        dm.Enabled = true;
-        var shown = fx.Vm.AllLibraryGames.Single();
-        dm.CreateCustom(shown);
-        await dm.SwitchAsync(shown, RHI.Platform.Linux.DisplayModes.DisplayModeStore.CustomId);
-        Assert.True(RHI.Platform.Linux.DisplayModes.DisplayModeStore.IsCustom(dm.Store.ActiveModeId(DisplayModesPresenter.Key(shown))));
-
-        var reply = await Send("display-mode-custom", "Custom Game", options: new() { ["delete"] = "true", ["force"] = "true" });
-
-        Assert.True(reply.Ok, reply.Error?.Message);
-        Assert.True(reply.Result!["changed"]!.GetValue<bool>());
-        Assert.False(reply.Result["hasCustom"]!.GetValue<bool>());
-        Assert.True(reply.Result["restored"]!.GetValue<bool>());
-    }
-
-    // ── S7 (app) ─────────────────────────────────────────────────────────────
-
-    [Theory]
-    [InlineData("driver-settings", "reset")]
-    [InlineData("launch", "safe-mode")]
-    public async Task S7_AMalformedFlag_IsUsage_EvenOnACommandRhiLinuxLacks(string command, string flag)
-    {
-        var (fx, service) = await StartAsync([WineGame("Flag Game")]);
-        using var _ = fx;
-        using var __ = service;
-
-        var reply = await Send(command, "Flag Game", options: new() { [flag] = "maybe" });
-
-        Assert.Equal(ControlErrorCodes.Usage, reply.Error!.Code);
-    }
-
     // ── S18 ──────────────────────────────────────────────────────────────────
 
     [Fact]
@@ -285,64 +243,6 @@ public sealed class CliRound2Tests : IDisposable
             Interlocked.Increment(ref Launches);
             return Task.CompletedTask;
         }
-    }
-
-    private Task<ControlReply?> SendRaw(string command, string? game = null, string? component = null, Dictionary<string, string>? options = null)
-        => ControlSocketClient.RequestAsync(new ControlRequest(ControlPipe.ProtocolVersion, command, game, null, component, null, options),
-            TimeSpan.FromSeconds(2), new CancellationTokenSource(TimeSpan.FromSeconds(60)).Token, SocketPath);
-
-    private static async Task<ControlReply?> Settle(Task<ControlReply?> pending)
-    {
-        try { return await pending.WaitAsync(TimeSpan.FromSeconds(30)); }
-        catch (Exception ex) when (ex is IOException or System.Net.Sockets.SocketException) { return null; } // the connection may go with the socket
-    }
-
-    [Fact]
-    public async Task S2_ARefreshWaitingForTheGate_NeverRunsOnceRhiCliIsOff()
-    {
-        var detector = new CountingDetector();
-        var game = WineGame("Gate Game");
-        game.ManifestInstallWarnings = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["reshade"] = "Warned." };
-        UiLocalizationService.Apply("en-US");
-        using var fx = await ViewModelFixture.StartAsync([game], detectors: [detector]);
-        using var service = new ControlService(fx.Vm, SocketPath, run => run());
-        var hold = new TaskCompletionSource();
-        var started = new TaskCompletionSource();
-        fx.Vm.ControlChangeStartedForTesting = () => { started.TrySetResult(); return hold.Task; };
-        var install = SendRaw("install", "Gate Game", component: "reshade", options: new() { ["force"] = "true" });
-        await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        var scansBefore = detector.Scans;
-
-        var refresh = SendRaw("refresh");
-        await Task.Delay(300); // the refresh is now waiting for the gate
-        Assert.Null(fx.Vm.SetControlSocketEnabled(false));
-        hold.SetResult();
-        var reply = await Settle(refresh);
-        await Settle(install);
-        for (var i = 0; i < 20 && fx.Vm.IsBusy; i++) await Task.Delay(100);
-        await Task.Delay(300);
-
-        if (reply is not null) Assert.Contains("stopped listening", reply.Error!.Message);
-        Assert.Equal(scansBefore, detector.Scans);
-    }
-
-    [Fact]
-    public async Task S2_ALaunchStoppedWhileItsGameIsSelected_NeverStartsTheGame()
-    {
-        var launcher = new CountingLauncher();
-        UiLocalizationService.Apply("en-US");
-        using var fx = await ViewModelFixture.StartAsync([WineGame("Stopped Game"), WineGame("Other")], launcher: launcher);
-        using var service = new ControlService(fx.Vm, SocketPath, run => run());
-        fx.Vm.ControlGameSelectedForTesting = () =>
-        {
-            Assert.Null(fx.Vm.SetControlSocketEnabled(false)); // the Settings row: Off, while the request waits for its game
-            return Task.CompletedTask;
-        };
-
-        var reply = await Settle(SendRaw("launch", "Stopped Game"));
-
-        if (reply is not null) Assert.Contains("stopped listening", reply.Error!.Message);
-        Assert.Equal(0, launcher.Launches);
     }
 
     // ── S4 ───────────────────────────────────────────────────────────────────

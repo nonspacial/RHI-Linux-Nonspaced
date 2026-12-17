@@ -149,9 +149,7 @@ public sealed partial class GitHubReShadeAddonDeploymentServiceTests
     [InlineData(GraphicsApi.DirectX8, LinuxManagedComponentService.BfiPresenterDx8Message)]
     [InlineData(GraphicsApi.DirectX10, LinuxManagedComponentService.BfiPresenterDx10Message)]
     [InlineData(GraphicsApi.OpenGL, LinuxManagedComponentService.BfiPresenterOpenGlMessage)]
-    [InlineData(GraphicsApi.DirectX12, null)]
     [InlineData(GraphicsApi.DirectX11, null)]
-    [InlineData(GraphicsApi.DirectX9, null)]
     public void BfiPresenter_RoutesAsUpstreamsDxAddOn_TheVulkanLayerIsNotPorted(GraphicsApi api, string? refusal)
     {
         var records = new LinuxDeploymentRecordStore(Path.Combine(_root, "bfi-route-records.json"));

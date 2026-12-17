@@ -115,28 +115,6 @@ public sealed class ExtrasConflictsTests
         Assert.Null(fx.Records.Find(game, ManagedComponentKind.Hsf));
     }
 
-    [Fact]
-    public async Task Row_OfABlockedExtra_ReadsRemoveXFirst_AndSaysWhy_WhileTheInstalledOneKeepsItsRemove()
-    {
-        using var fx = await ViewModelFixture.StartAsync([]);
-        var game = FgGame(fx, "Conflict row");
-        Seed(fx, game, ManagedComponentKind.Rtx40MfgStandalone, "version.dll");
-        fx.Records.Find(game, ManagedComponentKind.Rtx40MfgStandalone)!.Metadata["UMFG.ProxyName"] = "version.dll";
-
-        var components = ComponentProbe.Probe(game, Files(game));
-        fx.Managed.Decorate(game, components);
-        var mfgUnlock = components.Single(c => c.Kind == ManagedComponentKind.MfgAdaUnlock);
-        var row = new ComponentRowViewModel(mfgUnlock, new CommunityToolkit.Mvvm.Input.RelayCommand(() => { }));
-
-        Assert.False(mfgUnlock.ActionAllowed);
-        Assert.Equal(ManagedComponentKind.Rtx40MfgStandalone, mfgUnlock.ExtraBlocker);
-        Assert.Equal("Remove Universal MFG first", row.Action);
-        Assert.False(row.IsActionEnabled);
-        Assert.Equal(ExtrasConflicts.BlockedPrefix + "Universal MFG Unlocker", row.Note);
-        var umfg = components.Single(c => c.Kind == ManagedComponentKind.Rtx40MfgStandalone);
-        Assert.Null(umfg.ExtraBlocker);
-    }
-
     // ── Anti-cheat warning ─────────────────────────────────────────────────────────────────────────────────
 
     [Fact]

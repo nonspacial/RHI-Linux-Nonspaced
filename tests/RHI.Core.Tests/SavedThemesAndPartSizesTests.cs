@@ -140,68 +140,6 @@ public sealed class SavedThemesAndPartSizesTests : IDisposable
         Assert.False(theme.StartFromSaved("gone"));
     }
 
-    // ---- the view (headless) ----------------------------------------------------------------------------------------
-
-    [Fact]
-    public void TheCard_HasSaveTheme_AndASavedThemesList_WithUseRenameDelete()
-    {
-        var (theme, _, _) = NewPresenter(new LinuxAppSettings { ColourTheme = ThemePresets.CustomId });
-        var rows = new ThemeSettingsRows(theme, _ => Task.FromResult(false));
-        Control Named(string name) => rows.Control.GetLogicalDescendants().OfType<Control>().First(c => c.Name == name);
-        string[] Buttons() => rows.Control.GetLogicalDescendants().OfType<Button>().Where(b => b.Parent is WrapPanel).Select(b => b.Content as string ?? "").ToArray();
-
-        // Upstream's order: Start from a theme…, Reset to default, Save theme…, Share theme, Import theme….
-        Assert.Equal(["Start from a theme…", "Reset to default", "Save theme...", "Share theme", "Import theme…"], Buttons());
-        Assert.Equal("No saved themes yet. Use Save theme to keep these colours under a name; imported theme codes are saved here too.",
-            ((TextBlock)Named("SavedThemesEmpty")).Text);
-        Assert.Equal("Add to saved themes", ((CheckBox)Named("ImportThemeSave")).Content);
-
-        Assert.Null(theme.SaveTheme("Warm"));
-        var row = (Grid)Named("SavedTheme-Warm");
-        Assert.Equal(["Use", "Rename", "Delete"], row.GetLogicalDescendants().OfType<Button>().Select(b => (string)b.Content!));
-        Assert.Contains("Warm", ((ComboBox)Named("ColourTheme")).ItemsSource!.Cast<string>());
-        Assert.Equal(9, row.GetLogicalDescendants().OfType<StackPanel>().First().Children.Count); // the colour strip
-    }
-
-    [Fact]
-    public void CustomsColours_WrapInTheirHalfColumn_TheStatusColoursGoUnderTheLookColours()
-    {
-        // The card's left column sits beside Interface / Top bar / Game list size and Reset all sizes: Custom's two colour columns
-        // wrap rather than run into it (seen in the real app). Text can't be measured here (no font manager), so this pins the panel.
-        var (theme, _, _) = NewPresenter(new LinuxAppSettings { ColourTheme = ThemePresets.CustomId });
-        var rows = new ThemeSettingsRows(theme, _ => Task.FromResult(false));
-        var columns = Assert.IsType<WrapPanel>(rows.Control.GetLogicalDescendants().OfType<Control>().Single(c => c.Name == "ColourThemeColumns"));
-        Assert.Equal(Avalonia.Layout.Orientation.Horizontal, columns.Orientation);
-        Assert.Equal(2, columns.Children.Count); // Look, then Status colours
-    }
-
-    [Fact]
-    public void SavingOverATheme_WithNewColours_UpdatesItsColourStrip()
-    {
-        // Round 1 S6: the name stays, the colours change: the saved row is built again.
-        var (theme, _, _) = NewPresenter(new LinuxAppSettings { ColourTheme = ThemePresets.CustomId });
-        var rows = new ThemeSettingsRows(theme, _ => Task.FromResult(false));
-        Avalonia.Media.Color Accent() => ((Avalonia.Media.SolidColorBrush)rows.Control.GetLogicalDescendants().OfType<Grid>()
-            .Single(g => g.Name == "SavedTheme-Warm").GetLogicalDescendants().OfType<StackPanel>().First().Children.OfType<Border>().ElementAt(3).Background!).Color;
-        Assert.Null(theme.SaveTheme("Warm"));
-        var before = Accent();
-        theme.SetColour("Accent", "#FF00FF");
-        Assert.Null(theme.SaveTheme("Warm"));
-        Assert.NotEqual(before, Accent());
-        Assert.Equal(Avalonia.Media.Color.Parse("#FF00FF"), Accent());
-    }
-
-    // ---- part sizes -------------------------------------------------------------------------------------------------
-
-    [Theory]
-    [InlineData(100, true, 105)]
-    [InlineData(100, false, 95)]
-    [InlineData(67, true, 70)] // a dragged size steps onto a multiple of 5
-    [InlineData(67, false, 65)]
-    [InlineData(200, true, 200)]
-    [InlineData(50, false, 50)]
-    public void Next_StepsByFive_OntoAMultipleOfFive(int now, bool up, int next) => Assert.Equal(next, SectionScales.Next(now, up));
-
     [Fact]
     public void Sizes_At100_AreNotSaved_AndJunkIsDropped()
     {

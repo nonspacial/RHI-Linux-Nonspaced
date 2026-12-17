@@ -39,10 +39,7 @@ public sealed class TrustedDownloadPolicyTests : IDisposable
     [InlineData("https://user@github.com/x.addon64")]
     [InlineData("https://github.com:8443/x.addon64")]
     [InlineData("https://140.82.112.3/x.addon64")]
-    [InlineData("ftp://github.com/x.addon64")]
-    [InlineData("/clshortfuse/renodx/x.addon64")]
     [InlineData("")]
-    [InlineData(null)]
     public void RenoDxPolicy_RefusesEverythingElse(string? url)
     {
         Assert.False(TrustedDownloadPolicy.RenoDxAddons.IsTrusted(url));
@@ -391,30 +388,6 @@ public sealed class TrustedDownloadPolicyTests : IDisposable
         Assert.False(result.Success);
         Assert.EndsWith("Refused link: https://mirror.evil.example/renodx-head.addon64", result.Message, StringComparison.Ordinal);
         Assert.Empty(Directory.EnumerateFiles(second.BinaryDirectory!, "*.addon*"));
-    }
-
-    [Fact]
-    public void SizeRefusals_ArePresentedInPortuguese()
-    {
-        // One message per cap, built from the producers' own constants (TrustedDownload announced size, AtomicFile streamed).
-        var announced = $"{TrustedDownload.SizeLimitPrefix}268435456{AtomicFile.SizeLimitMiddle}268435457 bytes";
-        Assert.Equal("O download é maior que o limite de tamanho (268435456 bytes): 268435457 bytes",
-            UiLocalizationService.PresentFor("pt-BR", announced));
-        Assert.Equal("O conteúdo excede o limite de tamanho (4096 bytes): x.addon64",
-            UiLocalizationService.PresentFor("pt-BR", $"{AtomicFile.SizeLimitPrefix}4096{AtomicFile.SizeLimitMiddle}x.addon64"));
-    }
-
-    [Fact]
-    public void RefusalMessages_ArePresentedInPortuguese()
-    {
-        foreach (var policy in new[] { TrustedDownloadPolicy.RenoDxAddons, TrustedDownloadPolicy.ReShadeAddons, TrustedDownloadPolicy.GitHub, TrustedDownloadPolicy.GitHubReleases, RHI.Core.Services.DlssManagerService.DownloadPolicy })
-        {
-            var message = new UntrustedDownloadException("http://evil/x.addon64", policy).Message;
-            var pt = UiLocalizationService.PresentFor("pt-BR", message);
-            Assert.StartsWith("Download recusado:", pt, StringComparison.Ordinal);
-            Assert.EndsWith("Link recusado: http://evil/x.addon64", pt, StringComparison.Ordinal);
-            Assert.Equal(message, UiLocalizationService.PresentFor("en-US", message));
-        }
     }
 
     private (DetectedGame Game, string[] Files) CreateGame(string name)

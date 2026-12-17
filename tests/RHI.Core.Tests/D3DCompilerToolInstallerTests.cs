@@ -133,13 +133,6 @@ public sealed class D3DCompilerToolInstallerTests
         }
     }
 
-    // w2/vmsplit re-review, minor 1: Cancel is refused once the helper runs, so a hung helper (stalled download, stuck
-    // wineserver) would hold the busy overlay for ever. Its time limit is generous (10 min) and, once past it, the
-    // helper and every process it started are killed and the install fails saying so.
-    [Fact]
-    public void ToolTimeLimit_IsTenMinutes()
-        => Assert.Equal(TimeSpan.FromMinutes(10), new D3DCompilerToolInstaller(new WineDllOverrideService()).ToolTimeout);
-
     [Fact]
     public async Task ToolRun_PastItsTimeLimit_IsStoppedWithItsChildProcesses_AndSaysSo()
     {

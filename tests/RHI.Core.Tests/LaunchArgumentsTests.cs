@@ -285,18 +285,5 @@ public sealed class LaunchArgumentsTests : IDisposable
         Assert.False(ctx.Launch!.Changed);
     }
 
-    [Fact]
-    public void DisplayMode_ItemIsUpstreamsKey_InTheLaunchGroup_AndTakesAnEmptyValue()
-    {
-        var item = DisplayModeItems.Get("LaunchArgs")!;
-        Assert.Equal(DisplayModeGroup.Launch, item.Group);
-        Assert.Equal(DisplayModeTarget.LaunchSettings, item.Target);
-        Assert.Equal("", item.Normalize("  "));
-        Assert.Equal("-a -b", item.Normalize(" -a\n-b "));
-        Assert.Equal(DisplayModeItemKeys.DisplayLayout, DisplayModeItems.All[^2].Key); // after Resolution and Display layout on launch, as upstream
-        Assert.Equal(DisplayModeItemKeys.Resolution, DisplayModeItems.All[^3].Key);
-        Assert.Same(item, DisplayModeItems.All[^1]);
-    }
-
     private static string Quote(string value) => "'" + value.Replace("'", "'\\''") + "'";
 }

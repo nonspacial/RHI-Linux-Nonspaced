@@ -72,26 +72,6 @@ public sealed class ComponentCogDialogsTests
     }
 
     [Fact]
-    public async Task Luma_OnAGameThatIsNotUnreal_HasAGear_ThatSaysThereIsNothingToSet()
-    {
-        var (fx, _) = await StartAsync("Luma Unity Game", engine: "Unity");
-        using var __ = fx;
-        var luma = new ManagedComponent
-        {
-            Kind = ManagedComponentKind.LumaFramework, DisplayName = "Luma", Availability = ComponentAvailability.Installed, ManagedByRhi = true
-        };
-        Assert.True(IniPresetsPresenter.HasIniSettings(luma)); // upstream: Luma's ⚙ is there on every game
-
-        var cog = ComponentIniDialog.Build(fx.Vm, ManagedComponentKind.LumaFramework, "Luma", _ => null);
-        cog.Prepare();
-        var empty = Assert.Single(CogDialogLayoutTests.All<TextBlock>(cog.Body), t => t.Classes.Contains("cogEmpty"));
-        Assert.Equal("Luma's settings are for Unreal Engine games. This game has nothing to set here.", empty.Text);
-        // #331 (upstream 2.9.6): the only setting is the Update All row every component ⚙ has.
-        Assert.All(CogDialogLayoutTests.All<ComboBox>(cog.Body), c => Assert.Equal("UpdateAllLumaFramework", c.Name));
-        Assert.Empty(CogDialogLayoutTests.All<Button>(cog.Body));
-    }
-
-    [Fact]
     public async Task Luma_OnAnUnrealGame_ShowsItsUnrealEngineCard_NotTheEmptyLine()
     {
         var (fx, game) = await StartAsync("Luma Unreal Game", engine: "Unreal Engine 5");

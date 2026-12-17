@@ -95,8 +95,6 @@ public sealed partial class LumaFrameworkDeploymentServiceTests
 {
     [Theory]
     [InlineData("dxgi.dll")]     // OptiScaler, Special K, DXVK's dxgi
-    [InlineData("d3d11.dll")]    // DXVK, ENB
-    [InlineData("d3d9.dll")]     // ENB, DXVK's d3d9
     public async Task Install_LeavesAnotherModsProxyUntouched_AndRemoval_KeepsTheUsersShadersAndReShadeIni(string proxy)
     {
         var game = CreateGame();

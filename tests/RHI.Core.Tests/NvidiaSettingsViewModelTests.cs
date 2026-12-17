@@ -46,25 +46,6 @@ public sealed class NvidiaSettingsViewModelTests : IDisposable
 
     public static TheoryData<string> HiddenCases => new() { "no-nvidia", "native", "no-dlss" };
 
-    [Theory]
-    [MemberData(nameof(HiddenCases))]
-    public async Task WhereTheSettingsCannotApply_TheSectionIsHidden(string why)
-    {
-        var game = why switch
-        {
-            "native" => Game("Native Quest", "Manual", "./quest.sh", dlss: ["nvngx_dlss.dll"], runner: "Native Linux"),
-            "no-dlss" => Game("Plain Quest", "Manual", "umu-run Quest.exe", dlss: []),
-            _ => Game("Amd Quest", "Manual", "umu-run Quest.exe", dlss: ["nvngx_dlss.dll"])
-        };
-        using var fx = await StartAsync(game, why == "no-nvidia" ? NvidiaGpuFacts.None : Gpu(rtx50: true));
-
-        var nv = fx.Vm.Dlss.Nvidia;
-        Assert.False(nv.IsShown);
-        Assert.False(nv.ShowSuperResolution);
-        Assert.False(nv.ShowFrameGeneration);
-        Assert.Equal("", nv.Hint);
-    }
-
     [Fact]
     public async Task AChoice_IsSavedWithTheLaunchProfile_AndDefaultSavesNothing()
     {
@@ -117,25 +98,6 @@ public sealed class NvidiaSettingsViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task SteamHandoff_StartsWithoutOptions_AndSaysWhereToPasteTheLine()
-    {
-        var launcher = new RecordingLauncher();
-        using var fx = await StartAsync(Game("Steam Quest", "Steam", "steam -applaunch 1234", dlss: ["nvngx_dlss.dll"]), Gpu(rtx50: false), launcher);
-        var nv = fx.Vm.Dlss.Nvidia;
-        nv.SelectedSuperResolutionPreset = nv.SuperResolutionPresetOptions.For(11);
-
-        Assert.True(nv.ShowLaunchOptions);
-        Assert.Equal("DXVK_NVAPI_DRS_NGX_DLSS_SR_OVERRIDE_RENDER_PRESET_SELECTION=11 %command%", nv.LaunchOptions);
-        Assert.Contains("Steam starts this game, so RHI does not apply the NVIDIA settings on Launch", nv.Hint, StringComparison.Ordinal);
-
-        await fx.Vm.LaunchCommand.ExecuteAsync(null);
-
-        var launch = Assert.Single(launcher.Launches);
-        Assert.Null(launch.Options); // RHI applies nothing to a store hand-off
-        Assert.Contains("paste: DXVK_NVAPI_DRS_NGX_DLSS_SR_OVERRIDE_RENDER_PRESET_SELECTION=11 %command%", fx.Vm.StatusText, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public async Task FrameGeneration_OnAnRtx50_KeepsOnlyTheModesOwnValues()
     {
         using var fx = await StartAsync(Game("Mfg Quest", "Manual", "umu-run Quest.exe", dlss: ["nvngx_dlssg.dll"]), Gpu(rtx50: true));
@@ -174,26 +136,6 @@ public sealed class NvidiaSettingsViewModelTests : IDisposable
             nv.SuperResolutionPresetOptions.Select(o => o.Display));
         Assert.Equal(15u, nv.SelectedSuperResolutionPreset.Value);
         Assert.Equal(["Default", "A", "B", "C", "NVIDIA Recommended"], nv.FrameGenerationPresetOptions.Select(o => o.Display));
-    }
-
-    [Fact]
-    public async Task Labels_FollowTheUiLanguage()
-    {
-        using var fx = await StartAsync(Game("Pt Quest", "Manual", "umu-run Quest.exe", dlss: ["nvngx_dlss.dll"]), Gpu(rtx50: false));
-        var nv = fx.Vm.Dlss.Nvidia;
-        try
-        {
-            UiLocalizationService.Apply("pt-BR");
-            fx.Vm.Runtime.RefreshLocalized();
-            Assert.Equal("Padrão", nv.SelectedSuperResolutionPreset.Display);
-            Assert.Equal("Recomendado pela NVIDIA", nv.SuperResolutionPresetOptions.Last().Display);
-            Assert.Equal("Nada escolhido: o jogo usa os próprios ajustes de DLSS.", nv.Hint);
-        }
-        finally
-        {
-            UiLocalizationService.Apply("en-US");
-            fx.Vm.Runtime.RefreshLocalized();
-        }
     }
 
     // ---- Restore all (finding 1: coordinator decision 4) -----------------------------------------------------------
@@ -304,62 +246,6 @@ public sealed class NvidiaSettingsViewModelTests : IDisposable
         Assert.Equal((11u, true, 67u), (saved.SuperResolutionPreset, saved.NewestDlss, saved.SuperResolutionRenderScale));
         Assert.Equal(11u, nv.SelectedSuperResolutionPreset.Value); // the controls now show the restored choices
         Assert.True(nv.NewestDlss);
-    }
-
-    // ---- hide rules (finding 5) and the hand-off hint (finding 2) --------------------------------------------------
-
-    [Fact]
-    public async Task TheFrameGenerationPreset_IsHiddenOnAnRtx30()
-    {
-        var files = new[] { "nvngx_dlss.dll", "nvngx_dlssg.dll" };
-        using (var fx = await StartAsync(Game("Fg30 Quest", "Manual", "umu-run Quest.exe", dlss: files), new NvidiaGpuFacts(true, false, "NVIDIA GeForce RTX 3080")))
-        {
-            Assert.True(fx.Vm.Dlss.Nvidia.IsShown);
-            Assert.False(fx.Vm.Dlss.Nvidia.ShowFrameGenerationPreset);
-        }
-        using (var fx = await StartAsync(Game("Fg40 Quest", "Manual", "umu-run Quest.exe", dlss: files), Gpu(rtx50: false)))
-            Assert.True(fx.Vm.Dlss.Nvidia.ShowFrameGenerationPreset);
-    }
-
-    [Fact]
-    public void TheHandoffHint_ListsWhatTheCopyLineHolds_NotABlockedHdrModesVariables()
-    {
-        var game = Game("Heroic Quest", "Heroic", "xdg-open heroic://launch/legendary/abc", dlss: ["nvngx_dlss.dll"]);
-        var x11 = new LinuxHdrHostSnapshot(false, "KDE", false, "610.57.04", true) { Gpu = Gpu(rtx50: false) };
-        var plan = Service(Gpu(rtx50: false)).BuildPlan(game, new LinuxHdrGameProfile
-        {
-            Mode = LinuxHdrModes.NativeWayland, EnableLegacyWsi = true, Nvidia = new NvidiaGameSettings { SuperResolutionPreset = 11 }
-        }, x11, new NvidiaDlssFamilies(true, false, false));
-
-        Assert.False(plan.CanApply); // native Wayland HDR on X11: blocked
-        var hint = NvidiaLaunchText.ApplyInLauncher(plan, game);
-        Assert.Contains("DXVK_NVAPI_DRS_NGX_DLSS_SR_OVERRIDE_RENDER_PRESET_SELECTION=11", hint, StringComparison.Ordinal);
-        Assert.DoesNotContain("ENABLE_HDR_WSI", hint, StringComparison.Ordinal);
-        Assert.DoesNotContain("ENABLE_HDR_WSI", plan.LaunchOptions, StringComparison.Ordinal);
-    }
-
-    // ---- the one NVIDIA settings dialog (owner layout B; nits 8, 9) ------------------------------------------------
-
-    [Fact]
-    public async Task TheDialog_BindsTheGamesSettings_KeepsProvenanceInTooltips_AndCloseOnlyCloses()
-    {
-        using var fx = await StartAsync(Game("Dialog Quest", "Manual", "umu-run Quest.exe", dlss: ["nvngx_dlss.dll"]), Gpu(rtx50: false));
-        var dialog = new NvidiaSettingsDialogViewModel(fx.Vm.Dlss.Nvidia);
-        var closed = 0;
-        dialog.CloseRequested += () => closed++;
-
-        Assert.Same(fx.Vm.Dlss.Nvidia, dialog.Settings);
-        Assert.Equal("NVIDIA settings", dialog.WindowTitle);
-        Assert.Contains("Proton's NVIDIA layer", dialog.SrPresetTip, StringComparison.Ordinal);
-        Assert.Contains("Proton 10 or newer", dialog.SrPresetTip, StringComparison.Ordinal);
-        Assert.Contains("Some games may fail to start with it on", dialog.NewestDlssTip, StringComparison.Ordinal);
-        Assert.DoesNotContain("Proton", UiLocalizationService.Text("Nv.DialogIntro"), StringComparison.Ordinal); // provenance only in tooltips
-        Assert.DoesNotContain("disk", UiLocalizationService.Text("Nv.DialogIntro"), StringComparison.OrdinalIgnoreCase);
-
-        dialog.CloseCommand.Execute(null);
-
-        Assert.Equal(1, closed);
-        Assert.False(fx.Vm.Dlss.Nvidia.HasChoices); // nothing saved by closing
     }
 
     // ---- helpers ----------------------------------------------------------------------------------------------------

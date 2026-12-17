@@ -176,27 +176,6 @@ public sealed class DllNamePickerTests
         await SettledAsync(picker);
     }
 
-    [Fact]
-    public async Task Picker_InPortuguese_LabelsAutomaticAndTheRow()
-    {
-        UiLocalizationService.Apply("pt-BR");
-        try
-        {
-            var (fx, _) = await StartAsync("Jogo Picker", "pt-BR");
-            using var __ = fx;
-            var picker = fx.Vm.DllNamePicker;
-            await SettledAsync(picker);
-
-            Assert.Equal("Automático (dxgi.dll)", picker.Options[0].Display);
-            Assert.Equal("Nome da DLL", picker.Label);
-            Assert.StartsWith("O ReShade será instalado como dxgi.dll", picker.Hint);
-        }
-        finally
-        {
-            UiLocalizationService.Apply("en-US");
-        }
-    }
-
     [PermissionDenialFact]
     public async Task Picker_WhenTheChoiceCannotBeSaved_GoesBackToTheSavedOne_AndSaysSo()
     {

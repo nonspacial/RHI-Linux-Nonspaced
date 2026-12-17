@@ -180,48 +180,6 @@ public sealed class DonationAuthorsTests
         Assert.Equal("RenoDX mods", authors.Single(a => a.Name == "B").Role);
     }
 
-    [Theory]
-    [InlineData("https://ko-fi.com/shortfuse", "Ko-fi")]
-    [InlineData("https://www.ko-fi.com/shortfuse", "Ko-fi")]
-    [InlineData("https://KO-FI.COM/shortfuse", "Ko-fi")]
-    [InlineData("https://www.patreon.com/someone", "Patreon")] // #309 (upstream 2.9.2 DonationLinkLabel)
-    [InlineData("https://patreon.com/Lazorr", "Patreon")]
-    [InlineData("https://github.com/sponsors/someone", "github.com")]
-    [InlineData("https://notko-fi.com/x", "notko-fi.com")]
-    public void LinkLabelNamesTheSiteActuallyLinked(string url, string expected)
-        => Assert.Equal(expected, UpstreamRhiManifestService.DonationLinkLabel(new Uri(url)));
-
-    // #309 (upstream 2.9.2 "Support the Mod Authors can show both Ko-fi and Patreon buttons"): the manifest's patreonUrls,
-    // pinned from upstream's manifest.json at RHI-2.9.4 (Lazorr, SammiLucia; RoseTheFlower's donation link is a Patreon).
-    private const string Upstream294DonationEntries = """
-    {
-      "version": 3,
-      "donationUrls": {
-        "Lazorr": "https://ko-fi.com/lazorr",
-        "RoseTheFlower": "https://www.patreon.com/rozzi",
-        "SammiLucia": "https://ko-fi.com/sammilucia"
-      },
-      "patreonUrls": {
-        "Lazorr": "https://patreon.com/Lazorr",
-        "SammiLucia": "https://www.patreon.com/SammiLucia"
-      }
-    }
-    """;
-
-    [Fact]
-    public async Task AnAuthorWithKoFiAndPatreon_GetsBothButtons_KoFiFirst()
-    {
-        var authors = (await Fetch(Upstream294DonationEntries)).Authors.ToDictionary(a => a.Name);
-
-        Assert.Equal([("Ko-fi", "https://ko-fi.com/lazorr"), ("Patreon", "https://patreon.com/Lazorr")],
-            authors["Lazorr"].Links.Select(link => (link.Label, link.Url.AbsoluteUri)));
-        Assert.Equal([("Ko-fi", "https://ko-fi.com/sammilucia"), ("Patreon", "https://www.patreon.com/SammiLucia")],
-            authors["SammiLucia"].Links.Select(link => (link.Label, link.Url.AbsoluteUri)));
-        // A donation link that is a Patreon already: one Patreon button, as upstream.
-        Assert.Equal([("Patreon", "https://www.patreon.com/rozzi")], authors["RoseTheFlower"].Links.Select(link => (link.Label, link.Url.AbsoluteUri)));
-        Assert.Equal([("Ko-fi", "https://ko-fi.com/shortfuse")], authors["ShortFuse"].Links.Select(link => (link.Label, link.Url.AbsoluteUri)));
-    }
-
     [Fact]
     public void AnAuthorWithOnlyAPatreon_IsListed_AndABadPatreonLinkIsLeftOut()
     {
@@ -246,45 +204,10 @@ public sealed class DonationAuthorsTests
         Assert.Equal([("Patreon", "https://www.patreon.com/rozzi")], Assert.Single(authors).Links.Select(link => (link.Label, link.Url.AbsoluteUri)));
     }
 
-    [Theory]
-    [InlineData("en-US", 0, "0 authors")]
-    [InlineData("en-US", 1, "1 author")]
-    [InlineData("en-US", 20, "20 authors")]
-    [InlineData("pt-BR", 0, "0 autores")]
-    [InlineData("pt-BR", 1, "1 autor")]
-    [InlineData("pt-BR", 9, "9 autores")]
-    public void AuthorCountIsSingularForOne(string language, int count, string expected)
-        => Assert.Equal(expected, DonateText.AuthorCount(language, count));
-
     private static async Task<UpstreamDonationList> Fetch(string json)
     {
         using var http = new HttpClient(new SwappableHandler(json));
         return await new UpstreamRhiManifestService(http, "https://example.test/manifest.json").FetchDonationAuthorsAsync();
-    }
-
-    // Re-review nit 1: pin upstream 2.8.5 AuthorDonationUrls exactly (names and links), not just the names and host.
-    [Fact]
-    public void BuiltInAuthorsAreUpstreamsNineKoFiLinksExactly()
-    {
-        var expected = new Dictionary<string, string>
-        {
-            ["ShortFuse"] = "https://ko-fi.com/shortfuse",
-            ["Jon"] = "https://ko-fi.com/kickfister",
-            ["Forge"] = "https://ko-fi.com/forge87682",
-            ["Voosh"] = "https://ko-fi.com/notvoosh",
-            ["Musa"] = "https://ko-fi.com/musaqh",
-            ["Pumbo"] = "https://ko-fi.com/pumbo",
-            ["Nukem"] = "https://ko-fi.com/nukem9",
-            ["Lilium"] = "https://ko-fi.com/endlesslyflowering",
-            ["Bit Viper"] = "https://ko-fi.com/bitviper",
-        };
-
-        Assert.Equal(expected.OrderBy(p => p.Key, StringComparer.Ordinal),
-            UpstreamRhiManifestService.BuiltInDonationUrls.OrderBy(p => p.Key, StringComparer.Ordinal));
-        Assert.Equal(expected.OrderBy(p => p.Key, StringComparer.Ordinal),
-            UpstreamRhiManifestService.BuiltInDonationAuthors
-                .Select(a => new KeyValuePair<string, string>(a.Name, a.DonationUrl.AbsoluteUri))
-                .OrderBy(p => p.Key, StringComparer.Ordinal));
     }
 
     // Re-review nit 2: a write cancelled after the temp file exists leaves no manifest.json.tmp-* orphan.

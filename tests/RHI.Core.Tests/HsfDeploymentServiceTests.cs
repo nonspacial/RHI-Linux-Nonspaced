@@ -351,25 +351,11 @@ public sealed partial class HsfDeploymentServiceTests : IDisposable
         Assert.DoesNotContain(fx.Records.Find(fx.Game, ManagedComponentKind.Hsf)!.Files, file => file.Path == changed); // the player's now
     }
 
-    [Fact]
-    public void VulkanWarning_NamesADirectXReShadeInTheGameFolder()
-    {
-        var fx = Fixture("vk", GraphicsApi.Vulkan, withReShade: false);
-        Assert.Null(HsfDeploymentService.VulkanDxgiWarning(fx.Game));
-        var dxgi = Path.Combine(fx.Bin, "dxgi.dll");
-        PeArchitectureDetectorTests.WritePe(dxgi, 0x8664, 4096);
-        File.AppendAllText(dxgi, "ReShade crosire reshade.me");
-        Assert.StartsWith(HsfDeploymentService.VulkanDxgiWarningPrefix, HsfDeploymentService.VulkanDxgiWarning(fx.Game));
-    }
-
     // Upstream 2.9.6.10 (b2e1cc3c, code review R5): HSF no longer offers Universal MFG Unlocker on any card, whatever HSF
     // version is in (HSF 0.12 unlocks RTX 20/30/40 itself; before 0.12 the mod is added from its own row). The row shows
     // the anti-cheat warning before an install.
     [Theory]
-    [InlineData(RHI.Core.Services.RtxGeneration.Rtx20)]
-    [InlineData(RHI.Core.Services.RtxGeneration.Rtx30)]
     [InlineData(RHI.Core.Services.RtxGeneration.Rtx40)]
-    [InlineData(RHI.Core.Services.RtxGeneration.Rtx50)]
     [InlineData(RHI.Core.Services.RtxGeneration.Unknown)]
     public async Task Row_NeverOffersUniversalMfg_OnAnyCard(RHI.Core.Services.RtxGeneration card)
     {

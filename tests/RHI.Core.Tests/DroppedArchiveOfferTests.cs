@@ -105,7 +105,6 @@ public sealed class DroppedArchiveOfferTests(ITestOutputHelper output) : IDispos
 
     [Theory]
     [InlineData("en-US")]
-    [InlineData("pt-BR")]
     public async Task AWatchedArchive_ThatChangedSinceRhiReadIt_IsKept_AndTheLineSaysSo(string language)
     {
         var (fx, _) = await StartAsync(language);
@@ -151,35 +150,6 @@ public sealed class DroppedArchiveOfferTests(ITestOutputHelper output) : IDispos
         Assert.Null(fx.Records.Find(game, ManagedComponentKind.RenoDX));
         CancelAtWritePhase.AssertUnchanged(before, game.InstallPath);
         Assert.True(ScratchIsEmpty(fx));
-    }
-
-    // w10 follow-up D16: the archive dialog's "Replaces …" line for a Luma add-on speaks of Luma, never of the RenoDX
-    // add-on the game has (a Luma offer is built as a RenoDX one); a RenoDX add-on still names RHI's RenoDX add-on.
-    [Theory]
-    [InlineData("en-US")]
-    [InlineData("pt-BR")]
-    public async Task ALumaAddon_FromAnArchive_SaysWhatItReplacesInLumasWords_NotTheRenoDxAddons(string language)
-    {
-        var (fx, game) = await StartAsync(language);
-        using var _ = fx;
-        var record = (ManagedComponentKind kind, string file) => new LinuxDeploymentRecord
-        {
-            GameKey = LinuxDeploymentRecordStore.GameKey(game), GameName = game.Name, Component = kind, BinaryDirectory = game.BinaryDirectory!,
-            Files = [new LinuxDeployedFile { Path = Path.Combine(game.BinaryDirectory!, file), Sha256 = new string('0', 64) }]
-        };
-        fx.Records.Upsert(record(ManagedComponentKind.RenoDX, "renodx-foogame.addon64"));
-        var zip = Zip(Path.Combine(Folder(fx, "Downloads"), "pacote.zip"), ("renodx-bargame.addon64", AddonBytes()), ("Luma-Foo.addon64", AddonBytes()));
-        using var archive = (await fx.Vm.DroppedRenoDx.OfferForArchiveAsync(fx.Vm, zip)).Offer!;
-        var renodx = archive.AddOns.Single(offer => !offer.IsLuma);
-        var luma = archive.AddOns.Single(offer => offer.IsLuma);
-        var pt = language == "pt-BR";
-
-        Assert.Equal(pt ? "Substitui o add-on do RenoDX que o RHI instalou: renodx-foogame.addon64" : "Replaces the RenoDX add-on RHI installed: renodx-foogame.addon64",
-            fx.Vm.DroppedRenoDx.ReplacesFor(renodx, game));
-        Assert.Null(fx.Vm.DroppedRenoDx.ReplacesFor(luma, game)); // no Luma install yet: it replaces nothing
-
-        fx.Records.Upsert(record(ManagedComponentKind.LumaFramework, "Luma-Foo.addon64"));
-        Assert.Equal(pt ? "Substitui o Luma que o RHI instalou neste jogo." : "Replaces the Luma install RHI made in this game.", fx.Vm.DroppedRenoDx.ReplacesFor(luma, game));
     }
 
     // w10 follow-up D5: two add-ons of one file name in different folders read apart in the "Add-on" dropdown (their
@@ -385,7 +355,6 @@ public sealed class DroppedArchiveOfferTests(ITestOutputHelper output) : IDispos
 
     [Theory]
     [InlineData("en-US", "RHI did not open hostile.zip, so nothing was installed: a file inside climbs out of the archive's folder with \"..\": ../renodx-foogame.addon64")]
-    [InlineData("pt-BR", "O RHI não abriu hostile.zip, então nada foi instalado: um arquivo interno sai da pasta do arquivo compactado com \"..\": ../renodx-foogame.addon64")]
     public async Task AHostileArchive_IsRefusedWithItsReason_BeforeAnyGameWrite(string language, string expected)
     {
         var (fx, game) = await StartAsync(language);
@@ -500,34 +469,6 @@ public sealed class DroppedArchiveOfferTests(ITestOutputHelper output) : IDispos
         Assert.True(ScratchIsEmpty(fx));
     }
 
-    [Theory]
-    [InlineData("en-US")]
-    [InlineData("pt-BR")]
-    public async Task TheDialogTexts_NameTheArchiveAndTheAddon_InBothLanguages(string language)
-    {
-        var (fx, _) = await StartAsync(language);
-        using var __ = fx;
-        var zip = Zip(Path.Combine(Folder(fx, "Downloads"), "pacote.zip"),
-            ("renodx-foogame.addon64", AddonBytes()), ("renodx-mfg_unlock.addon64", AddonBytes()), ("Luma-Foo.addon64", AddonBytes()));
-        fx.Managed.ArchiveLumaInstallForTesting = (_, _, _) => Task.FromResult(ComponentOperationResult.Ok("ok"));
-        using var archive = (await fx.Vm.DroppedRenoDx.OfferForArchiveAsync(fx.Vm, zip)).Offer!;
-        var pt = language == "pt-BR";
-
-        Assert.Equal(3, archive.AddOns.Count);
-        Assert.Equal(pt ? "Instalar renodx-foogame.addon64, do arquivo compactado pacote.zip, como o mod RenoDX deste jogo:"
-            : "Install renodx-foogame.addon64, from the archive pacote.zip, as this game's RenoDX mod:", archive.AddOns[0].Intro);
-        Assert.Equal(pt ? "Instalar renodx-mfg_unlock.addon64, do arquivo compactado pacote.zip, neste jogo, ao lado dos outros add-ons:"
-            : "Install renodx-mfg_unlock.addon64, from the archive pacote.zip, into this game, beside its other add-ons:", archive.AddOns[1].Intro);
-        Assert.Equal(pt ? "Instalar add-on do Luma" : "Install Luma add-on", archive.AddOns[2].Title);
-        Assert.Equal(pt ? "Instalar o pacote Luma pacote.zip (ele contém Luma-Foo.addon64) neste jogo:"
-            : "Install the Luma package pacote.zip (it holds Luma-Foo.addon64) into this game:", archive.AddOns[2].Intro);
-        Assert.Equal(pt ? "O RHI usa a mesma instalação gerenciada de um pacote Luma solto sobre ele; o botão Remover da linha do Luma o retira."
-            : "RHI uses the same managed install as for a Luma package dropped on it; the Luma row's Remove button takes it out.", archive.AddOns[2].Note);
-        Assert.Equal(pt ? "Os add-ons encontrados no arquivo compactado; escolha o que será instalado."
-            : "The add-ons found in the archive; choose the one to install.", archive.AddOnTip);
-        Assert.Equal(pt ? "Lendo o arquivo compactado pacote.zip…" : "Reading the archive pacote.zip…", UiLocalizationService.Format("Arc.Reading", "pacote.zip"));
-    }
-
     public static TheoryData<string, string> ArchiveFixedTexts => new()
     {
         { DroppedArchiveExtractor.ParentRefusal + "../x", "climbs out" },
@@ -551,18 +492,6 @@ public sealed class DroppedArchiveOfferTests(ITestOutputHelper output) : IDispos
         { DroppedArchiveExtractor.PackageMismatchRefusal + "x.7z", "unpack differently" },
         { ReShadeArchiveExtractor.ArchiveRefusedPrefix + ExternalArchiveRunner.OutputLimitRefusal + "1024", "the archive tool was stopped" },
     };
-
-    // The English marker list does not know every word: the fixed English text itself must be gone from the PT-BR
-    // presentation (the IntegrationMessage_LeavesNoEnglishFixedText_InPortuguese rule, kept in this lane's file).
-    [Theory]
-    [MemberData(nameof(ArchiveFixedTexts))]
-    public void ArchiveMessage_LeavesNoEnglishFixedText_InPortuguese(string message, string englishFixedText)
-    {
-        var pt = UiLocalizationService.PresentFor("pt-BR", message);
-        Assert.DoesNotContain(englishFixedText, pt, StringComparison.Ordinal);
-        Assert.NotEqual(UiLocalizationService.UnlocalizedFallbackFor("pt-BR"), pt);
-        Assert.Equal(message, UiLocalizationService.PresentFor("en-US", message));
-    }
 
     // w15/reshade review round 2, S2: every dropped install asks through the one confirmation (manifest warnings, the VAC
     // notice): a RenoDX archive, a RenoDX add-on dropped alone, and a standalone add-on; on Cancel nothing installs.

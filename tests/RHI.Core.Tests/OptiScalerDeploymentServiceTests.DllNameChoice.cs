@@ -148,45 +148,6 @@ public sealed partial class OptiScalerDeploymentServiceTests
         Assert.Null(new DllNamePreferenceStore(Path.Combine(_root, "choice-store", "dll-names.json")).GetOptiScaler(game)); // hand-edited: automatic
     }
 
-    // The dropdown (values, not wording: other test classes switch the UI language meanwhile).
-    [Fact]
-    public async Task Dropdown_DefaultsToAutomatic_HidesHeldNames_FollowsTheChoice_AndOffersRenamingWhileInstalled()
-    {
-        var (game, store) = CreateGame("choice-dropdown", GraphicsApi.DirectX12);
-        var (managed, names) = ManagedWithChoice(store, CreatePackage("choice-dropdown-package"), "choice-dropdown");
-
-        var fresh = RHI.Desktop.ViewModels.OptiScalerDllNamePresenter.For(managed, game, busy: false);
-        Assert.Equal([null, .. OptiScalerDeploymentService.ProxyNames], fresh.Options.Select(o => o.Value));
-        Assert.Null(fresh.Selected.Value);
-        Assert.Contains("dxgi.dll", fresh.Selected.Display, StringComparison.Ordinal); // "Automatic (dxgi.dll)"
-        Assert.True(fresh.CanChoose);
-        Assert.False(RHI.Desktop.ViewModels.OptiScalerDllNamePresenter.For(managed, game, busy: true).CanChoose);
-
-        var winmm = Path.Combine(game.BinaryDirectory!, "winmm.dll");
-        File.WriteAllText(winmm, "MZ loader");
-        store.Upsert(new LinuxDeploymentRecord
-        {
-            GameKey = LinuxDeploymentRecordStore.GameKey(game), GameName = game.Name, Component = ManagedComponentKind.UltimateAsiLoader,
-            BinaryDirectory = game.BinaryDirectory!, Version = "1", Files = [new LinuxDeployedFile { Path = winmm, Sha256 = Sha256(winmm) }]
-        });
-        names.SetOptiScaler(game, "d3d12.dll");
-        var chosen = RHI.Desktop.ViewModels.OptiScalerDllNamePresenter.For(managed, game, busy: false);
-        Assert.DoesNotContain(chosen.Options, o => o.Value == "winmm.dll");
-        Assert.Equal("d3d12.dll", chosen.Selected.Value);
-        Assert.Contains("winmm.dll", chosen.Hint, StringComparison.Ordinal);
-        Assert.Contains("d3d12.dll", chosen.Hint, StringComparison.Ordinal);
-
-        Assert.True((await managed.InstallOptiScalerAsync(game, OptiScalerVariant.Stable, nightlyBuild: null)).Success);
-        // #196: installed, the dropdown keeps its name selected and offers the free names to rename it to in place.
-        var installed = RHI.Desktop.ViewModels.OptiScalerDllNamePresenter.For(managed, game, busy: false);
-        Assert.Equal("d3d12.dll", installed.Selected.Value);
-        Assert.Equal([null, "dxgi.dll", "d3d11.dll", "d3d12.dll", "dbghelp.dll", "version.dll", "wininet.dll", "winhttp.dll"], installed.Options.Select(o => o.Value));
-        Assert.True(installed.CanChoose);
-        Assert.False(RHI.Desktop.ViewModels.OptiScalerDllNamePresenter.For(managed, game, busy: true).CanChoose);
-        Assert.Contains("d3d12.dll", installed.Hint, StringComparison.Ordinal);
-        Assert.Contains("rename it in place", installed.Hint, StringComparison.Ordinal);
-    }
-
     // Review minor 3: a saved name another RHI component took since is skipped, and the install result says so plainly.
     [Fact]
     public async Task SavedNameHeldByAnotherComponent_InstallSaysItWasSkipped_AndNamesTheHolder()
@@ -203,20 +164,6 @@ public sealed partial class OptiScalerDeploymentServiceTests
         Assert.EndsWith(LinuxManagedComponentService.OptiScalerSavedNameSkippedPrefix + "winmm.dll (Ultimate ASI Loader)", installed.Message, StringComparison.Ordinal);
         Assert.Equal("dxgi.dll", OptiScalerDeploymentService.GetProxyName(store.Find(game, ManagedComponentKind.OptiScaler)!));
         Assert.Null(managed.OptiScalerSkippedChoice(game)); // installed: the name is the record's now
-    }
-
-    [Fact]
-    public async Task SavedNameFree_InstallSaysNothingAboutSkipping()
-    {
-        var (game, store) = CreateGame("choice-free", GraphicsApi.DirectX12);
-        var (managed, names) = ManagedWithChoice(store, CreatePackage("choice-free-package"), "choice-free");
-        names.SetOptiScaler(game, "winmm.dll");
-        Assert.Null(managed.OptiScalerSkippedChoice(game));
-
-        var installed = await managed.InstallOptiScalerAsync(game, OptiScalerVariant.Stable, nightlyBuild: null);
-
-        Assert.True(installed.Success, installed.Message);
-        Assert.DoesNotContain(LinuxManagedComponentService.OptiScalerSavedNameSkippedPrefix.Trim(), installed.Message, StringComparison.Ordinal);
     }
 
     // Review minors 3 (nit) and 8a: the component row's generic install takes the chosen name; with dxgi.dll itself held by

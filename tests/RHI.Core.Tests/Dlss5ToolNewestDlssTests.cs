@@ -119,13 +119,6 @@ public sealed class Dlss5ToolNewestDlssTests
         Assert.False(File.Exists(sr + ".original"));
     }
 
-    [Fact]
-    public void TheRowSaysTheDlssSectionBringsTheDlssToTheNewest()
-    {
-        Assert.DoesNotContain("For the newest DLSS use the DLSS section", Dlss5ToolDeploymentService.AvailableNote);
-        Assert.Contains("brings the game's DLSS SR, RR and FG files to the newest through the DLSS section", Dlss5ToolDeploymentService.AvailableNote);
-    }
-
     private static byte[] ReShadeLike()
     {
         var bytes = CacheForeignFileRejectionTests.Pe(0x8664, 64 * 1024, 9);

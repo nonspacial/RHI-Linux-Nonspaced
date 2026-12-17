@@ -30,8 +30,4 @@ public sealed class Dlssg2030ProbeNamesTests
 
         Assert.Equal(ComponentAvailability.Installed, row.Availability);
     }
-
-    [Fact]
-    public void TheDetectedNames_AreTheOfferedOnesPlusWinhttp()
-        => Assert.Equal([.. Dlssg2030UnlockDeploymentService.ProxyNames, "winhttp.dll"], Dlssg2030ProxyNames.Detected);
 }

@@ -411,16 +411,4 @@ public sealed partial class DeploymentScopeCommitPointTests
             File.SetUnixFileMode(entryPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
         }
     }
-
-    [Fact]
-    public void TheNotSettledRefusal_SaysPlainlyToRestartRHI_AndIsNotTheLedgerText()
-    {
-        var en = DeploymentJournal.EarlierChangeNotSettledMessage;
-        var pt = RHI.Desktop.Localization.UiLocalizationService.PresentFor("pt-BR", en);
-
-        Assert.Contains("could not read or update its own note of that change. Nothing was changed. Restart RHI to finish it", en, StringComparison.Ordinal);
-        Assert.DoesNotContain("ledger", en, StringComparison.Ordinal);
-        Assert.Contains("Nada foi alterado. Reinicie o RHI para concluir", pt, StringComparison.Ordinal);
-        Assert.DoesNotContain("Restart RHI", pt, StringComparison.Ordinal);
-    }
 }

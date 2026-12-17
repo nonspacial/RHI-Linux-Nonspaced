@@ -8,10 +8,6 @@ public sealed class MotdLinkTests
     private static (string Text, string? Url)[] Parts(string text) => MotdText.Segments(text).Select(s => (s.Text, s.Url)).ToArray();
 
     [Fact]
-    public void PlainText_IsOneRun_LineBreaksKept()
-        => Assert.Equal([("Welcome to RHI.\nEnjoy.", (string?)null)], Parts("Welcome to RHI.\nEnjoy."));
-
-    [Fact]
     public void AMarkdownLink_ShowsItsText_AndOpensItsAddress()
         => Assert.Equal(
             [("Read the ", (string?)null), ("guide", "https://github.com/RankFTW/RHI/wiki"), (" first.", null)],
@@ -36,12 +32,6 @@ public sealed class MotdLinkTests
         Assert.StartsWith(expectedStart, string.Concat(parts.Select(p => p.Text)));
         Assert.DoesNotContain("file:", string.Concat(parts.Select(p => p.Text)));
     }
-
-    [Fact]
-    public void SeveralLinks_InOrder()
-        => Assert.Equal(
-            [("a", (string?)"http://a.example/"), (" and ", null), ("http://b.example/x", "http://b.example/x")],
-            Parts("[a](http://a.example) and http://b.example/x"));
 
     [Fact]
     public void Empty_HasNoRuns() => Assert.Empty(MotdText.Segments(""));

@@ -111,10 +111,4 @@ public sealed class DiscordLinksTests : IDisposable
         Assert.Equal(["/xh/applications", "/a/applications", "/b/applications"],
             DiscordLinks.ApplicationDataDirs(home: "/h", dataHome: "/xh", dataDirs: "/a::/b").Select(d => Path.Combine(d, "applications")));
     }
-
-    // Help › Discord (upstream 2.9.5 05573b93, issue #130): an invite, not a channel link, which shows an empty server to
-    // anyone not already in it.
-    [Fact]
-    public void HelpDiscord_IsTheUltraPlaceInvite()
-        => Assert.Equal("https://discord.gg/ultraplace", TopBarPresenter.HelpMenu.Single(item => item.Action == HelpAction.Discord).Url);
 }

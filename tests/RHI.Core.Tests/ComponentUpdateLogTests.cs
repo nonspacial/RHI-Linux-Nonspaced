@@ -76,28 +76,6 @@ public sealed class ComponentUpdateLogTests : IDisposable
     }
 
     [Fact]
-    public void Grouping_SplitsByLocalDay_NewestFirst()
-    {
-        var today = new DateTime(2026, 10, 6);
-        DateTime At(DateTime localDay, int hour) => DateTime.SpecifyKind(localDay.AddHours(hour), DateTimeKind.Local).ToUniversalTime();
-        var entries = new[]
-        {
-            Entry(0) with { TimestampUtc = At(today.AddDays(-5), 9) },
-            Entry(0) with { TimestampUtc = At(today, 8), ComponentName = "early" },
-            Entry(0) with { TimestampUtc = At(today.AddDays(-1), 23) },
-            Entry(0) with { TimestampUtc = At(today, 20), ComponentName = "late" }
-        };
-
-        var groups = ComponentUpdateLogStore.GroupByLocalDate(entries);
-
-        Assert.Equal([today, today.AddDays(-1), today.AddDays(-5)], groups.Select(g => g.LocalDate));
-        Assert.Equal(["late", "early"], groups[0].Entries.Select(e => e.ComponentName));
-        Assert.Equal(
-            [UpdateHistoryDay.Today, UpdateHistoryDay.Yesterday, UpdateHistoryDay.Earlier],
-            groups.Select(g => ComponentUpdateHistoryPresenter.Classify(g.LocalDate, today)));
-    }
-
-    [Fact]
     public async Task UpdateAll_WithTwoUpdatedComponents_LogsTwoVersionChanges()
     {
         var records = new LinuxDeploymentRecordStore(Path.Combine(_root, "deployments.json"));
@@ -273,17 +251,6 @@ public sealed class ComponentUpdateLogTests : IDisposable
         var saved = new ComponentUpdateLogStore(path).GetAll();
         Assert.Equal(200, saved.Count);
         Assert.Equal("v251", saved[0].FromVersion);
-    }
-
-    // Review w2-stores #4 nit: the dialog line must not promise more than the store does — kept events are lost if RHI
-    // closes before the file can be written.
-    [Fact]
-    public void WriteErrorLine_SaysTheEventsAreKeptOnlyWhileRhiStaysOpen()
-    {
-        Assert.Contains("are kept while RHI stays open",
-            RHI.Desktop.Localization.UiLocalizationService.FormatFor("en-US", "Win.UpdateHistoryNotSaved", "disk full", 3), StringComparison.Ordinal);
-        Assert.Contains("ficam guardados enquanto o RHI estiver aberto",
-            RHI.Desktop.Localization.UiLocalizationService.FormatFor("pt-BR", "Win.UpdateHistoryNotSaved", "disco cheio", 3), StringComparison.Ordinal);
     }
 
     [Fact]

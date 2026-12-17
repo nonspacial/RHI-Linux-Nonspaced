@@ -18,29 +18,15 @@ public sealed class LocalizationKeyUsageTests
     private static IEnumerable<string> KeyPrefixes()
         => UiLocalizationService.Keys.Where(k => k.Contains('.')).Select(k => k[..k.IndexOf('.')]).Distinct(StringComparer.Ordinal)
             .Select(Regex.Escape);
-
-    [Fact]
-    public void KeyPattern_CoversEveryKeyFamily()
-    {
-        foreach (var family in new[] { "Vm", "Win", "Ui", "Hist", "Key", "Scan" })
-            Assert.Matches(KeyLiteral, $"T(\"{family}.Anything\")");
-    }
     private static readonly Regex XamlResource = new(@"DynamicResource\s+([A-Za-z0-9_.]+)");
     // {l:T Win.Key} (TExtension): dialog texts read once when the dialog opens.
     private static readonly Regex XamlText = new(@"\{l:T\s+(?:Key=)?([A-Za-z0-9_.]+)\s*\}");
-
-    [Fact]
-    public void XamlTextPattern_FindsTheMarkupExtensionKeys()
-    {
-        Assert.Equal("Win.Close", XamlText.Match("Content=\"{l:T Win.Close}\"").Groups[1].Value);
-        Assert.Equal("Win.Close", XamlText.Match("Text=\"{l:T Key=Win.Close}\"").Groups[1].Value);
-    }
     private static readonly Regex XamlDefinedKey = new("x:Key=\"([^\"]+)\"");
 
     [Fact]
     public void EveryKeyUsedInCodeOrXaml_ExistsInTheTables()
     {
-        var desktop = Path.Combine(RepoRoot(), "src", "RHI.Desktop");
+        var desktop = RepoFiles.PathOf("src", "RHI.Desktop");
         var known = UiLocalizationService.Keys.ToHashSet(StringComparer.Ordinal);
         var missing = new List<string>();
 
@@ -69,34 +55,9 @@ public sealed class LocalizationKeyUsageTests
         Assert.Empty(missing);
     }
 
-    [Fact]
-    public void EveryKeyInTheTables_IsUsedByCodeOrXaml()
-    {
-        // The reverse check: a row nothing asks for is dead text that still has to be translated and reviewed.
-        var desktop = Path.Combine(RepoRoot(), "src", "RHI.Desktop");
-        var used = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var file in SourceFiles(desktop, "*.cs").Concat(SourceFiles(desktop, "*.axaml")))
-        {
-            if (file.EndsWith("SharedKeys.cs", StringComparison.Ordinal)) continue; // #328: the code key → upstream key table
-            var text = TableDefinition.Replace(File.ReadAllText(file), "");
-            foreach (Match m in KeyToken.Matches(text)) used.Add(m.Value);
-        }
-
-        Assert.Empty(UiLocalizationService.Keys.Where(k => k.Contains('.') && !used.Contains(k)).Order(StringComparer.Ordinal));
-    }
-
-    private static readonly Regex TableDefinition = new("\\[\"[A-Za-z]+\\.[A-Za-z0-9_]+\"\\]\\s*=");
-    private static readonly Regex KeyToken = new("(?<![A-Za-z0-9_.])[A-Za-z]+\\.[A-Za-z0-9_]+(?![A-Za-z0-9_])");
-
     private static IEnumerable<string> SourceFiles(string root, string pattern)
         => Directory.EnumerateFiles(root, pattern, SearchOption.AllDirectories)
             .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
                         && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal));
 
-    internal static string RepoRoot()
-    {
-        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
-            if (File.Exists(Path.Combine(dir.FullName, "RHI-Linux.sln"))) return dir.FullName;
-        throw new InvalidOperationException("repository root not found above " + AppContext.BaseDirectory);
-    }
 }

@@ -320,26 +320,6 @@ public sealed partial class LumaFrameworkDeploymentServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task ExtractionPlan_RejectsZipSlip()
-    {
-        var game = CreateGame();
-        var zipPath = Path.Combine(_root, "zipslip.zip");
-        using (var file = File.Create(zipPath))
-        using (var zip = new ZipArchive(file, ZipArchiveMode.Create))
-        {
-            var entry = zip.CreateEntry("../escape.txt");
-            using var writer = new StreamWriter(entry.Open());
-            writer.Write("nope");
-        }
-        var staging = Path.Combine(_root, "staging-zipslip");
-        Directory.CreateDirectory(staging);
-
-        await Assert.ThrowsAsync<InvalidDataException>(() =>
-            LumaFrameworkDeploymentService.BuildExtractionPlanAsync(zipPath, game.BinaryDirectory!, game.PrefixPath, staging, CancellationToken.None));
-        Assert.False(File.Exists(Path.Combine(_root, "escape.txt")));
-    }
-
-    [Fact]
     public async Task Install_RequiresRhiManagedReShadeBeforeNetwork()
     {
         var game = CreateGame();

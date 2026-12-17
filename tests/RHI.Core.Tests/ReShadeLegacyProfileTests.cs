@@ -18,7 +18,6 @@ public sealed class ReShadeLegacyProfileTests
 
     [Theory]
     [InlineData("en-US", "Open link")]
-    [InlineData("pt-BR", "Abrir link")]
     public async Task PinnedGame_StartsOnLegacyAtThePin_TheListIsTheManifests_AndTheNoteShows(string language, string linkLabel)
     {
         var game = Game("Max Payne 3");

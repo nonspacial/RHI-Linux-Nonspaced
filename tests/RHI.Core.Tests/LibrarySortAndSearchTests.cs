@@ -72,16 +72,6 @@ public sealed class LibrarySortAndSearchTests : IDisposable
         Assert.Empty(GameLibraryFilter.Filter(games, GameLibraryFilterMode.AllGames, "OptiScaler", null)); // without the tags: not found
     }
 
-    [Fact]
-    public void ComponentTags_CoverUpstreamsWords()
-    {
-        Assert.Contains("Display Commander", InstalledComponentTags.For(ManagedComponentKind.DisplayCommander));
-        Assert.Contains("DLSS 5", InstalledComponentTags.For(ManagedComponentKind.Dlss5Tool));
-        Assert.Contains("DXVK", InstalledComponentTags.For(ManagedComponentKind.DxvkHdr));
-        Assert.Contains("ASI Loader", InstalledComponentTags.For(ManagedComponentKind.UltimateAsiLoader));
-        Assert.Empty(InstalledComponentTags.For(ManagedComponentKind.ReShadeAddonManager));
-    }
-
     // ── orders (upstream GameSortTests) ──────────────────────────────────────
 
     private static DetectedGame[] Cards() => [G("Alpha", "Steam"), G("Bravo", "Heroic/Epic"), G("Charlie", ""), G("Delta", "Heroic/Epic")];
@@ -132,32 +122,6 @@ public sealed class LibrarySortAndSearchTests : IDisposable
         Assert.Equal(LastPlayedGroup.Month, GameSort.GroupFor(Ago(29), now));
         Assert.Equal(LastPlayedGroup.Earlier, GameSort.GroupFor(Ago(30), now));
         Assert.Equal(LastPlayedGroup.Never, GameSort.GroupFor(null, now));
-    }
-
-    [Fact]
-    public void Headings_OnTheFirstGameOfEachGroup_OnlyInLastPlayedOrder_AndNotWhileSearching()
-    {
-        var library = new LibraryViewModel();
-        var today = G("Today Game");
-        var week = G("Week Game");
-        var never1 = G("Never A");
-        var never2 = G("Never B");
-        library.SetGames([never2, today, never1, week]);
-        var played = new Dictionary<DetectedGame, DateTime> { [today] = DateTime.UtcNow, [week] = DateTime.UtcNow.AddDays(-3) };
-        var options = new GameListOptions(Sort: GameSortOrder.LastPlayed, LastPlayed: g => played.TryGetValue(g, out var t) ? t : null);
-
-        library.ApplyFilter(GameLibraryFilterMode.AllGames, null, null, options: options);
-        Assert.True(library.SortedByLastPlayed);
-        Assert.Equal(["Today Game", "Week Game", "Never A", "Never B"], library.Games.Select(r => r.Name));
-        Assert.Equal(["Played today", "Played this week", "Never played", null], library.Games.Select(r => r.GroupHeading));
-        Assert.All(library.Games, r => Assert.True(r.ShowsHeadingSlot));
-
-        library.ApplyFilter(GameLibraryFilterMode.AllGames, "never", null, options: options);
-        Assert.False(library.SortedByLastPlayed);
-        Assert.All(library.Games, r => Assert.Null(r.GroupHeading));
-
-        library.ApplyFilter(GameLibraryFilterMode.AllGames, null, null, options: options with { Sort = GameSortOrder.Name });
-        Assert.All(library.Games, r => Assert.False(r.ShowsHeadingSlot));
     }
 
     // ── Steam's LastPlayed and RHI's own record ──────────────────────────────

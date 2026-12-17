@@ -33,20 +33,6 @@ public sealed class ControllerTests
     }
 
     [Fact]
-    public void Mapping_MatchesTheButtonLayout()
-    {
-        var p = new ControllerPoller();
-        Reset(p, 0);
-        Assert.Equal(new[] { PadAction.Back }, Poll(p, ControllerPoller.B, 0)); Poll(p, 0, 1);
-        Assert.Equal(new[] { PadAction.Launch }, Poll(p, ControllerPoller.Y, 2)); Poll(p, 0, 3);
-        Assert.Equal(new[] { PadAction.GameMenu }, Poll(p, ControllerPoller.X, 4)); Poll(p, 0, 5);
-        Assert.Equal(new[] { PadAction.PrevGame }, Poll(p, ControllerPoller.LeftShoulder, 6)); Poll(p, 0, 7);
-        Assert.Equal(new[] { PadAction.NextGame }, Poll(p, ControllerPoller.RightShoulder, 8)); Poll(p, 0, 9);
-        Assert.Equal(new[] { PadAction.Settings }, Poll(p, ControllerPoller.Start, 10)); Poll(p, 0, 11);
-        Assert.Equal(new[] { PadAction.Filters }, Poll(p, ControllerPoller.BackBtn, 12));
-    }
-
-    [Fact]
     public void HeldWhenReset_IgnoredUntilReleased()
     {
         var p = new ControllerPoller();
@@ -158,23 +144,6 @@ public sealed class ControllerTests
         Assert.Equal(-1, ControllerPresenter.Next(rects, rects[1], PadAction.Up));
         Assert.Contains(ControllerPresenter.Next(rects, rects[3], PadAction.Up), new[] { 0, 1, 2 }); // back to the covers above it
         Assert.Equal(4, ControllerPresenter.Next(rects, rects[3], PadAction.Right));
-    }
-
-    [Fact]
-    public void Hints_FollowWhereTheFocusIs_InThePadsNames()
-    {
-        var shelf = ControllerPresenter.Line(ControllerPresenter.Hints(PadContext.Shelf, hasCollections: true, PadStyle.Xbox));
-        Assert.StartsWith("A Select   Y Launch   X Game menu   LB / RB Game", shelf);
-        Assert.Contains("RS Collection", shelf);
-        Assert.Contains("RS Covers", ControllerPresenter.Line(ControllerPresenter.Hints(PadContext.Page, false, PadStyle.Xbox)));
-        Assert.Contains("B Covers", ControllerPresenter.Line(ControllerPresenter.Hints(PadContext.Page, false, PadStyle.Xbox)));
-        Assert.Contains("○ Back", ControllerPresenter.Line(ControllerPresenter.Hints(PadContext.PanelCog, false, PadStyle.PlayStation)));
-        Assert.Contains("L1 / R1 Section", ControllerPresenter.Line(ControllerPresenter.Hints(PadContext.Panel, false, PadStyle.PlayStation)));
-        Assert.Equal("A Choose   B Close", ControllerPresenter.Line(ControllerPresenter.Hints(PadContext.Menu, false, PadStyle.Xbox)));
-        Assert.Equal(PadStyle.PlayStation, ControllerPresenter.StyleOf("PS5 Controller"));
-        Assert.Equal(PadStyle.PlayStation, ControllerPresenter.StyleOf("Sony DualSense Edge"));
-        Assert.Equal(PadStyle.Xbox, ControllerPresenter.StyleOf("Steam Controller"));
-        Assert.Equal(PadStyle.Xbox, ControllerPresenter.StyleOf(null));
     }
 
     [Fact]

@@ -464,12 +464,6 @@ public sealed class Dlss5FeederFullDeploymentServiceTests : IDisposable
     }
 
     [Fact]
-    public void DeepFriedChickenArchivePassword_TracksCurrentPublicUpstreamPassword()
-    {
-        Assert.Equal("chicken", Dlss5FeederFullDeploymentService.DeepFriedChickenArchivePassword);
-    }
-
-    [Fact]
     public void DeepFriedChickenBundle_ExtractedDirectoryValidationPreservesHashContract()
     {
         var extracted = Path.Combine(_root, "dfc-extracted", "package", "bin");

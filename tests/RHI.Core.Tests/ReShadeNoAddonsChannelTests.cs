@@ -495,17 +495,6 @@ public sealed class ReShadeNoAddonsChannelTests : IDisposable
             [new ManagedComponent { Kind = ManagedComponentKind.ReLimiter, DisplayName = "ReLimiter", Availability = ComponentAvailability.Available, ActionAllowed = true }];
     }
 
-    [Fact]
-    public void ChannelOptions_OfferNoAddons_InBothLanguages_AndEveryOptionIsAChannel()
-    {
-        Assert.Equal("NoAddons", OptionLists.ReShadeChannel.Value("No Addons"));
-        Assert.Equal("NoAddons", OptionLists.ReShadeChannel.Value("Sem add-ons"));
-        foreach (var value in OptionLists.ReShadeChannel.Values)
-            Assert.True(Enum.TryParse<ReShadeChannel>(value, true, out _), value);
-        foreach (var channel in Enum.GetValues<ReShadeChannel>())
-            Assert.Contains(channel.ToString(), OptionLists.ReShadeChannel.Values);
-    }
-
     // A real (offline) Addon Manager, so a missing guard shows as a different answer, not as a null reference.
     private static LinuxManagedComponentService Managed(LinuxDeploymentRecordStore records, string root, GitHubReShadeAddonDeploymentService? relimiter = null)
     {

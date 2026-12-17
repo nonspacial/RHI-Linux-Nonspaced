@@ -429,14 +429,6 @@ public sealed class OverlayPauseTests : IDisposable
     }
 
     [Fact]
-    public void ThePauseNote_SaysWhenAnOwedResumeKeptTheGameFromBeingPaused()
-    {
-        Assert.Null(RHI.Desktop.Views.Overlay.OverlayWindow.PauseNote(PauseOutcome.Paused));
-        Assert.Null(RHI.Desktop.Views.Overlay.OverlayWindow.PauseNote(PauseOutcome.AlreadyPaused));
-        Assert.StartsWith("The game isn't paused", RHI.Desktop.Views.Overlay.OverlayWindow.PauseNote(PauseOutcome.ResumePending));
-    }
-
-    [Fact]
     public void Leftovers_ResumeOnlyRecordedProcessesThatAreStillTheSameAndStopped_IncludingTheOldSingleRecord()
     {
         Directory.CreateDirectory(Folder);

@@ -31,10 +31,7 @@ public class StoreNameSuffixTests
         Assert.Equal(expected, StoreNameSuffix.StripPlatform(name));
 
     [Theory]
-    [InlineData("Banishers: Ghosts of New Eden")]
     [InlineData("Windows")]                         // nothing left: keep
-    [InlineData("Microsoft Flight Simulator 2024")]
-    [InlineData("Half-Life 2")]
     [InlineData("Windows 98 Simulator")]            // platform word not at the end
     [InlineData("PC Building Simulator")]
     [InlineData("Arc Pc")]                          // bare "PC" only in capitals

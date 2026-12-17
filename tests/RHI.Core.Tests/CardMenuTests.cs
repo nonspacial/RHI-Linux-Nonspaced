@@ -113,21 +113,6 @@ public sealed class CardMenuTests : IDisposable
     }
 
     [Fact]
-    public async Task TheMenuReadsInPortuguese()
-    {
-        var noted = Game("Noted Quest");
-        noted.ManifestGameNote = "Nota.";
-        try
-        {
-            using var fx = await ViewModelFixture.StartAsync([noted], uiLanguage: "pt-BR");
-            UiLocalizationService.Apply("pt-BR");
-            var menu = fx.Vm.CardMenuFor(Row(fx, "Noted Quest"));
-            Assert.Equal(["Abrir pasta", "☆ Favorito", "Ocultar", "Adicionar à coleção", "Ver notas", "Copiar relatório do jogo", "Desinstalar jogo…"], menu.Select(i => i.Label));
-        }
-        finally { UiLocalizationService.Apply("en-US"); }
-    }
-
-    [Fact]
     public async Task ShowInInstallerApp_IsOfferedOnlyForATitleWithAShowEntryPoint()
     {
         var xbox = Game("Xbox Quest");

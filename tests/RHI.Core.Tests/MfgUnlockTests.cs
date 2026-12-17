@@ -33,15 +33,6 @@ public sealed class MfgUnlockTests : IDisposable
     private static Func<bool, ComponentOperationResult> WriteAddFg(string bin)
         => on => { MfgUnlockIni.WriteAddFrameGeneration(bin, on); return ComponentOperationResult.Ok(""); };
 
-    [Fact]
-    public void RowIsCalledMfgUnlock_InternalKeyUnchanged()
-    {
-        var game = new DetectedGame { Name = "Row", InstallPath = Bin("row"), BinaryDirectory = Path.Combine(_root, "row", "bin"), Source = "Test" };
-        var row = ComponentProbe.Probe(game, []).Single(c => c.Kind == ManagedComponentKind.MfgAdaUnlock);
-        Assert.Equal("MFG Unlock", row.DisplayName);
-        Assert.Equal(5, (int)ManagedComponentKind.MfgAdaUnlock);
-    }
-
     // Upstream's keys and values (BuildMfgAdaCogContent): [Backend] Selected + [DLSSG] XmxGenerator, [Adapters] DlssSr.
     [Fact]
     public void Ini_MethodAndDlssSr_AsUpstreamWritesThem_KeepingTheRest()
@@ -193,37 +184,6 @@ public sealed class MfgUnlockTests : IDisposable
         Assert.Equal(UiLocalizationService.Text("Mfgu.OtherSettings"), content.Lines[^1].Text);
     }
 
-    // w14 final review M5: without RHI's MFG Unlock the rows are greyed (they would write a file no record lists).
-    [Fact]
-    public void Settings_AreGreyedWhileMfgUnlockIsNotInstalled()
-    {
-        var bin = Bin("not-installed");
-        var game = new DetectedGame { Name = "None", InstallPath = bin, BinaryDirectory = bin, Source = "Test", GraphicsApi = GraphicsApi.DirectX12 };
-        var rows = FgSettingsBuilder.MfgUnlock(game, bin, [], installed: false, _ => { }, WriteMethod(bin), WriteDlssSr(bin)).Sections[0].Rows;
-        foreach (var row in rows) row.Refresh();
-
-        Assert.All(rows, row => Assert.False(row.IsEnabled));
-        Assert.False(File.Exists(MfgUnlockIni.PathIn(bin)));
-    }
-
-    [Fact]
-    public void Settings_StatusLines_ForXessFilesAndOlderApis()
-    {
-        var bin = Bin("lines");
-        var dx11 = new DetectedGame { Name = "Old", InstallPath = bin, BinaryDirectory = bin, Source = "Test", GraphicsApi = GraphicsApi.DirectX11 };
-        var lines = FgSettingsBuilder.MfgUnlock(dx11, bin,
-            [new MfgUnlockXessFile("libxess_fg.dll", IntelXessFileState.Missing, null), new MfgUnlockXessFile("libxell.dll", IntelXessFileState.OtherVersion, "1.3.0.4")],
-            installed: true, _ => { }, WriteMethod(bin), WriteDlssSr(bin)).Lines;
-
-        Assert.Equal(ComponentDialogLine.Warning(UiLocalizationService.Format("Mfgu.XessMissing", "libxess_fg.dll")), lines[0]);
-        Assert.Equal(ComponentDialogLine.Warning(UiLocalizationService.Format("Mfgu.ApiNotSupported", "DirectX 11")), lines[1]);
-
-        var other = FgSettingsBuilder.MfgUnlock(dx11, bin, [new MfgUnlockXessFile("libxell.dll", IntelXessFileState.OtherVersion, "1.3.0.4")], installed: true, _ => { }, WriteMethod(bin), WriteDlssSr(bin)).Lines;
-        Assert.Equal(UiLocalizationService.Format("Mfgu.XessOtherVersion", "libxell.dll 1.3.0.4"), other[0].Text);
-        Assert.Equal("This game uses DirectX 11. MFG Unlock only works in DirectX 12 games (and experimentally in Vulkan games), so it won't work here.",
-            UiLocalizationService.FormatFor("en-US", "Mfgu.ApiNotSupported", "DirectX 11"));
-    }
-
     // The row's Remove puts the game's own copies back first (w14/extras-fg hook in the managed service).
     [Fact]
     public async Task RowRemove_PutsTheGamesCopiesBackFirst()
@@ -255,29 +215,5 @@ public sealed class MfgUnlockTests : IDisposable
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
             => Task.FromResult(respond(request));
-    }
-
-    // The ⚙ template lays the settings out by section (#297: a card each; label, dropdown or number box, the explanation
-    // under it — or two per row with it as the tooltip in RTX Encore's compact sections) and the file buttons after them;
-    // the MFG Unlock row has its ⚙ in the row's ⚙ column.
-    [Fact]
-    public void Templates_ShowSettingsRowsFileButtonsAndTheMfgUnlockGear()
-    {
-        var app = System.Xml.Linq.XDocument.Load(Path.Combine(LocalizationKeyUsageTests.RepoRoot(), "src", "RHI.Desktop", "App.axaml"));
-        var templates = app.Descendants().Where(e => e.Name.LocalName == "DataTemplate").ToArray();
-        var rows = templates.Where(t => (string?)t.Attribute(System.Xml.Linq.XName.Get("DataType", "http://schemas.microsoft.com/winfx/2006/xaml")) == "vm:ComponentSettingRow").ToArray();
-        Assert.Equal(["CogRow", "CogCell"], rows.Select(r => r.Elements().Single().Name.LocalName));
-        foreach (var row in rows)
-        {
-            Assert.Equal("{Binding Tip}", (string?)row.Elements().Single().Attribute("Help"));
-            Assert.Contains(row.Descendants(), e => e.Name.LocalName == "ComboBox" && (string?)e.Attribute("SelectedIndex") == "{Binding SelectedIndex}");
-            Assert.Contains(row.Descendants(), e => e.Name.LocalName == "TextBox" && ((string?)e.Attribute("Text"))!.Contains("UpdateSourceTrigger=LostFocus", StringComparison.Ordinal));
-        }
-        var button = templates.Single(t => (string?)t.Attribute(System.Xml.Linq.XName.Get("DataType", "http://schemas.microsoft.com/winfx/2006/xaml")) == "vm:ComponentFileButton");
-        Assert.Equal("{Binding Exists}", (string?)button.Elements().Single().Attribute("IsEnabled"));
-
-        var gear = LumaNexusRowLayoutTests.ComponentRow().Elements().Single(e => (string?)e.Attribute("IsVisible") == "{Binding HasMfgUnlockSettings}");
-        Assert.Equal("4", (string?)gear.Attribute("Grid.Column"));
-        Assert.Equal("MfgUnlockSettings_Click", (string?)gear.Attribute("Click"));
     }
 }

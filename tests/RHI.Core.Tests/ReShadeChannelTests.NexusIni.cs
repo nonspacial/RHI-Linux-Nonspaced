@@ -95,21 +95,4 @@ public sealed partial class ReShadeChannelTests
         Assert.Equal([@".\reshade-shaders\X\**"], plain.AddedEffectPaths);
         Assert.Null(plain.AddonPathAdded);
     }
-
-    /// <summary>C4/C8 guard: every ReShade.ini write in RHI.Platform.Linux goes through the game overload (the Nexus mapping).</summary>
-    [Fact]
-    public void EveryReShadeIniWrite_GoesThroughTheGameOverload()
-    {
-        var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "RHI.Platform.Linux"));
-        var callers = Directory.GetFiles(root, "*.cs", SearchOption.TopDirectoryOnly)
-            .Concat(Directory.GetDirectories(root).Where(d => !d.EndsWith("/bin") && !d.EndsWith("/obj")).SelectMany(d => SafeFiles(d)))
-            .SelectMany(file => File.ReadAllLines(file).Select((line, i) => (file, i, line)))
-            .Where(t => t.line.Contains("ReShadeIniManager.Apply(", StringComparison.Ordinal))
-            .ToList();
-        Assert.NotEmpty(callers);
-        Assert.All(callers, t => Assert.Contains("ReShadeIniManager.Apply(game, ", t.line, StringComparison.Ordinal));
-    }
-
-    private static IEnumerable<string> SafeFiles(string directory)
-        => RHI.Core.Services.SafeFileEnumeration.Files(directory).Where(f => f.EndsWith(".cs", StringComparison.Ordinal));
 }

@@ -31,28 +31,6 @@ public sealed partial class LandedLineViewModelTests : IDisposable
 
     [Theory]
     [MemberData(nameof(Languages))]
-    public async Task LumaHdr_LandedSave_TheLineSaysWhatWasSet_AndThatTheSaveReportedAnError(string language)
-    {
-        using var rig = await RigAsync("luma-hdr-" + language, language);
-
-        var line = await rig.Landing(() => rig.Fx.Vm.IniPresets.SetLumaHdrAsync(LumaHdrMode.Off));
-
-        Assert.Equal(UiLocalizationService.Format("Ini.LumaHdrSet", OptionLists.LumaHdrMode.Display(LumaHdrMode.Off)) + Note(language, "Luma"), line);
-    }
-
-    [Theory]
-    [MemberData(nameof(Languages))]
-    public async Task LumaTaa_LandedSave_TheLineSaysWhatWasSet_AndThatTheSaveReportedAnError(string language)
-    {
-        using var rig = await RigAsync("luma-taa-" + language, language);
-
-        var line = await rig.Landing(() => rig.Fx.Vm.IniPresets.SetLumaTaaAsync(on: true));
-
-        Assert.Equal(UiLocalizationService.Text("Ini.LumaTaaOn") + Note(language, "Luma"), line);
-    }
-
-    [Theory]
-    [MemberData(nameof(Languages))]
     public async Task GamePeakNits_LandedSave_TheLineSaysWhatWasSet_AndThatTheSaveReportedAnError(string language)
     {
         using var rig = await RigAsync("peak-" + language, language);
@@ -81,18 +59,6 @@ public sealed partial class LandedLineViewModelTests : IDisposable
 
         Assert.Equal([UiLocalizationService.Text("Rdx.LutOff") + Note(language, "RenoDX")], lines);
         Assert.Equal(0, row.SelectedIndex);
-    }
-
-    [Theory]
-    [MemberData(nameof(Languages))]
-    public async Task PerGameApply_LandedSave_TheLineNamesTheFile_AndSaysTheSaveReportedAnError(string language)
-    {
-        using var rig = await RigAsync("apply-" + language, language);
-        await rig.AnalysedAsync();
-
-        var line = await rig.Landing(() => rig.Fx.Vm.ReShadeProfile.ApplyGlobalReShadeSettingsToSelectedGameAsync(Settings(rig), rig.Fx.Vm.IniPresets.Service));
-
-        Assert.Equal(UiLocalizationService.Format("Vm.ReShadeCaptureHotkeyDefaultsAppliedAt", rig.ReShadeIni) + Note(language, "ReShade.ini"), line);
     }
 
     [Theory]

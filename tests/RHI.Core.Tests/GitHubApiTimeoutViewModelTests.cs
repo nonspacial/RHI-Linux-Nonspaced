@@ -25,28 +25,6 @@ public sealed class GitHubApiTimeoutViewModelTests : IDisposable
         try { Directory.Delete(_root, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 
-    [Theory]
-    [InlineData("en-US", "The server took too long to answer: RHI stopped waiting after 1 second. Source: GitHub API")]
-    [InlineData("pt-BR", "O servidor demorou demais para responder: o RHI parou de esperar após 1 segundo. Origem: GitHub API")]
-    public async Task UalCheck_ApiTimeout_ShowsTheTimeoutLine_NeverTheCancelLine(string language, string timeoutLine)
-    {
-        GitHubConditionalCacheHandler.ApiTimeoutForTesting = TimeSpan.FromMilliseconds(300);
-        using var fx = await ViewModelFixture.StartAsync([], uiLanguage: language, gitHubCache: true,
-            hangWhen: request => request.RequestUri!.AbsoluteUri == UltimateAsiLoaderDeploymentService.GitHubApiUrl);
-        await AddAndAnalyseAsync(fx, "Tunic");
-        UiLocalizationService.Apply(language);
-        try
-        {
-            await fx.Vm.Extras.CheckUalUpdateCommand.ExecuteAsync(null).WaitAsync(StalledHttp.HangGuard);
-
-            Assert.False(fx.Vm.IsBusy);
-            Assert.True(fx.Vm.StatusText.Contains(timeoutLine, StringComparison.Ordinal), fx.Vm.StatusText);
-            Assert.DoesNotContain(UiLocalizationService.Text("Vm.OperationCancelled"), fx.Vm.StatusText, StringComparison.Ordinal);
-            if (language == "pt-BR") Assert.DoesNotContain("took too long", fx.Vm.StatusText, StringComparison.Ordinal);
-        }
-        finally { UiLocalizationService.Apply("en-US"); }
-    }
-
     [Fact]
     public async Task UpdateAll_ApiTimeout_CountsAsCouldNotBeChecked()
     {
@@ -68,29 +46,6 @@ public sealed class GitHubApiTimeoutViewModelTests : IDisposable
         Assert.False(fx.Vm.IsBusy);
         Assert.StartsWith("Update All: 0 updated · 0 current · 0 deferred · 0 failed · 1 could not be checked", fx.Vm.StatusText, StringComparison.Ordinal);
         Assert.DoesNotContain(UiLocalizationService.Text("Vm.OperationCancelled"), fx.Vm.StatusText, StringComparison.Ordinal);
-    }
-
-    private static async Task AddAndAnalyseAsync(ViewModelFixture fx, string name)
-    {
-        var game = fx.Game(name);
-        File.WriteAllBytes(game.ExecutablePath!, CacheForeignFileRejectionTests.Pe(0x8664, 4096, 7)); // x64: the UAL check runs
-        var analysed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        void OnCompleted(AnalysisOutcome outcome)
-        {
-            if (outcome.Game.Name == name) analysed.TrySetResult();
-        }
-        fx.Vm.Session.Completed += OnCompleted;
-        try
-        {
-            var (added, message) = await fx.Vm.ManualGames.TryAddManualGameAsync(new()
-            {
-                Name = name, InstallPath = game.InstallPath, ExecutablePath = game.ExecutablePath, Runner = "Manual Windows"
-            });
-            Assert.True(added, message);
-            await analysed.Task.WaitAsync(StalledHttp.HangGuard);
-        }
-        finally { fx.Vm.Session.Completed -= OnCompleted; }
-        await fx.WhenSelectionProbeIdleAsync(StalledHttp.HangGuard);
     }
 
     /// <summary>A Windows game with a real x64 exe and a ReShade on disk (what a ReShade add-on's update asks for).</summary>

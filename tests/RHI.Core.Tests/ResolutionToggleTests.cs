@@ -451,18 +451,6 @@ public sealed class ResolutionToggleTests : IDisposable
         Assert.Equal(OptionLists.GameResolution.Values, fx.Vm.Runtime.ResolutionOptions.Select(item => item.Value)); // nothing queried
     }
 
-    [Fact]
-    public void PortugueseUi_HasTheResolutionLines()
-    {
-        UiLocalizationService.Apply("pt-BR");
-        try
-        {
-            Assert.Equal("Mudar a resolução durante o jogo", UiLocalizationService.Text("Shell.ResToggle"));
-            Assert.Equal("A tela não oferece esta resolução: 1280x720", UiLocalizationService.Present(DisplayModeSwitcher.NoModePrefix + "1280x720"));
-        }
-        finally { UiLocalizationService.Apply("en-US"); }
-    }
-
 
     // ---- the launch shell puts the display back (RHI closed or not) --------------------------------------------
 
@@ -724,22 +712,6 @@ public sealed class ResolutionToggleTests : IDisposable
         Assert.Equal(["2560x1440", "1920x1080"], OptionLists.GameResolutionFrom(wlr!.Select(size => size.ToString()), null).Values);
         Assert.Equal("1920x1080", OptionLists.GameResolutionFrom(["2560x1440", "1920x1080"], null).Fallback);
         Assert.Equal("2560x1440", OptionLists.GameResolutionFrom(["2560x1440", "1280x720"], null).Fallback);
-    }
-
-    [Fact]
-    public void TheToggle_ShowsOnlyWhereAPlanCouldEverApply()
-    {
-        var direct = Game("Direct", "Wine", "wine Game.exe");
-        var steam = Game("Store", "Steam", "steam -applaunch 1");
-        var gnome = new LinuxHdrHostSnapshot(true, "GNOME", false, null, false);
-
-        Assert.True(DisplayModeSwitcher.CanEverApply(direct, Kde));
-        Assert.False(DisplayModeSwitcher.CanEverApply(steam, Kde)); // a hand-off is never switched, no gamescope to carry the size
-        Assert.True(DisplayModeSwitcher.CanEverApply(steam, Kde with { GamescopeAvailable = true }));
-        Assert.False(DisplayModeSwitcher.CanEverApply(direct, gnome));
-        Assert.False(DisplayModeSwitcher.CanEverApply(direct, Kde with { KScreenDoctorAvailable = false }));
-        Assert.True(DisplayModeSwitcher.CanEverApply(direct, gnome with { GamescopeAvailable = true }));
-        Assert.True(DisplayModeSwitcher.CanEverApply(steam, LinuxHdrHostSnapshot.NotProbed));
     }
 
     [Fact]

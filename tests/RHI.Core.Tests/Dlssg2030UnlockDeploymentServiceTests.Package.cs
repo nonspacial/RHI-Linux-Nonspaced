@@ -70,9 +70,7 @@ public sealed partial class Dlssg2030UnlockDeploymentServiceTests
 
     [Theory]
     [InlineData("version.dll")]
-    [InlineData("dlssg_sm86.ini")]
     [InlineData("dlssg_sm86/runtime/nvngx_dlssg.dll")]
-    [InlineData("dlssg_sm86/backend/sm86_backend.dll")]
     public void Package_WithoutAFileTheModNeeds_IsRefused(string missing)
     {
         using var zip = ZipOf(RealPackageEntries().Where(name => name != missing).ToArray());

@@ -36,12 +36,9 @@ public sealed partial class OptiScalerPackageProviderTests
     [Theory]
     [InlineData("OptiScaler-Venom_nightly-20261107.7z", true)]
     [InlineData("v0.1.37.2-Optiscaler-F5.zip", true)]
-    [InlineData("OptiScaler-NR-v0.9.86.zip", true)]
     [InlineData("Optional-Vendor-Neutral-DLSS5-Forwarder.zip", false)]
     [InlineData("OptiScaler-Venom_nightly-20261107.7z.sha256", false)]
-    [InlineData("OptiScaler-DLSSNR-Troubleshooting.md", false)]
     [InlineData("Source code.zip", false)]
-    [InlineData("OptiScaler-NR-v0.8.93-SHA256SUMS.txt", false)]
     public void ScoreAsset_KeepsBuildsAndSkipsCompanions(string name, bool usable)
         => Assert.Equal(usable, OptiScalerForks.ScoreAsset(name) > 0);
 

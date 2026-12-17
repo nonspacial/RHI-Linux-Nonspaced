@@ -435,7 +435,6 @@ public sealed class SteamUpdateBlockViewModelTests : IDisposable
 
     [Theory]
     [InlineData("en-US", "Block Steam updates", "Steam updates blocked for Elden Ring: the game's Steam app manifest is locked (immutable), so Steam can't update the game.", "Allow Steam updates")]
-    [InlineData("pt-BR", "Bloquear atualizações da Steam", "Atualizações da Steam bloqueadas para Elden Ring: o manifesto do jogo está travado (imutável), então a Steam não pode atualizar o jogo.", "Permitir atualizações da Steam")]
     public async Task SteamGame_OffersTheSwitch_AndBlocks(string language, string offer, string done, string undo)
     {
         var steamapps = Path.Combine(_root, "steamapps");
@@ -466,7 +465,6 @@ public sealed class SteamUpdateBlockViewModelTests : IDisposable
 
     [Theory]
     [InlineData("en-US", "Steam updates only partly blocked for Elden Ring: pkexec (polkit) is not installed, so RHI could not lock the manifest. The manifest is set to \"Wait until I launch the game\" and read-only, but Steam may still update the game when you launch it.", "Partly blocked:")]
-    [InlineData("pt-BR", "Atualizações da Steam só em parte bloqueadas para Elden Ring: o pkexec (polkit) não está instalado, então o RHI não pôde travar o manifesto. O manifesto está em \"Esperar até eu iniciar o jogo\" e somente leitura, mas a Steam ainda pode atualizar o jogo quando você o iniciar.", "Só em parte:")]
     public async Task WithoutPkexec_TheSwitchIsOn_ButNeverSaysBlocked(string language, string done, string status)
     {
         var steamapps = Path.Combine(_root, "steamapps");

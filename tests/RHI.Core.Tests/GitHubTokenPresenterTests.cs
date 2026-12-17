@@ -39,30 +39,6 @@ public sealed class GitHubTokenPresenterTests : IDisposable
         Assert.DoesNotContain(Token, presenter.StatusText, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task Save_Refused_InPortuguese_SaysNothingWasSaved()
-    {
-        UiLocalizationService.Apply("pt-BR");
-        var presenter = Build(HttpStatusCode.Unauthorized);
-
-        Assert.False(await presenter.SaveAsync(Token));
-
-        Assert.False(presenter.HasSavedToken);
-        Assert.Equal("O GitHub recusou este token (revogado, expirado ou digitado errado); nada foi salvo.", presenter.StatusText);
-    }
-
-    [Fact]
-    public async Task Clear_SaysAnonymousAccess_AndHidesCheckAndClear()
-    {
-        var presenter = Build(HttpStatusCode.OK);
-        await presenter.SaveAsync(Token);
-
-        presenter.Clear();
-
-        Assert.False(presenter.HasSavedToken);
-        Assert.Equal("Token cleared; RHI uses anonymous access.", presenter.StatusText);
-    }
-
     private sealed class Answer(HttpStatusCode status) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

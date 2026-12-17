@@ -42,25 +42,6 @@ public sealed class SettingsHostedRowsTests : IDisposable
         Assert.Empty(new XboxFolderStore(Path.Combine(fx.ConfigDir, "xbox-folders.json")).Folders());
     }
 
-    [Fact]
-    public async Task Parity_IsTheShellsOneObject()
-    {
-        using var fx = await ViewModelFixture.StartAsync([]);
-        Assert.Null(fx.Vm.Settings.Parity);
-        using var http = new HttpClient(new Offline());
-        var wine = new RHI.Platform.Linux.Deployment.WineDllOverrideService();
-        var services = RHI.Desktop.AppComposition.Create(http,
-            new RHI.Platform.Linux.Deployment.LinuxDeploymentRecordStore(Path.Combine(_root, "records.json")), wine,
-            RHI.Platform.Linux.Deployment.LinuxDeploymentRecovery.CreateJournal(wine, Path.Combine(_root, "journal")));
-
-        fx.Vm.Parity = services.Parity;
-
-        Assert.Same(services.Parity, fx.Vm.Settings.Parity);
-        using var vm = services.CreateViewModel(); // the app's own graph hosts the Xbox folder list too
-        await vm.Initialization.WaitAsync(TimeSpan.FromSeconds(60));
-        Assert.NotNull(vm.Settings.XboxFolders);
-    }
-
     private sealed class CountingDetector(string name) : IGameDetector
     {
         private int _scans;

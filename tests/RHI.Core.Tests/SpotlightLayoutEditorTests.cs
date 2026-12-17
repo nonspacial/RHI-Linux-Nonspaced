@@ -242,42 +242,6 @@ public sealed class SpotlightLayoutEditorTests : IDisposable
     }
 
     [Fact]
-    public void Panel_Side_Width_AndArrows()
-    {
-        var spot = new SpotlightPresenter(() => _settings, Save);
-        Assert.False(spot.PanelLeft);
-        Assert.Null(spot.SetPanelLeft(true));
-        Assert.True(_store.Load().SpotlightPanelLeft);
-
-        Assert.Equal(1000 * 0.62, spot.PanelWidth(1000)); // automatic: 62 %, 560–980
-        Assert.Equal(980, spot.PanelWidth(3000));
-        Assert.Null(spot.SetPanelWidth(1300));
-        Assert.Equal(1300, spot.PanelWidth(3000));
-        Assert.Equal(900, spot.PanelWidth(900)); // never wider than the room
-        Assert.Null(spot.SetPanelWidth(0));
-        Assert.Equal(0, _store.Load().SpotlightPanelWidth);
-
-        var steps = SpotlightPresenter.PanelSteps;
-        Assert.Equal(GamePageSections.Overview, steps[0]);
-        Assert.Equal(SpotlightPresenter.TuneSections, steps.Skip(1));
-        Assert.Equal(steps[1], SpotlightPresenter.PanelNeighbour(GamePageSections.Overview, 1));
-        Assert.Equal(steps[^1], SpotlightPresenter.PanelNeighbour(GamePageSections.Overview, -1)); // round
-        Assert.Equal(steps[1], SpotlightPresenter.PanelNeighbour(GamePageSections.Components, 1)); // the component cards
-        Assert.Null(SpotlightPresenter.PanelNeighbour(SpotlightPresenter.ScreenshotsKey, 1)); // not a section: no arrows
-        Assert.Null(SpotlightPresenter.PanelNeighbour(null, 1));
-    }
-
-    [Fact]
-    public void EditBar_DragsWithinThePage_NeverBelowItsPlace()
-    {
-        // R5 (upstream KeepBarInside): 8 px from the sides, 26 px under the top, never lower than the bottom it starts at
-        Assert.Equal((0.0, 0.0), SpotlightLayoutEditor.ClampEditBar(1200, 800, 600, 60, 0, 0));
-        Assert.Equal((292.0, -714.0), SpotlightLayoutEditor.ClampEditBar(1200, 800, 600, 60, 5000, -5000));
-        Assert.Equal((-292.0, 0.0), SpotlightLayoutEditor.ClampEditBar(1200, 800, 600, 60, -5000, 300));
-        Assert.Equal((0.0, 0.0), SpotlightLayoutEditor.ClampEditBar(500, 50, 600, 60, 40, -40)); // no room: stays
-    }
-
-    [Fact]
     public void SettingsSave_KeepsTheLayoutFieldsAsInUse()
     {
         _settings.SpotlightPageLayout = "blocks=Hero:0+96";

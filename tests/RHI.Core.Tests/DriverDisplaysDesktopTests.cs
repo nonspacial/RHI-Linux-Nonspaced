@@ -182,68 +182,6 @@ public sealed class DriverDisplaysDesktopTests : IDisposable
     }
 
     [Fact]
-    public async Task Views_MonitorsCard_DriverUpdates_GameSettingsLayout_AndTheDriverGroups()
-    {
-        var (fx, screen, _) = await StartAsync();
-        using var __ = fx;
-        await fx.Vm.DriverDisplays.Driver!.CheckAsync();
-        var shown = new List<string>();
-        var tv = fx.Vm.DriverDisplays.Outputs[0];
-        Assert.Equal(MonitorChangeOutcome.Changed, (await fx.Vm.DriverDisplays.Monitors!.SetModeAsync(tv, tv.Modes.Single(m => m.Id == "31"))).Outcome);
-        // Built and read with no await in between: Avalonia objects belong to the thread that made them.
-        var monitors = RHI.Desktop.Views.DriverDisplaysSettingsCards.Monitors(fx.Vm, shown.Add);
-        var combos = monitors.GetLogicalDescendants().OfType<ComboBox>().ToDictionary(c => c.Name!);
-        Assert.True(combos["MonitorHdrHDMI-A-1"].IsEnabled);
-        Assert.Equal(1, combos["MonitorHdrHDMI-A-1"].SelectedIndex);
-        Assert.False(combos["MonitorHdrDP-2"].IsEnabled); // no HDR on that monitor
-        Assert.Contains("143.988 Hz", (combos["MonitorRefreshHDMI-A-1"].ItemsSource as IEnumerable<string>)!);
-        Assert.Equal("None (sRGB)", (combos["MonitorProfileDP-2"].ItemsSource as IList<string>)![0]);
-        Assert.Contains(monitors.GetLogicalDescendants().OfType<TextBlock>(), t => t.Text == "HDMI-A-1 (main display)");
-        Assert.Equal(["output.HDMI-A-1.mode.31"], screen.Applied());
-        Assert.True(monitors.GetLogicalDescendants().OfType<StackPanel>().Single(p => p.Name == "MonitorsPending").IsVisible);
-        Assert.StartsWith("Keep these display settings for HDMI-A-1? Going back to 3840 x 2160 at 143.988 Hz in 1",
-            monitors.GetLogicalDescendants().OfType<TextBlock>().Single(t => t.Name == "MonitorsPendingText").Text);
-        monitors.GetLogicalDescendants().OfType<Button>().Single(b => b.Name == "MonitorsKeep").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-        Assert.Null(fx.Vm.DriverDisplays.Monitors.Pending);
-        Assert.False(monitors.GetLogicalDescendants().OfType<StackPanel>().Single(p => p.Name == "MonitorsPending").IsVisible);
-
-        var driver = RHI.Desktop.Views.DriverDisplaysSettingsCards.DriverUpdates(fx.Vm, shown.Add);
-        Assert.Equal("NVIDIA has a newer Linux driver: 620.73.04 (you have 595.58.03). Your distribution's packages install it; RHI installs nothing.",
-            driver.GetLogicalDescendants().OfType<TextBlock>().Single(t => t.Name == "DriverUpdatesLine").Text);
-
-        // The game ⚙ › Launching holds the layout choice (bindings read from the XAML: no UI thread runs them in tests).
-        var parts = RHI.Desktop.Views.GameSettingsView.Build(fx.Vm, () => { });
-        Assert.Single(parts.Groups.Group("GsLaunching").GetLogicalDescendants().OfType<ComboBox>(), c => c.Name == "GameSettingsDisplayLayout");
-        var xaml = File.ReadAllText(Path.Combine(LocalizationKeyUsageTests.RepoRoot(), "src", "RHI.Desktop", "Views", "GameSettingsGroups.axaml"));
-        Assert.Contains("DataContext=\"{Binding GameDriverSettings}\"", xaml);
-        Assert.Contains("SelectedItem=\"{Binding SelectedLayout, Mode=TwoWay}\"", xaml);
-        Assert.Equal(["Follow Settings (Don't change)", "Don't change", "Extend all displays", "Duplicate all displays", "Only HDMI-A-1", "Only DP-2"],
-            fx.Vm.GameDriverSettings.LayoutChoices.Select(c => c.Label));
-        // Driver Settings: Texture Filtering and Power, G-Sync and FPS side by side, bound to the game's rows.
-        var main = File.ReadAllText(Path.Combine(LocalizationKeyUsageTests.RepoRoot(), "src", "RHI.Desktop", "Views", "MainWindow.axaml"));
-        var (texture, power) = (main.IndexOf("x:Name=\"DriverTextureGroup\"", StringComparison.Ordinal), main.IndexOf("x:Name=\"DriverPowerGroup\"", StringComparison.Ordinal));
-        Assert.True(texture >= 0, "DriverTextureGroup is missing from MainWindow.axaml");
-        Assert.True(power >= 0, "DriverPowerGroup is missing from MainWindow.axaml");
-        Assert.True(texture < power);
-        Assert.Contains("SelectedItem=\"{Binding GameDriver.SelectedLod}\"", main);
-        Assert.Contains("SelectedItem=\"{Binding GameDriver.SelectedBackground}\"", main);
-    }
-
-    [Fact]
-    public async Task S3_GSync_AutomaticNeverAutomatic_InOneOpenList_EndsOnAutomatic()
-    {
-        var (fx, screen, _) = await StartAsync();
-        using var __ = fx;
-        var opened = fx.Vm.DriverDisplays.Outputs.Single(o => o.Name == "HDMI-A-1"); // what the list showed when it opened
-        Assert.Equal(VrrPolicy.Automatic, opened.Vrr);
-        var first = fx.Vm.DriverDisplays.SetVrrAsync("HDMI-A-1", VrrPolicy.Never);
-        var second = fx.Vm.DriverDisplays.SetVrrAsync("HDMI-A-1", VrrPolicy.Automatic); // picked before the first finished
-        Assert.Equal((MonitorChangeOutcome.Changed, MonitorChangeOutcome.Changed), (await first, await second));
-        Assert.Equal(["output.HDMI-A-1.vrrpolicy.never", "output.HDMI-A-1.vrrpolicy.automatic"], screen.Applied());
-        Assert.Equal(VrrPolicy.Automatic, (await fx.Vm.DriverDisplays.ReadOutputsAsync())!.Single(o => o.Name == "HDMI-A-1").Vrr);
-    }
-
-    [Fact]
     public async Task S4_ADisplayModeSwitch_ShowsItsLayoutInTheGamesRow_AndOffPutsItBack()
     {
         var (fx, _, _) = await StartAsync();
@@ -283,23 +221,6 @@ public sealed class DriverDisplaysDesktopTests : IDisposable
             Assert.Equal("Off", model.Read().DisplayLayoutDefault);
         }
         finally { RHI.Desktop.Views.SettingsLayout.RunOnUi = sync => Avalonia.Threading.Dispatcher.UIThread.Post(sync); }
-    }
-
-    [Fact]
-    public async Task G3_ANativeGame_GetsTheBackgroundFpsCog_InTheWindow_AsRhiCliAllows()
-    {
-        var dir = Directory.CreateDirectory(Path.Combine(_root, "Tux Kart")).FullName;
-        var native = new DetectedGame { Name = "Tux Kart", Source = "Manual", InstallPath = dir, Runner = "Native Linux", LaunchCommand = "sleep 1" };
-        using var fx = await ViewModelFixture.StartAsync([native]);
-        fx.Vm.SelectedGame = fx.Vm.Games.Single().Game;
-        var rows = fx.Vm.GameDriverSettings;
-        Assert.True(rows.IsBackgroundShown);
-        Assert.False(rows.IsTextureShown); // DXVK doesn't render a native game
-        Assert.False(fx.Vm.FrameRateLimit.IsShown);
-        rows.SelectedBackground = rows.BackgroundChoices.Single(c => c.Value == 20);
-        Assert.Equal(20u, fx.Vm.DriverDisplays.BackgroundFpsFor(fx.Vm.SelectedGame!));
-        var main = File.ReadAllText(Path.Combine(LocalizationKeyUsageTests.RepoRoot(), "src", "RHI.Desktop", "Views", "MainWindow.axaml"));
-        Assert.Contains("x:Name=\"DriverSettingsGroups\" MinColumnWidth=\"260\" Spacing=\"16\" MaxColumns=\"5\"\n                                      IsVisible=\"{Binding GameDriver.IsBackgroundShown}\"", main);
     }
 
     [Fact]

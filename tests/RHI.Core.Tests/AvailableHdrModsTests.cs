@@ -125,15 +125,6 @@ public sealed class AvailableHdrModsTests
         Assert.Equal("ReShade 6.8.0  ·  RenoDX", DetailSectionSummaryPresenter.Text(items));
     }
 
-    [Fact]
-    public void ExtrasSummaries_FollowUpstreamLabels()
-    {
-        // #331: Game Overrides (and its summary) is gone; a Graphics API override is the header's API tag (LayoutsTests).
-        Assert.Equal("ASI Loader  ·  ShortFuse 1.2.0",
-            DetailSectionSummaryPresenter.Text(DetailSectionSummaryPresenter.Extras(true, true, "1.2.0")));
-        Assert.Empty(DetailSectionSummaryPresenter.Extras(false, false, "1.2.0"));
-    }
-
     private sealed class FakeHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

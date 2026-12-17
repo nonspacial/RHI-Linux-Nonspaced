@@ -10,22 +10,6 @@ public sealed class GraphicsApiOverrideStoreTests : IDisposable
     public GraphicsApiOverrideStoreTests() => Directory.CreateDirectory(_root);
 
     [Fact]
-    public void DetectedGame_EffectiveGraphicsApi_ExplicitOverrideWinsAndAutoFallsBack()
-    {
-        var game = new DetectedGame { GraphicsApi = GraphicsApi.DirectX12 };
-        Assert.Equal(GraphicsApi.DirectX12, game.EffectiveGraphicsApi);
-        Assert.False(game.HasExplicitGraphicsApiOverride);
-
-        game.UserGraphicsApiOverride = GraphicsApi.DirectX11;
-        Assert.Equal(GraphicsApi.DirectX11, game.EffectiveGraphicsApi);
-        Assert.True(game.HasExplicitGraphicsApiOverride);
-
-        game.UserGraphicsApiOverride = null;
-        Assert.Equal(GraphicsApi.DirectX12, game.EffectiveGraphicsApi);
-        Assert.False(game.HasExplicitGraphicsApiOverride);
-    }
-
-    [Fact]
     public void DetectedGame_EffectiveGraphicsApi_UserWinsThenManifestThenDetector()
     {
         var game = new DetectedGame

@@ -113,18 +113,6 @@ public sealed class OptiScalerAllSettingsViewModelTests : IDisposable
         Assert.Null(library.Current);
     }
 
-    [Fact]
-    public void PortugueseUi_HasTheAllSettingsLines()
-    {
-        UiLocalizationService.Apply("pt-BR");
-        try
-        {
-            Assert.Equal("Mostrar todas as configurações", UiLocalizationService.Text("Osa.Show"));
-            Assert.Equal("O ini salvo não foi encontrado: x", UiLocalizationService.Present(OptiScalerDeploymentService.SavedIniMissingPrefix + "x"));
-        }
-        finally { UiLocalizationService.Apply("en-US"); }
-    }
-
     private static async Task<DetectedGame> AddManagedGameAsync(ViewModelFixture fx, string name)
     {
         var game = fx.Game(name);

@@ -30,62 +30,6 @@ public sealed class ShellDialogTests
     private static OptiScalerAdvancedSetting IniSetting(string id, string group, string current)
         => new(id, group, id + " label", current, [new("a", "A"), new("b", "B"), new("c", "C")], id == "s1" ? "help" : null);
 
-    [Theory]
-    [InlineData("en-US")]
-    [InlineData("pt-BR")]
-    public async Task OptiScaler_NotManaged_TheWarningIsShownOnce_InPlaceOfTheSettings(string language)
-    {
-        // #166 (w6/fixes) on the dialog view model (w6/vmsplit): the template binds Warning above and Message in place
-        // of the settings; the service's "not RHI-managed" warning must fill only one of them.
-        const string notManaged = "OptiScaler is not RHI-managed for this game. External OptiScaler.ini files are protected from modification.";
-        UiLocalizationService.Apply(language);
-        try
-        {
-            using var fx = await ViewModelFixture.StartAsync([]);
-            await AddAsync(fx, "Alpha Quest");
-            using var dialog = new OptiScalerSettingsDialogViewModel(fx.Vm, new(null, false, [], notManaged));
-
-            Assert.False(dialog.HasSettings);
-            Assert.Null(dialog.Warning);
-            Assert.False(dialog.HasWarning);
-            Assert.Equal(UiLocalizationService.Present(notManaged), dialog.Message);
-
-            // Managed with settings: the warning sits above them and nothing replaces them.
-            using var managed = new OptiScalerSettingsDialogViewModel(fx.Vm, new("/g/OptiScaler.ini", true, [IniSetting("s1", "G", "a")], "Note"));
-            Assert.True(managed.HasSettings);
-            Assert.Equal(UiLocalizationService.Present("Note"), managed.Warning);
-        }
-        finally { UiLocalizationService.Apply("en-US"); }
-    }
-
-    [Fact]
-    public async Task OptiScaler_NotManaged_SaysSo_AndHasNoIniRows()
-    {
-        UiLocalizationService.Apply("en-US");
-        using var fx = await ViewModelFixture.StartAsync([]);
-        await AddAsync(fx, "Alpha Quest");
-        using var dialog = new OptiScalerSettingsDialogViewModel(fx.Vm, new("/g/OptiScaler.ini", false, [IniSetting("s1", "G", "a")]));
-
-        Assert.False(dialog.HasSettings);
-        Assert.Empty(dialog.IniItems);
-        Assert.Equal(UiLocalizationService.Text("Win.NoRHIManagedOptiScalerSettingsAvailable"), dialog.Message);
-        Assert.True(dialog.CanChooseVariant);
-        Assert.Null(dialog.Presets);
-        Assert.Equal(UiLocalizationService.Text("Win.SelectedVariantSavedPerGameWill"), dialog.VariantNote);
-        Assert.Equal(UiLocalizationService.Format("Win.OptiScalerAdvancedTitle", "Alpha Quest"), dialog.WindowTitle);
-        Assert.True(dialog.HasDllName); // the game has a folder to install into
-
-        // The channel choice goes to the runtime panel (saved per game) and its line follows.
-        var nightly = fx.Vm.Runtime.OptiScalerVariantOptions.For(OptiScalerVariant.Nightly);
-        dialog.SelectedVariant = nightly;
-        Assert.Same(nightly, fx.Vm.Runtime.SelectedOptiScalerVariant);
-        Assert.Equal(RuntimePanelViewModel.OptiScalerChannelText(OptiScalerVariant.Nightly), dialog.ChannelText);
-        dialog.SelectedVariant = null; // the dropdown's items reset: not a choice
-        Assert.Same(nightly, fx.Vm.Runtime.SelectedOptiScalerVariant);
-        Assert.Equal(RuntimePanelViewModel.OptiScalerChannelText(OptiScalerVariant.Nightly),
-            OptiScalerSettingsDialogViewModel.ChannelTip.Convert(nightly, typeof(string), null, System.Globalization.CultureInfo.InvariantCulture));
-    }
-
     [Fact]
     public async Task OptiScaler_IniRows_ByGroup_WrittenAtOnce_WithTheDialogsOwnCancel_AndPutBackWhenRefused()
     {

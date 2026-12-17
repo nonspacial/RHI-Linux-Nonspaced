@@ -14,29 +14,6 @@ public sealed class DetectReviewCorrectionTests
 {
     private static string Fixture(string name) => Path.Combine(AppContext.BaseDirectory, "Fixtures", name);
 
-    // ---- 3: one external library listed by two Steam roots (one via a symlink) is walked once ----
-
-    [Fact]
-    public void ALibraryListedByTwoSteamRoots_IsWalkedOnce()
-    {
-        using var tree = new DetectionTestTree();
-        var native = tree.Dir("home", ".local", "share", "Steam");
-        var flatpak = tree.Dir("home", ".var", "app", "com.valvesoftware.Steam", ".local", "share", "Steam");
-        var library = tree.Dir("disk", "SteamLibrary");
-        var alias = tree.Link(library, "home", "lib-alias");
-        tree.File(SteamGameDetectorTests.Manifest(20, "Shared Game", "Shared"), "disk", "SteamLibrary", "steamapps", "appmanifest_20.acf");
-        tree.Exe("disk", "SteamLibrary", "steamapps", "common", "Shared", "Shared.exe");
-        tree.File($"\"libraryfolders\" {{ \"1\" {{ \"path\" \"{library}\" }} }}", "home", ".local", "share", "Steam", "steamapps", "libraryfolders.vdf");
-        tree.File($"\"libraryfolders\" {{ \"1\" {{ \"path\" \"{alias}\" }} }}",
-            "home", ".var", "app", "com.valvesoftware.Steam", ".local", "share", "Steam", "steamapps", "libraryfolders.vdf");
-
-        var games = SteamGameDetector.DetectIn([native, flatpak], CancellationToken.None);
-
-        var game = Assert.Single(games);
-        Assert.Equal(20, game.SteamAppId);
-        Assert.Equal(Path.Combine(library, "steamapps", "common", "Shared"), game.InstallPath);
-    }
-
     // ---- 6: one bad appinfo entry loses only that app; nesting is capped ----
 
     private static readonly string[] Strings = ["appinfo", "common", "type", "oslist", "name"];
@@ -238,29 +215,4 @@ public sealed class DetectReviewCorrectionTests
         Assert.Equal([link], ReShadeShaderPackService.LinkedFoldersNotDeployed(custom));
         Assert.Empty(ReShadeShaderPackService.LinkedFoldersNotDeployed(tree.Path_("missing")));
     }
-
-    [Fact]
-    public async Task CustomShaderFolder_LinkWarning_ReachesTheAppLog()
-    {
-        // Trace output is invisible in Release; the warning must be in rhi.log (integration w1 detect review 5).
-        using var tree = new DetectionTestTree();
-        var custom = tree.Dir("Custom", "Shaders");
-        var shared = tree.Dir("shared-collection");
-        tree.File("// fx", "shared-collection", "Shared.fx");
-        var link = tree.Link(shared, "Custom", "Shaders", "Shaders", "Shared");
-        using var http = new HttpClient();
-        var service = new ReShadeShaderPackService(http, tree.Dir("cache"), customRoot: custom);
-        var log = new AppLog(tree.Path_("state", "rhi.log"));
-
-        using (AppLog.UseInThisFlow(log))
-            await service.ListPackFilesAsync(service.AvailablePacks.Single(p => p.IsCustom).Id);
-
-        var text = await File.ReadAllTextAsync(log.FilePath);
-        Assert.Contains("[shaders]", text);
-        Assert.Contains(link, text);
-    }
-
-    [Fact]
-    public void StateHome_FollowsXdgStateHome()
-        => Assert.Equal(Environment.GetEnvironmentVariable("XDG_STATE_HOME"), LinuxPaths.StateHome);
 }

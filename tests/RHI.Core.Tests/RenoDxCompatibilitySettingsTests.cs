@@ -41,30 +41,6 @@ public sealed class RenoDxCompatibilitySettingsTests : IDisposable
         Assert.Equal("1", File.ReadAllLines(ini).Single(x => x.StartsWith("Set_Path=")).Split('=')[1]);
     }
 
-
-    [Theory]
-    [InlineData("Upgrade_R10G10B10A2_TYPELESS", "RGB 10-bit + Alpha — Genérico")]
-    [InlineData("Upgrade_R10G10B10A2_UNORM", "RGB 10-bit + Alpha — Normalizado")]
-    [InlineData("Upgrade_R11G11B10_FLOAT", "RGB Float 11/11/10 — Alta faixa dinâmica")]
-    [InlineData("Upgrade_R16G16B16A16_TYPELESS", "RGBA 16-bit — Alta precisão")]
-    [InlineData("Upgrade_R8G8B8A8_TYPELESS", "RGBA 8-bit — Genérico")]
-    [InlineData("Upgrade_R8G8B8A8_UNORM", "RGBA 8-bit — Linear")]
-    [InlineData("Upgrade_R8G8B8A8_UNORM_SRGB", "RGBA 8-bit — sRGB")]
-    [InlineData("Upgrade_CopyDestinations", "Atualizar destinos de cópia")]
-    public async Task Snapshot_UsesFriendlyUiLabelWithoutChangingInternalKey(string key, string expectedLabel)
-    {
-        var (game, _) = CreateGame($"[renodx]\nSet_Path=0\n{key}=0\n");
-        using var http = new HttpClient(new ManifestOnlyHandler(ManifestJson));
-        var manifest = new UpstreamRhiManifestService(http, "https://example.test/manifest.json");
-        var service = MakeService(http, manifest);
-
-        var snapshot = await service.GetCompatibilitySettingsAsync(game);
-
-        var setting = snapshot.Settings.Single(x => x.Key == key);
-        Assert.Equal(key, setting.Key);
-        Assert.Equal(expectedLabel, setting.Label);
-    }
-
     [Fact]
     public async Task Snapshot_UsesManifestDefaultWithoutWritingMissingKey()
     {

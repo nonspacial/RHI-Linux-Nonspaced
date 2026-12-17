@@ -37,55 +37,6 @@ public sealed class LocalizationTableTests
         => Placeholder.Matches(text).Select(m => int.Parse(m.Groups[1].Value)).Distinct().Order().ToArray();
 
     [Fact]
-    public void EveryKey_HasBothLanguages()
-        => Assert.Empty(UiLocalizationService.KeysMissingAPair);
-
-    // w3 integration: lanes appended rows under their own anchors; a text both languages already have is one key.
-    // #328: one language-file key per English + Portuguese pair, so translators see each string once (code keys that
-    // show the same text share the key through SharedKeys).
-    [Fact]
-    public void EveryPortugueseText_BelongsToOneKey()
-    {
-        var shared = UiLocalizationService.Keys.Select(UiLocalizationService.FileKey).Distinct(StringComparer.Ordinal)
-            .GroupBy(key => (En: UiLocalizationService.TextFor("en-US", key), Pt: UiLocalizationService.TextFor("pt-BR", key)))
-            .Where(group => group.Count() > 1)
-            .Select(group => $"{group.Key.Pt}: {string.Join(", ", group)}")
-            .ToArray();
-        Assert.True(shared.Length == 0, "The same English and PT-BR text under several keys:\n" + string.Join("\n", shared));
-    }
-
-    // #166: a PT-BR text never keeps an English action word ("será usada no próximo Install"), in any inflection
-    // (installs, installer, reinstall, updates…; w6 review 6); "download" is everyday Portuguese and "Remove" is the verb
-    // remover, so neither is listed.
-    private static readonly Regex EnglishActionWords = new(@"\b(install\w*|uninstall\w*|reinstall\w*|update\w*)\b", RegexOptions.IgnoreCase);
-
-    [Theory]
-    [InlineData("no próximo Install")]
-    [InlineData("Installs do jogo")]
-    [InlineData("o installer do jogo")]
-    [InlineData("faça um reinstall")]
-    [InlineData("Updates pendentes")]
-    [InlineData("o uninstaller")]
-    public void TheEnglishActionWordGuard_CatchesEveryInflection(string text) => Assert.Matches(EnglishActionWords, text);
-
-    [Theory]
-    [InlineData("na próxima instalação")]
-    [InlineData("Atualizar tudo")]
-    [InlineData("Download concluído")]
-    public void TheEnglishActionWordGuard_LeavesPortugueseWords(string text) => Assert.DoesNotMatch(EnglishActionWords, text);
-
-    [Fact]
-    public void NoPortugueseText_KeepsAnEnglishActionWord()
-    {
-        var kept = UiLocalizationService.Keys
-            .Select(key => (key, pt: UiLocalizationService.TextFor("pt-BR", key)))
-            .Where(row => EnglishActionWords.IsMatch(row.pt))
-            .Select(row => $"{row.key}: {row.pt}")
-            .ToArray();
-        Assert.True(kept.Length == 0, "PT-BR text with an English action word:\n" + string.Join("\n", kept));
-    }
-
-    [Fact]
     public void EveryKey_IsTranslated_WithTheSamePlaceholders_AndNoPortugueseInEnglish()
     {
         var problems = new List<string>();
@@ -104,46 +55,9 @@ public sealed class LocalizationTableTests
         Assert.Empty(problems);
     }
 
-    [Theory]
-    [InlineData("Win.TrayShow", "Show RHI")]
-    [InlineData("Win.TrayQuit", "Quit")]
-    [InlineData("Win.PickD3DCompiler47", "Select Microsoft D3DCompiler_47.dll")]
-    [InlineData("Win.PickReShadeCustomDll", "Select a custom ReShade DLL")]
-    [InlineData("Win.PickDeepFriedChickenPackage", "Select the official Deep Fried Chicken package")]
-    [InlineData("Win.RenoDxCompatibilityTitle", "RenoDX — Compatibility — {0}")]
-    [InlineData("Win.OptiScalerAdvancedTitle", "OptiScaler — Advanced — {0}")]
-    [InlineData("Win.ShaderTexturesTitle", "Shaders/Textures — {0}")]
-    [InlineData("Ui.OptionAutomatic", "Automatic")]
-    [InlineData("Win.ProviderOther", "Other")]
-    [InlineData("Ui.SuperResolution", "Super resolution")]
-    public void ListedMessages_AreEnglishInTheEnglishUi(string key, string english)
-    {
-        Assert.Equal(english, UiLocalizationService.TextFor("en-US", key));
-        Assert.NotEqual(english, UiLocalizationService.TextFor("pt-BR", key));
-    }
-
     [Fact]
     public void Format_UsesTheChosenUiLanguage_NotTheSystemCulture()
         => Assert.StartsWith("Algo deu errado: 1,5", UiLocalizationService.FormatFor("pt-BR", "Ui.UnexpectedError", 1.5, "/log"));
-
-    [Fact]
-    public void PortugueseOnlyPlatformMessages_AreEnglishInTheEnglishUi_AndUnchangedInPtBr()
-    {
-        var problems = new List<string>();
-        foreach (var (ptTemplate, enTemplate) in UiLocalizationService.PortugueseOnlyMessages)
-        {
-            var holes = Placeholders(ptTemplate);
-            if (!holes.SequenceEqual(Placeholders(enTemplate))) { problems.Add($"placeholders differ: {ptTemplate}"); continue; }
-            if (LooksPortuguese(enTemplate)) problems.Add($"English is Portuguese: {enTemplate}");
-            var args = holes.Select(i => (object)$"Arg{i}x").ToArray();
-            var pt = string.Format(ptTemplate, args);
-            var en = string.Format(enTemplate, args);
-            var presented = UiLocalizationService.PresentFor("en-US", pt);
-            if (presented != en) problems.Add($"EN UI shows '{presented}' for '{pt}'");
-            if (UiLocalizationService.PresentFor("pt-BR", pt) != pt) problems.Add($"PT-BR UI changed '{pt}'");
-        }
-        Assert.Empty(problems);
-    }
 
     [Fact]
     public void NestedPortugueseMessages_AreTranslatedInside()
@@ -185,22 +99,4 @@ public sealed class LocalizationTableTests
             Assert.NotEqual(Regex.InfiniteMatchTimeout, timeout);
             Assert.True(timeout <= TimeSpan.FromSeconds(1));
         });
-
-    /// <summary>#143: the real dependency-failure path (ReLimiter needs ReShade; ReShade cannot be fetched offline).</summary>
-    [Fact]
-    public async Task ReLimiterDependencyFailure_IsEnglishInTheEnglishUi()
-    {
-        using var fx = await ViewModelFixture.StartAsync([]);
-        var game = fx.Game("Tunic");
-        game.PrefixPath = Path.Combine(fx.Root, "pfx");
-        Directory.CreateDirectory(Path.Combine(game.PrefixPath, "drive_c"));
-
-        var result = await fx.Managed.InstallAsync(game, ManagedComponentKind.ReLimiter, [game.ExecutablePath!]);
-
-        Assert.False(result.Success);
-        Assert.StartsWith("Não foi possível instalar automaticamente a dependência ReShade exigida por ReLimiter", result.Message);
-        var english = UiLocalizationService.PresentFor("en-US", result.Message);
-        Assert.StartsWith("Could not automatically install the dependency ReShade required by ReLimiter", english);
-        Assert.False(LooksPortuguese(english), english);
-    }
 }

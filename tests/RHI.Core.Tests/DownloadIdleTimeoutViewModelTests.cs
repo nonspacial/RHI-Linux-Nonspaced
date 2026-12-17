@@ -25,49 +25,6 @@ public sealed class DownloadIdleTimeoutViewModelTests : IDisposable
         try { Directory.Delete(_root, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 
-    [Theory]
-    [InlineData("en-US", "The download stopped: no data arrived for 1 second. Source: GitHub API")]
-    [InlineData("pt-BR", "O download parou: nenhum dado chegou durante 1 segundo. Origem: GitHub API")]
-    public async Task StalledCheck_ShowsTheStallLine_NeverTheCancelLine(string language, string stallLine)
-    {
-        TrustedDownload.IdleLimitForTesting = ShortLimit;
-        using var fx = await ViewModelFixture.StartAsync([], uiLanguage: language, httpResponse: request
-            => request.RequestUri!.AbsoluteUri == UltimateAsiLoaderDeploymentService.GitHubApiUrl ? StalledHttp.Stalled(bytesFirst: 10, etag: "\"ual-1\"") : null,
-            gitHubCache: true); // the app's pipeline: the GitHub API cache handler reads this answer itself
-        await AddAndAnalyseAsync(fx, "Tunic");
-        UiLocalizationService.Apply(language);
-        try
-        {
-            await fx.Vm.Extras.CheckUalUpdateCommand.ExecuteAsync(null).WaitAsync(StalledHttp.HangGuard);
-
-            Assert.False(fx.Vm.IsBusy);
-            Assert.Contains(stallLine, fx.Vm.StatusText, StringComparison.Ordinal);
-            Assert.DoesNotContain(UiLocalizationService.Text("Vm.OperationCancelled"), fx.Vm.StatusText, StringComparison.Ordinal);
-            if (language == "pt-BR") Assert.DoesNotContain("The download stopped", fx.Vm.StatusText, StringComparison.Ordinal);
-        }
-        finally { UiLocalizationService.Apply("en-US"); }
-    }
-
-    [Fact]
-    public async Task CancelDuringAStalledCheck_ShowsTheCancelLine_NotTheStallLine()
-    {
-        TrustedDownload.IdleLimitForTesting = TimeSpan.FromSeconds(30);
-        var body = new StallingStream(10);
-        using var fx = await ViewModelFixture.StartAsync([], httpResponse: request
-            => request.RequestUri!.AbsoluteUri == UltimateAsiLoaderDeploymentService.GitHubApiUrl ? StalledHttp.Stalled(stream: body) : null);
-        await AddAndAnalyseAsync(fx, "Tunic");
-
-        var check = fx.Vm.Extras.CheckUalUpdateCommand.ExecuteAsync(null);
-        await body.Stalled.WaitAsync(StalledHttp.HangGuard); // the body read is waiting: Cancel lands inside it
-        Assert.True(fx.Vm.Operations.CanCancel);
-        fx.Vm.Operations.CancelCommand.Execute(null);
-        await check.WaitAsync(StalledHttp.HangGuard);
-
-        Assert.False(fx.Vm.IsBusy);
-        Assert.StartsWith(UiLocalizationService.Text("Vm.OperationCancelled"), fx.Vm.StatusText, StringComparison.Ordinal);
-        Assert.DoesNotContain(DownloadStalledException.MessagePrefix, fx.Vm.StatusText, StringComparison.Ordinal);
-    }
-
     // A check that stalls (Display Commander's release list), an update whose download stalls (ReLimiter's add-on), then
     // a game after both: the pass ends, the stalled check is "could not be checked", the stalled update failed, the next
     // game was still checked, and nothing reached the stalled update's game folder.
@@ -98,24 +55,6 @@ public sealed class DownloadIdleTimeoutViewModelTests : IDisposable
         Assert.False(File.Exists(Path.Combine(games[1].BinaryDirectory!, "relimiter.addon64")));
         Assert.Equal("1.0", fx.Records.Find(games[1], ManagedComponentKind.ReLimiter)!.Version);
         Assert.Empty(Directory.EnumerateFiles(games[1].BinaryDirectory!, "*" + AtomicFile.TempMarker + "*", SearchOption.AllDirectories));
-    }
-
-    [Fact]
-    public async Task UpdateAll_StatusLine_CountsTheStalls_NeverSaysCancelled()
-    {
-        TrustedDownload.IdleLimitForTesting = ShortLimit;
-        var (stalledCheck, stalledUpdate, after) = (PeGame("Check Stalls"), PeGame("Update Stalls"), PeGame("After"));
-        using var fx = await ViewModelFixture.StartAsync([stalledCheck, stalledUpdate, after], httpResponse: Route, gitHubCache: true,
-            nvidiaGpu: () => new RHI.Platform.Linux.Hdr.NvidiaGpuFacts(true, false, "NVIDIA GeForce RTX 4080")); // #359: Automatic = the latest ReLimiter
-        SeedRecords(fx, new[] { stalledCheck, stalledUpdate, after }.Select(game => fx.Vm.AllLibraryGames.Single(listed => listed.Name == game.Name)).ToArray());
-        fx.Vm.Updates.SetLibraryHasManagedTargets(true);
-
-        await fx.Vm.Updates.UpdateAllCommand.ExecuteAsync(null).WaitAsync(StalledHttp.HangGuard);
-
-        Assert.False(fx.Vm.IsBusy);
-        Assert.StartsWith("Update All: 0 updated · 0 current · 0 deferred · 1 failed · 2 could not be checked", fx.Vm.StatusText, StringComparison.Ordinal);
-        Assert.Contains(DownloadStalledException.MessagePrefix, fx.Vm.StatusText, StringComparison.Ordinal);
-        Assert.DoesNotContain(UiLocalizationService.Text("Vm.OperationCancelled"), fx.Vm.StatusText, StringComparison.Ordinal);
     }
 
     // #233 audit: a manual install and the background pass take the same busy gate, so two stagings of one OptiScaler

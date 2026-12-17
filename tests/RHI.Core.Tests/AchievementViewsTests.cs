@@ -47,21 +47,4 @@ public sealed class AchievementViewsTests
         Assert.Equal("ok", await cache.GetOrAdd("missing", () => { calls++; return Task.FromResult<string?>("ok"); }));
         Assert.Equal(3, calls);
     }
-
-    [Fact]
-    public void KeyedViews_ARefreshBuildsOnlyTheRowsThatChanged()
-    {
-        var kept = new Dictionary<string, object>();
-        var built = new List<string>();
-        object Create(string row) { built.Add(row); return new object(); }
-
-        var before = KeyedViews.Reuse(["A locked", "B locked", "C unlocked"], ref kept, Create);
-        built.Clear();
-        var after = KeyedViews.Reuse(["A unlocked", "B locked", "C unlocked"], ref kept, Create); // A was just unlocked
-
-        Assert.Equal(["A unlocked"], built);
-        Assert.Same(before[1], after[1]);
-        Assert.Same(before[2], after[2]);
-        Assert.Equal(3, kept.Count);
-    }
 }

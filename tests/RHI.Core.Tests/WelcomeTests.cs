@@ -541,27 +541,6 @@ public sealed class WelcomeTests : IDisposable
     }
 
     [Fact]
-    public void TheView_HasUpstreamsCardsInOrder_AndRestoreWithARestoreSource()
-    {
-        string[] Cards(WelcomeView view) => view.GetLogicalDescendants().OfType<Border>().Where(b => b.Classes.Contains("card")).Select(b => b.Name ?? "").ToArray();
-        var without = new WelcomeView(new WelcomeViewModel(null, Valid, null));
-        Assert.Equal(["WelcomeReShade", "WelcomeToken"], Cards(without)); // a package: no data location choice; no restore source
-
-        Assert.IsType<WelcomeBackupRestore>(WelcomeRestore.Source); // what App gives the welcome: #322's restore
-        var vm = new WelcomeViewModel(_root, Valid, new FakeRestore());
-        var view = new WelcomeView(vm);
-        Assert.Equal(["WelcomeReShade", "WelcomeData", "WelcomeToken", "WelcomeRestore"], Cards(view));
-        Assert.Equal("RHI Setup", view.Title);
-        var texts = view.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
-        Assert.Contains("Welcome to RHI", texts);
-        Assert.Contains("How should RHI handle ReShade?", texts);
-        var tiles = view.GetLogicalDescendants().OfType<ToggleButton>().Where(t => t.Name?.StartsWith("WelcomeReShadeChoice", StringComparison.Ordinal) == true).ToList();
-        Assert.Equal([true, false], tiles.Select(t => t.IsChecked == true));
-        Assert.Contains(view.GetLogicalDescendants().OfType<ComboBox>(), c => c.Name == "WelcomeLanguage"); // RHI has more than English
-        Assert.Equal("Get started", view.GetLogicalDescendants().OfType<Button>().Single(b => b.Name == "WelcomeFinish").Content);
-    }
-
-    [Fact]
     public void PickingALanguage_BuildsThePageInIt_KeepingWhatWasEntered()
     {
         var vm = new WelcomeViewModel(null, Valid, null) { Token = "ghp_typed", ManageReShade = false };

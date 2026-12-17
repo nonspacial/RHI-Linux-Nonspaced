@@ -173,56 +173,6 @@ public sealed class LibraryStateSessionTests
         Assert.Equal(before, File.ReadAllText(fx.Library.LibraryPath));
     }
 
-    // Surviving mutant L: the automatic merged-duplicate save reports a refusal only through the scan's own line.
-    [Fact]
-    public async Task RefusedMergedDuplicateSave_NeverTakesTheStatusLineAlone()
-    {
-        var root = Path.Combine(Path.GetTempPath(), "rhi-adopt-" + Guid.NewGuid().ToString("N"));
-        var real = Directory.CreateDirectory(Path.Combine(root, "media", "X")).FullName;
-        var link = Path.Combine(root, "Games");
-        Directory.CreateSymbolicLink(link, Path.Combine(root, "media"));
-        var heroic = new RHI.Core.Models.DetectedGame { Name = "X", Source = "Heroic", InstallPath = real, Runner = "Proton" };
-        // #164: the view model runs on one UI thread, as in the app. In a plain test the refresh's own status line and the
-        // selection analysis it starts were written from two threads at once (no UI context), racing inside the status
-        // notice and this test's list; now every line is written, and recorded, on the UI stand-in in order.
-        using var ui = new UiThreadStandIn();
-        try
-        {
-            var lines = await ui.RunAsync(async () =>
-            {
-                using var fx = await ViewModelFixture.StartAsync([heroic]);
-                await AnalysisSettledAsync(fx); // the start's own analysis line lands before the test begins
-                var manual = new RHI.Core.Models.DetectedGame { Name = "X", Source = "Manual", InstallPath = Path.Combine(link, "X"), IsManuallyAdded = true };
-                var manualKey = LinuxGameLibraryStore.GameKey(manual);
-                Restore(fx, new LinuxGameLibraryState
-                {
-                    ManualGames = [new LinuxManualGameEntry { Name = "X", InstallPath = manual.InstallPath, Runner = "Manual Windows" }],
-                    FavouriteGames = new(StringComparer.OrdinalIgnoreCase) { manualKey }
-                });
-                var seen = new List<(string Line, int Thread)>();
-                fx.Vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(fx.Vm.StatusText)) seen.Add((fx.Vm.StatusText, Environment.CurrentManagedThreadId)); };
-                var mode = File.GetUnixFileMode(fx.DataDir);
-                File.SetUnixFileMode(fx.DataDir, UnixFileMode.UserRead | UnixFileMode.UserExecute);
-                try
-                {
-                    await fx.Vm.RefreshCommand.ExecuteAsync(null);
-                    await AnalysisSettledAsync(fx); // and the analysis the refresh started for the reselected card
-                }
-                finally { File.SetUnixFileMode(fx.DataDir, mode); }
-                return seen;
-            });
-
-            Assert.All(lines, line => Assert.Equal(ui.ThreadId, line.Thread));
-            Assert.Contains(lines, line => line.Line.Contains("Could not save the game library", StringComparison.Ordinal));
-            Assert.DoesNotContain(lines, line => line.Line.StartsWith("Could not save the game library", StringComparison.Ordinal));
-        }
-        finally
-        {
-            Directory.Delete(link);
-            Directory.Delete(root, recursive: true);
-        }
-    }
-
     [Fact]
     public async Task FavouriteWhileRepairAfterMoveRuns_Waits_AndChangesNothing()
     {
@@ -252,7 +202,7 @@ public sealed class LibraryStateSessionTests
     public void EveryViewModelStoreSave_GoesThroughTryPersist()
     {
         // Every view-model file: the split (epic #89) moves code out of MainWindowViewModel.cs.
-        var viewModels = Path.Combine(LocalizationKeyUsageTests.RepoRoot(), "src", "RHI.Desktop", "ViewModels");
+        var viewModels = Path.Combine(RepoFiles.Root, "src", "RHI.Desktop", "ViewModels");
         var direct = Directory.EnumerateFiles(viewModels, "*.cs")
             .SelectMany(file => File.ReadAllLines(file).Select((line, i) => (file, line, i)))
             .Where(x => StoreWrite.IsMatch(x.line) && !x.line.Contains("TryPersist(", StringComparison.Ordinal))

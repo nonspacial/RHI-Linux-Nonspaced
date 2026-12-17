@@ -234,30 +234,6 @@ public sealed class LauncherOptionsViewModelTests : IDisposable
         Assert.Equal(_original, File.ReadAllBytes(_localconfig));
     }
 
-    [Fact]
-    public async Task LaunchMenu_OffersTheSameAction()
-    {
-        using var fx = await StartAsync(new RecordingLauncher());
-        fx.Vm.LaunchArguments.Text = "-dx11";
-        fx.Vm.LaunchArguments.Commit();
-        Assert.True(fx.Vm.LaunchArguments.ShowLauncherButton); // the Tabs Launch ▾ menu shows the entry while the row does
-        Assert.Equal("Add to Steam launch options", fx.Vm.LaunchArguments.LauncherButtonText);
-    }
-
-    [Fact]
-    public void Strings_ExistInBothLanguages()
-    {
-        var keys = UiLocalizationService.Keys.Where(k => k.StartsWith("LoArgs.", StringComparison.Ordinal)).ToList();
-        Assert.True(keys.Count >= 24);
-        foreach (var key in keys)
-        {
-            var (en, pt) = (UiLocalizationService.TextFor("en-US", key), UiLocalizationService.TextFor("pt-BR", key));
-            Assert.False(string.IsNullOrWhiteSpace(en), key);
-            Assert.False(string.IsNullOrWhiteSpace(pt), key);
-            Assert.NotEqual(en, pt);
-        }
-    }
-
     private async Task<ViewModelFixture> StartAsync(RecordingLauncher launcher)
     {
         var dir = Directory.CreateDirectory(Path.Combine(_root, "steamapps", "common", "Steam Quest")).FullName;

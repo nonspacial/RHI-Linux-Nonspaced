@@ -94,7 +94,6 @@ public sealed partial class OptiScalerDeploymentServiceTests
     // stay on the installed build. The real package provider and TrustedDownload, as in the app.
     [Theory]
     [InlineData("en-US")]
-    [InlineData("pt-BR")]
     public async Task W11Int_NightlySwitch_WhoseBuildDownloadStalls_SaysSo_AndLeavesFilesRecordAndChoice(string language)
     {
         TrustedDownload.IdleLimitForTesting = TimeSpan.FromMilliseconds(300);

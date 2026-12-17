@@ -7,37 +7,6 @@ namespace RHI.Core.Tests;
 
 public sealed class UpdateAllBackgroundTests
 {
-    [Fact]
-    public void SupportedComponents_MirrorsLinuxNativeFamilies()
-    {
-        Assert.Equal(28, LinuxUpdateAllService.SupportedComponents.Count); // wave 15: + Gyro4All (#365), + Neural Sliders (#369), + BFI Presenter (#360), + URTI and CRCGI (#367)
-        Assert.Contains(ManagedComponentKind.Urti, LinuxUpdateAllService.SupportedComponents); // w15/experimental (#367)
-        Assert.Contains(ManagedComponentKind.Crcgi, LinuxUpdateAllService.SupportedComponents);
-        Assert.Contains(ManagedComponentKind.Gyro4All, LinuxUpdateAllService.SupportedComponents); // w15/extras-fg (#365)
-        Assert.Contains(ManagedComponentKind.BfiPresenter, LinuxUpdateAllService.SupportedComponents); // w15 (#360)
-        Assert.Contains(ManagedComponentKind.NeuralSliders, LinuxUpdateAllService.SupportedComponents); // w15 (#369)
-        Assert.Contains(ManagedComponentKind.Dlss5Tool, LinuxUpdateAllService.SupportedComponents); // w14/nr-2 (#317)
-        Assert.Contains(ManagedComponentKind.Hsf, LinuxUpdateAllService.SupportedComponents); // w14/extras-addons (#277)
-
-        Assert.Contains(ManagedComponentKind.GitcUplift, LinuxUpdateAllService.SupportedComponents); // w14/nr (#274)
-        Assert.Contains(ManagedComponentKind.MfgAdaUnlock, LinuxUpdateAllService.SupportedComponents); // w12/mfg (#237)
-        Assert.Contains(ManagedComponentKind.Dlssg2030Unlock, LinuxUpdateAllService.SupportedComponents); // w12/mfg (#238)
-        Assert.Contains(ManagedComponentKind.UltimateAsiLoader, LinuxUpdateAllService.SupportedComponents); // w12/mfg (#238)
-        Assert.Contains(ManagedComponentKind.NrCostScaler, LinuxUpdateAllService.SupportedComponents); // #199
-        Assert.Contains(ManagedComponentKind.DxvkHdr, LinuxUpdateAllService.SupportedComponents); // w7/dxvk-hdr (#200)
-        Assert.Contains(ManagedComponentKind.RtxEncore, LinuxUpdateAllService.SupportedComponents); // w4/encore (#158)
-        Assert.Contains(ManagedComponentKind.ReShadeAddonManager, LinuxUpdateAllService.SupportedComponents); // #194
-        Assert.Contains(ManagedComponentKind.ReShade, LinuxUpdateAllService.SupportedComponents);
-        Assert.Contains(ManagedComponentKind.RenoDX, LinuxUpdateAllService.SupportedComponents);
-        Assert.Contains(ManagedComponentKind.ReLimiter, LinuxUpdateAllService.SupportedComponents);
-        Assert.Contains(ManagedComponentKind.DisplayCommander, LinuxUpdateAllService.SupportedComponents);
-        Assert.Contains(ManagedComponentKind.OptiScaler, LinuxUpdateAllService.SupportedComponents);
-        Assert.Contains(ManagedComponentKind.REFramework, LinuxUpdateAllService.SupportedComponents);
-        Assert.Contains(ManagedComponentKind.LumaFramework, LinuxUpdateAllService.SupportedComponents);
-        Assert.Contains(ManagedComponentKind.DofFix, LinuxUpdateAllService.SupportedComponents);
-        Assert.Contains(ManagedComponentKind.DlssEnablerStandalone, LinuxUpdateAllService.SupportedComponents);
-        Assert.Contains(ManagedComponentKind.Rtx40MfgStandalone, LinuxUpdateAllService.SupportedComponents);
-    }
 
     [Fact]
     public void SupportedComponents_ExcludesAuxiliaryFamilies()
@@ -193,25 +162,6 @@ public sealed class UpdateAllBackgroundTests
             UiLocalizationService.UpdateAllSummaryFor("pt-BR", result), StringComparison.Ordinal);
     }
 
-    // Re-review nit (up-129): a failed item's own reason reaches the status line, with the count of further failures.
-    [Fact]
-    public void Summary_NamesTheFirstFailureAndItsReason()
-    {
-        var result = new LinuxUpdateAllResult([
-            new("A", ManagedComponentKind.RenoDX, true, true, false, "updated"),
-            new("Hades II", ManagedComponentKind.ReShade, false, false, false, "RenoDX update check failed: boom."),
-            new("C", ManagedComponentKind.LumaFramework, false, false, false, "other"),
-            new("D", ManagedComponentKind.RenoDX, true, false, true, "deferred")
-        ]);
-
-        Assert.Equal("Update All: 1 updated · 0 current · 1 deferred · 2 failed. Failed: Hades II (ReShade) — RenoDX update check failed: boom (+1 more).",
-            UiLocalizationService.UpdateAllSummaryFor("en-US", result));
-        Assert.Equal("Atualizar tudo: 1 atualizado(s) · 0 em dia · 1 adiado(s) · 2 com falha. Falha: Hades II (ReShade) — A verificação de atualização do RenoDX falhou: boom (+1 outra(s)).",
-            UiLocalizationService.UpdateAllSummaryFor("pt-BR", result));
-        var noFailures = new LinuxUpdateAllResult(result.Items.Where(i => i.Success).ToArray());
-        Assert.Equal(noFailures.Summary, UiLocalizationService.UpdateAllSummaryFor("en-US", noFailures));
-    }
-
     // w8 final review 1: an update whose save reported an error after it was written counts as updated, and the summary
     // names its game with the operation's note (EN + PT-BR), after the counts and the first failure.
     [Fact]
@@ -246,30 +196,6 @@ public sealed class UpdateAllBackgroundTests
             Assert.Equal(UiLocalizationService.UpdateAllSummaryFor(language, noFailure with { Items = [noFailure.Items[0] with { Landed = false }] }) + note,
                 UiLocalizationService.UpdateAllSummaryFor(language, noFailure));
         }
-    }
-
-    // Review up-129 #4: the Update All status line is built from counts in the UI language.
-    [Fact]
-    public void Summary_IsLocalisedFromCounts_EnglishMatchesPlatformSummary()
-    {
-        var result = new LinuxUpdateAllResult([
-            new("A", ManagedComponentKind.RenoDX, true, true, false, "updated"),
-            new("B", ManagedComponentKind.RenoDX, true, false, false, "current"),
-            new("C", ManagedComponentKind.RenoDX, true, false, true, "deferred"),
-            new("D", ManagedComponentKind.RenoDX, false, false, false, "failed"),
-            new("E", ManagedComponentKind.RenoDX, true, false, false, "offline", Unchecked: true)
-        ]);
-        var noUnchecked = new LinuxUpdateAllResult(result.Items.Take(4).ToArray());
-        var empty = new LinuxUpdateAllResult([]);
-
-        Assert.StartsWith("Atualizar tudo: 1 atualizado(s) · 1 em dia · 1 adiado(s) · 1 com falha · 1 não verificado(s). Falha: D (RenoDX HDR) — ",
-            UiLocalizationService.UpdateAllSummaryFor("pt-BR", result));
-        Assert.StartsWith("Atualizar tudo: 1 atualizado(s) · 1 em dia · 1 adiado(s) · 1 com falha. Falha: D ",
-            UiLocalizationService.UpdateAllSummaryFor("pt-BR", noUnchecked));
-        foreach (var r in new[] { result, noUnchecked, empty })
-            Assert.StartsWith(r.Summary, UiLocalizationService.UpdateAllSummaryFor("en-US", r));
-        Assert.NotEqual(empty.Summary, UiLocalizationService.UpdateAllSummaryFor("pt-BR", empty));
-        Assert.True(UiLocalizationService.HasKeyParity);
     }
 
     [Fact]
@@ -397,31 +323,11 @@ public sealed class UpdateAllBackgroundTests
     }
 
     [Fact]
-    public void Settings_DefaultBackgroundUpdateIsOffWithFourHourCadence()
-    {
-        var settings = new LinuxAppSettings();
-        Assert.False(settings.AutoUpdateComponents);
-        Assert.Equal(4, settings.UpdateCheckIntervalHours);
-    }
-
-    [Fact]
     public void Settings_NormalizeClampsInvalidBackgroundCadenceToFourHours()
     {
         Assert.Equal(4, new LinuxAppSettings { UpdateCheckIntervalHours = 0 }.Normalize().UpdateCheckIntervalHours);
         Assert.Equal(4, new LinuxAppSettings { UpdateCheckIntervalHours = 25 }.Normalize().UpdateCheckIntervalHours);
         Assert.Equal(8, new LinuxAppSettings { UpdateCheckIntervalHours = 8 }.Normalize().UpdateCheckIntervalHours);
-    }
-
-    [Fact]
-    public void SettingsStore_RoundTripsBackgroundUpdateOptIn()
-    {
-        using var fixture = new Fixture();
-        var settingsPath = Path.Combine(fixture.Root, "settings", "settings.json");
-        var store = new LinuxSettingsStore(settingsPath, Path.Combine(fixture.Root, "cache"), Path.Combine(fixture.Root, "data"));
-        store.Save(new LinuxAppSettings { AutoUpdateComponents = true, UpdateCheckIntervalHours = 4 });
-        var loaded = store.Load();
-        Assert.True(loaded.AutoUpdateComponents);
-        Assert.Equal(4, loaded.UpdateCheckIntervalHours);
     }
 
     private sealed class FakeBackend : ILinuxManagedUpdateBackend

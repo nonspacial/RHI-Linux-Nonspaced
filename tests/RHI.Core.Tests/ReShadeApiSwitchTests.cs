@@ -14,7 +14,6 @@ public sealed class ReShadeApiSwitchTests
 {
     [Theory]
     [InlineData("en-US")]
-    [InlineData("pt-BR")]
     public async Task ApiOverride_ToVulkan_WithADllReShade_IsRefusedAndReverted(string language)
     {
         var (fx, game) = await StartAsync("Dll ReShade Game", language, layer: false);

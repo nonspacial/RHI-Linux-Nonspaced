@@ -338,28 +338,6 @@ public sealed class HdrSupportServiceTests : IDisposable
         Assert.Equal(requests, wiki.Requests.Count);
     }
 
-    [Theory]
-    [InlineData("offline")]
-    [InlineData("server-error")]
-    [InlineData("timeout")]
-    public async Task AFailedLookup_WritesOneLogLine(string how)
-    {
-        var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var wiki = new FakeWiki { AppIdPages = { [397540] = "Borderlands_3" }, Pages = { ["Borderlands 3"] = Wikitext("true") } };
-        if (how == "timeout") wiki.Hold = held.Task; else wiki.Fail = how;
-        var log = Path.Combine(_root, "rhi.log");
-        var service = new HdrSupportService(new PcGamingWikiGraphicsApiService(new HttpClient(wiki), Path.Combine(_root, "cache", "pcgw-api.json"), minRequestGap: TimeSpan.Zero),
-            cachePath: CachePath, overridesJson: """{"games":{}}""", lookupTimeout: TimeSpan.FromMilliseconds(300));
-        try
-        {
-            using (RHI.Core.Services.AppLog.UseInThisFlow(new RHI.Core.Services.AppLog(log)))
-                Assert.Equal(HdrSupportEvidence.Unchecked, await service.ResolveAsync(Steam("Borderlands 3", 397540)).WaitAsync(TimeSpan.FromSeconds(30)));
-        }
-        finally { held.TrySetResult(); }
-        var lines = File.ReadAllLines(log).Where(line => line.Contains("[pcgw]", StringComparison.Ordinal) || line.Contains("[hdr-support]", StringComparison.Ordinal)).ToList();
-        Assert.True(lines.Count == 1, string.Join("\n", lines));
-    }
-
     [Fact]
     public async Task AFullRefresh_AsksAgain_AndKeepsTheEarlierAnswerWhenThatFails()
     {

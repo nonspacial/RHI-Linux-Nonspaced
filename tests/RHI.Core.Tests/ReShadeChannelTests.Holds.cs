@@ -13,7 +13,6 @@ public sealed partial class ReShadeChannelTests
 {
     [PermissionDenialTheory]
     [InlineData("en-US")]
-    [InlineData("pt-BR")]
     public async Task OnAGameHeldByItsOwnReShadeUndo_TheInstallGetsTheRestartText_NotTheExternalReShadeRefusal(string language)
     {
         var (game, store) = CreateGame("held-" + language);

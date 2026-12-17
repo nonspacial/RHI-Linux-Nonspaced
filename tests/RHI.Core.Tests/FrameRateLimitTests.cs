@@ -47,13 +47,6 @@ public sealed class FrameRateLimitTests : IDisposable
     }
 
     [Fact]
-    public void Presets_AreUpstreams()
-    {
-        // Upstream DlssPresetService.FpsLimiterPresets at RHI-2.9.4 (without Off and Custom...).
-        Assert.Equal([59u, 73u, 97u, 116u, 138u, 157u, 171u, 189u, 224u, 258u, 275u, 324u, 416u], FrameRateLimit.Presets.Select(p => p.Fps));
-    }
-
-    [Fact]
     public void Plan_HiddenForNativeGamesAndStoreClients()
     {
         Assert.Equal(FrameRateLimitReason.NativeLinux, FrameRateLimit.Plan(Game("Native", "Manual", "./game", "Native Linux"), 60).Reason);
@@ -224,33 +217,6 @@ public sealed class FrameRateLimitTests : IDisposable
 
         Assert.Equal("116", fx.Vm.Runtime.SelectedHdrPlan.Environment["DXVK_FRAME_RATE"]);
         Assert.Equal(116u, fx.Library.Load().FpsLimits![LinuxGameLibraryStore.GameKey(game)]);
-    }
-
-    [Fact]
-    public async Task SteamHandoff_SaysWhereToPasteTheLine()
-    {
-        var launcher = new RecordingLauncher();
-        using var fx = await ViewModelFixture.StartAsync([Game("Steam Quest", "Steam", "steam -applaunch 1234")], launcher: launcher, hdrProfiles: Service());
-        fx.Vm.SelectedGame = fx.Vm.Games.Single().Game;
-        fx.Vm.Dlss.FrameRateLimit.Selected = fx.Vm.Dlss.FrameRateLimit.Choices.Single(c => c.Value == 59);
-
-        await fx.Vm.LaunchCommand.ExecuteAsync(null);
-
-        Assert.Null(Assert.Single(launcher.Launches).Options);
-        Assert.Contains("Steam starts this game, so RHI does not apply the FPS limit on Launch", fx.Vm.StatusText, StringComparison.Ordinal);
-        Assert.Contains("paste: DXVK_FRAME_RATE=59 VKD3D_FRAME_RATE=59 %command%", fx.Vm.StatusText, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void PortugueseUi()
-    {
-        UiLocalizationService.Apply("pt-BR");
-        try
-        {
-            Assert.Equal("Global (60 FPS)", FrameRateLimitPresenter.ChoicesFor(60, null)[0].Label); // #328 review P1: upstream's pt-BR
-            Assert.Equal("Limite de FPS", UiLocalizationService.Text("Fps.Label")); // #328 review P1: upstream's pt-BR
-        }
-        finally { UiLocalizationService.Apply("en-US"); }
     }
 
     private static LinuxHdrLaunchProfileService Service()

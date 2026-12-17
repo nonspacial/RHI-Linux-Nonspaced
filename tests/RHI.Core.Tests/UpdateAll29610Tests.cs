@@ -59,34 +59,6 @@ public sealed class UpdateAll29610Tests : IDisposable
         Assert.Equal([ManagedComponentKind.ReShade, ManagedComponentKind.RenoDX], result.Updates[game]);
     }
 
-    [Fact]
-    public void TopBar_Tooltip_ListsEachGameAndItsUpdates_ByName_AtMostTwenty()
-    {
-        var covered = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "b", "a", "c" };
-        var bar = new TopBarPresenter(() => DateTimeOffset.UtcNow, () => null, () => covered);
-        bar.NoteCheckPass(new Dictionary<string, bool> { ["a"] = true, ["b"] = true, ["c"] = false }, 0,
-            new Dictionary<string, (string, IReadOnlyList<string>)> { ["a"] = ("Zeta", ["ReShade", "RenoDX"]), ["b"] = ("Alpha", ["OptiScaler"]) });
-
-        Assert.Equal("Alpha: OptiScaler\nZeta: ReShade, RenoDX", bar.UpdateList);
-        Assert.StartsWith("2 game(s) have updates.", bar.UpdateAllTip, StringComparison.Ordinal);
-        Assert.EndsWith("\n\nUpdates for:\nAlpha: OptiScaler\nZeta: ReShade, RenoDX", bar.UpdateAllTip, StringComparison.Ordinal);
-
-        bar.NoteGame("a", hasUpdate: false); // its own analysis: current now
-        Assert.Equal("Alpha: OptiScaler", bar.UpdateList);
-        bar.NoteGame("c", hasUpdate: true, "Mid", ["RE Framework"]);
-        Assert.Equal("Alpha: OptiScaler\nMid: RE Framework", bar.UpdateList);
-
-        for (var i = 0; i < 25; i++) covered.Add("g" + i);
-        bar.NoteCheckPass(Enumerable.Range(0, 25).ToDictionary(i => "g" + i, _ => true), 0,
-            Enumerable.Range(0, 25).ToDictionary(i => "g" + i, i => ($"Game {i:00}", (IReadOnlyList<string>)["ReShade"])));
-        var lines = bar.UpdateList.Split('\n');
-        Assert.Equal(TopBarPresenter.ListedGames + 1, lines.Length);
-        Assert.Equal("…and 7 more", lines[^1]); // 27 games with updates, 20 named
-
-        bar.UpdateAllRan();
-        Assert.Equal("", bar.UpdateList);
-    }
-
     // ── "Some updates weren't installed" ───────────────────────────────────────
 
     [Fact]
@@ -109,34 +81,6 @@ public sealed class UpdateAll29610Tests : IDisposable
         Assert.Equal("The download failed.", left.Single(i => i.Game == "Broken").Reason);
         Assert.Equal(UiLocalizationService.Text("Ui.UpdateAllBlocked"), left.Single(i => i.Game == "Blocked").Reason);
         Assert.Equal(LinuxManagedComponentService.DisplayDependencyName(ManagedComponentKind.RenoDX), left.Single(i => i.Game == "Broken").Component);
-    }
-
-    // The test host has no theme or font manager, so text isn't measured here (as in the repo's other layout tests): what keeps
-    // the window on screen is its structure — Close docked below a scrolling list that never scrolls sideways, every line wrapping.
-    [Fact]
-    public void UpdatesLeftDialog_ScrollsItsList_UnderACloseButtonThatStaysOnScreen_AndWrapsEveryLine()
-    {
-        var items = Enumerable.Range(0, 30).Select(i => new UpdateLeftItem($"A game with a long name number {i}", "Display Commander",
-            "The release could not be downloaded because GitHub's request limit was reached; try again in an hour.")).ToList();
-        var closed = false;
-        var content = Assert.IsType<DockPanel>(UpdatesLeftDialog.Content(items, () => closed = true));
-        Assert.Equal("Some updates weren't installed", UpdatesLeftDialog.Title);
-
-        var close = content.Children.OfType<Button>().Single();
-        Assert.Equal("UpdatesLeftClose", close.Name);
-        Assert.Equal(Dock.Bottom, DockPanel.GetDock(close)); // outside the scrolling part: always on screen
-        var scroller = content.Children.OfType<ScrollViewer>().Single();
-        Assert.Same(content.Children[^1], scroller); // the last child fills what is left
-        Assert.Equal(Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, scroller.HorizontalScrollBarVisibility);
-        Assert.Equal(Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, scroller.VerticalScrollBarVisibility);
-        Assert.True(scroller.MaxHeight <= 420);
-        var list = Assert.IsType<StackPanel>(scroller.Content);
-        Assert.Equal(31, list.Children.Count); // the tip, then one row per update
-        Assert.All(list.GetLogicalDescendants().OfType<TextBlock>(), t => Assert.Equal(TextWrapping.Wrap, t.TextWrapping));
-        var row = Assert.IsType<StackPanel>(list.Children[1]);
-        Assert.Equal(["A game with a long name number 0: Display Commander", items[0].Reason], row.Children.OfType<TextBlock>().Select(t => t.Text));
-        close.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-        Assert.True(closed);
     }
 
     // ── Components to check: DXVK and Luma ─────────────────────────────────────

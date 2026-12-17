@@ -26,14 +26,6 @@ public sealed partial class Rtx40MfgStandaloneDeploymentServiceTests
     }
 
     [Fact]
-    public void ReleasesApi_IsTheRenamedRepository()
-    {
-        Assert.Equal("https://api.github.com/repos/dashdogy/MFG-Unlocker/releases/latest", Rtx40MfgStandaloneDeploymentService.ReleasesApiUrl);
-        Assert.Equal("https://github.com/dashdogy/MFG-Unlocker", Rtx40MfgStandaloneDeploymentService.RepositoryUrl);
-        Assert.Equal(["MFGUnlocker.dll", "RTXMFG.dll"], Rtx40MfgStandaloneDeploymentService.ReleaseDllNames);
-    }
-
-    [Fact]
     public async Task Install_V170ShapedRelease_DeploysMfgUnlockerDllUnderTheChosenName()
     {
         using var fixture = CreateGame("mfgunlocker-install", 0x8664, GraphicsApi.DirectX12);

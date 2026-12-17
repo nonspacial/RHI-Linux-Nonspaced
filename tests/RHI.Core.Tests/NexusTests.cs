@@ -787,7 +787,7 @@ public sealed class InstallUserNxmTests : IDisposable
 
     private string Install(string homePath)
     {
-        var repo = LocalizationKeyUsageTests.RepoRoot();
+        var repo = RepoFiles.Root;
         var tree = Directory.CreateDirectory(Path.Combine(_root, "tree")).FullName;
         File.Copy(Path.Combine(repo, "install-user.sh"), Path.Combine(tree, "install-user.sh"));
         Directory.CreateDirectory(Path.Combine(tree, "packaging"));

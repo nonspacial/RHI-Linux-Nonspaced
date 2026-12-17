@@ -176,17 +176,6 @@ public sealed class CustomGameFoldersViewModelTests : IDisposable
         Assert.Single(second.Rows);
     }
 
-    [Fact]
-    public async Task PortugueseTexts()
-    {
-        var games = Library();
-        UiLocalizationService.Apply("pt-BR");
-        using var fx = await StartAsync(language: "pt-BR");
-        Assert.Equal("2 jogos novos encontrados.", await fx.Vm.AddCustomGameFolderAndScanAsync(games));
-        Assert.Equal("2 jogos novos encontrados nas suas pastas personalizadas · Revisar", fx.Vm.CustomGamesNoticeText);
-        Assert.Equal("Essa pasta já está na lista.", fx.Vm.AddCustomGameFolder(games));
-    }
-
     private static async Task WaitUntil(Func<bool> condition)
     {
         for (var i = 0; i < 400 && !condition(); i++) await Task.Delay(25);

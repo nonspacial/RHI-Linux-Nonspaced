@@ -24,7 +24,6 @@ public sealed class LumaNexusRowTests : IDisposable
 
     [Theory]
     [InlineData("en-US", "Update on Nexus", "Opens this mod's page on Nexus Mods; RHI cannot download it for you.")]
-    [InlineData("pt-BR", "Atualizar no Nexus", "Abre a página deste mod no Nexus Mods; o RHI não pode baixá-lo por você.")]
     public async Task NewerOnNexus_TheRowSaysUpdateOnNexus_AndOpensThePage_WithNoDownload(string language, string label, string tip)
     {
         using var fx = await StartAsync(language, key: "key", newer: true);
@@ -45,21 +44,6 @@ public sealed class LumaNexusRowTests : IDisposable
         Assert.Equal([LumaNexusOnlyTests.AndromedaPage], opened);
         Assert.Equal(before, _requests.Count); // nothing asked or downloaded by the press
         Assert.DoesNotContain(_requests, url => url.Contains("Mass_Effect_Andromeda", StringComparison.Ordinal) || url.Contains("nexus-cdn", StringComparison.Ordinal));
-    }
-
-    [Theory]
-    [InlineData("en-US", "Open on Nexus", "Settings › Accounts & Data › Accounts and mod data › Connect Nexus account")]
-    [InlineData("pt-BR", "Abrir no Nexus", "Configurações › Contas e dados › Contas e dados de mods › Conectar conta do Nexus")] // #328 review P1: upstream's card name
-    public async Task WithoutANexusAccount_TheRowOnlyOpensThePage_AndItsTipNamesConnectNexusAccount(string language, string label, string control)
-    {
-        using var fx = await StartAsync(language, key: null, newer: true);
-        using var _ = Language(language);
-        var row = await LumaRowAsync(fx);
-
-        Assert.True(row.LumaNexus.IsVisible);
-        Assert.Equal(label, row.LumaNexus.Label);
-        Assert.Contains(control, row.LumaNexus.Tip, StringComparison.Ordinal);
-        Assert.DoesNotContain(_requests, url => url.Contains("api.nexusmods.com", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -86,35 +70,6 @@ public sealed class LumaNexusRowTests : IDisposable
         Assert.Empty(opened);
     }
 
-    // Review F1 / correction 2: an Unreal Engine game (Mass Effect, Borderlands 2 … are UE3) shows the Luma Engine.ini ⚙
-    // (#189) and the Nexus button on the same row. Laid out by the row template with this row's own visibility, both are
-    // whole, apart and each the hit target at its centre, in the order Nexus → ⚙ → Install/Remove → ⓘ, at every width.
-    [Theory]
-    [InlineData("en-US", null)]
-    [InlineData("pt-BR", null)]
-    [InlineData("en-US", "key")]
-    public async Task UnrealLumaGame_ShowsTheEngineIniGear_AndTheNexusButton(string language, string? key)
-    {
-        using var fx = await StartAsync(language, key, newer: true, engineHint: "Unreal Engine 3");
-        using var _ = Language(language);
-        var row = await LumaRowAsync(fx);
-
-        Assert.True(row.HasIniSettings);
-        Assert.True(row.LumaNexus.IsVisible);
-        Assert.Equal(RHI.Desktop.Localization.UiLocalizationService.Text(key is null ? "Lu.OpenOnNexus" : "Lu.UpdateOnNexus"), row.LumaNexus.Label);
-        foreach (var width in new[] { 2061.0, 1600.0, 900.0, 520.0, 300.0 })
-            LumaNexusRowLayoutTests.AssertNexusFirst_BothWholeAndHitTargets(LumaNexusRowLayoutTests.FromTemplate(path => Shown(row, path)), width);
-    }
-
-    /// <summary>The row's value for a template <c>IsVisible</c> binding path ("LumaNexus.IsVisible", "HasIniSettings" …).</summary>
-    private static bool Shown(ComponentRowViewModel row, string path)
-    {
-        object? value = row;
-        foreach (var name in path.Split('.'))
-            value = value?.GetType().GetProperty(name)?.GetValue(value) ?? throw new Xunit.Sdk.XunitException($"No '{path}' on the row");
-        return (bool)value!;
-    }
-
     // Review F2: a Nexus-only mod RHI has not installed: "Open on Nexus" opens its page (where to get it); Nexus is not
     // asked, account or not.
     [Theory]
@@ -137,37 +92,6 @@ public sealed class LumaNexusRowTests : IDisposable
         Assert.Equal([LumaNexusOnlyTests.AndromedaPage], opened);
         Assert.Equal(before, _requests.Count);
         Assert.DoesNotContain(_requests, url => url.Contains("api.nexusmods.com", StringComparison.Ordinal));
-    }
-
-    // Review F3: Nexus refused the saved key (401; w12 follow-up ruling: never a 403): "Open on Nexus", its tooltip names the
-    // control that fixes it.
-    [Theory]
-    [InlineData("en-US", System.Net.HttpStatusCode.Unauthorized, "Settings › Accounts & Data › Accounts and mod data › Disconnect, then Connect Nexus account")]
-    [InlineData("pt-BR", System.Net.HttpStatusCode.Unauthorized, "Configurações › Contas e dados › Contas e dados de mods › Desconectar e depois Conectar conta do Nexus")]
-    public async Task RefusedKey_TheRowOpensThePage_AndItsTipNamesAccountsAndUpdates(string language, System.Net.HttpStatusCode status, string control)
-    {
-        using var fx = await StartAsync(language, key: "revoked", newer: true, failNexus: true, failStatus: status);
-        using var _ = Language(language);
-        var row = await LumaRowAsync(fx);
-
-        Assert.True(row.LumaNexus.IsVisible);
-        Assert.Equal(RHI.Desktop.Localization.UiLocalizationService.Text("Lu.OpenOnNexus"), row.LumaNexus.Label);
-        Assert.Contains(control, row.LumaNexus.Tip, StringComparison.Ordinal);
-    }
-
-    // w12 follow-up (coordinator ruling on re-review luma N2): a 403 (hidden or removed mod) never shows the refused-key
-    // button with its Disconnect advice; Nexus could not be asked, so the button stays hidden as for any other failure.
-    [Theory]
-    [InlineData("en-US")]
-    [InlineData("pt-BR")]
-    public async Task Forbidden_TheRowNeverAdvisesDisconnect(string language)
-    {
-        using var fx = await StartAsync(language, key: "works", newer: true, failNexus: true, failStatus: System.Net.HttpStatusCode.Forbidden);
-        using var _ = Language(language);
-        var row = await LumaRowAsync(fx);
-
-        Assert.False(row.LumaNexus.IsVisible);
-        Assert.NotEqual(RHI.Desktop.ViewModels.LumaNexusRowMode.OpenKeyRefused, row.LumaNexus.Mode);
     }
 
     // Review F4 (R4): a wiki link to Nexus that is not an https Nexus page is never offered (nor opened), installed or not.

@@ -104,12 +104,6 @@ public sealed class ComponentDependencyPolicyTests
         Assert.Equal(ManagedComponentKind.REFramework, reshade.Single());
         Assert.Empty(reframework);
     }
-
-    [Fact]
-    public void DofFix_IsExplicitlyClassifiedAsReShadeAddonDependency()
-    {
-        Assert.True(LinuxComponentDependencyPolicy.IsReShadeAddon(ManagedComponentKind.DofFix));
-    }
     [Fact]
     public void EveryManagedComponent_DependencyGraphIsAcyclicAndProvisionable()
     {

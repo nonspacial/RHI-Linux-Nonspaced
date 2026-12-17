@@ -141,10 +141,6 @@ public sealed class ManageCollectionsTests : IDisposable
         list.SelectedItems.Add(rows[2]);
         Assert.Equal([rows[0], rows[2]], MainWindow.PickedRows(list, rows[2]));
         Assert.Null(MainWindow.PickedRows(list, rows[1])); // right-click on a game not picked: its own menu
-
-        // Classic and Tabs share the sidebar list: it takes Ctrl / Shift clicks.
-        var xaml = File.ReadAllText(Path.Combine(LocalizationKeyUsageTests.RepoRoot(), "src", "RHI.Desktop", "Views", "MainWindow.axaml"));
-        Assert.Matches("x:Name=\"GameLibraryList\"[^>]*SelectionMode=\"Multiple\"", xaml);
     }
 
     [Fact]

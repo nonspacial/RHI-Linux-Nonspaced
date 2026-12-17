@@ -506,17 +506,6 @@ public sealed class NvidiaLaunchSettingsTests : IDisposable
         Assert.Equal(13u, state.HdrProfiles[LinuxGameLibraryStore.GameKey(game)].Nvidia!.SuperResolutionPreset);
     }
 
-    // ---- the manifest's preset lists --------------------------------------------------------------------------------
-
-    [Fact]
-    public void Fallback_IsUpstreamsBuiltInListsMergedWithTheSyncedManifest_IncludingFgPresetC()
-    {
-        Assert.Equal(["Default", "E - CNN", "F - CNN", "J - TF1", "K - TF1", "L - TF2", "M - TF2", "NVIDIA Recommended"],
-            DlssPresetCatalogue.Fallback.SuperResolution.Select(p => p.Name));
-        Assert.Equal(["Default", "D - TF1", "E - TF1", "F - TF2", "NVIDIA Recommended"], DlssPresetCatalogue.Fallback.RayReconstruction.Select(p => p.Name));
-        Assert.Equal([0u, 1u, 2u, 3u, DlssPresetCatalogue.FrameGenerationRecommended], DlssPresetCatalogue.Fallback.FrameGeneration.Select(p => p.Value));
-    }
-
     [Fact]
     public void Merge_AddsAlphabeticallyBeforeRecommended_KeepsAnExistingName_AndDisabledRemovesAllButDefault()
     {

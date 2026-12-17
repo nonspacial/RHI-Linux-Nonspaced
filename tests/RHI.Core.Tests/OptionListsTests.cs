@@ -87,22 +87,6 @@ public sealed class OptionListsTests
     }
 
     [Fact]
-    public void ListsHoldTheValuesTheStoresUse()
-    {
-        Assert.Equal(["Stable", "Nightly", "Legacy", "Custom", "NoAddons"], OptionLists.ReShadeChannel.Values);
-        Assert.Equal(["Detail", "Compact"], OptionLists.ViewMode.Values);
-        Assert.Equal(OptiScalerVersions.All(), OptionLists.OptiScalerVariant.Values); // #271: built-ins, forks, custom builds
-        Assert.Equal(Enum.GetValues<LumaModePreference>(), OptionLists.LumaMode.Values);
-        Assert.Equal([RHI.Platform.Linux.Hdr.LinuxHdrModes.Off, RHI.Platform.Linux.Hdr.LinuxHdrModes.NativeWayland, RHI.Platform.Linux.Hdr.LinuxHdrModes.Gamescope],
-            OptionLists.HdrMode.Values);
-        Assert.Equal(LinuxGameIdentityService.LaunchProviderOptions, OptionLists.LaunchProvider.Values);
-        foreach (var filter in OptionLists.LibraryFilter.Values)
-            Assert.Equal(filter, LinuxGameLibraryStore.NormalizeFilterMode(filter));
-        Assert.Contains(GraphicsApi.DirectX12, OptionLists.GraphicsApiOverride.Values);
-        Assert.Null(OptionLists.GraphicsApiOverride.Fallback);
-    }
-
-    [Fact]
     public void OlderLabelsAndStoredTokens_ReadAsTheirValue_UnknownReadsAsTheFallback()
     {
         // The Settings dialog used to read "Desenvolvimento" as Stable while the view model read it as Nightly.

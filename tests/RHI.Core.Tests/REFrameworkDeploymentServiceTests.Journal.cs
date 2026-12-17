@@ -84,15 +84,6 @@ public sealed partial class REFrameworkDeploymentServiceTests
         return output.ToArray();
     }
 
-    [Fact]
-    public async Task FixtureZip_IsTheSameBytesWhenBuiltAgainLater()
-    {
-        var payload = MakePePayload(0x8664, 4096);
-        var first = ZipOf(payload);
-        await Task.Delay(2100); // past the next DOS-time step
-        Assert.Equal(first, ZipOf(payload));
-    }
-
     private static byte[] Variant(byte[] payload, byte marker)
     {
         var copy = (byte[])payload.Clone();

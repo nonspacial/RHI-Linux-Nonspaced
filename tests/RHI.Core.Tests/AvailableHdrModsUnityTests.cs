@@ -70,17 +70,6 @@ public sealed class AvailableHdrModsUnityTests : IDisposable
         Assert.True(snapshot.LumaUnavailable);
     }
 
-    [Fact]
-    public void App_HandsTheUnityDatabaseToTheList()
-    {
-        using var http = new HttpClient(new FakeHandler(_ => throw new HttpRequestException("offline test")));
-        var wine = new WineDllOverrideService();
-        var app = RHI.Desktop.AppComposition.Create(http, new LinuxDeploymentRecordStore(Path.Combine(_root, "records.json")), wine,
-            LinuxDeploymentRecovery.CreateJournal(wine));
-
-        Assert.NotNull(app.RenoDxUnityDatabase);
-    }
-
     private static HttpResponseMessage Json(string body) => new(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
 
     public void Dispose() { try { Directory.Delete(_root, true); } catch { } }

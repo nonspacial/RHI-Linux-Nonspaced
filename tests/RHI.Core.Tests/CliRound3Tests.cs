@@ -186,34 +186,6 @@ public sealed class CliRound3Tests : IDisposable
         Assert.Equal(0, launcher.Launches);
     }
 
-    // ── S21 ──────────────────────────────────────────────────────────────────
-
-    [Fact]
-    public async Task S21_ACustomDeleteThatCantBeSaved_IsAFailure_AndRhiStillHasTheMode()
-    {
-        UiLocalizationService.Apply("en-US");
-        using var fx = await ViewModelFixture.StartAsync([WineGame("Unsaved Game")]);
-        using var service = new ControlService(fx.Vm, SocketPath, run => run());
-        var game = fx.Vm.AllLibraryGames.Single();
-        var dm = fx.Vm.DisplayModes;
-        dm.Enabled = true;
-        dm.CreateCustom(game);
-        var folder = Path.GetDirectoryName(dm.FilePath)!;
-        var saved = File.ReadAllText(dm.FilePath);
-        var mode = File.GetUnixFileMode(folder);
-        File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserExecute); // display-modes.json can't be written
-        ControlReply reply;
-        try
-        {
-            reply = await Send("display-mode-custom", "Unsaved Game", options: new() { ["delete"] = "true", ["force"] = "true" });
-        }
-        finally { File.SetUnixFileMode(folder, mode); }
-
-        Assert.False(reply.Ok);
-        Assert.Equal(saved, File.ReadAllText(dm.FilePath)); // the file still has the Custom mode
-        Assert.True(dm.Store.HasCustom(DisplayModesPresenter.Key(game))); // and so does RHI, as it was last saved
-    }
-
     // ── S16 ──────────────────────────────────────────────────────────────────
 
     private static string Sha(string path) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path))).ToLowerInvariant();

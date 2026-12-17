@@ -428,55 +428,6 @@ public sealed class DlssDefaultPresetsViewModelTests : IDisposable
         Assert.Equal(UiLocalizationService.Text("Vm.OperationCancelled"), dialog.Status);
     }
 
-    // w10 follow-up D10: inside one game its DLL writes come first, its presets after — seen at the moment each write
-    // phase begins (the first is the first game's): Apply has not set that game's presets yet, Restore has not reset them.
-    [Theory]
-    [InlineData("apply")]
-    [InlineData("restore")]
-    public async Task InsideOneGame_TheDllWritesComeBeforeItsPresets(string how)
-    {
-        UiLocalizationService.Apply("en-US");
-        var alphaGame = Game("Alpha Quest", []);
-        var betaGame = Game("Beta Quest", []);
-        foreach (var game in new[] { alphaGame, betaGame })
-        {
-            File.WriteAllBytes(Path.Combine(game.InstallPath, "nvngx_dlss.dll"), how == "apply" ? Enumerable.Repeat((byte)0x11, 70_000).ToArray() : [0x4D, 0x5A, 0x01]);
-            if (how == "restore") File.WriteAllBytes(Path.Combine(game.InstallPath, "nvngx_dlss.dll.original"), [0x4D, 0x5A, 0x02]);
-        }
-        using var fx = await StartAsync([alphaGame, betaGame], Rtx40, select: "Alpha Quest", httpResponse: DlssDownloads);
-        var alpha = fx.Vm.SelectedGame!;
-        var beta = fx.Vm.Games.Single(row => row.Game.Name == "Beta Quest").Game;
-        if (how == "apply")
-        {
-            var settings = fx.Vm.Settings.GetLinuxSettingsSnapshot().Settings;
-            settings.DefaultDlssVersion = "9.9.9";
-            fx.Vm.Settings.SaveLinuxSettings(settings);
-            SetDefaults(fx, sr: 11);
-            UiLocalizationService.Apply("en-US");
-        }
-        else
-            Assert.Equal(2, fx.Vm.Runtime.WriteNvidiaSettings([alpha, beta], (_, _) => new NvidiaGameSettings { SuperResolutionPreset = 11, SuperResolutionRenderScale = 72 }).Changed);
-        var candidates = await fx.Vm.Dlss.GetDlssBatchCandidatesAsync().WaitAsync(HangGuard);
-        var dialog = DlssBatchDialogViewModel.For(fx.Vm.Dlss, fx.Vm.Operations, DlssBatchDialogViewModel.Eligible(candidates!));
-        foreach (var row in dialog.Games) row.IsChecked = true;
-        var seen = new System.Collections.Concurrent.ConcurrentQueue<(uint? Alpha, uint? Beta)>();
-        RHI.Core.Deployment.OperationCancellation.WritePhaseObserverForTesting = _ =>
-            seen.Enqueue((SavedNvidia(fx, alpha)?.SuperResolutionPreset, SavedNvidia(fx, beta)?.SuperResolutionPreset));
-        try
-        {
-            await (how == "apply" ? dialog.ApplyCommand : dialog.RestoreCommand).ExecuteAsync(null).WaitAsync(HangGuard);
-        }
-        finally { RHI.Core.Deployment.OperationCancellation.WritePhaseObserverForTesting = null; }
-
-        var phases = seen.ToArray();
-        Assert.True(phases.Length >= 2, $"write phases seen: {phases.Length}");
-        // The first game's DLL write: its presets not set yet (Apply) / not reset yet (Restore); the other game untouched.
-        Assert.Equal(how == "apply" ? ((uint?)null, (uint?)null) : (11u, 11u), phases[0]);
-        // The last game's DLL write: the first game is done (its presets after its DLLs), this one's presets still to come.
-        Assert.Equal(how == "apply" ? (11u, (uint?)null) : (0u, 11u), phases[^1]);
-        Assert.Equal(how == "apply" ? 11u : 0u, SavedNvidia(fx, beta)?.SuperResolutionPreset ?? 0u);
-    }
-
     // w10 follow-up D11: a presets-only batch (no version chosen) stops between games on Cancel: the loop's own check is
     // the only stop there — the game that was reached keeps its presets, the next gets none, and the line names the first.
     [Fact]

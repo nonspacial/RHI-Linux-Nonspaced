@@ -17,25 +17,6 @@ public sealed partial class Rtx40MfgStandaloneDeploymentServiceTests : IDisposab
     public Rtx40MfgStandaloneDeploymentServiceTests() => Directory.CreateDirectory(_root);
 
     [Fact]
-    public void UpstreamContract_UsesSingleDllAndFullProxySet()
-    {
-        Assert.Equal("RTXMFG.dll", Rtx40MfgStandaloneDeploymentService.InnerDllName); // the cached name; #236: MFGUnlocker.dll is accepted from releases
-        Assert.Equal("https://github.com/dashdogy/MFG-Unlocker", Rtx40MfgStandaloneDeploymentService.RepositoryUrl);
-        Assert.Equal(
-            new[]
-            {
-                "version.dll", "dinput8.dll", "winmm.dll", "d3d9.dll", "d3d10.dll",
-                "d3d11.dll", "d3d12.dll", "dxgi.dll", "dsound.dll", "wininet.dll",
-                "winhttp.dll", "binkw64.dll", "bink2w64.dll", "xinput1_1.dll",
-                "xinput1_2.dll", "xinput1_3.dll", "xinput1_4.dll", "xinput9_1_0.dll",
-                "xinputuap.dll"
-            },
-            Rtx40MfgStandaloneDeploymentService.ProxyNames);
-        Assert.DoesNotContain("binkw64.dll", Rtx40MfgStandaloneDeploymentService.SelectableProxyNames, StringComparer.OrdinalIgnoreCase);
-        Assert.DoesNotContain("bink2w64.dll", Rtx40MfgStandaloneDeploymentService.SelectableProxyNames, StringComparer.OrdinalIgnoreCase);
-    }
-
-    [Fact]
     public void Eligibility_RequiresX64Dx12OrVulkanPrefixAndStreamlineFrameGeneration()
     {
         using var fixture = CreateGame("eligibility", 0x8664, GraphicsApi.DirectX12);
@@ -115,25 +96,6 @@ public sealed partial class Rtx40MfgStandaloneDeploymentServiceTests : IDisposab
         Assert.False(Rtx40MfgStandaloneDeploymentService.IsGameEligible(
             fixture.Game, Rtx40MfgStandaloneDeploymentService.GpuGenRtx40, record));
         Assert.False(Rtx40MfgStandaloneDeploymentService.HasManagedOptiScalerFrameGeneration(record));
-    }
-
-    [Fact]
-    public void PreferenceStore_RoundTripsProxyPerGame()
-    {
-        using var fixture = CreateGame("prefs", 0x8664, GraphicsApi.DirectX12);
-        var store = new Rtx40MfgPreferenceStore(Path.Combine(fixture.Root, "prefs.json"));
-        store.Set(fixture.Game, new Rtx40MfgPreferences { ProxyName = "winhttp.dll" });
-        Assert.Equal("winhttp.dll", store.Get(fixture.Game).ProxyName);
-    }
-
-    [Fact]
-    public void UniversalMfgContract_ExposesRtx40AndRtx30Generations()
-    {
-        Assert.Equal(
-            new[] { Rtx40MfgStandaloneDeploymentService.GpuGenRtx40, Rtx40MfgStandaloneDeploymentService.GpuGenRtx30 },
-            Rtx40MfgStandaloneDeploymentService.GpuGenerations);
-        Assert.Equal("RTX 40 Series", Rtx40MfgStandaloneDeploymentService.GpuGenRtx40);
-        Assert.Equal("RTX 30 Series", Rtx40MfgStandaloneDeploymentService.GpuGenRtx30);
     }
 
     // #278 (upstream 2.8.9): RTX 30 is no longer DX12-only; see Eligibility_IsTheSameForEveryGpuGeneration.

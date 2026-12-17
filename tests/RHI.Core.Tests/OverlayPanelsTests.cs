@@ -31,24 +31,6 @@ public sealed class OverlayPanelsTests : IDisposable
     }
 
     [Fact]
-    public void DlssValue_WrapsWholeParts_AndNoLineStartsWithASeparator()
-    {
-        var panel = new SeparatedWrapPanel();
-        foreach (var w in new double[] { 100, 20, 260, 20, 10 }) panel.Children.Add(new Fixed(w)); // part · part · part
-        panel.Measure(new Size(300, double.PositiveInfinity));
-        var size = panel.Place(300);
-        // "310.9.16 · NVIDIA recommended preset" does not fit on one line: the second part starts line 2 without its "·"
-        var placed = panel.Placed.ToDictionary(p => p.Index, p => p.Rect);
-        Assert.False(placed.ContainsKey(1));
-        Assert.Equal(0, placed[2].X);
-        Assert.True(placed[2].Y > 0);
-        Assert.Equal(placed[2].Y, placed[4].Y); // "· 75% scale" fits after it
-        Assert.True(placed.ContainsKey(3));
-        Assert.Equal(2, panel.Placed.Count(p => p.Rect.X == 0)); // two lines, each starting with a part
-        Assert.True(size.Height > 20);
-    }
-
-    [Fact]
     public void HdrTile_ReadsTheOutputUnderTheOverlay_ElseTheMainOne()
     {
         static KScreenOutput Output(int id, string name, int x, bool hdr, int priority) => new()
@@ -60,45 +42,6 @@ public sealed class OverlayPanelsTests : IDisposable
         Assert.Equal("HDMI-A-1", OverlayWindow.OutputAt(outputs, 2560, 0)!.Name);
         Assert.Equal("DP-1", OverlayWindow.OutputAt(outputs, 10, 10)!.Name);
         Assert.Equal("DP-1", OverlayWindow.OutputAt(outputs, -5000, 0)!.Name); // nowhere: the main display
-    }
-
-    [Fact]
-    public void BatteryTile_OnlyWithABattery_AndSaysWhenItCharges()
-    {
-        Dictionary<string, VariantValue> Props(bool present, uint type, double pct, uint state) => new()
-        {
-            ["IsPresent"] = present, ["Type"] = type, ["Percentage"] = pct, ["State"] = state,
-        };
-        Assert.Null(UPowerBattery.From(Props(false, 2, 0, 0)));     // a desktop PC: UPower's display device has no battery
-        Assert.Null(UPowerBattery.From(Props(true, 1, 100, 0)));    // a line-power device, not a battery
-        Assert.Equal((76, true), UPowerBattery.From(Props(true, 2, 75.6, 1)));
-        Assert.Equal((40, false), UPowerBattery.From(Props(true, 2, 40, 2)));
-    }
-
-    [Fact]
-    public void Backdrop_IsTwoLayers_ThePagesLightDimOverAThinBackdropOnlyWhileTheGameIsBlurred()
-    {
-        Assert.Equal(0x40 / 255.0, OverlayBackdrop.PageAlpha);
-        Assert.True(OverlayBackdrop.Blurred(WindowTransparencyLevel.Blur, blurEffectLoaded: true));
-        Assert.False(OverlayBackdrop.Blurred(WindowTransparencyLevel.Blur, blurEffectLoaded: false)); // KWin offers blur, its effect is off
-        Assert.False(OverlayBackdrop.Blurred(WindowTransparencyLevel.Transparent, blurEffectLoaded: true));
-        Assert.Equal(0x52 / 255.0, OverlayBackdrop.BackdropAlpha(WindowTransparencyLevel.Blur, blurred: true));
-        // Without a blur the page is opaque: at upstream's 0xB0 (about 0xC4 with the page) the game's text read through
-        Assert.Equal(1.0, OverlayBackdrop.BackdropAlpha(WindowTransparencyLevel.Blur, blurred: false)); // effect off
-        Assert.Equal(1.0, OverlayBackdrop.BackdropAlpha(WindowTransparencyLevel.Transparent, blurred: false));
-        Assert.Equal(1.0, OverlayBackdrop.BackdropAlpha(WindowTransparencyLevel.None, blurred: false));
-        // With a blur the two layers cover about 0x7D of the game (a light dim over the blurred game)
-        var covered = 1 - (1 - OverlayBackdrop.BackdropAlpha(WindowTransparencyLevel.Blur, true)) * (1 - OverlayBackdrop.PageAlpha);
-        Assert.InRange(covered * 255, 0x7C, 0x7F);
-    }
-
-    [Fact]
-    public void Presets_HaveUpstreamsNames()
-    {
-        Assert.Equal("Default preset", OverlayWindow.PresetText(0));
-        Assert.Equal("NVIDIA recommended preset", OverlayWindow.PresetText(0x00FFFFFF));
-        Assert.Equal("Preset K", OverlayWindow.PresetText(11));
-        Assert.Equal("Preset 0x1F", OverlayWindow.PresetText(0x1F));
     }
 
     [Fact]

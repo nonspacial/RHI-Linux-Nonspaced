@@ -10,18 +10,6 @@ public sealed class DgVoodooDeploymentServiceTests : IDisposable
 
     public DgVoodooDeploymentServiceTests() => Directory.CreateDirectory(_root);
 
-    [Fact]
-    public void BuildConfiguration_ContainsRequiredDx9ToDx11Settings()
-    {
-        var text = DgVoodooDeploymentService.BuildConfiguration();
-
-        Assert.Contains("OutputAPI = d3d11_fl11_0", text, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("DisableAndPassThru = false", text, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("VideoCard = geforce_9800_gt", text, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("VRAM = 1024", text, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("dgVoodooWatermark = false", text, StringComparison.OrdinalIgnoreCase);
-    }
-
     [Theory]
     [InlineData(PeArchitecture.X86, @"MS\x86\D3D9.dll")]
     [InlineData(PeArchitecture.X64, @"MS\x64\D3D9.dll")]

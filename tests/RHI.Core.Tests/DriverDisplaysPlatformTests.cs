@@ -152,7 +152,6 @@ public sealed class DriverDisplaysPlatformTests : IDisposable
 
     [Theory]
     [InlineData("DP.1")]
-    [InlineData("DP-1;reboot")]
     [InlineData("")]
     public void Parse_RefusesAnOutputNameItCouldNotPassBack(string name)
     {

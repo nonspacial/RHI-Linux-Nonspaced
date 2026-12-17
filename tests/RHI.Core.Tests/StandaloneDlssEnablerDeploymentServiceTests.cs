@@ -17,16 +17,6 @@ public sealed partial class StandaloneDlssEnablerDeploymentServiceTests : IDispo
     public StandaloneDlssEnablerDeploymentServiceTests() => Directory.CreateDirectory(_root);
 
     [Fact]
-    public void UpstreamContract_ProxyNamesMatchCurrentContract()
-    {
-        Assert.Equal(
-            new[] { "version.dll", "dxgi.dll", "winmm.dll", "dbghelp.dll", "psapi.dll", "winhttp.dll" },
-            StandaloneDlssEnablerDeploymentService.ProxyNames);
-        Assert.Equal("DLSS-Enabler-", StandaloneDlssEnablerDeploymentService.TagPrefix);
-        Assert.Equal("version.dll", StandaloneDlssEnablerDeploymentService.InnerDllName);
-    }
-
-    [Fact]
     public void Eligibility_RequiresX64InitializedPrefixButNotOptiScalerOrSpecificApi()
     {
         using var fixture = CreateGame("eligibility", 0x8664, GraphicsApi.DirectX11);

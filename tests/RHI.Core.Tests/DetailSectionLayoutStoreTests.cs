@@ -61,29 +61,6 @@ public sealed class DetailSectionLayoutStoreTests
             normalized.SectionOrder);
     }
 
-    /// <summary>#367 (upstream DetailSectionOrderTests): Experimental is just before Management, wherever Management was dragged.</summary>
-    [Fact]
-    public void Experimental_IsJustBeforeManagement_InTheDefaultAndInASavedOrderWithoutIt_AndASavedPlaceIsKept()
-    {
-        var order = DetailSectionLayoutStore.DefaultSectionOrder.ToList();
-        Assert.Equal(order.IndexOf("Management") - 1, order.IndexOf("Experimental"));
-
-        var saved = DetailSectionLayoutStore.Normalize(new DetailSectionLayoutSettings
-        {
-            SectionOrder = ["Extras", "Management", "ManagedComponents", "NeuralRendering", "DlssStreamline", "DriverSettings"]
-        });
-        Assert.Equal(["Extras", "Experimental", "Management", "ManagedComponents", "NeuralRendering", "DlssStreamline", "DriverSettings"], saved.SectionOrder);
-
-        var kept = DetailSectionLayoutStore.Normalize(new DetailSectionLayoutSettings
-        {
-            SectionOrder = ["Experimental", "ManagedComponents", "NeuralRendering", "DlssStreamline", "DriverSettings", "Management", "Extras"],
-            CollapsedSections = ["Experimental"]
-        });
-        Assert.Equal("Experimental", kept.SectionOrder[0]);
-        Assert.Equal(7, kept.SectionOrder.Count);
-        Assert.Equal(["Experimental"], kept.CollapsedSections);
-    }
-
     [Fact]
     public void Load_CorruptJsonFallsBackToDefaults()
     {

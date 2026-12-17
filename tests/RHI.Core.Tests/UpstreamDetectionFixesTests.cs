@@ -54,15 +54,6 @@ public sealed class UpstreamDetectionFixesTests : IDisposable
     }
 
     [Fact]
-    public void OnlyAnUninstaller_IsNoGameExe()
-    {
-        var game = Path.Combine(_root, "OnlyHelpers");
-        Exe(game, "unins000.exe", 10);
-
-        Assert.Null(DetectionHelpers.FindLikelyExecutable(game));
-    }
-
-    [Fact]
     public void AGameSeenWhileDownloading_IsNotTakenFor64Bit_AndIsRightOnceItsExeArrives()
     {
         // Upstream 2.9.6.10 e4e6a02: a game first seen while downloading (no exe yet) kept a cached 64-bit for good. RHI

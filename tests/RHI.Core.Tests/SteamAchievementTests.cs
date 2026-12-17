@@ -176,44 +176,6 @@ public sealed class SteamAchievementTests : IDisposable
         Assert.True(A(true, false, "").IsMasked(true));
     }
 
-    // ---- the strip and the list --------------------------------------------------------------------------------------
-
-    [Fact]
-    public void StripAndList_UpstreamsWords_SearchSkipsMaskedDetails()
-    {
-        var (files, _) = SteamWith();
-        var set = new SteamAchievementService(files).Load(AppId)!;
-        var now = new DateTime(2023, 11, 16, 12, 0, 0, DateTimeKind.Utc);
-        var strip = AchievementsPresenter.Strip(set, now);
-        Assert.Equal("3 of 20 · 15%", strip.Progress);
-        Assert.StartsWith("Latest: Word Spud: Spud Stud · ", strip.Latest);
-        Assert.Equal(3, strip.Recent.Count);
-
-        var rows = AchievementsPresenter.Rows(set, showHidden: false, query: null, now);
-        Assert.Equal(20, rows.Count);
-        var hidden = rows.Where(r => r.Masked).ToList();
-        Assert.Equal(2, hidden.Count);
-        Assert.All(hidden, r => Assert.Equal("Hidden achievement", r.Title));
-        Assert.Empty(AchievementsPresenter.Rows(set, false, "Golden Nugget", now));                // a masked one's name is not searched
-        Assert.Single(AchievementsPresenter.Rows(set, true, "Golden Nugget", now));                 // Show hidden: it is
-        Assert.Equal(2, AchievementsPresenter.Rows(set, false, "drawful: s", now).Count);           // case-insensitive
-        Assert.Equal("Unlocked 2 days ago", rows.First().When);
-        Assert.Equal("4.2% of players", AchievementsPresenter.RarityText(4.2));
-        Assert.Equal("48% of players", AchievementsPresenter.RarityText(47.7));
-    }
-
-    [Fact]
-    public void Dates_TodayYesterdayDaysAgo_ThenTheDate()
-    {
-        var now = new DateTime(2026, 11, 16, 12, 0, 0, DateTimeKind.Utc);
-        Assert.Equal("today", AchievementsPresenter.When(now, now));
-        Assert.Equal("yesterday", AchievementsPresenter.When(now.AddDays(-1), now));
-        Assert.Equal("3 days ago", AchievementsPresenter.When(now.AddDays(-3), now));
-        Assert.Equal("1 Nov 2026", AchievementsPresenter.When(new DateTime(2026, 11, 1, 12, 0, 0, DateTimeKind.Utc), now));
-        UiLocalizationService.Apply("pt-BR");
-        Assert.Equal("ontem", AchievementsPresenter.When(now.AddDays(-1), now));
-    }
-
     // ---- Settings › Achievements --------------------------------------------------------------------------------------
 
     [Fact]

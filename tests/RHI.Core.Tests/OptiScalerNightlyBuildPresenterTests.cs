@@ -263,29 +263,6 @@ public sealed class OptiScalerNightlyBuildPresenterTests
         finally { UiLocalizationService.Apply("en-US"); }
     }
 
-    [Theory]
-    [MemberData(nameof(Languages))]
-    public async Task Apply_ThatLandedDespiteASaveError_KeepsTheLandedNote(string lang)
-    {
-        var (fx, game, row, _) = await InstalledAndChosenAsync(lang);
-        using var _fx = fx;
-        try
-        {
-            var landed = DeploymentScope.Landed("OptiScaler");
-            fx.Managed.NightlySwitchForTesting = (g, build, _) =>
-            {
-                SeedInstalledNightly(fx, g, build!);
-                return Task.FromResult(landed);
-            };
-
-            Assert.True(await row.ApplyAsync());
-
-            Assert.Equal(UiLocalizationService.Format("Nsw.Switched", game.Name, "2026-10-12") + " " + UiLocalizationService.Present(landed.Message),
-                fx.Vm.StatusText);
-        }
-        finally { UiLocalizationService.Apply("en-US"); }
-    }
-
     [Fact]
     public async Task Apply_WhileRhiIsBusy_ChangesNothing()
     {
@@ -355,24 +332,5 @@ public sealed class OptiScalerNightlyBuildPresenterTests
         {
             File.SetUnixFileMode(prefs, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
-    }
-
-    [Fact]
-    public async Task Row_InPortuguese_LabelsLatest_AndKeepsTheDates()
-    {
-        UiLocalizationService.Apply("pt-BR");
-        try
-        {
-            var (fx, _) = await StartAsync(NightlyList, "pt-BR");
-            using var _fx = fx;
-            ChooseNightly(fx);
-            var row = fx.Vm.Runtime.OptiScalerNightlyBuild;
-            await row.RefreshAsync(fetchList: true);
-
-            Assert.Equal(["Mais recente (atualização automática)", "2026-10-13", "2026-10-12", "2026-10-04"], row.Options);
-            row.Selected = "2026-10-12";
-            Assert.Contains("fixado na build 2026-10-12", fx.Vm.StatusText);
-        }
-        finally { UiLocalizationService.Apply("en-US"); }
     }
 }

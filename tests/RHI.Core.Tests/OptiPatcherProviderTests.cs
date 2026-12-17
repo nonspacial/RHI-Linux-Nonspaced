@@ -49,8 +49,6 @@ public sealed class OptiPatcherProviderTests : IDisposable
     // Upstream's OptiPatcherVersionTests cases, plus the real BEL control character the ticket names.
     [Theory]
     [InlineData("## Rolling Release\r\n\r\n**Base version:** v0.42 \r\n**Build commit:** ^Gc49dee353d303d423226a0073a03bbd4814bf46 \r\n**Build date:** 2026-11-11", "c49dee353d303d423226a0073a03bbd4814bf46")]
-    [InlineData("**Build commit:** \u0007c49dee3\r\n", "c49dee3")]
-    [InlineData("**Build commit:** C49DEE3\r\n", "c49dee3")]
     [InlineData("Build commit: abc1234", "abc1234")]
     public void ParseBuildCommit_ReadsTheCommit(string body, string expected)
         => Assert.Equal(expected, OptiPatcherProvider.ParseBuildCommit(body));

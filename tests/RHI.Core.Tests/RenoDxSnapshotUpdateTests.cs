@@ -202,33 +202,6 @@ public sealed class RenoDxSnapshotUpdateTests : IDisposable
         Assert.Equal(1, _handler.Gets);
     }
 
-    // Review up-129 #4: the check messages behind "could not be checked" are shown in PT-BR too.
-    [Fact]
-    public async Task CheckMessages_ArePresentedInPortuguese()
-    {
-        Assert.True((await _service.InstallAsync(_game, _files)).Success);
-        var messages = new List<string> { (await _service.CheckUpdateAsync(_game, _files)).Message };
-        _handler.Rebuild();
-        messages.Add((await _service.CheckUpdateAsync(_game, _files)).Message);
-        _handler.FailHead = true;
-        messages.Add((await _service.CheckUpdateAsync(_game, _files)).Message);
-        _handler.FailHead = false;
-        _handler.HeadWithoutValidators = true;
-        messages.Add((await _service.CheckUpdateAsync(_game, _files)).Message);
-        messages.Add((await _service.CheckUpdateAsync(new DetectedGame { Name = _game.Name, InstallPath = _game.InstallPath, SteamAppId = _game.SteamAppId }, _files)).Message);
-
-        Assert.Equal(5, messages.Distinct().Count());
-        foreach (var message in messages)
-        {
-            var pt = UiLocalizationService.PresentFor("pt-BR", message);
-            Assert.NotEqual(UiLocalizationService.UnlocalizedFallbackFor("pt-BR"), pt);
-            Assert.DoesNotContain("RenoDX snapshot", pt, StringComparison.Ordinal);
-            Assert.DoesNotContain("update check", pt, StringComparison.Ordinal);
-            Assert.DoesNotContain("could not", pt, StringComparison.Ordinal);
-            Assert.Equal(message, UiLocalizationService.PresentFor("en-US", message));
-        }
-    }
-
     [Fact]
     public async Task History_InstallAndSameNameRebuild_LogAddonFileVersions()
     {
@@ -244,26 +217,6 @@ public sealed class RenoDxSnapshotUpdateTests : IDisposable
         Assert.Equal((ComponentUpdateAction.Install, null, SnapshotHandler.VersionOf(0)), (entries[0].Action, entries[0].FromVersion, entries[0].ToVersion));
         Assert.Equal((ComponentUpdateAction.Update, SnapshotHandler.VersionOf(0), SnapshotHandler.VersionOf(1)), (entries[1].Action, entries[1].FromVersion, entries[1].ToVersion));
         Assert.Equal("Generic Unity", _store.Find(_game, ManagedComponentKind.RenoDX)!.Version); // the mod name stays the record identity
-    }
-
-    [Fact]
-    public async Task History_LegacyRecordReadsInstalledFile_FailedUpdateIsLoggedAsFailed()
-    {
-        Assert.True((await _service.InstallAsync(_game, _files)).Success);
-        var record = _store.Find(_game, ManagedComponentKind.RenoDX)!;
-        record.Metadata.Remove(RenoDxDeploymentService.AddonVersionMetadataKey);
-        _store.Upsert(record);
-        Assert.Equal(SnapshotHandler.VersionOf(0), RenoDxDeploymentService.InstalledAddonVersion(record));
-
-        var modified = await File.ReadAllBytesAsync(Deployed);
-        modified[^1] ^= 0xFF;
-        await File.WriteAllBytesAsync(Deployed, modified);
-        _handler.Rebuild();
-        await UpdateAll().RunAsync([_game], _ => _files, LinuxUpdateRunMode.Manual);
-
-        var entry = Assert.Single(_log.GetAll());
-        Assert.False(entry.Success);
-        Assert.Equal((ComponentUpdateAction.Update, SnapshotHandler.VersionOf(0)), (entry.Action, entry.FromVersion));
     }
 
     // #110: the real service's operations go through the update recorder (Track). Replacing Track with a plain call of

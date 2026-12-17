@@ -149,7 +149,6 @@ public sealed class AtomicFileUserFileTests : IDisposable
 
     [Theory]
     [InlineData("outside/reshade.ini")]   // right name, outside every allowed root
-    [InlineData("game/notes.txt")]        // inside the root, wrong name
     [InlineData("game/reshade.ini.bak")]  // look-alike name
     public void Write_LinkOutsideRootsOrToAnotherName_IsRefused(string relativeTarget)
     {

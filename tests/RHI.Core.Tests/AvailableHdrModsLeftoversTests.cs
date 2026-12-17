@@ -84,16 +84,5 @@ public sealed class AvailableHdrModsLeftoversTests : IDisposable
         Assert.True(snapshot.LumaUnavailable);
     }
 
-    [Fact]
-    public void TheApp_PassesTheUeExtendedDatabaseToTheList()
-    {
-        using var http = new HttpClient(new GameLinkCatalogueTests.Fake(_ => throw new HttpRequestException("offline test")));
-        var wine = new WineDllOverrideService();
-        var services = RHI.Desktop.AppComposition.Create(http, new LinuxDeploymentRecordStore(Path.Combine(_root, "records.json")), wine,
-            LinuxDeploymentRecovery.CreateJournal(wine, Path.Combine(_root, "journal")));
-        Assert.NotNull(services.RenoDxUnrealDatabase);
-        Assert.Same(services.RenoDxUnrealDatabase, services.HdrModsCatalog!.UeExtendedDatabase);
-    }
-
     private static HttpResponseMessage Text(string body) => new(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
 }

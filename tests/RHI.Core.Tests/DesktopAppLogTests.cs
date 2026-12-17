@@ -39,17 +39,4 @@ public sealed class DesktopAppLogTests
         }
     }
 
-    [Fact]
-    public void DesktopCode_LogsRecoveredFailuresToTheAppLog_NotToDebugOutput()
-    {
-        var desktop = Path.Combine(LocalizationKeyUsageTests.RepoRoot(), "src", "RHI.Desktop");
-        var offenders = Directory.EnumerateFiles(desktop, "*.cs", SearchOption.AllDirectories)
-            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
-            .Where(f => File.ReadAllText(f).Contains("Debug.WriteLine", StringComparison.Ordinal))
-            .Select(Path.GetFileName)
-            .ToList();
-
-        Assert.Empty(offenders);
-    }
-
 }

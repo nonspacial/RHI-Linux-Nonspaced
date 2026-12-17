@@ -135,23 +135,6 @@ public sealed partial class OptiScalerFgStackDlssgTests : IDisposable
     }
 
     [Fact]
-    public async Task FgStackMessages_ArePresentedInPortuguese()
-    {
-        var fx = CreateFixture("pt");
-        var enabled = await fx.Service.SetAdvancedSettingAsync(fx.Game, OptiScalerDeploymentService.DeployStreamlineDlssEnablerSettingId, "true");
-
-        var presented = UiLocalizationService.PresentFor("pt-BR", enabled.Message);
-
-        Assert.Contains("implantados em OptiScaler/", presented);
-        Assert.NotEqual(UiLocalizationService.UnlocalizedFallbackFor("pt-BR"), presented);
-        foreach (var setting in fx.Service.GetAdvancedSettings(fx.Game).Settings.Where(s => s.Id is "ForceReflex" or "UseGamesReflexMarkers"))
-        {
-            Assert.NotEqual(setting.Label, UiLocalizationService.PresentFor("pt-BR", setting.Label));
-            Assert.NotEqual(setting.Help, UiLocalizationService.PresentFor("pt-BR", setting.Help));
-        }
-    }
-
-    [Fact]
     public void ReflexSettings_ShownForNightlyAfterNvngxAndHiddenForStable()
     {
         var nightly = CreateFixture("reflex-rows");

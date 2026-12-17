@@ -76,21 +76,6 @@ public sealed class DataLocationTests : IDisposable
         }
     }
 
-    [Fact]
-    public void EveryRhiFilePath_StartsFromTheDataLocation()
-    {
-        // A path built as XDG home + "rhi-linux" would ignore self-contained mode (other lanes: use LinuxPaths.RhiConfig/RhiData/RhiCache/RhiState).
-        var src = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src"));
-        var allowed = new[] { "RhiDataLocation.cs" }; // D8: the one resolver
-        var offenders = Directory.EnumerateFiles(src, "*.cs", SearchOption.AllDirectories)
-            .Where(file => !allowed.Contains(Path.GetFileName(file)))
-            .Where(file => Regex.IsMatch(File.ReadAllText(file), @"(Config|Data|Cache|State)Home\s*,\s*""rhi-linux"""))
-            .Select(file => Path.GetRelativePath(src, file))
-            .ToList();
-        Assert.True(Directory.Exists(src), src);
-        Assert.Empty(offenders);
-    }
-
     // ── Moving ────────────────────────────────────────────────────────────────────
 
     private string Instance => Xdg(".local", "share", "rhi-linux", "instances", "4242-abcd.instance");

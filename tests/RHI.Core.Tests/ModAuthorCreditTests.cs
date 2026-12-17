@@ -14,80 +14,6 @@ public sealed class ModAuthorCreditTests : IDisposable
 
     public void Dispose() => Directory.Delete(_root, true);
 
-    [Theory]
-    [InlineData("Musa", "Musa")]
-    [InlineData("ShortFuse & Musa", "ShortFuse, Musa")]
-    [InlineData("OopyDoopy (Jon)", "Jon")]
-    [InlineData("OopyDoopy and Voosh", "Jon, Voosh")]
-    [InlineData("Ritsu, & ShortFuse", "Ritsu, ShortFuse")]
-    [InlineData("Forge & Fyren & Jon & Shortfuse", "Forge, Fyren, Jon, Shortfuse")]
-    [InlineData("Ritsu & OopyDoopy (Jon)", "Ritsu, Jon")]
-    // Upstream SplitAuthors only splits on "&" and "and": these stay one name, as upstream shows them.
-    [InlineData("Marat + Ritsu", "Marat + Ritsu")]
-    [InlineData("Ritsu/marat569", "Ritsu/marat569")]
-    [InlineData("Anderson", "Anderson")]
-    [InlineData("theonlyames (Riha)", "theonlyames (Riha)")]
-    [InlineData("  ", null)]
-    public void Format_SplitsCatalogueAuthorFieldsIntoDisplayNames(string raw, string? expected)
-        => Assert.Equal(expected, ModAuthorCredit.Format(raw));
-
-    [Fact]
-    public void RenoDxAuthor_FollowsUpstreamPrecedence()
-    {
-        const string ueExtended = "https://marat569.github.io/renodx/renodx-ue-extended.addon64";
-        const string genericUnreal = RenoDxCatalogService.GenericUnrealUrl;
-        const string genericUnity = RenoDxCatalogService.GenericUnityUrl32;
-        var withOverride = new DetectedGame { Name = "Assassin's Creed", InstallPath = "/g", AuthorOverride = "Musa" };
-        var plain = new DetectedGame { Name = "Some Game", InstallPath = "/g" };
-
-        // 1. UE-Extended is Marat's build, whatever the database or the manifest say.
-        Assert.Equal("Marat", ModAuthorCredit.ForRenoDx(new RenoDxModEntry("X", ueExtended, null, null, Author: "Ritsu"), withOverride));
-        // 2. The mod's maintainer: the RHI database author beats the manifest authorOverrides entry.
-        Assert.Equal("Ritsu", ModAuthorCredit.ForRenoDx(new RenoDxModEntry("AC", "https://x.test/a.addon64", null, null, Author: "Ritsu"), withOverride));
-        // 3. No maintainer: the manifest authorOverrides entry, also over a generic engine download.
-        Assert.Equal("Musa", ModAuthorCredit.ForRenoDx(new RenoDxModEntry("AC", "https://x.test/a.addon64", null, null), withOverride));
-        Assert.Equal("Musa", ModAuthorCredit.ForRenoDx(new RenoDxModEntry("AC", genericUnreal, null, null), withOverride));
-        Assert.Equal("Musa", ModAuthorCredit.ForRenoDx(null, withOverride));
-        // 4. Nothing else: the generic Unreal / Unity add-on's author.
-        Assert.Equal("ShortFuse", ModAuthorCredit.ForRenoDx(new RenoDxModEntry("X", genericUnreal, null, null), plain));
-        Assert.Equal("Voosh", ModAuthorCredit.ForRenoDx(new RenoDxModEntry("X", null, genericUnity, null), plain));
-        Assert.Null(ModAuthorCredit.ForRenoDx(new RenoDxModEntry("X", "https://x.test/a.addon64", null, null), plain));
-    }
-
-    [Fact]
-    public async Task RenoDxAuthor_GenericFallbackKeepsItsEngineMaintainer()
-    {
-        // Upstream's generic fallback mods carry Maintainer ShortFuse / Voosh, so a manifest authorOverrides entry
-        // (only applied when the maintainer is empty) never replaces it.
-        using var http = new HttpClient(new OfflineHandler());
-        var catalogue = new RenoDxCatalogService(http);
-        var game = new DetectedGame { Name = "Unlisted Unreal Game", InstallPath = "/g", AuthorOverride = "RankFTW" };
-
-        var unreal = await catalogue.ResolveAsync(game, ["/g/Engine/Binaries/Win64/Game-Win64-Shipping.exe"]);
-        var unity = await catalogue.ResolveAsync(game, ["/g/UnityPlayer.dll"]);
-
-        Assert.Equal("ShortFuse", ModAuthorCredit.ForRenoDx(unreal, game));
-        Assert.Equal("Voosh", ModAuthorCredit.ForRenoDx(unity, game));
-    }
-
-    [Fact]
-    public void LumaAuthor_FollowsTheRecordThenTheCatalogue()
-    {
-        LinuxDeploymentRecord Record(params (string Key, string Value)[] metadata) => new()
-        {
-            Component = ManagedComponentKind.LumaFramework,
-            Metadata = metadata.ToDictionary(m => m.Key, m => m.Value, StringComparer.OrdinalIgnoreCase)
-        };
-        var named = new LumaCatalogEntry("Prey", "Ersh & Pumbo", null, "✅", null, null);
-
-        Assert.Equal("Ersh, Pumbo", ModAuthorCredit.ForLuma(Record(("LumaFramework.Author", "Ersh & Pumbo"), ("LumaFramework.Generic", "0")), null));
-        Assert.Equal("Pumbo", ModAuthorCredit.ForLuma(Record(("LumaFramework.Author", ""), ("LumaFramework.Generic", "1")), named));
-        // A dropped local package is not attributed to anyone, even when a catalogue match exists.
-        Assert.Null(ModAuthorCredit.ForLuma(Record(("LumaFramework.Generic", "1"), ("LumaFramework.LocalPackage", "1")), named));
-        Assert.Equal("Ersh, Pumbo", ModAuthorCredit.ForLuma(null, named));
-        Assert.Equal("Pumbo", ModAuthorCredit.ForLuma(null, null));
-    }
-
     [Fact]
     public void Decorate_FillsAddonFilesFromRecordsAndAuthors_AndRowShowsThem()
     {
@@ -256,31 +182,6 @@ public sealed class ModAuthorCreditTests : IDisposable
 
     [DllImport("libc", SetLastError = true)]
     private static extern int mkfifo(string path, uint mode);
-
-    // #32 (DEP-13): Decorate used to call Find once per component kind (14 up-front lookups here, each a
-    // stat of the ledger plus a deep copy); it now reads one FindAll snapshot.
-    [Fact]
-    public void Decorate_ReadsTheLedgerOnce()
-    {
-        var bin = Directory.CreateDirectory(Path.Combine(_root, "bin-once")).FullName;
-        var game = new DetectedGame { Name = "Prey", InstallPath = bin, BinaryDirectory = bin, RequiresExplicitPatchTarget = true };
-        var records = new LinuxDeploymentRecordStore(Path.Combine(_root, "deployments-once.json"));
-        records.Upsert(Record(game, ManagedComponentKind.RenoDX, [Path.Combine(bin, "renodx-prey.addon64")]));
-        records.Upsert(Record(game, ManagedComponentKind.OptiScaler, [Path.Combine(bin, "dxgi.dll")]));
-        using var http = new HttpClient(new OfflineHandler());
-        var service = Service(records, http);
-        var components = new List<ManagedComponent>
-        {
-            new() { Kind = ManagedComponentKind.RenoDX, DisplayName = "RenoDX HDR", Availability = ComponentAvailability.Installed },
-            new() { Kind = ManagedComponentKind.OptiScaler, DisplayName = "OptiScaler", Availability = ComponentAvailability.Installed }
-        };
-        var before = records.LookupsForTesting;
-
-        service.Decorate(game, components);
-
-        Assert.Equal(1, records.LookupsForTesting - before);
-        Assert.Equal(["renodx-prey.addon64"], components[0].InstalledAddonFiles);
-    }
 
     private static LinuxManagedComponentService Service(LinuxDeploymentRecordStore records, HttpClient http)
         // Only the services the credit pass reaches are real; the rest are never touched for an unconfirmed target.

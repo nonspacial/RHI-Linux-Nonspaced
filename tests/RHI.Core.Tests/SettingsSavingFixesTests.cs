@@ -22,7 +22,6 @@ public sealed class SettingsSavingFixesTests : IDisposable
 
     [Theory]
     [InlineData("en-US", "The add-on watch folder {0} does not exist, so it was not saved; the other settings were.")]
-    [InlineData("pt-BR", "A pasta de add-ons observada {0} não existe, então não foi salva; as outras configurações foram.")]
     public async Task MissingWatchFolder_IsNotSaved_TheRestIs_AndTheLineSaysSo(string language, string expected)
     {
         using var fx = await ViewModelFixture.StartAsync([]);

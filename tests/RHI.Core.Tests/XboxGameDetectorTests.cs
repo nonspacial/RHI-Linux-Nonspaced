@@ -782,22 +782,6 @@ public sealed class XboxGameDetectorTests : IDisposable
     }
 
     [Fact]
-    public void PlayTooltip_SaysToStartTheGameFromTheOwningApp()
-    {
-        Assert.Null(RHI.Desktop.ViewModels.XboxCardText.PlayUnavailable(new DetectedGame { Name = "Steam" }));
-        var text = RHI.Desktop.ViewModels.XboxCardText.PlayUnavailable(new DetectedGame
-        {
-            Name = "G", XboxPackage = new XboxPackageInfo("9A", XboxInstallerApp.DisplayName, null, null)
-        });
-        Assert.Contains(RHI.Desktop.Localization.UiLocalizationService.Text("Scan.InstallerAppName"), text);
-        Assert.DoesNotContain(XboxInstallerApp.ProductTag, text!, StringComparison.OrdinalIgnoreCase); // the app is never named
-        Assert.Null(RHI.Desktop.ViewModels.XboxCardText.PlayUnavailable(new DetectedGame
-        {
-            Name = "G", LaunchCommand = "'/px/run.sh'", XboxPackage = new XboxPackageInfo("9A", XboxInstallerApp.DisplayName, "'/px/run.sh'", null)
-        }));
-    }
-
-    [Fact]
     public void AnEncryptedXboxExe_TakesItsBitnessFromThePackage()
     {
         Title("9ENC");

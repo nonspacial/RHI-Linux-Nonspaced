@@ -201,16 +201,6 @@ public sealed class ControllerFixesTests
         Assert.Equal(all, SdlGamepad.ButtonsFrom(_ => true));
     }
 
-    [Fact]
-    public void Elite2_ShowsXboxNames()
-    {
-        foreach (var name in new[] { "Xbox One Elite 2 Controller", "Xbox Elite Wireless Controller Series 2", "Microsoft X-Box One Elite 2 pad" })
-            Assert.Equal(PadStyle.Xbox, ControllerPresenter.StyleOf(name));
-        var line = ControllerPresenter.Line(ControllerPresenter.Hints(PadContext.Shelf, false, ControllerPresenter.StyleOf("Xbox One Elite 2 Controller")));
-        Assert.Contains("A Select", line);
-        Assert.Contains("LB / RB", line);
-    }
-
     // ---- 5. the controller takes control back after the mouse -------------------------------------------------------
 
     private sealed class Element(string name)

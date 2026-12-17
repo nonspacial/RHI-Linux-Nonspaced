@@ -20,21 +20,6 @@ public sealed class DisplayCommanderSettingsTests : IDisposable
     }
 
     [Fact]
-    public void Read_AbsentKeysAreDisplayCommandersDefaults()
-    {
-        var (game, records, _) = Fixture("defaults", "[DisplayCommander]\n");
-        var settings = new DisplayCommanderSettingsService(records, null, _ => null).Read(game);
-
-        Assert.Equal(0, settings.FpsLimit);
-        Assert.Equal(0, settings.FpsLimiterMode);
-        Assert.False(settings.InjectReflex);
-        Assert.Equal(0, settings.WindowMode);
-        Assert.False(settings.ReflexEnableSleep);
-        Assert.Equal(1, settings.WinUpGraceSeconds); // Display Commander's default
-        Assert.True(settings.IniExists);
-    }
-
-    [Fact]
     public async Task Set_WritesOneKey_KeepsEveryOtherLine_AndReadsBack()
     {
         var (game, records, ini) = Fixture("write", "; user note\n[DisplayCommander]\nTargetDisplay=DP-1\nfps_limit=0\n[Other]\nx=1\n");

@@ -68,44 +68,4 @@ public sealed partial class LumaFrameworkDeploymentServiceTests
         Assert.True(File.Exists(userShader));
         Assert.True(File.Exists(userAddon));
     }
-
-    [Fact]
-    public async Task Pin288_ManagedUpdate_IsLoggedInTheUpdateHistory()
-    {
-        var game = CreateGame();
-        var records = NewRecords("pin288-history-records.json");
-        SeedManagedReShade(records, game);
-        File.WriteAllText(Path.Combine(game.BinaryDirectory!, "ReShade.ini"), "[ADDON]\nAddonPath=.\\addons\n");
-        var first = MakeLumaZip();
-        var second = MakeLumaZip("Shaders/Luma-new.fx");
-        var release = (Tag: "latest-630", Zip: first);
-        using var http = new HttpClient(new FakeHandler(request =>
-        {
-            var url = request.RequestUri!.AbsoluteUri;
-            if (url == LumaFrameworkDeploymentService.LatestReleaseApiUrl)
-                return JsonResponse("[" + ReleaseJson(release.Tag, $"https://github.com/rhi-tests/{release.Tag}/luma.zip", Sha256(release.Zip)) + "]");
-            if (url == $"https://github.com/rhi-tests/{release.Tag}/luma.zip")
-                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(release.Zip) };
-            throw new InvalidOperationException("Unexpected URL: " + url);
-        }));
-        var service = new LumaFrameworkDeploymentService(http, records, Path.Combine(_root, "cache-pin288-history"));
-        Assert.True((await service.InstallAsync(game)).Success);
-        var before = records.Find(game, ManagedComponentKind.LumaFramework)!.Version;
-        var log = new ComponentUpdateLogStore(Path.Combine(_root, "pin288-update-log.json"));
-        var managed = new LinuxManagedComponentService(records, reshade: null!, addonManager: null!, renodx: null!, renodxUpgrade: null!,
-            optiscaler: null!, relimiter: null!, displayCommander: null!, mfgAdaUnlock: null!, dlssg2030: null!,
-            dlssEnablerStandalone: null!, rtx40Mfg: null!, dlss5Feeder: null!, dlss5Bridge: null!, d3dCompilerTools: null!,
-            ultimateAsiLoader: null!, shortFuse: null!, dofFix: null!, reFramework: null!, lumaFramework: service, lumaPolicy: null!,
-            updateLog: log);
-        release = ("latest-631", second);
-
-        var update = await managed.UpdateManagedAsync(game, ManagedComponentKind.LumaFramework, []);
-
-        Assert.True(update.Success, update.Message);
-        var after = records.Find(game, ManagedComponentKind.LumaFramework)!.Version;
-        Assert.NotEqual(before, after);
-        var row = Assert.Single(log.GetAll());
-        Assert.Equal((ManagedComponentKind.LumaFramework, ComponentUpdateAction.Update, true, before, after),
-            (row.Component, row.Action, row.Success, row.FromVersion, row.ToVersion));
-    }
 }

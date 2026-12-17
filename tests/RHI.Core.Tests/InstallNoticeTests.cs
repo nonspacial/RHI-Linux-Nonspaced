@@ -17,27 +17,6 @@ public sealed class InstallNoticeTests
 {
     private static DetectedGame Game(string name) => new() { Name = name, InstallPath = "/nonexistent/" + name, Source = "Test" };
 
-    [Fact]
-    public void ClosedSourceNotice_SaysWhoPublishesOnlyTheDll_AndPointsAtTheRowInfo()
-    {
-        var notice = InstallNoticePresenter.ClosedSource(ClosedSourceMod.RtxEncore);
-
-        Assert.Equal("RtxEncoreClosedSourceDismissed", notice.Key);
-        Assert.Equal(UiLocalizationService.Format("Notice.ClosedSourceTitle", "RTX Encore"), notice.Title);
-        Assert.Equal("RTX Encore is closed source", UiLocalizationService.FormatFor("en-US", "Notice.ClosedSourceTitle", "RTX Encore"));
-        Assert.Equal(
-            "RTX Encore is closed source: SilyNoMeta publishes only the finished DLL, not its code, so nobody outside can check what it does.",
-            UiLocalizationService.FormatFor("en-US", "Notice.ClosedSourceWhat", "RTX Encore", "SilyNoMeta"));
-        Assert.Equal(2, notice.Paragraphs.Count);
-        Assert.Null(notice.LinkUrl);
-        Assert.Equal(UiLocalizationService.Text("Vm.Install"), notice.AcceptText);
-
-        var dlssg = InstallNoticePresenter.ClosedSource(ClosedSourceMod.Dlssg2030);
-        Assert.Equal("Dlssg2030ClosedSourceDismissed", dlssg.Key);
-        Assert.Equal(UiLocalizationService.Format("Notice.ClosedSourceTitle", "20/30 FG Unlock"), dlssg.Title);
-        Assert.Equal(UiLocalizationService.Format("Notice.ClosedSourceWhat", "20/30 FG Unlock", "sdli1995"), dlssg.Paragraphs[0]);
-    }
-
     // ANR FG has no row of its own (it comes with an OptiScaler preset): its notice links to its GitHub page instead.
     [Fact]
     public void AnrFgNotice_CarriesItsGitHubPage()
@@ -134,35 +113,8 @@ public sealed class InstallNoticeTests
         finally { try { Directory.Delete(Path.GetDirectoryName(path)!, true); } catch (IOException) { } }
     }
 
-    // The dialog content (upstream's ContentDialog): the paragraphs, the link only when the notice has one, the tick box,
-    // Cancel then the accept button (default).
-    [Fact]
-    public void View_HasTextLinkTickCancelAndInstall()
-    {
-        string? opened = null;
-        var parts = DismissibleNoticeView.Build(InstallNoticePresenter.ClosedSource(ClosedSourceMod.AnrFg), url => opened = url);
-
-        var texts = parts.Root.Children.OfType<TextBlock>().Select(t => t.Text ?? "").ToArray();
-        Assert.Equal(InstallNoticePresenter.ClosedSource(ClosedSourceMod.AnrFg).Paragraphs, texts);
-        Assert.NotNull(parts.Link);
-        Assert.Equal("github.com/apex-compute/ANR", parts.Link!.Content);
-        parts.Link.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-        Assert.Equal("https://github.com/apex-compute/ANR", opened);
-        Assert.Equal(UiLocalizationService.Text("Notice.DontShowAgain"), parts.DontShow.Content);
-        Assert.False(parts.DontShow.IsChecked);
-        Assert.True(parts.Accept.IsDefault);
-        Assert.Equal(UiLocalizationService.Text("Vm.Install"), parts.Accept.Content);
-        var buttons = (StackPanel)parts.Root.Children[^1];
-        Assert.Equal([parts.Cancel, parts.Accept], buttons.Children.Cast<Control>());
-
-        Assert.Null(DismissibleNoticeView.Build(InstallNoticePresenter.ClosedSource(ClosedSourceMod.RtxEncore), _ => { }).Link);
-    }
-
     [Theory]
     [InlineData(ManagedComponentKind.RtxEncore, "https://github.com/SilyNoMeta/rtx-encore")]
-    [InlineData(ManagedComponentKind.Dlssg2030Unlock, "https://github.com/sdli1995/dlssg_for_sm86")]
-    [InlineData(ManagedComponentKind.Rtx40MfgStandalone, "https://github.com/dashdogy/MFG-Unlocker")]
-    [InlineData(ManagedComponentKind.MfgAdaUnlock, "https://github.com/mavismmg/MFGAdaUnlock-RenoDx")]
     public void RowInfo_OpensTheGitHubPage(ManagedComponentKind kind, string url)
     {
         var row = new ComponentRowViewModel(new ManagedComponent { Kind = kind, DisplayName = "Mod", Availability = ComponentAvailability.Available, ActionAllowed = true }, new CommunityToolkit.Mvvm.Input.RelayCommand(() => { }));

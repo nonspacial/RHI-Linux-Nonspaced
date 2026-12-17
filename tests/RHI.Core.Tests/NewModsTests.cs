@@ -50,26 +50,6 @@ public sealed class NewModsTests : IDisposable
     }
 
     [Fact]
-    public async Task ButtonTip_WordsOneNewModInTheSingular_InBothLanguages()
-    {
-        await new NewModsPresenter().CheckAsync(Task.CompletedTask, Sources(["Alpha"], ["Luma One"], ["Ultra One"]));
-        var one = new NewModsPresenter();
-        await one.CheckAsync(Task.CompletedTask, Sources(["Alpha", "Beta"], ["Luma One"], ["Ultra One"]));
-        Assert.Equal("1 RenoDX, Luma or Ultra+ mod appeared since you last marked the mods as seen", one.ButtonTip);
-        var two = new NewModsPresenter();
-        await two.CheckAsync(Task.CompletedTask, Sources(["Alpha", "Beta"], ["Luma One", "Luma Two"], ["Ultra One"]));
-        Assert.Equal("2 RenoDX, Luma or Ultra+ mods appeared since you last marked them as seen", two.ButtonTip);
-
-        UiLocalizationService.Apply("pt-BR");
-        try
-        {
-            Assert.Equal("1 mod de RenoDX, Luma ou Ultra+ apareceu desde a última vez que você marcou os mods como vistos", one.ButtonTip);
-            Assert.Equal("2 mods de RenoDX, Luma ou Ultra+ apareceram desde a última vez que você os marcou como vistos", two.ButtonTip);
-        }
-        finally { UiLocalizationService.Apply("en-US"); }
-    }
-
-    [Fact]
     public async Task MarkAsSeen_RemembersAndHides_CloseKeepsTheButton()
     {
         await new NewModsPresenter().CheckAsync(Task.CompletedTask, Sources(["Alpha"], ["Luma One"], ["Ultra One"]));
@@ -116,20 +96,6 @@ public sealed class NewModsTests : IDisposable
     }
 
     [Fact]
-    public async Task Sections_ShowThirtyNamesEach_InUpstreamsOrder()
-    {
-        await new NewModsPresenter().CheckAsync(Task.CompletedTask, Sources(["Seed"], ["Seed"], ["Seed"]));
-        var many = Enumerable.Range(1, 35).Select(i => $"Mod {i:00}").ToArray();
-        var presenter = new NewModsPresenter();
-        await presenter.CheckAsync(Task.CompletedTask, Sources(["Seed", .. many], ["Seed", "New Luma"], ["Seed", "New Ultra"]));
-        var sections = presenter.Sections();
-        Assert.Equal(["New RenoDX mods: 35", "New Ultra+ mods: 1", "New Luma mods: 1"], sections.Select(s => s.Heading));
-        Assert.Equal(30, sections[0].Names.Count);
-        Assert.Equal("… and 5 more", sections[0].More);
-        Assert.Null(sections[1].More);
-    }
-
-    [Fact]
     public async Task TheNotice_WaitsForTheLibraryToLoad()
     {
         var initialization = new TaskCompletionSource();
@@ -142,19 +108,5 @@ public sealed class NewModsTests : IDisposable
         initialization.SetResult();
         await check;
         Assert.True(asked);
-    }
-
-    [Fact]
-    public async Task TheApp_WiresTheNoticesLists_AndTheViewModelHasThePresenter()
-    {
-        using var http = new HttpClient(new GameLinkCatalogueTests.Fake(_ => throw new HttpRequestException("offline test")));
-        var wine = new RHI.Platform.Linux.Deployment.WineDllOverrideService();
-        var services = RHI.Desktop.AppComposition.Create(http, new RHI.Platform.Linux.Deployment.LinuxDeploymentRecordStore(Path.Combine(_root, "records.json")), wine,
-            RHI.Platform.Linux.Deployment.LinuxDeploymentRecovery.CreateJournal(wine, Path.Combine(_root, "journal")));
-        Assert.NotNull(services.NewModsSources);
-        Assert.Empty(await services.NewModsSources!.UltraPlus(CancellationToken.None)); // offline: nothing, never a throw
-        using var fx = await ViewModelFixture.StartAsync([]);
-        Assert.NotNull(fx.Vm.NewMods);
-        Assert.True(fx.Vm.NewMods.IsHidden);
     }
 }

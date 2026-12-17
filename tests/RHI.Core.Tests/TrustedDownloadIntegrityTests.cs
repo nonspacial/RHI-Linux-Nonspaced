@@ -159,13 +159,6 @@ public sealed class TrustedDownloadIntegrityTests : IDisposable
         Assert.Equal(policy.RefusalPrefix + url, error.Message);
     }
 
-    [Fact]
-    public void SourcePolicies_HaveDistinctRefusalTexts()
-    {
-        var prefixes = DownloadSources.All.Select(policy => policy.RefusalPrefix).ToArray();
-        Assert.Equal(prefixes.Length, prefixes.Distinct(StringComparer.Ordinal).Count());
-    }
-
     private static byte[] Bytes(byte marker)
     {
         var bytes = new byte[4096];

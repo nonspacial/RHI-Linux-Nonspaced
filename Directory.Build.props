@@ -11,4 +11,10 @@
     <!-- The lock files also cover the linux-x64 graph used by the self-contained AppImage publish. -->
     <RuntimeIdentifiers>linux-x64</RuntimeIdentifiers>
   </PropertyGroup>
+  <!-- RHI's own analyzers (src/RHI.Analyzers): rules about how the code is written fail the build on the line that breaks
+       them, instead of tests that read the source (docs/testing.md). -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' != 'RHI.Analyzers'">
+    <ProjectReference Include="$(MSBuildThisFileDirectory)src/RHI.Analyzers/RHI.Analyzers.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+  </ItemGroup>
 </Project>

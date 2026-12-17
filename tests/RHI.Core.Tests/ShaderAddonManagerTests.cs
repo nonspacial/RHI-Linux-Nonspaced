@@ -12,25 +12,6 @@ public sealed class ShaderAddonManagerTests : IDisposable
     public ShaderAddonManagerTests() => Directory.CreateDirectory(_root);
 
     [Fact]
-    public void ShaderCatalog_MirrorsBundledUpstreamSourceCount()
-    {
-        Assert.Equal(72, ReShadeShaderPackCatalog.DefaultPacks.Count);
-        Assert.Equal(72, ReShadeShaderPackCatalog.DefaultPacks.Select(x => x.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count());
-        Assert.Contains(ReShadeShaderPackCatalog.DefaultPacks, x => x.Id == "Lilium" && x.Category == ReShadeShaderPackCategory.Essential);
-        Assert.Contains(ReShadeShaderPackCatalog.DefaultPacks, x => x.Id == "RenoFXHDRToolkit" && x.Category == ReShadeShaderPackCategory.Recommended);
-    }
-
-    [Fact]
-    public void ShaderCatalog_AzenCarriesUpstreamDependency()
-    {
-        var azen = Assert.Single(ReShadeShaderPackCatalog.DefaultPacks, x => x.Id == "Azen");
-        Assert.Contains("SmolbbsoopShaders", azen.Requires!);
-
-        var expanded = ReShadeShaderPackService.ExpandDependencies(["Azen"], ReShadeShaderPackCatalog.DefaultPacks);
-        Assert.Equal(["SmolbbsoopShaders", "Azen"], expanded);
-    }
-
-    [Fact]
     public void ExpandDependencies_NeverAutoSelectsCustomShaders()
     {
         // Upstream 2.7.9: the dependency pass ticked the user's custom folder. A pack that

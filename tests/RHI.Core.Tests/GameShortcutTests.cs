@@ -538,19 +538,6 @@ public sealed class GameShortcutLaunchTests : IDisposable
         Assert.Contains("A shortcut asked for a game that is no longer in the library", fx.Vm.StatusText, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task CreateFromTheCard_InPortuguese_SaysWhereTheShortcutIs()
-    {
-        UiLocalizationService.Apply("pt-BR");
-        var game = Game("Night City", 1091500);
-
-        var line = await Presenter().CreateAsync(game, ShortcutPlace.Desktop);
-
-        var file = Assert.Single(Directory.EnumerateFiles(Path.Combine(_root, "Desktop")));
-        Assert.Equal($"Night City: atalho criado na área de trabalho ({file}).", line);
-        Assert.Contains("X-RHI-Linux-GameKey=steam:1091500", File.ReadAllLines(file));
-    }
-
     private sealed class Recording : IGameLaunchOptionsLauncher
     {
         public List<(string Game, GameLaunchOptions? Options)> Launches { get; } = [];

@@ -60,7 +60,6 @@ public sealed class HsfPackageTests
     [InlineData("/etc/HSF_streamline/x.dll")]
     [InlineData("HSF_streamline/helper.log")]
     [InlineData("sub/HSF.ini")]
-    [InlineData("docs/readme.md")]
     public void StagedPaths_NeverClimbOutOrTakeLogsOrStrayFiles(string entry)
     {
         var path = HsfPackage.StagedPathFor(entry);

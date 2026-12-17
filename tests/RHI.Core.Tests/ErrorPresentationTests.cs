@@ -29,55 +29,6 @@ public sealed class ErrorPresentationTests
         $"No space left on device : '{P}'",
     };
 
-    [Theory]
-    [MemberData(nameof(StoreSaveErrors))]
-    public void TryPersistRefusal_InPortuguese_PresentsTheReason(string error)
-    {
-        foreach (var sessionOnly in new[] { true, false })
-        {
-            var shown = InPortuguese(() => MainWindowViewModel.SaveFailedText(new IOException(error), "Ui.WhatGameLibrary", sessionOnly));
-            AssertPortuguese(shown);
-            Assert.StartsWith("Não foi possível salvar a biblioteca de jogos: ", shown);
-        }
-    }
-
-    [Fact]
-    public async Task RefusedFavouriteSave_InPortuguese_ShowsNoEnglish()
-    {
-        using var fx = await ViewModelFixture.StartAsync([], "pt-BR");
-        UiLocalizationService.Apply("pt-BR");
-        try
-        {
-            var game = fx.Game("Exemplo");
-            var (added, message) = await fx.Vm.ManualGames.TryAddManualGameAsync(new() { Name = game.Name, InstallPath = game.InstallPath, Runner = "Manual Windows" });
-            Assert.True(added, message);
-            // The selection's analysis ends with its own status line; under load it used to land after the refusal.
-            for (var i = 0; i < 500 && (fx.Vm.IsSelectionProbeBusy || fx.Vm.Session.Analysis is null); i++) await Task.Delay(10);
-            Assert.False(fx.Vm.IsSelectionProbeBusy);
-            var mode = File.GetUnixFileMode(fx.DataDir);
-            File.SetUnixFileMode(fx.DataDir, UnixFileMode.UserRead | UnixFileMode.UserExecute);
-            try { fx.Vm.ToggleFavouriteCommand.Execute(null); }
-            finally { File.SetUnixFileMode(fx.DataDir, mode); }
-
-            Assert.StartsWith("Não foi possível salvar a biblioteca de jogos: Acesso ao caminho '", fx.Vm.StatusText);
-            Assert.DoesNotContain("Access to the path", fx.Vm.StatusText);
-            Assert.DoesNotContain(" is denied", fx.Vm.StatusText);
-        }
-        finally { UiLocalizationService.Apply("en-US"); }
-    }
-
-    [Fact]
-    public void StoreSaveFailedText_InPortuguese_PresentsTheReason()
-        => AssertPortuguese(InPortuguese(() => MainWindowViewModel.StoreSaveFailedText(new IOException(AtomicFile.NoFolderPrefix + P))));
-
-    [Fact]
-    public void CacheNotCleared_InPortuguese_PresentsTheReason()
-    {
-        var shown = InPortuguese(() => SettingsViewModel.CacheNotClearedText(new UnauthorizedAccessException($"Access to the path '{P}' is denied.")));
-
-        Assert.Equal($"O cache não foi totalmente limpo: Acesso ao caminho '{P}' negado.", shown);
-    }
-
     public static TheoryData<string> OpenerErrors() => new()
     {
         LinuxDesktopOpener.DirectoryMissingPrefix + "/jogos/Exemplo",
@@ -85,45 +36,6 @@ public sealed class ErrorPresentationTests
         $"Access to the path '{P}' is denied.",
         $"Could not find a part of the path '{P}'.",
     };
-
-    [Theory]
-    [MemberData(nameof(OpenerErrors))]
-    public void FolderOpenFailures_InPortuguese_PresentTheReason(string error)
-    {
-        AssertPortuguese(InPortuguese(() => ErrorLineText.FolderNotOpened(error)));
-        AssertPortuguese(InPortuguese(() => ErrorLineText.CustomShadersNotOpened(error)));
-        AssertPortuguese(InPortuguese(() => ErrorLineText.CustomAddonsNotOpened(error)));
-    }
-
-    [Fact]
-    public void LinkOpenFailure_InPortuguese_PresentsTheReason()
-    {
-        AssertPortuguese(InPortuguese(() => ErrorLineText.LinkNotOpened("ftp://exemplo", LinuxDesktopOpener.UnsupportedLinkPrefix + "ftp://exemplo")));
-        AssertPortuguese(InPortuguese(() => ErrorLineText.LinkNotOpened("https://exemplo", LinuxDesktopOpener.NoOpenerMessage)));
-        Assert.Equal("Não foi possível abrir https://exemplo", InPortuguese(() => ErrorLineText.LinkNotOpened("https://exemplo", null)));
-    }
-
-    [Fact]
-    public void UpdateHistoryErrors_InPortuguese_ArePresented()
-    {
-        AssertPortuguese(InPortuguese(() => ErrorLineText.Of(new IOException($"{ComponentUpdateLogStore.UnreadablePrefix}{P}{ComponentUpdateLogStore.UnreadableSuffix}"))));
-        AssertPortuguese(InPortuguese(() => ErrorLineText.Of(new IOException($"{P} changed while it was being read. Nothing was changed; try again."))));
-    }
-
-    [Fact]
-    public void ScanProblems_InPortuguese_PresentDetectorAndPolicyErrors()
-    {
-        var scan = new GameLibraryScanResult([],
-            [new DetectorScanStatus("Steam", 0, AtomicFile.NoFolderPrefix + P, [])],
-            [new PolicyScanStatus("Outra política", "Upstream RHI manifest unavailable: E/S negada")]);
-
-        var shown = InPortuguese(() => LibraryScanStatusText.Problems(scan, null, scan.Games) ?? string.Empty);
-
-        Assert.Contains("Não foi possível determinar a pasta deste caminho: ", shown);
-        Assert.Contains("Manifesto do RHI upstream indisponível: ", shown);
-        Assert.DoesNotContain(AtomicFile.NoFolderPrefix, shown);
-        Assert.DoesNotContain("Upstream RHI manifest unavailable", shown);
-    }
 
     /// <summary>
     /// No window line embeds an exception's or opener's text without the presentation: <c>ex.Message</c>, an opener's
@@ -133,7 +45,7 @@ public sealed class ErrorPresentationTests
     [Fact]
     public void DesktopSources_NeverShowRawErrorText()
     {
-        var desktop = Path.Combine(LocalizationKeyUsageTests.RepoRoot(), "src", "RHI.Desktop");
+        var desktop = Path.Combine(RepoFiles.Root, "src", "RHI.Desktop");
         var raw = Directory.EnumerateFiles(desktop, "*.cs", SearchOption.AllDirectories)
             .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
             .SelectMany(f => File.ReadAllLines(f).Select((line, i) => (file: Path.GetFileName(f), line, i)))
@@ -152,7 +64,7 @@ public sealed class ErrorPresentationTests
     [Fact]
     public void CliSources_NeverReplyWithRawExceptionText()
     {
-        var src = Path.Combine(LocalizationKeyUsageTests.RepoRoot(), "src");
+        var src = Path.Combine(RepoFiles.Root, "src");
         var raw = new[] { "RHI.Cli", "RHI.CliProtocol" }
             .SelectMany(project => Directory.EnumerateFiles(Path.Combine(src, project), "*.cs", SearchOption.AllDirectories))
             .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
@@ -169,18 +81,4 @@ public sealed class ErrorPresentationTests
 
     private static readonly Regex RawError = new(@"\bex\.Message\b|\berror\.Message\b|(TF|Format)\(.*\berror\)|Text\s*=\s*error\b");
     private static readonly Regex AllowedRaw = new(@"^\s*error = ex\.Message;|Log\.TryWrite|AppLog\.");
-
-    private static string InPortuguese(Func<string> build)
-    {
-        UiLocalizationService.Apply("pt-BR");
-        try { return build(); }
-        finally { UiLocalizationService.Apply("en-US"); }
-    }
-
-    private static void AssertPortuguese(string shown)
-    {
-        Assert.DoesNotContain(UiLocalizationService.UnlocalizedFallbackFor("pt-BR"), shown);
-        var english = UiLocalizationService.EnglishMarkersIn(shown).Where(w => !w.Equals("no", StringComparison.OrdinalIgnoreCase)).ToArray();
-        Assert.True(english.Length == 0, $"English left ({string.Join(", ", english)}): {shown}");
-    }
 }

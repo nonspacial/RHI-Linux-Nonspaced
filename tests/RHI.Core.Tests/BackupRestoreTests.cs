@@ -1007,12 +1007,6 @@ public sealed class BackupRestoreTests : IDisposable
 
     // ── The store catalogue ────────────────────────────────────────────────────
 
-    private static string RepoRoot()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "RHI-Linux.sln"))) dir = dir.Parent;
-        return dir?.FullName ?? throw new InvalidOperationException("repository root not found");
-    }
 
     private static readonly Regex StorePath = new(
         @"(?<root>LinuxPaths\.Rhi(?:Config|Data|State)|(?:_?settingsStore|model\.Snapshot|Snapshot|_shell)\.(?:ConfigRoot|DataRoot)|LauncherOptions(?:Config|Data)Root)(?<parts>(?:\s*,\s*""[^""]+"")+)",
@@ -1026,7 +1020,7 @@ public sealed class BackupRestoreTests : IDisposable
     public void Catalogue_ClassifiesEveryStoreTheSourceBuilds()
     {
         var found = new SortedSet<string>(StringComparer.Ordinal);
-        foreach (var file in RHI.Core.Services.SafeFileEnumeration.Files(Path.Combine(RepoRoot(), "src"), "*.cs")
+        foreach (var file in RHI.Core.Services.SafeFileEnumeration.Files(RepoFiles.PathOf("src"), "*.cs")
                      .Where(f => !f.Contains("/obj/", StringComparison.Ordinal) && !f.Contains("/bin/", StringComparison.Ordinal)))
         {
             foreach (Match match in StorePath.Matches(File.ReadAllText(file)))

@@ -112,38 +112,4 @@ public sealed class GameArchitectureTests : IDisposable
         Assert.False(result.Success);
         Assert.DoesNotContain("architecture", result.Message, StringComparison.OrdinalIgnoreCase);
     }
-
-    // Every bitness question about the game goes through GameArchitecture: a direct header read of the game's exe gives
-    // Unknown on an encrypted Xbox exe, and a bare ForcedArchitecture ?? read skips the package.
-    private static readonly Regex DirectExeRead = new(@"PeArchitectureDetector\.Detect\([^;]*ExecutablePath", RegexOptions.Compiled);
-    private static readonly Regex OverrideFallback = new(@"ForcedArchitecture\s*(\?\?(?!=)|is\s+null|==\s*PeArchitecture\.X(86|64)|is\s+PeArchitecture\.X(86|64)\s+or)", RegexOptions.Compiled);
-
-    // Exe selection (which file is the game), not a bitness answer: the probe re-picks an exe the RHI manifest's
-    // override disagrees with, by its header.
-    private static readonly HashSet<string> Allowed = new(StringComparer.Ordinal)
-    {
-        "src/RHI.Core/Services/GameArchitecture.cs",
-        "src/RHI.Platform.Linux/Detection/DetectionHelpers.cs",
-    };
-
-    [Fact]
-    public void EveryBitnessReadOfTheGame_GoesThroughTheResolver()
-    {
-        var repo = LocalizationKeyUsageTests.RepoRoot();
-        var offending = new List<string>();
-        foreach (var path in Directory.EnumerateFiles(Path.Combine(repo, "src"), "*.cs", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
-        {
-            var relative = Path.GetRelativePath(repo, path).Replace('\\', '/');
-            if (relative.Contains("/obj/", StringComparison.Ordinal) || relative.Contains("/bin/", StringComparison.Ordinal) || Allowed.Contains(relative))
-                continue;
-            var lines = File.ReadAllLines(path);
-            for (var i = 0; i < lines.Length; i++)
-            {
-                var code = lines[i].TrimStart();
-                if (code.StartsWith("//", StringComparison.Ordinal)) continue;
-                if (DirectExeRead.IsMatch(code) || OverrideFallback.IsMatch(code)) offending.Add($"{relative}:{i + 1}: {code}");
-            }
-        }
-        Assert.True(offending.Count == 0, "Game bitness read outside GameArchitecture.Of:\n" + string.Join("\n", offending));
-    }
 }

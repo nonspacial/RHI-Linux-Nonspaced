@@ -155,22 +155,4 @@ public sealed partial class OptiScalerDeploymentServiceTests
 /// <summary>r1 R2 (#370): a DLL-name file RHI can't read gives a fixed sentence, never the exception's own text.</summary>
 public sealed partial class OptiScalerDeploymentServiceTests
 {
-    [Fact]
-    public async Task LoadAsAsiAndRename_WithAnUnreadableDllNameFile_SayAFixedSentence()
-    {
-        var (game, store) = CreateGame("asi-unreadable", GraphicsApi.DirectX12);
-        var scratch = Path.Combine(_root, "asi-unreadable-scratch");
-        var (managed, _) = ManagedWithChoice(store, new FakePackageProvider(CreatePackage("asi-unreadable-package")), scratch);
-        Assert.True((await managed.InstallOptiScalerAsync(game, OptiScalerVariant.Stable, nightlyBuild: null)).Success);
-        File.WriteAllText(Path.Combine(scratch, "dll-names.json"), "{ not json");
-
-        var asi = await managed.SetOptiScalerAsiModeAsync(game, true);
-        var rename = await managed.RenameOptiScalerProxyAsync(game, "winmm.dll");
-
-        Assert.False(asi.Success);
-        Assert.Equal(LinuxManagedComponentService.DllNameChoicesUnavailableMessage, asi.Message);
-        Assert.False(rename.Success);
-        Assert.Equal(LinuxManagedComponentService.DllNameChoicesUnavailableMessage, rename.Message);
-        Assert.True(File.Exists(Path.Combine(game.BinaryDirectory!, "dxgi.dll"))); // nothing renamed
-    }
 }

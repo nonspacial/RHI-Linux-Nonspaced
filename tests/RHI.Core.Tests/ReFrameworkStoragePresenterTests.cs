@@ -109,38 +109,4 @@ public sealed class ReFrameworkStoragePresenterTests
             try { Directory.Delete(root, true); } catch (IOException) { }
         }
     }
-
-    [Fact]
-    public async Task InPortuguese_TheResultLineIsPortuguese()
-    {
-        var root = Directory.CreateTempSubdirectory("rhi-ref-storage-pt-").FullName;
-        UiLocalizationService.Apply("pt-BR");
-        try
-        {
-            File.WriteAllText(Path.Combine(root, "re.exe"), "MZ");
-            using var fx = await ViewModelFixture.StartAsync([Game(root)], "pt-BR");
-            await SelectAsync(fx);
-
-            var result = await fx.Vm.ReFrameworkStorage.DeleteAsync();
-
-            Assert.False(result.Success);
-            Assert.Contains("Nenhuma pasta _storage_ foi encontrada na pasta do jogo: ", fx.Vm.StatusText, StringComparison.Ordinal);
-        }
-        finally
-        {
-            UiLocalizationService.Apply("en-US");
-            try { Directory.Delete(root, true); } catch (IOException) { }
-        }
-    }
-
-    [Theory]
-    [InlineData(ComponentAvailability.Installed, true)]
-    [InlineData(ComponentAvailability.UpdateAvailable, true)]
-    [InlineData(ComponentAvailability.Available, false)]
-    [InlineData(ComponentAvailability.Unsupported, false)]
-    public void TheCog_ShowsOnlyWhileReFrameworkIsInstalled(ComponentAvailability availability, bool shown)
-    {
-        Assert.Equal(shown, ReFrameworkStoragePresenter.HasSettings(new ManagedComponent { Kind = ManagedComponentKind.REFramework, DisplayName = "RE Framework", Availability = availability }));
-        Assert.False(ReFrameworkStoragePresenter.HasSettings(new ManagedComponent { Kind = ManagedComponentKind.ReShade, DisplayName = "ReShade", Availability = ComponentAvailability.Installed }));
-    }
 }

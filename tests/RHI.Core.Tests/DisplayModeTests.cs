@@ -23,18 +23,6 @@ public sealed class DisplayModeTests : IDisposable
         try { Directory.Delete(_root, recursive: true); } catch (IOException) { }
     }
 
-    // ── Store ─────────────────────────────────────────────────────────────────
-
-    [Fact]
-    public void Defaults_AreMonitorAndTv_SwappingNothing_FeatureOff()
-    {
-        var store = new DisplayModeStore();
-        Assert.Equal(["Monitor", "TV"], store.Modes.Select(m => m.Name));
-        Assert.Empty(store.ItemsFor(Key));
-        Assert.Null(store.ActiveModeId(Key)); // new games start Off
-        Assert.False(store.Enabled);
-    }
-
     [Fact]
     public void Modes_AddRenameMoveDelete()
     {
@@ -184,18 +172,6 @@ public sealed class DisplayModeTests : IDisposable
     [InlineData(DisplayModeItemKeys.RsOverlayKey, "Home", null)]
     public void Normalize_ChecksRanges(string key, string text, string? expected)
         => Assert.Equal(expected, DisplayModeItems.Get(key)!.Normalize(text));
-
-    [Fact]
-    public void ItemKeys_AreUnique_AndUpstreamsWhereKept()
-    {
-        Assert.Equal(DisplayModeItems.All.Count, DisplayModeItems.All.Select(i => i.Key).Distinct(StringComparer.OrdinalIgnoreCase).Count());
-        // Upstream's keys (RHI-2.9.4 DisplayModeItemKeys) less RtxHdrPeak / HdrDisplay (no Linux equivalent); LaunchArgs since w14/layouts-c,
-        // DisplayLayout since w15/driver-displays (#372, upstream 2.9.6.4).
-        Assert.Equal(["RdxPeakNits", "RdxGameNits", "RdxUiNits", "UlTargetFps", "DcFpsLimit", "DriverFpsCap", "MfgMode", "DlssSrPreset", "DlssSrScale",
-            "DlssRrPreset", "DlssRrScale", "RsPreset", "RsOverlayKey", "RsScreenshotKey", "RsGamepadNav", "UlOsdKey", "Hdr", "Resolution", "DisplayLayout",
-            "LaunchArgs"],
-            DisplayModeItems.All.Select(i => i.Key));
-    }
 
     [Fact]
     public void RenoDxKeys_BothSpellings_ReadRenoDxsOwnAndWriteAllLineByLine()

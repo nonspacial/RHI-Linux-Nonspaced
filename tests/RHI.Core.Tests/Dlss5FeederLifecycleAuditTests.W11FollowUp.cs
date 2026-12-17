@@ -21,7 +21,6 @@ public sealed partial class Dlss5FeederLifecycleAuditTests
     // refuse ("modified outside RHI") — then has nothing left but "could not check"; the user's DLL is untouched.
     [Theory]
     [InlineData("en-US")]
-    [InlineData("pt-BR")]
     public async Task FollowUp_ChangedOutside_WithAnAddonUpdate_UpdatesTheAddonOnly_SaysSo_NeverFails(string language)
     {
         using var f = await LegacyLatestOn50xxAsync();
@@ -73,27 +72,5 @@ public sealed partial class Dlss5FeederLifecycleAuditTests
         {
             File.SetUnixFileMode(NrPath(f), UnixFileMode.UserRead | UnixFileMode.UserWrite);
         }
-    }
-
-    // E6: a Feeder install that staged no NR version records it as "" (Dlss5FeederFullDeploymentService). A blank
-    // recorded version is no version: the move's history row takes the version told at move time (the cache stamp),
-    // never "" or "(null)".
-    [Theory]
-    [InlineData("")]
-    [InlineData("  ")]
-    public async Task FollowUp_ABlankRecordedNrVersion_HistoryFromIsTheVersionToldAtMoveTime(string blank)
-    {
-        using var f = await LegacyLatestOn50xxAsync();
-        var record = f.Records.Find(f.Game, ManagedComponentKind.Dlss5Feeder)!;
-        record.Metadata[NeuralRenderingDllSwap.MetaDllVersion] = blank;
-        f.Records.Upsert(record);
-        var managed = Managed(f, RtxGeneration.Rtx40, out _, out var log);
-
-        var updated = await managed.UpdateManagedAsync(f.Game, ManagedComponentKind.Dlss5Feeder, []);
-
-        Assert.True(updated.Success, updated.Message);
-        Assert.Equal(Dll(ForAll), File.ReadAllBytes(NrPath(f)));
-        var entry = Assert.Single(log.GetAll());
-        Assert.Equal(((string?)For50, ForAll), (entry.FromVersion, entry.ToVersion));
     }
 }

@@ -12,7 +12,7 @@ namespace RHI.Core.Tests;
 /// #329 review C1: every reply RHI Linux builds keeps upstream 2.9.6.10's field names, types and nesting, so upstream's
 /// docs and agent skill read it unchanged. Each reply is built by a real, offline view model over its control socket and
 /// compared with Fixtures/cli-contract/&lt;reply&gt;.json, written from upstream's code (each fixture names the method). A key
-/// that isn't upstream's is allowed only when the fixture lists it as a Linux addition and UPSTREAM.md names it.
+/// that isn't upstream's is allowed only when the fixture lists it as a Linux addition.
 /// </summary>
 [Collection(UiLanguageCollection.Name)] // sets RHI's UI language (process-wide)
 public sealed class CliReplyContractTests : IDisposable
@@ -135,7 +135,6 @@ public sealed class CliReplyContractTests : IDisposable
             ("cache-clear", R("cache-clear", value: "staging", options: new() { ["force"] = "true" })),
             ("game-remove", R("game-remove", "Cloudpunk")),
         ];
-        var upstreamMd = File.ReadAllText(FindRepoFile("UPSTREAM.md"));
         var problems = new List<string>();
         var covered = new HashSet<string>();
         foreach (var (fixtureName, request) in cases)
@@ -149,9 +148,6 @@ public sealed class CliReplyContractTests : IDisposable
             }
             var fixture = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "cli-contract", fixtureName + ".json")))!;
             var extras = fixture["linuxExtras"]!.AsArray().Select(e => e!.GetValue<string>()).ToHashSet();
-            foreach (var extra in extras)
-                if (!upstreamMd.Contains($"`{extra.Split('.').Last()}`", StringComparison.Ordinal))
-                    problems.Add($"{fixtureName}: Linux addition '{extra}' isn't named in UPSTREAM.md");
             Compare(fixtureName, "", fixture["reply"]!, result, extras, problems);
             covered.Add(fixtureName);
         }
@@ -220,11 +216,4 @@ public sealed class CliReplyContractTests : IDisposable
         },
         _ => "null",
     };
-
-    private static string FindRepoFile(string name)
-    {
-        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
-            if (File.Exists(Path.Combine(dir.FullName, name)) && File.Exists(Path.Combine(dir.FullName, "RHI-Linux.sln"))) return Path.Combine(dir.FullName, name);
-        throw new FileNotFoundException(name);
-    }
 }

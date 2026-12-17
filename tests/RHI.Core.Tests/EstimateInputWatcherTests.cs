@@ -150,27 +150,4 @@ public sealed class EstimateInputWatcherTests
         DetailHeaderPanel.SetRole(item, DetailHeaderRole.Action);
         Assert.Equal(0, changes());
     }
-
-    [Fact]
-    public void Inputs_CoverWhatTheEstimatorReads()
-    {
-        foreach (var p in new AvaloniaProperty[]
-                 {
-                     Visual.IsVisibleProperty, Layoutable.MarginProperty, Layoutable.WidthProperty, Layoutable.MinWidthProperty,
-                     Layoutable.MaxWidthProperty, TextBlock.TextProperty, TextBlock.FontSizeProperty, TextBlock.PaddingProperty,
-                     ContentControl.ContentProperty, Avalonia.Controls.Primitives.TemplatedControl.PaddingProperty,
-                     Avalonia.Controls.Primitives.TemplatedControl.BorderThicknessProperty, Border.ChildProperty,
-                     Border.PaddingProperty, Border.BorderThicknessProperty, StackPanel.SpacingProperty,
-                     StackPanel.OrientationProperty, WrapPanel.ItemSpacingProperty
-                 })
-            Assert.Contains(p, WidthEstimator.Inputs);
-    }
-
-    [Fact]
-    public void ToolbarAndHeader_HaveNoPrivateInputListOfTheirOwn()
-    {
-        foreach (var type in new[] { typeof(ToolbarPanel), typeof(DetailHeaderPanel) })
-            Assert.DoesNotContain(type.GetFields(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public),
-                f => typeof(IEnumerable<AvaloniaProperty>).IsAssignableFrom(f.FieldType));
-    }
 }

@@ -329,19 +329,4 @@ public sealed partial class TuneDesktopTests : IDisposable
         Assert.Equal("Ready", row.GetLogicalDescendants().OfType<TextBlock>().Single(t => t.Name == "CustomDllsStatus").Text);
         Assert.False(row.GetLogicalDescendants().OfType<Button>().Single(b => b.Name == "CustomDllsRemove").IsVisible);
     }
-
-    /// <summary>Upstream's place: Tune after the game's ⚙ beside its name, in Classic+ and in the Tabs / Spotlight header, and
-    /// Custom DLLs last in Extras. Its accessible name follows its text (Tune / Tuned / Working...).</summary>
-    [Fact]
-    public void TheTuneButtons_SitAfterTheGameSettingsCog_AndCustomDllsEndsExtras()
-    {
-        var axaml = File.ReadAllText(Path.Combine(LocalizationKeyUsageTests.RepoRoot(), "src", "RHI.Desktop", "Views", "MainWindow.axaml"));
-        // Classic+: both are docked right in the title's DockPanel, so the one declared first is rightmost (after the ⚙)
-        Assert.True(axaml.IndexOf("x:Name=\"TuneButton\"", StringComparison.Ordinal) < axaml.IndexOf("x:Name=\"GameSettingsButton\"", StringComparison.Ordinal));
-        Assert.True(axaml.IndexOf("x:Name=\"TabsGameSettings\"", StringComparison.Ordinal) < axaml.IndexOf("x:Name=\"TabsTune\"", StringComparison.Ordinal));
-        Assert.Single(System.Text.RegularExpressions.Regex.Matches(axaml, "AutomationProperties.Name=\"\\{Binding TuneButtonText\\}\" Click=\"Tune_Click\""));
-        // w15/settings-ui-rest (#334, upstream 2.9.6.10): the Tabs / Spotlight header's button reads "Tune game" until the game is tuned.
-        Assert.Single(System.Text.RegularExpressions.Regex.Matches(axaml, "AutomationProperties.Name=\"\\{Binding TuneHeaderText\\}\" Click=\"Tune_Click\""));
-        Assert.True(axaml.IndexOf("<views:HsfRow/>", StringComparison.Ordinal) < axaml.IndexOf("<views:CustomDllsRow/>", StringComparison.Ordinal));
-    }
 }

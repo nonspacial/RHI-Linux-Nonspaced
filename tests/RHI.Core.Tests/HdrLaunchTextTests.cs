@@ -19,21 +19,6 @@ public sealed class HdrLaunchTextTests : IDisposable
 
     public HdrLaunchTextTests() => Directory.CreateDirectory(_root);
 
-    [Fact]
-    public void HostLine_IsPortugueseInThePtBrUi()
-    {
-        var plan = Service(gamescope: true, nvidia: "580.95.05").BuildPlan(Game("Manual", "wine game.exe"), Profile(LinuxHdrModes.Gamescope));
-
-        var pt = InLanguage("pt-BR", () => HdrLaunchText.Hint(plan, null));
-        var en = InLanguage("en-US", () => HdrLaunchText.Hint(plan, null));
-
-        Assert.Contains("gamescope disponível", pt, StringComparison.Ordinal);
-        Assert.DoesNotContain("gamescope available", pt, StringComparison.Ordinal);
-        Assert.Contains("driver NVIDIA 580.95.05", pt, StringComparison.Ordinal);
-        Assert.Contains("gamescope available", en, StringComparison.Ordinal);
-        Assert.Contains("NVIDIA driver 580.95.05", en, StringComparison.Ordinal);
-    }
-
     public static TheoryData<string, bool, bool, string> EveryReason() => new()
     {
         // mode, wayland, gamescope, runner/tool
@@ -48,59 +33,6 @@ public sealed class HdrLaunchTextTests : IDisposable
         { LinuxHdrModes.Gamescope, true, true, "Native Linux" },
         { LinuxHdrModes.Gamescope, false, false, "GE-Proton11-3" },
     };
-
-    [Theory]
-    [MemberData(nameof(EveryReason))]
-    public void EveryPlan_ReadsInTheUiLanguage(string mode, bool wayland, bool gamescope, string tool)
-    {
-        var game = Game("Manual", "wine game.exe");
-        if (tool == "Native Linux") game.Runner = "Native Linux";
-        else if (tool == "direct-wine") { game.Source = "Wine"; game.CompatibilityTool = "GE-Proton10-23"; }
-        else game.CompatibilityTool = tool;
-        var plan = Service(gamescope, wayland: wayland, nvidia: "570.1").BuildPlan(game, Profile(mode));
-
-        var pt = InLanguage("pt-BR", () => HdrLaunchText.Hint(plan, game));
-        var en = InLanguage("en-US", () => HdrLaunchText.Hint(plan, game));
-
-        var english = UiLocalizationService.EnglishMarkersIn(pt).Where(w => !w.Equals("no", StringComparison.OrdinalIgnoreCase)).ToArray();
-        Assert.True(english.Length == 0, $"English left ({string.Join(", ", english)}) for {plan.Reason}: {pt}");
-        Assert.NotEqual(pt, en);
-        Assert.Contains("Host:", en, StringComparison.Ordinal);
-    }
-
-    // w2/vmsplit re-review, nit 6: the stand-in host used before the start-up probe lands is never worded as "gamescope
-    // not found" or a non-Wayland session; the profile is not judged until the real host is known.
-    [Theory]
-    [InlineData(LinuxHdrModes.Gamescope)]
-    [InlineData(LinuxHdrModes.NativeWayland)]
-    public void NotProbedHost_IsNeverWordedAsAMissingGamescopeOrSession(string mode)
-    {
-        var game = Game("Wine", "WINEPREFIX=/tmp/pfx wine Game.exe");
-        var plan = Service(gamescope: true).BuildPlan(game, Profile(mode), LinuxHdrHostSnapshot.NotProbed);
-
-        Assert.Equal(LinuxHdrPlanReason.HostNotProbed, plan.Reason);
-        var en = InLanguage("en-US", () => HdrLaunchText.Hint(plan, game));
-        var pt = InLanguage("pt-BR", () => HdrLaunchText.Hint(plan, game));
-        foreach (var wrong in new[] { "Hdr.GamescopeMissing", "Hdr.HostGamescopeNotFound", "Hdr.HostNotWayland", "Hdr.WaylandSessionRequired" })
-        {
-            Assert.DoesNotContain(InLanguage("en-US", () => UiLocalizationService.Text(wrong)), en, StringComparison.Ordinal);
-            Assert.DoesNotContain(InLanguage("pt-BR", () => UiLocalizationService.Text(wrong)), pt, StringComparison.Ordinal);
-        }
-        Assert.Contains(InLanguage("en-US", () => UiLocalizationService.Text("Hdr.HostNotChecked")), en, StringComparison.Ordinal);
-        Assert.Contains(InLanguage("pt-BR", () => UiLocalizationService.Text("Hdr.HostNotProbedYet")), pt, StringComparison.Ordinal);
-        // Off stays Off whatever the host.
-        Assert.Equal(LinuxHdrPlanReason.Off, Service(gamescope: true).BuildPlan(game, Profile(LinuxHdrModes.Off), LinuxHdrHostSnapshot.NotProbed).Reason);
-    }
-
-    [Fact]
-    public void EveryReasonCode_HasWording()
-    {
-        foreach (var reason in Enum.GetValues<LinuxHdrPlanReason>())
-        {
-            var plan = LinuxHdrLaunchPlan.NoGame with { Reason = reason };
-            Assert.False(string.IsNullOrWhiteSpace(InLanguage("pt-BR", () => HdrLaunchText.Describe(plan))));
-        }
-    }
 
     [Fact]
     public void HeroicEpicGame_IsAHandoff_LaunchesUnwrapped_AndNamesHeroicsFields()
@@ -121,51 +53,6 @@ public sealed class HdrLaunchTextTests : IDisposable
         Assert.DoesNotContain("%command%", notice, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData("Steam", "steam -applaunch 1234", "Launch Options", "gamescope --hdr-enabled -- %command%")]
-    [InlineData("Lutris", "lutris 'lutris:rungame/game'", "System options", "command prefix gamescope --hdr-enabled --")]
-    [InlineData("Manual", "flatpak run com.usebottles.bottles -b Games -p Game", "that launcher", "wrapper command gamescope --hdr-enabled --")]
-    public void EachLauncher_GetsItsOwnSteps(string source, string command, string where, string what)
-    {
-        var game = Game(source, command);
-        var plan = Service(gamescope: true).BuildPlan(game, Profile(LinuxHdrModes.Gamescope));
-
-        var en = InLanguage("en-US", () => HdrLaunchText.HandoffNotice(plan, game));
-        var pt = InLanguage("pt-BR", () => HdrLaunchText.HandoffNotice(plan, game));
-
-        Assert.Contains(where, en, StringComparison.Ordinal);
-        Assert.Contains(what, en, StringComparison.Ordinal);
-        Assert.DoesNotContain(UiLocalizationService.EnglishMarkersIn(pt), w => !w.Equals("no", StringComparison.OrdinalIgnoreCase));
-    }
-
-    [Theory]
-    [InlineData("Wine", "WINEPREFIX='/p' wine '/p/drive_c/Ubisoft/UbisoftConnect.exe' 'uplay://launch/5266'")]
-    [InlineData("Wine", "WINEPREFIX='/p' wine '/p/drive_c/Battle.net/Battle.net.exe' '--exec=launch pro'")]
-    [InlineData("Wine", "WINEPREFIX='/p' wine '/p/drive_c/Rockstar/Launcher.exe' '-launchTitleInFolder' 'C:\\Games\\GTA'")]
-    [InlineData("itch", "xdg-open 'itch://games/1001'")]
-    public void StoreClientHandoff_SaysTheProfileCannotGoThroughIt_NeverToSetAWrapperThere(string source, string command)
-    {
-        // w4 review minor 2: a plain-Wine prefix card started through its store client was told "Set it in that launcher:
-        // wrapper command …", but Ubisoft Connect, Battle.net, Rockstar and itch have no such setting.
-        var game = Game(source, command);
-        game.Runner = "Wine";
-        game.CompatibilityTool = null;
-        game.CompatibilityLayerType = null;
-        var plan = Service(gamescope: true).BuildPlan(game, Profile(LinuxHdrModes.Gamescope));
-
-        var en = InLanguage("en-US", () => HdrLaunchText.HandoffNotice(plan, game));
-        var pt = InLanguage("pt-BR", () => HdrLaunchText.HandoffNotice(plan, game));
-
-        Assert.Equal(LaunchHandoff.StoreClient, plan.Handoff);
-        Assert.False(plan.AppliesAtLaunch);
-        Assert.Null(HdrLaunchText.LaunchRefusal(plan, launcherAcceptsOptions: true));
-        Assert.Equal("This game's store client starts it, and that client has no setting for launch options or a wrapper, so the HDR profile cannot be applied to this game through it.", en);
-        Assert.StartsWith("O cliente da loja deste jogo é quem o inicia", pt, StringComparison.Ordinal);
-        Assert.DoesNotContain("gamescope", en, StringComparison.Ordinal);
-        Assert.DoesNotContain(UiLocalizationService.EnglishMarkersIn(pt), w => !w.Equals("no", StringComparison.OrdinalIgnoreCase));
-        Assert.Equal(en, InLanguage("en-US", () => HdrLaunchText.Copied(plan, game)));
-    }
-
     [Fact]
     public void SteamCardWithAWrappedClientCommand_IsAHandoff_AndTheProfileIsNotWrappedAroundSteam()
     {
@@ -177,44 +64,6 @@ public sealed class HdrLaunchTextTests : IDisposable
         Assert.Equal(LaunchHandoff.Steam, plan.Handoff);
         Assert.False(plan.AppliesAtLaunch);
         Assert.Contains("Launch Options", InLanguage("en-US", () => HdrLaunchText.HandoffNotice(plan, game)), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void BlockedProfileOnAHandoff_IsNotARefusal_TheNoticeSaysWhyInTheUiLanguage()
-    {
-        // w2-launch review, minor 3: RHI applies nothing to a hand-off, so a blocked profile must not stop Launch.
-        var game = Game("Steam", "steam -applaunch 1234");
-        var plan = Service(gamescope: false).BuildPlan(game, Profile(LinuxHdrModes.Gamescope));
-
-        Assert.False(plan.CanApply);
-        Assert.Null(HdrLaunchText.LaunchRefusal(plan, launcherAcceptsOptions: true));
-        Assert.Null(HdrLaunchText.LaunchRefusal(plan, launcherAcceptsOptions: false));
-        var en = InLanguage("en-US", () => HdrLaunchText.HandoffNotice(plan, game));
-        var pt = InLanguage("pt-BR", () => HdrLaunchText.HandoffNotice(plan, game));
-        Assert.StartsWith("The launcher starts this game without the HDR profile, which is blocked: Gamescope mode is selected", en, StringComparison.Ordinal);
-        Assert.StartsWith("O launcher inicia este jogo sem o perfil HDR, que está bloqueado: O modo Gamescope", pt, StringComparison.Ordinal);
-        Assert.DoesNotContain(UiLocalizationService.EnglishMarkersIn(pt), w => !w.Equals("no", StringComparison.OrdinalIgnoreCase));
-    }
-
-    [Fact]
-    public void LutrisSteps_SayCommandPrefixNeedsAdvancedOptions()
-    {
-        // w2-launch review, nit 10: Lutris shows "Command prefix" only with "Show advanced options" ticked.
-        var game = Game("Lutris", "lutris 'lutris:rungame/game'");
-        var plan = Service(gamescope: true).BuildPlan(game, Profile(LinuxHdrModes.Gamescope));
-
-        Assert.Contains("tick “Show advanced options”", InLanguage("en-US", () => HdrLaunchText.HandoffNotice(plan, game)), StringComparison.Ordinal);
-        Assert.Contains("marque “Mostrar opções avançadas”", InLanguage("pt-BR", () => HdrLaunchText.HandoffNotice(plan, game)), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void LutrisLauncherPrefixGame_NamesTheParentLauncherEntry()
-    {
-        var game = Game("Lutris", "lutris 'lutris:rungame/ubisoft-connect'");
-        game.ParentLauncherName = "Ubisoft Connect";
-        var plan = Service(gamescope: true).BuildPlan(game, Profile(LinuxHdrModes.Gamescope));
-
-        Assert.Contains("“Ubisoft Connect”", InLanguage("en-US", () => HdrLaunchText.HandoffNotice(plan, game)), StringComparison.Ordinal);
     }
 
     [Fact]

@@ -95,27 +95,6 @@ public sealed class OverlaySettingsTests : IDisposable
     }
 
     [Fact]
-    public void Status_SaysOff_Held_OrWhyTheKeyWasRefused()
-    {
-        var state = new RhiOverlayState();
-        var off = new LinuxAppSettings();
-        Assert.Equal("The overlay is off.", state.StatusFor(off, out var warn));
-        Assert.False(warn);
-        var on = new LinuxAppSettings { RhiOverlayOn = true };
-        state.KeyActive = true;
-        state.Result = new ShortcutResult(true, ShortcutRefusal.None, ShortcutVia.Portal, "Ctrl+Alt+O");
-        Assert.Equal("Press Ctrl+Alt+O in a game to open the overlay.", state.StatusFor(on, out warn)); // the desktop's key
-        Assert.False(warn);
-        state.KeyActive = false;
-        state.Result = ShortcutResult.Refused(ShortcutRefusal.Taken, ShortcutVia.KGlobalAccel);
-        Assert.StartsWith("Another program is using Ctrl + Alt + G. Pick a different key.", state.StatusFor(on, out warn));
-        Assert.True(warn);
-        Assert.Contains("controller", state.StatusFor(on, out _)); // the chord still works
-        state.Result = ShortcutResult.Refused(ShortcutRefusal.NoDesktopSupport, ShortcutVia.None);
-        Assert.Contains("no GlobalShortcuts portal", state.StatusFor(on, out _));
-    }
-
-    [Fact]
     public void KeyBox_RefusesAKeyOnItsOwn_TakesOneWithAltOrCtrl_AndBackspacePutsBackTheDefault()
     {
         var settings = new LinuxAppSettings { RhiOverlayOn = true, RhiOverlayHotkey = "79,1,0,1" };

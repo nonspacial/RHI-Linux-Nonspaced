@@ -27,15 +27,6 @@ public sealed class OneShotStatusNoticeTests
     }
 
     [Fact]
-    public void Decorate_WithoutNotice_ReturnsSameInstance()
-    {
-        var notice = Create();
-        const string status = "Ready";
-
-        Assert.Same(status, notice.Decorate(status));
-    }
-
-    [Fact]
     public void Decorate_DuringOperation_KeepsNoticeOnProgressLinesUntilTheFinalLine()
     {
         var notice = Create();
@@ -67,17 +58,6 @@ public sealed class OneShotStatusNoticeTests
         notice.SetBusy(false);
         RunDeferred();
         Assert.Equal("Ready", notice.Decorate("Ready"));
-    }
-
-    [Fact]
-    public void SetOperationRunning_WithoutNotice_DefersNothing()
-    {
-        var notice = Create();
-
-        notice.SetBusy(true);
-        notice.SetBusy(false);
-
-        Assert.Empty(_deferred);
     }
 
     // up-133 re-review nit 1: a notice raised after an operation finished is appended to its result line, not put in

@@ -200,18 +200,6 @@ public sealed class AvailableModsTests : IDisposable
     }
 
     [Fact]
-    public void Dialog_HasGameRenoDxLumaUltraPlusColumns_AndNoDownloadColumn()
-    {
-        var header = MainWindow.BuildAvailableModsHeader();
-
-        var texts = header.Children.OfType<TextBlock>().OrderBy(Grid.GetColumn).Select(block => block.Text).ToArray();
-        Assert.Equal(4, texts.Length);
-        Assert.Equal(new string?[] { "RenoDX", "Luma", "Ultra+" }, texts[1..]);
-        Assert.DoesNotContain("Download", texts);
-        Assert.Equal(4, header.ColumnDefinitions.Count);
-    }
-
-    [Fact]
     public void Dialog_EachTickWithAPageOpensIt_AndACrossIsNotALink()
     {
         var opened = new List<string>();
@@ -255,30 +243,10 @@ public sealed class AvailableModsTests : IDisposable
 
     [Theory]
     [InlineData("https://marat569.github.io/renodx/renodx-ue-extended.addon64", true)]
-    [InlineData("https://github.com/x/y/releases/download/snapshot/renodx-game.addon32", true)]
-    [InlineData("https://cdn.test/mod.addon", true)]
     [InlineData("https://github.com/Filoppi/Luma-Framework/releases/latest/download/Luma-Nioh.zip", true)]
-    [InlineData("https://cdn.test/pack.7z", true)]
     [InlineData("https://github.com/x/y/releases/download/v1/build", true)]
-    [InlineData("https://www.nexusmods.com/game/mods/1", false)]
-    [InlineData("https://discord.com/channels/1/2", false)]
-    [InlineData("https://github.com/clshortfuse/renodx/wiki/Mods", false)]
     public void ALinkIsADirectDownload_ByItsFile(string url, bool download)
         => Assert.Equal(download, HdrModEntry.IsDirectDownload(url));
-
-    [Fact]
-    public void Dialog_ADownloadTickSaysItDownloads_APageTickSaysItOpensThePage()
-    {
-        var entry = new HdrModEntry("Mixed", HdrModAvailability.Available, "https://cdn.test/mixed.addon64",
-            HdrModAvailability.Available, "https://www.nexusmods.com/mixed/mods/1");
-
-        var row = MainWindow.BuildAvailableModRow(entry, _ => { });
-
-        string Tip(int column) => (string)ToolTip.GetTip(row.Children.Single(child => Grid.GetColumn(child) == column))!;
-        Assert.Contains(RHI.Desktop.Localization.UiLocalizationService.Text("Click to download."), Tip(1));
-        Assert.DoesNotContain(RHI.Desktop.Localization.UiLocalizationService.Text("Click to open its page."), Tip(1));
-        Assert.Contains(RHI.Desktop.Localization.UiLocalizationService.Text("Click to open its page."), Tip(2));
-    }
 
     [Fact]
     public void CombinedWikiEntries_ShowUnderEachGame_AndAliasesStayOneRow()

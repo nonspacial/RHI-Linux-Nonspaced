@@ -461,26 +461,6 @@ public sealed class DlssAutoFollowServiceTests : IDisposable
     public void SameVersion_ComparesNumbersPartByPart(string a, string b, bool same)
         => Assert.Equal(same, DlssAutoFollowService.SameVersion(a, b));
 
-    // ---- w5 integration: update-policy re-review leftovers ----
-
-    // Re-review m1 (the reviewer's probe): a held game is never followed DOWN when the newest went backwards but is still
-    // newer than the held version; the baseline is not rewound either.
-    [Fact]
-    public async Task ReviewProbe_BackwardsNewest_DoesNotFollowAHeldGameDown()
-    {
-        const string later = "310.6.0";
-        var game = Game("held-backwards", sr: A);
-        var fx = Fixture(baseline: later);
-        var t = fx.Store.Load()!;
-        t["dlss"].Held[GameRecordIdentity.Key(game)] = new DlssFollowHold { From = [A], Reason = DlssFollowHoldReason.Running, To = later };
-        fx.Store.Save(t);
-
-        await fx.Service.RunAsync([game], new DlssFollowChoice(true, false));
-
-        Assert.Equal(A + ".0", DlssAutoFollowService.PeFileVersion(Sr(game)));
-        Assert.Equal(later, fx.Store.Load()!["dlss"].Newest);
-    }
-
     // Re-review m2: while only holds are left, a game nothing is held for is passed over before its folder is looked at.
     [Fact]
     public async Task WhileOnlyHoldsAreLeft_OnlyTheHeldGamesFoldersAreLookedAt()

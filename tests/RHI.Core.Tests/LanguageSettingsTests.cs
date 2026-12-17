@@ -63,29 +63,6 @@ public sealed class LanguageSettingsTests : IDisposable
     }
 
     [Fact]
-    public async Task TheLanguageRow_HeadsLanguageAndAppearance_AndListsEveryLanguageByItsOwnName()
-    {
-        UiLocalizationService.Apply("en-US");
-        using var fx = await ViewModelFixture.StartAsync([]);
-        var view = new RHI.Desktop.Views.Dialogs.SettingsDialogView { DataContext = Dialog(fx) };
-        var general = view.GetLogicalDescendants().OfType<StackPanel>().Single(p => p.Tag as string == "Section:General");
-        var card = general.GetLogicalDescendants().OfType<Border>()
-            .First(b => b.Classes.Contains("settingsCard") && b.GetLogicalDescendants().OfType<TextBlock>().Any(t => t.Text == "Language and appearance"));
-        var combo = card.GetLogicalDescendants().OfType<ComboBox>().First(); // the card's first control: Language, above the theme
-        Assert.Equal("UiLanguage", combo.Name);
-        var items = combo.Items.Cast<object>().Select(i => i.ToString()!).ToList();
-        Assert.Equal("English", items[0]);
-        Assert.Contains("Português (Brasil)", items); // complete: no %
-        Assert.Contains(items, i => i.StartsWith("Deutsch (", StringComparison.Ordinal) && i.EndsWith("%)", StringComparison.Ordinal));
-        Assert.Contains(items, i => i.StartsWith("简体中文", StringComparison.Ordinal));
-        Assert.Equal(7, items.Count);
-        // The Windows card no longer has it.
-        Assert.Single(general.GetLogicalDescendants().OfType<ComboBox>(), c => c.Name == "UiLanguage");
-        // The restart line shows only after a change.
-        Assert.False(card.GetLogicalDescendants().OfType<WrapPanel>().Single(p => p.Name == "LanguageRestartPanel").IsVisible);
-    }
-
-    [Fact]
     public async Task PickingALanguage_SavesIt_AndOffersRestartNow_UntilTheStartLanguageIsPickedAgain()
     {
         UiLocalizationService.ApplyAtStartup("en-US");
@@ -243,15 +220,6 @@ public sealed class LanguageSettingsTests : IDisposable
             UiLocalizationService.Apply("en-US");
             Directory.Delete(root, recursive: true);
         }
-    }
-
-    [Fact]
-    public void About_CreditsEachLanguagesTranslators()
-    {
-        var lines = MainWindow.TranslatorLines();
-        Assert.Contains(lines, l => l.StartsWith("Português (Brasil): ", StringComparison.Ordinal) && l.Contains("Lagarto", StringComparison.Ordinal));
-        Assert.Contains(lines, l => l.StartsWith("Deutsch: ", StringComparison.Ordinal));
-        Assert.Equal(6, lines.Count);
     }
 
     // ── Restart now ────────────────────────────────────────────────────────────────

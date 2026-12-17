@@ -140,31 +140,6 @@ public sealed class LaunchArgumentsViewModelTests : IDisposable
         Assert.Equal("", fx.Vm.LaunchArguments.Text);
     }
 
-    [Fact]
-    public async Task LaunchMenu_NamesTheProgram_OrAutoDetect()
-    {
-        using var fx = await StartAsync(Game("Menu Quest", "Wine", "WINEPREFIX=/tmp/pfx wine Game.exe"), new RecordingLauncher());
-        Assert.Equal("Executable: MenuQuest.exe", fx.Vm.LaunchMenuExecutableText);
-        await fx.Vm.ManualGames.SaveSelectedGameEditAsync("", "", "", null, "my-wrapper wine Game.exe");
-        fx.Vm.SelectedGame = fx.Vm.Games.Single(g => g.Name == "Menu Quest").Game;
-        Assert.Equal("Executable: auto-detect", fx.Vm.LaunchMenuExecutableText);
-    }
-
-    [Fact]
-    public void Strings_ExistInBothLanguages()
-    {
-        foreach (var key in new[] { "LcArgs.Label", "LcArgs.Reset", "LcArgs.RouteDirect", "LcArgs.RouteSteam", "LcArgs.RouteSteamLink", "LcArgs.RouteSteamShortcut",
-                     "LcArgs.RouteUserCommand", "LcArgs.RouteHeroic", "LcArgs.RouteLutris", "LcArgs.RouteOtherLauncher", "LcArgs.RouteNoCommand",
-                     "LcMenu.Executable", "LcMenu.Arguments", "DmItem.LaunchArgs", "DmHelp.LaunchArgs", "DmWhy.LaunchArgsNotOffered" })
-        {
-            // Read from the language files, not by switching the UI language (other tests read it).
-            Assert.Contains(key, RHI.Desktop.Localization.UiLocalizationService.Keys);
-            var en = RHI.Desktop.Localization.UiLocalizationService.TextFor("en-US", key);
-            Assert.False(string.IsNullOrWhiteSpace(en));
-            Assert.NotEqual(en, RHI.Desktop.Localization.UiLocalizationService.TextFor("pt-BR", key));
-        }
-    }
-
     private static async Task<ViewModelFixture> StartAsync(DetectedGame game, RecordingLauncher launcher)
     {
         var fx = await ViewModelFixture.StartAsync([game], launcher: launcher);

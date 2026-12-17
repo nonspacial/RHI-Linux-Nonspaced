@@ -26,7 +26,7 @@ public sealed class LanguageFilesTests : IDisposable
         try { Directory.Delete(_root, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 
-    private static string LanguagesFolder => Path.Combine(LocalizationKeyUsageTests.RepoRoot(), "src", "RHI.Desktop", "Languages");
+    private static string LanguagesFolder => Path.Combine(RepoFiles.Root, "src", "RHI.Desktop", "Languages");
 
     private static void UseJson(string code, string json)
         => Language.UseForTests(code, Language.Parse(json, "test") ?? throw new InvalidOperationException("bad test json"));
@@ -155,16 +155,6 @@ public sealed class LanguageFilesTests : IDisposable
     public void MatchCulture_FindsTheBestFile(string culture, string? expected)
         => Assert.Equal(expected, Language.MatchCulture(new CultureInfo(culture), ["fr", "pt-BR", "zh-CN", "zh-TW"]));
 
-    [Fact]
-    public void Pseudo_IsLonger_Accented_AndKeepsPlaceholders()
-    {
-        var p = Language.PseudoText("Install {0} now");
-        Assert.StartsWith("[", p);
-        Assert.Contains("{0}", p);
-        Assert.Contains("Îñštáll", p);
-        Assert.True(p.Length > "Install {0} now".Length * 1.3);
-    }
-
     // ── The system language (LANG / LC_MESSAGES), RHI Linux's "follow Windows" ─────
 
     [Theory]
@@ -292,19 +282,6 @@ public sealed class LanguageFilesTests : IDisposable
 
     public static TheoryData<string> ShippedLanguages() => new(ShippedCodes());
 
-    [Fact]
-    public void TheShippedLanguages_AreUpstreamsSix_AndTheDownloadListNamesEachOne()
-    {
-        var shipped = ShippedCodes();
-        Assert.Equal(["de", "fr", "pt-BR", "ru", "sco", "zh-CN"], shipped);
-        using var index = JsonDocument.Parse(File.ReadAllText(Path.Combine(LanguagesFolder, "languages.json")));
-        var listed = index.RootElement.GetProperty("languages").EnumerateArray().Select(c => c.GetString()).ToArray();
-        Assert.Equal(shipped, listed);
-        // Every shipped file is built into RHI as a language (en.json as the template only).
-        using var folders = Language.UseFoldersForTests(Path.Combine(Path.GetTempPath(), "rhi-no-such-" + Guid.NewGuid().ToString("N")), Path.Combine(Path.GetTempPath(), "rhi-no-such-" + Guid.NewGuid().ToString("N")));
-        Assert.Equal(shipped, Language.AvailableCodes());
-    }
-
     [Theory]
     [MemberData(nameof(ShippedLanguages))]
     public void LanguageFile_PassesUpstreamsChecks(string code) => Assert.Empty(Check(code, File.ReadAllText(Path.Combine(LanguagesFolder, code + ".json"))));
@@ -348,53 +325,6 @@ public sealed class LanguageFilesTests : IDisposable
         Assert.Contains(Check("de", json), p => p.Contains(problem, StringComparison.Ordinal));
         // The same file with the rule kept passes (so the row above fails for its own reason only).
         Assert.Empty(Check("de", JsonSerializer.Serialize(new Dictionary<string, string> { ["_language"] = "Deutsch", [two] = "{1}: {0}", [plain] = "x" })));
-    }
-
-    [Fact]
-    public void Check_RejectsATranslatedProductName_ExceptWhereTheGlossarySaysItIsAWord()
-    {
-        var key = Language.Template().First(kv => kv.Value.Contains("ReShade", StringComparison.Ordinal) && !kv.Key.StartsWith("platform", StringComparison.Ordinal)).Key;
-        Assert.Contains(Check("de", JsonSerializer.Serialize(new Dictionary<string, string> { ["_language"] = "Deutsch", [key] = "Reschattierung" })),
-            p => p.Contains("keep \"ReShade\"", StringComparison.Ordinal));
-        // The Settings card "Windows" is the app's windows: pt-BR's "Janelas" is right there.
-        Assert.Empty(Check("pt-BR", JsonSerializer.Serialize(new Dictionary<string, string> { ["_language"] = "Português", ["Set.CardWindows|Windows"] = "Janelas" })));
-        var windows = Language.Template().First(kv => kv.Value.Contains("Windows game", StringComparison.Ordinal)).Key; // the OS there
-        Assert.Contains(Check("pt-BR", JsonSerializer.Serialize(new Dictionary<string, string> { ["_language"] = "Português", [windows] = "jogo de Janelas" })),
-            p => p.Contains("keep \"Windows\"", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void ImportUpstream_UpstreamsTranslationWins_OnSharedKeys_OursStaysWhereUpstreamHasNone()
-    {
-        // #328 review P1: "Reuse upstream's translations for shared strings" (pt-BR included), so each wave brings
-        // upstream's fixes in; RHI Linux's own keys keep their text.
-        var root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"rhi-import-{Guid.NewGuid():N}")).FullName;
-        try
-        {
-            var tools = Directory.CreateDirectory(Path.Combine(root, "tools")).FullName;
-            File.Copy(Path.Combine(LocalizationKeyUsageTests.RepoRoot(), "tools", "i18n.py"), Path.Combine(tools, "i18n.py"));
-            var ours = Directory.CreateDirectory(Path.Combine(root, "src", "RHI.Desktop", "Languages")).FullName;
-            var up = Directory.CreateDirectory(Path.Combine(root, "up")).FullName;
-            File.WriteAllText(Path.Combine(ours, "en.json"), """{ "_language": "", "_translators": [], "Settings": "Settings", "Updates": "Updates", "Ui.OpenPrefix|Open prefix": "Open prefix" }""");
-            File.WriteAllText(Path.Combine(ours, "pt-BR.json"), """{ "_language": "Português (Brasil)", "_translators": ["wizardkof"], "Settings": "Configurações", "Updates": "Atualizações", "Ui.OpenPrefix|Open prefix": "Abrir prefixo" }""");
-            File.WriteAllText(Path.Combine(up, "en.json"), """{ "_language": "", "Settings": "Settings", "Updates": "Updates" }""");
-            File.WriteAllText(Path.Combine(up, "pt-BR.json"), """{ "_language": "Português (Brasil)", "_translators": ["Lagarto"], "Settings": "Ajustes", "Updates": "" }""");
-
-            var start = new System.Diagnostics.ProcessStartInfo("python3") { RedirectStandardOutput = true, RedirectStandardError = true };
-            foreach (var a in new[] { "-I", Path.Combine(tools, "i18n.py"), "import-upstream", up }) start.ArgumentList.Add(a);
-            using (var p = System.Diagnostics.Process.Start(start)!)
-            {
-                var output = p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd();
-                Assert.True(p.WaitForExit(60_000) && p.ExitCode == 0, output);
-            }
-
-            var pt = Read(File.ReadAllText(Path.Combine(ours, "pt-BR.json"))).File;
-            Assert.Equal("Ajustes", pt["Settings"].GetString());            // upstream's wins on a shared key
-            Assert.Equal("Atualizações", pt["Updates"].GetString());        // upstream has none: ours stays
-            Assert.Equal("Abrir prefixo", pt["Ui.OpenPrefix|Open prefix"].GetString());
-            Assert.Equal(["Lagarto", "wizardkof"], pt["_translators"].EnumerateArray().Select(t => t.GetString()));
-        }
-        finally { Directory.Delete(root, recursive: true); }
     }
 
     /// <summary>tools/i18n.py check, for one file: every key in en.json, placeholders as the English, names kept.</summary>

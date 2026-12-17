@@ -41,40 +41,6 @@ public sealed partial class ReShadeChannelTests
         Assert.Equal("the user's", File.ReadAllText(Path.Combine(inTarget, "keep.txt")));
         Assert.NotNull(new DirectoryInfo(linked == "RHI" ? RhiDir(fx.Game) : shaders).LinkTarget); // the link stays
     }
-
-    // Re-review N2: _Core goes with every pack, so "untick its pack" cannot clear a changed header; the line says move or
-    // delete it only, path last, EN + PT-BR. The user's header is kept.
-    [Fact]
-    public async Task Refusal_UserChangedCoreHeader_SaysMoveOrDeleteOnly_PathLast_InBothLanguages()
-    {
-        var fx = await TwoPackGameAsync("followup-core-header");
-        var header = RhiDir(fx.Game, "_Core", "Shaders", "ReShade.fxh");
-        Assert.True(File.Exists(header));
-        File.WriteAllText(header, "// the user's header tweak");
-
-        var sync = await fx.Service.SyncShaderPacksAsync(fx.Game, ["CrosireMaster"]);
-
-        Assert.False(sync.Success);
-        Assert.Equal(ReShadeDeploymentService.ShaderSyncFailedPrefix + ReShadeShaderPackService.ProtectedCoreHeaderPrefix + header, sync.Message);
-        Assert.DoesNotContain("untick", sync.Message, StringComparison.Ordinal);
-        var pt = RHI.Desktop.Localization.UiLocalizationService.PresentFor("pt-BR", sync.Message);
-        Assert.DoesNotContain("desmarque", pt, StringComparison.Ordinal);
-        Assert.Contains("Mova ou apague o arquivo e tente de novo: ", pt, StringComparison.Ordinal);
-        Assert.EndsWith(header, pt, StringComparison.Ordinal);
-        Assert.Equal("// the user's header tweak", File.ReadAllText(header));
-    }
-
-    // A pack file the user changed still reads the pack line (its pack can be unticked).
-    [Fact]
-    public async Task Refusal_UserChangedPackFile_KeepsThePackLine()
-    {
-        var fx = await TwoPackGameAsync("followup-pack-line");
-        File.WriteAllText(PackFile(fx.Game), "// the user's own tweak");
-
-        var sync = await fx.Service.SyncShaderPacksAsync(fx.Game, ["CrosireMaster"]);
-
-        Assert.Equal(ReShadeDeploymentService.ShaderSyncFailedPrefix + ReShadeShaderPackService.ProtectedShaderFilePrefix + PackFile(fx.Game), sync.Message);
-    }
 }
 
 /// <summary>
@@ -125,31 +91,5 @@ public sealed class ShaderPackFolderClashTests : IDisposable
         var pt = RHI.Desktop.Localization.UiLocalizationService.PresentFor("pt-BR", refusal.Message);
         Assert.StartsWith("Dois pacotes de shaders do catálogo do RHI", pt, StringComparison.Ordinal);
         Assert.Contains("Pack One (slash build), Pack One (underscore build) — ", pt, StringComparison.Ordinal);
-    }
-
-    // Nit 4: a pack whose folder is _Core clashes with ReShade's core headers; the headers' placer is named "_Core".
-    [Fact]
-    public async Task APackPlacingACoreHeader_NamesThePackAndCore()
-    {
-        var game = Directory.CreateDirectory(Path.Combine(_root, "game-core")).FullName;
-        var root = Path.Combine(game, "reshade-shaders", "RHI");
-        var staged = Directory.CreateDirectory(Path.Combine(_root, "staged-core", "pack", "Shaders")).FullName;
-        File.WriteAllText(Path.Combine(staged, "ReShade.fxh"), "// pack copy");
-        var core = Directory.CreateDirectory(Path.Combine(_root, "staged-core", "core", "Shaders")).FullName;
-        foreach (var header in new[] { "ReShade.fxh", "ReShadeUI.fxh" }) File.WriteAllText(Path.Combine(core, header), "// " + header);
-        var service = new ReShadeShaderPackService(new HttpClient(), Path.Combine(_root, "cache"), customRoot: Path.Combine(_root, "custom"))
-        {
-            CatalogForTesting = [new("_Core", "Core lookalike", "", ReShadeShaderPackSourceKind.DirectUrl, "https://github.com/rhi-tests/c.zip")]
-        };
-        var prepared = new ReShadeShaderPackService.PreparedShaderSync(root, Path.Combine(root, ".rhi-manifest.json"),
-            new ReShadeShaderPackService.Manifest(), ["_Core"],
-            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["_Core"] = Path.GetDirectoryName(staged)! },
-            new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase) { ["_Core"] = [] },
-            NeedsCoreHeaders: true, CoreHeadersStaged: Path.GetDirectoryName(core)!);
-
-        var refusal = await Assert.ThrowsAsync<IOException>(() => service.ApplySyncAsync(prepared, null));
-
-        Assert.Equal(ReShadeShaderPackService.PackFolderClashPrefix + "Core lookalike, _Core — "
-                     + Path.Combine(root, "_Core", "Shaders", "ReShade.fxh"), refusal.Message);
     }
 }

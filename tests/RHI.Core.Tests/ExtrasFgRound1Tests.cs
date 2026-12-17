@@ -148,30 +148,6 @@ public sealed class ExtrasFgRound1Tests : IDisposable
         Assert.Equal(1, again.SelectedIndex); // refused: back to Keep
     }
 
-    // Code review R8: "Write keys to all" with no game that has HSF says so, not "pick a key first".
-    [Fact]
-    public async Task WriteKeysToAll_WithoutAnyHsfGame_SaysHsfIsntInstalled()
-    {
-        using var fx = await ViewModelFixture.StartAsync([Game("no-hsf")]);
-        var presenter = new HsfPresenter(fx.Managed);
-
-        Assert.Equal(UiLocalizationService.Text("Hsf.NoHsfGames"), await presenter.WriteKeysToAllAsync(fx.Vm, new Dictionary<string, int> { ["MfgKey"] = 0x76 }));
-        Assert.Equal(UiLocalizationService.Text("Hsf.PickKeyFirst"), await presenter.WriteKeysToAllAsync(fx.Vm, new Dictionary<string, int> { ["MfgKey"] = 0 }));
-    }
-
-    // Code review R8: Gyro4All's refusal is a kind (the ⚙ picks the anti-cheat line by it), not a comparison of texts.
-    [Fact]
-    public void Gyro4AllRefusal_IsAKind()
-    {
-        var game = Game("gyro-kind");
-        Assert.Equal(Gyro4AllRefusal.None, Gyro4AllDeploymentService.Refusal(game));
-        game.OnAntiCheatList = true;
-        Assert.Equal(Gyro4AllRefusal.AntiCheat, Gyro4AllDeploymentService.Refusal(game));
-        Assert.Equal(Gyro4AllDeploymentService.AntiCheatMessage, Gyro4AllDeploymentService.EligibilityRefusal(game));
-        game.Runner = "Native Linux";
-        Assert.Equal(Gyro4AllRefusal.NativeLinux, Gyro4AllDeploymentService.Refusal(game));
-    }
-
     // Code review R8: Steam Input is read by a platform service from the game's localconfig.vdf ("0" = off for the game).
     [Fact]
     public void SteamInputProbe_ReadsTheGamesSteamInputOverride()

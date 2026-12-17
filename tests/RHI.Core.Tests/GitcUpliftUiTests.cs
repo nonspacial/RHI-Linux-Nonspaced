@@ -140,21 +140,4 @@ public sealed class GitcUpliftUiTests : IDisposable
         Assert.False(fx.Vm.Extras.UpliftLaunchpad);
         Assert.False(fx.Managed.GetUpliftLaunchpadChoice(fx.Vm.SelectedGame!, gameHasDlss: false));
     }
-
-    [Fact]
-    public void MainWindow_PutsUpliftVersionWithTheOtherNrVersions_AndLaunchpadAndLinkUnderThem()
-    {
-        var path = Path.Combine(LocalizationKeyUsageTests.RepoRoot(), "src", "RHI.Desktop", "Views", "MainWindow.axaml");
-        var named = XDocument.Load(path).Descendants()
-            .Where(e => e.Attributes().Any(a => a.Name.LocalName == "Name"))
-            .ToDictionary(e => (string)e.Attributes().First(a => a.Name.LocalName == "Name"));
-
-        var version = named["GitcUpliftVersion"];
-        Assert.Equal("{Binding SelectedGitcUpliftVersion, Mode=TwoWay}", (string?)version.Attribute("SelectedItem"));
-        // In the NR versions row, right after ShortFuse's version (upstream's middle "Uplift Version" combo).
-        var wrap = version.Parent!.Parent!;
-        Assert.Contains(wrap.Elements(), e => e.Descendants().Any(d => (string?)d.Attribute("SelectedItem") == "{Binding SelectedShortFuseVersion, Mode=TwoWay}"));
-        Assert.Equal("{Binding UpliftLaunchpad, Mode=TwoWay}", (string?)named["GitcUpliftLaunchpad"].Attribute("IsChecked"));
-        Assert.Equal("{Binding OpenGitcUpliftLinkCommand}", (string?)named["GitcUpliftLink"].Attribute("Command"));
-    }
 }

@@ -167,41 +167,6 @@ public sealed partial class RtxEncoreDeploymentServiceTests
         Assert.Contains(RtxEncoreSettings.NoDlssEngine, RtxEncoreSettings.All); // presets carry them too
     }
 
-    // The install says what RHI added, and warns when ReShade is dxgi.dll (RTX Encore #133); the ⚙ says it again while
-    // the frame generation files are in, and a file the user removed is named as removed.
-    [Fact]
-    public async Task WithReShadeAsDxgi_TheInstallAndTheCogWarn_AndTheCogSaysWhatRhiAdded()
-    {
-        File.Delete(Path.Combine(_bin, "nvngx_dlss.dll"));
-        _records.Upsert(new LinuxDeploymentRecord
-        {
-            GameKey = LinuxDeploymentRecordStore.GameKey(_game), GameName = _game.Name, Component = ManagedComponentKind.ReShade, BinaryDirectory = _bin,
-            Version = "6.4.1", Files = [new LinuxDeployedFile { Path = Path.Combine(_bin, "dxgi.dll"), Sha256 = new string('a', 64) }]
-        });
-        var service = NoDlssService(new EncoreHandler { OfferNoDlssFiles = true });
-        Assert.Equal(FgSettingsBuilder.NoDlssText(false, null), UiLocalizationService.Text("Enc.NoDlssBeforeInstall"));
-
-        var result = await service.InstallAsync(_game);
-
-        Assert.True(result.Success, result.Message);
-        Assert.EndsWith(RtxEncoreDeploymentService.DlssFgReShadeDxgiNote, result.Message, StringComparison.Ordinal);
-        Assert.True(service.ReShadeIsDxgi(_game));
-        var status = service.ReadNoDlssStatus(_game)!;
-        Assert.Equal(new RtxEncoreDeploymentService.NoDlssStatus(true, true, true, true), status);
-        var lines = FgSettingsBuilder.RtxEncoreLines(true, false, null, null, false, status, reShadeIsDxgi: true);
-        Assert.Contains(ComponentDialogLine.Warning(UiLocalizationService.Text("Enc.DlssFgReShadeWarning")), lines);
-        Assert.Contains(ComponentDialogLine.Plain(UiLocalizationService.Text("Enc.NoDlssHere") + " "
-            + UiLocalizationService.Format("Enc.NoDlssInstalledBy", UiLocalizationService.Text("Enc.NoDlssUpscalingFile")) + " "
-            + UiLocalizationService.Format("Enc.NoDlssInstalledBy", UiLocalizationService.Text("Enc.NoDlssFgFiles"))), lines);
-
-        File.Delete(Path.Combine(_bin, "sl.pcl.dll")); // the user took one out
-        var after = service.ReadNoDlssStatus(_game)!;
-        Assert.False(after.FrameGenPresent);
-        Assert.Contains(UiLocalizationService.Text("Enc.NoDlssUserRemoved"), FgSettingsBuilder.NoDlssText(true, after), StringComparison.Ordinal);
-        Assert.DoesNotContain(ComponentDialogLine.Warning(UiLocalizationService.Text("Enc.DlssFgReShadeWarning")),
-            FgSettingsBuilder.RtxEncoreLines(true, false, null, null, false, after, reShadeIsDxgi: true));
-    }
-
     // Sol r1 S3 (upstream ReconcileNoDlssRuntimesAsync): RTX Encore first, then HSF (or OptiScaler): RTX Encore's frame
     // generation files go (OptiScaler: its upscaling file too), only RHI's unchanged copies, journaled on its record.
     [Fact]

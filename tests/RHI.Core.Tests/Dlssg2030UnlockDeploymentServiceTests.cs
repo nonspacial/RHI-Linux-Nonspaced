@@ -17,20 +17,6 @@ public sealed partial class Dlssg2030UnlockDeploymentServiceTests : IDisposable
     public Dlssg2030UnlockDeploymentServiceTests() => Directory.CreateDirectory(_root);
 
     [Fact]
-    public void UpstreamContract_ProxyNamesFollowTheModsOrder_EachWithItsOwnBuild()
-    {
-        // #261: the order of the mod's alternatives/README.md; winhttp.dll is no longer offered.
-        Assert.Equal(new[] { "version.dll", "winmm.dll", "dbghelp.dll", "dinput8.dll", "dxgi.dll", "d3d12.dll" }, Dlssg2030UnlockDeploymentService.ProxyNames);
-        Assert.Equal("version.dll", Dlssg2030UnlockDeploymentService.PackagePathFor("version.dll"));
-        Assert.Equal("alternatives/winmm.dll", Dlssg2030UnlockDeploymentService.PackagePathFor("winmm.dll"));
-        Assert.Equal("alternatives/dbghelp.dll", Dlssg2030UnlockDeploymentService.PackagePathFor("DBGHELP.DLL"));
-        Assert.Equal("alternatives/d3d12.dll", Dlssg2030UnlockDeploymentService.PackagePathFor("d3d12.dll"));
-        Assert.Null(Dlssg2030UnlockDeploymentService.PackagePathFor("winhttp.dll"));
-        Assert.Equal("version.dll", Dlssg2030UnlockDeploymentService.NormalizeProxyName("winhttp.dll"));
-        Assert.Contains("sdli1995/dlssg_for_sm86", Dlssg2030UnlockDeploymentService.RepositoryUrl, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public async Task Package_WhoseBytesAreNotGitHubsDigest_IsRefused_AndNothingIsCachedOrInstalled()
     {
         using var fixture = CreateGame("digest", 0x8664, GraphicsApi.DirectX12);

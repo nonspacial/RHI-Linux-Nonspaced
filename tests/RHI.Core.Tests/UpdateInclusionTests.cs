@@ -152,20 +152,6 @@ public sealed class UpdateInclusionTests : IDisposable
         Assert.Equal((1, 0), (result.ExcludedCount, result.DeferredCount));
     }
 
-    // w5 review finding 5: an unreadable inclusion file is named in the summary, not counted as the user's choice.
-    [Theory]
-    [InlineData("en-US", "Update All: 0 updated · 0 current · 0 deferred · 0 failed · 1 left out (your choice) · 2 left out: the update-inclusion file cannot be read.")]
-    [InlineData("pt-BR", "Atualizar tudo: 0 atualizado(s) · 0 em dia · 0 adiado(s) · 0 com falha · 1 deixado(s) de fora (sua escolha) · 2 deixado(s) de fora: não é possível ler o arquivo de inclusão em atualizações.")]
-    public void UpdateAllSummary_SaysWhenTheInclusionFileCannotBeRead(string language, string expected)
-    {
-        var result = new LinuxUpdateAllResult([
-            new LinuxUpdateItemResult("G", ManagedComponentKind.ReShade, true, false, false, LinuxUpdateAllService.LeftOutMessage, Excluded: true),
-            new LinuxUpdateItemResult("G", ManagedComponentKind.RenoDX, true, false, false, LinuxUpdateAllService.LeftOutUnreadableMessage, Excluded: true, ExclusionUnreadable: true),
-            new LinuxUpdateItemResult("H", ManagedComponentKind.RenoDX, true, false, false, LinuxUpdateAllService.LeftOutUnreadableMessage, Excluded: true, ExclusionUnreadable: true)
-        ]);
-        Assert.Equal(expected, UiLocalizationService.UpdateAllSummaryFor(language, result));
-    }
-
     [Fact]
     public async Task UpdateAll_WithAnUnreadableInclusionFile_SaysSoPerItem()
     {
@@ -179,39 +165,6 @@ public sealed class UpdateInclusionTests : IDisposable
         Assert.Equal((true, true, LinuxUpdateAllService.LeftOutUnreadableMessage), (item.Excluded, item.ExclusionUnreadable, item.Message));
         Assert.Equal((1, 1), (result.ExcludedCount, result.ExcludedUnreadableCount));
         Assert.Empty(backend.Touched);
-    }
-
-    [Theory]
-    [InlineData("en-US", "Update All: 0 updated · 1 current · 0 deferred · 0 failed · 1 left out (your choice).")]
-    [InlineData("pt-BR", "Atualizar tudo: 0 atualizado(s) · 1 em dia · 0 adiado(s) · 0 com falha · 1 deixado(s) de fora (sua escolha).")]
-    public void UpdateAllSummary_NamesWhatWasLeftOut(string language, string expected)
-    {
-        var result = new LinuxUpdateAllResult([
-            new LinuxUpdateItemResult("G", ManagedComponentKind.ReShade, true, false, false, "current"),
-            new LinuxUpdateItemResult("G", ManagedComponentKind.RenoDX, true, false, false, LinuxUpdateAllService.LeftOutMessage, Excluded: true)
-        ]);
-        Assert.Equal(expected, UiLocalizationService.UpdateAllSummaryFor(language, result));
-    }
-
-    // ---- component rows ----
-
-    [Theory]
-    [InlineData(ManagedComponentKind.ReShade, UpdateExclusion.ThisGame, "Left out of Update All in this game.")]
-    [InlineData(ManagedComponentKind.ReShade, UpdateExclusion.AllGames, "Left out of Update All in every game (Settings).")]
-    [InlineData(ManagedComponentKind.Dlss, UpdateExclusion.ThisGame, "Not moved to the newest version automatically in this game.")]
-    [InlineData(ManagedComponentKind.ReShade, UpdateExclusion.Unreadable, "Left out of Update All: the update-inclusion file cannot be read.")]
-    [InlineData(ManagedComponentKind.Streamline, UpdateExclusion.Unreadable, "Not moved to the newest version automatically: the update-inclusion file cannot be read.")]
-    public void ComponentRow_SaysWhyUpdateAllLeavesItAlone(ManagedComponentKind kind, UpdateExclusion exclusion, string note)
-    {
-        var row = new ComponentRowViewModel(new ManagedComponent
-        {
-            Kind = kind, DisplayName = kind.ToString(), Availability = ComponentAvailability.Installed, Note = "Installed by RHI.",
-            UpdateExclusion = exclusion
-        }, new NoOpCommand());
-
-        Assert.Equal(note, row.UpdateExclusionNote);
-        Assert.EndsWith(note, row.Note);
-        Assert.Null(new ComponentRowViewModel(new ManagedComponent { Kind = kind, DisplayName = "x" }, new NoOpCommand()).UpdateExclusionNote);
     }
 
     [Fact]

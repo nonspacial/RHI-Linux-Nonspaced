@@ -97,19 +97,6 @@ public sealed class LanguageSafetyTests : IDisposable
         Assert.Equal("1 author", DonateText.AuthorCount("xx", 1));
     }
 
-    [Fact]
-    public void NoDesktopCode_FormatsTranslatedTextWithStringFormat()
-    {
-        // The safe formatters (Format, FormatFor, FormatInvariantFor) fall back to English; string.Format throws.
-        var raw = new Regex(@"string\.Format\(\s*(?:[^,()]*(?:Culture|culture)[^,()]*,\s*)?(?:T|TF|Text|TextFor|UiLocalizationService\.\w+)\(");
-        var desktop = Path.Combine(LocalizationKeyUsageTests.RepoRoot(), "src", "RHI.Desktop");
-        var hits = Directory.EnumerateFiles(desktop, "*.cs", SearchOption.AllDirectories)
-            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
-            .SelectMany(f => raw.Matches(Regex.Replace(File.ReadAllText(f), @"\s+", " ")).Select(m => $"{Path.GetFileName(f)}: {m.Value}"))
-            .ToArray();
-        Assert.True(hits.Length == 0, string.Join("\n", hits));
-    }
-
     // ── S2: a file with nothing usable, whitespace ────────────────────────────────
 
     [Fact]
@@ -260,29 +247,6 @@ public sealed class LanguageSafetyTests : IDisposable
             Assert.Equal("Language", UiLocalizationService.Text("Ui.Language"));
         }
         UiLocalizationService.StartupLanguage = null;
-    }
-
-    // ── S10/S11: pt-BR names RHI Linux's own controls ─────────────────────────────
-
-    [Fact]
-    public void PtBr_NamesTheControlsRhiLinuxShows()
-    {
-        Assert.Equal("Chave removida.", UiLocalizationService.TextFor("pt-BR", "Sgdb.KeyRemoved")); // the API key, not a hotkey
-        foreach (var key in new[] { "Ui.UmfgPluginText", "Ui.UmfgXessPlugin" })
-        {
-            Assert.Contains("Saída de FG", UiLocalizationService.TextFor("pt-BR", key)); // OptiScaler ⚙'s label here
-            Assert.Contains('|', UiLocalizationService.FileKey(key)); // differs from upstream on purpose: our own key
-        }
-        Assert.Contains('|', UiLocalizationService.FileKey("Sgdb.KeyRemoved"));
-    }
-
-    // ── S9: glossary exemption for a platform message ─────────────────────────────
-
-    [Fact]
-    public void TheXboxPackageMessage_KeepsItsPortuguese()
-    {
-        var key = Language.Template().Keys.Single(k => k.StartsWith("platform|Could not determine whether the game executable is 32-bit or 64-bit", StringComparison.Ordinal));
-        Assert.Contains("este pacote do Xbox o mantém", Language.Strings("pt-BR")[key]);
     }
 
     private sealed class Fake : HttpMessageHandler

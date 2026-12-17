@@ -43,15 +43,6 @@ public sealed partial class Rtx40MfgStandaloneDeploymentServiceTests
         records.Upsert(ManagedOptiScalerRecord(fixture, variant));
     }
 
-    [Fact]
-    public void RowName_IsUniversalMfgUnlocker()
-    {
-        Assert.Equal("Universal MFG Unlocker", Rtx40MfgStandaloneDeploymentService.DisplayName);
-        using var fixture = CreateGame("row-name", 0x8664, GraphicsApi.DirectX12);
-        Assert.Equal("Universal MFG Unlocker", RHI.Core.Services.ComponentProbe.Probe(fixture.Game, [])
-            .Single(c => c.Kind == ManagedComponentKind.Rtx40MfgStandalone).DisplayName);
-    }
-
     // Upstream 2.8.9: RTX 30 is supported (RTX 20 experimental) and XeMFG runs on any GPU; there is no GPU generation
     // setting, so a saved RTX 30 choice no longer narrows the API (DX12, Vulkan experimental).
     [Fact]

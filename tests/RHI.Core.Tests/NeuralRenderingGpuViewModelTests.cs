@@ -75,16 +75,6 @@ public sealed class NeuralRenderingGpuViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task Rtx5080_ListsItsOwnBuildsFirst()
-    {
-        UiLocalizationService.Apply("en-US");
-        using var fx = await ViewModelFixture.StartAsync([], httpResponse: Answer, hdrProfiles: Hdr(Facts(RtxGeneration.Rtx50)), nvidiaGpu: () => Facts(RtxGeneration.Rtx50));
-
-        Assert.Equal([For50, ForAll, Old50], fx.Vm.Dlss.DlssNrVersions);
-        Assert.Equal(For50, fx.Vm.Dlss.SelectedDlssNrVersion);
-    }
-
-    [Fact]
     public async Task AHandPickedPinForAnotherCard_StaysSelectedAndShown()
     {
         UiLocalizationService.Apply("en-US");

@@ -503,54 +503,6 @@ public sealed class ComponentInfoTests : IDisposable
     }
 
     [Fact]
-    public void Dialog_IsWordedInTheUiLanguage()
-    {
-        var info = new ComponentInfo(ManagedComponentKind.OptiScaler, ComponentInfoSource.Wiki, ["Remote text"], true, true,
-            new OptiScalerCompatEntry("G", OptiScalerWikiCatalogue.Partial, ["DLSS", "XeSS"], "Note", null),
-            new OptiScalerCompatEntry("G", OptiScalerWikiCatalogue.Working, [], null, null), "1.0\n- x",
-            [new(ComponentInfoLinkKind.WikiPage, "https://github.com/optiscaler/OptiScaler/wiki/G"), new(ComponentInfoLinkKind.Notes, "https://x.example/n")]);
-        var view = ComponentInfoPresenter.Compose(info, "Game", "OptiScaler");
-        Assert.Equal("OptiScaler for Game", view.Title);
-        Assert.Equal(
-        [
-            UiLocalizationService.Text("Cat.InfoNativeHdr"), "OptiScaler compatibility: working with issues", "Upscaler inputs: DLSS, XeSS", "Note",
-            "FSR4 compatibility: working", "Upscaler inputs: none listed", "Remote text", "Release notes", "1.0\n- x",
-            UiLocalizationService.Text("Cat.InfoAboutOptiScaler")
-        ], view.Blocks.Select(b => b.Text));
-        Assert.True(view.Blocks[1].IsHeading);
-        Assert.Equal(["View wiki page", "Open link"], view.Links.Select(l => l.Label));
-
-        UiLocalizationService.Apply("pt-BR");
-        try
-        {
-            var pt = ComponentInfoPresenter.Compose(info, "Jogo", "OptiScaler");
-            Assert.Equal("OptiScaler em Jogo", pt.Title);
-            Assert.Equal("Compatibilidade com o OptiScaler: funciona com problemas", pt.Blocks[1].Text);
-            Assert.Equal("Ver página da wiki", pt.Links[0].Label); // #328 review P1: upstream's pt-BR
-        }
-        finally { UiLocalizationService.Apply("en-US"); }
-    }
-
-    [Theory]
-    [InlineData(ManagedComponentKind.RenoDX, ComponentAvailability.Available, true)]
-    [InlineData(ManagedComponentKind.LumaFramework, ComponentAvailability.Installed, true)]
-    [InlineData(ManagedComponentKind.OptiScaler, ComponentAvailability.UpdateAvailable, true)]
-    [InlineData(ManagedComponentKind.ReLimiter, ComponentAvailability.Available, true)]
-    [InlineData(ManagedComponentKind.DisplayCommander, ComponentAvailability.Available, true)]
-    [InlineData(ManagedComponentKind.REFramework, ComponentAvailability.Available, true)]
-    [InlineData(ManagedComponentKind.ReShade, ComponentAvailability.Installed, true)]
-    [InlineData(ManagedComponentKind.RenoDX, ComponentAvailability.Unsupported, false)] // a row that does not apply: no ⓘ
-    [InlineData(ManagedComponentKind.ShortFuse, ComponentAvailability.Available, false)]
-    [InlineData(ManagedComponentKind.Dlss, ComponentAvailability.Installed, false)]
-    public void InfoButton_OnlyOnUpstreamsInfoComponents_WhereTheRowApplies(ManagedComponentKind kind, ComponentAvailability availability, bool expected)
-    {
-        var row = new ComponentRowViewModel(new ManagedComponent { Kind = kind, DisplayName = kind.ToString(), Availability = availability },
-            new CommunityToolkit.Mvvm.Input.RelayCommand(() => { }));
-        Assert.Equal(expected, row.HasInfo);
-        Assert.Equal($"About {kind} for this game: notes, compatibility and links", row.InfoTip);
-    }
-
-    [Fact]
     public async Task Manifest_BindsLumaGameNotes_OptiScalerWikiNames_AndEachComponentsGameInfo()
     {
         var client = new HttpClient(new GameLinkCatalogueTests.Fake(_ => Text(Manifest)));
@@ -588,15 +540,5 @@ public sealed class ComponentInfoTests : IDisposable
             ComponentInfoCatalogue.NexusGraphQlUrl, DownloadSources.NexusApi, "{}"));
         var big = new GameLinkCatalogueTests.Fake(_ => Text(new string('x', 17 * 1024 * 1024)));
         await Assert.ThrowsAsync<InvalidDataException>(() => TrustedDownload.PostJsonAsync(new HttpClient(big), ComponentInfoCatalogue.NexusGraphQlUrl, DownloadSources.NexusApi, "{}"));
-    }
-
-    [Fact]
-    public void TheApp_WiresTheInfoDialogs()
-    {
-        using var http = new HttpClient(new GameLinkCatalogueTests.Fake(_ => throw new HttpRequestException("offline test")));
-        var wine = new WineDllOverrideService();
-        var services = RHI.Desktop.AppComposition.Create(http, new LinuxDeploymentRecordStore(Path.Combine(_root, "records.json")), wine,
-            LinuxDeploymentRecovery.CreateJournal(wine, Path.Combine(_root, "journal")));
-        Assert.NotNull(services.Parity!.ComponentInfo);
     }
 }

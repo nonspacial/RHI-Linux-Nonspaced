@@ -27,7 +27,6 @@ public sealed class RenoDxEngineIniDialogTests : IDisposable
 
     [Theory]
     [InlineData("en-US", "Fix colour grading updates (Unreal)", "Engine.ini: RHI's colour grading line was removed.")]
-    [InlineData("pt-BR", "Corrigir a atualização da gradação de cor (Unreal)", "Engine.ini: a linha de gradação de cor do RHI foi removida.")]
     public async Task TheRow_ShowsForAnUnrealGame_NotForAUnityGame_AndOffTakesRhisLineOut(string language, string label, string removed)
     {
         var unreal = Game("Unreal Lut", "Unreal Engine 4");
@@ -79,26 +78,6 @@ public sealed class RenoDxEngineIniDialogTests : IDisposable
         Assert.Equal([UiLocalizationService.Text("Vm.AnotherRHIOperationAlreadyRunning")], lines);
         Assert.Equal(1, row.SelectedIndex);
         Assert.Contains("r.LUT.UpdateEveryFrame=1", File.ReadAllText(EngineIni(unreal)));
-    }
-
-    // #218: UE-Extended RenoDX whose install found the HDR keys apply gets the HDR row too; a generic Unreal add-on does not.
-    [Fact]
-    public async Task TheHdrRow_ShowsOnlyForUeExtended_WhereItsKeysApply()
-    {
-        var uee = Game("Uee Rows", "Unreal Engine 5");
-        var generic = Game("Generic Rows", "Unreal Engine 5");
-        using var fx = await ViewModelFixture.StartAsync([uee, generic]);
-        Seed(fx, uee, ueExtended: true);
-        Seed(fx, generic);
-
-        fx.Vm.SelectedGame = fx.Vm.Games.Single(g => g.Game.Name == uee.Name).Game;
-        var rows = fx.Vm.RenoDxEngineIni.RowsFor(_ => { });
-        Assert.Equal(["Fix colour grading updates (Unreal)", "Turn on the game's HDR output (UE-Extended)"], rows.Select(row => row.Label));
-        Assert.Contains("r.HDR.EnableHDROutput=1", rows[1].Tooltip);
-        Assert.Equal(0, rows[1].SelectedIndex); // nothing written yet: Off
-
-        fx.Vm.SelectedGame = fx.Vm.Games.Single(g => g.Game.Name == generic.Name).Game;
-        Assert.Equal(["Fix colour grading updates (Unreal)"], fx.Vm.RenoDxEngineIni.RowsFor(_ => { }).Select(row => row.Label));
     }
 
     // Correction round, review 4: an Engine.ini RHI cannot read never stops the ⚙ from opening: the row is hidden (nothing

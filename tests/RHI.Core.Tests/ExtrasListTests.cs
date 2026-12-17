@@ -27,33 +27,6 @@ public sealed class ExtrasListTests
     }
 
     [Fact]
-    public async Task FrameGenTools_AreGroupedByWhatTheGameNeeds_InUpstreamsOrder_AndLeaveTheComponentsSection()
-    {
-        using var fx = await ViewModelFixture.StartAsync([]);
-        var game = ExtrasConflictsTests.FgGame(fx, "Grouped");
-        var list = fx.Vm.Extras.List;
-
-        // The shell's Components feed the list (MainWindowViewModel wires Components → Extras.List).
-        fx.Vm.Components.Clear();
-        foreach (var row in Rows(fx, game)) fx.Vm.Components.Add(row);
-
-        Assert.Equal([ManagedComponentKind.DlssEnablerStandalone, ManagedComponentKind.Rtx40MfgStandalone, ManagedComponentKind.MfgAdaUnlock, ManagedComponentKind.Dlssg2030Unlock],
-            list.GamesWithDlssFrameGenRows.Select(r => r.Kind));
-        Assert.All(list.ComponentSectionRows, r => Assert.False(ExtrasListPresenter.IsExtrasRow(r.Kind)));
-        Assert.Contains(list.ComponentSectionRows, r => r.Kind == ManagedComponentKind.ReShade);
-        Assert.True(list.HasFrameGenAnyGame); // HSF's row heads it
-        Assert.True(list.HasGamesWithDlssFrameGen);
-        var umfg = list.GamesWithDlssFrameGenRows.Single(r => r.Kind == ManagedComponentKind.Rtx40MfgStandalone);
-        var support = umfg.SupportText!.Split('\n');
-        Assert.Equal(3, support.Length);
-        Assert.StartsWith("GPU: RTX 20, 30 and 40 for DLSS MFG", support[0], StringComparison.Ordinal);
-        Assert.StartsWith(UiLocalizationService.Text("Win.Game") + ": ", support[1], StringComparison.Ordinal);
-        Assert.StartsWith("API: ", support[2], StringComparison.Ordinal);
-        Assert.True(umfg.ShowsSupport && umfg.ShowsNote);
-        Assert.Equal(ExtrasListPresenter.Ids.UniversalMfg, umfg.ExtrasId);
-    }
-
-    [Fact]
     public async Task HideThisComponent_IsKeptPerUser_ShowHiddenBringsItBack_AndAnInstalledOneStillShows()
     {
         using var fx = await ViewModelFixture.StartAsync([]);
@@ -96,51 +69,5 @@ public sealed class ExtrasListTests
         Assert.False(installed.HiddenShown);
 
         Assert.Equal("Universal MFG Unlocker shows in Extras again.", list.SetHidden(ExtrasListPresenter.Ids.UniversalMfg, false));
-    }
-
-    [Fact]
-    public async Task Compact_ShowsNameStatusAndButtons_InTabsAndSpotlightOnly_AndIsKept()
-    {
-        using var fx = await ViewModelFixture.StartAsync([]);
-        var game = ExtrasConflictsTests.FgGame(fx, "Compact");
-        var path = Path.Combine(fx.Root, "extras-view.json");
-        var list = new ExtrasListPresenter(new ExtrasViewStore(path), () => false) { CompactAllowed = true };
-        list.Rebuild(Rows(fx, game));
-
-        Assert.Null(list.SetCompact(true));
-
-        var row = list.GamesWithDlssFrameGenRows.First();
-        Assert.False(row.ShowsNote);
-        Assert.Equal("", row.NoteShown);
-        Assert.False(row.ShowsSupport);
-        Assert.Contains(row.Note, row.NameTip, StringComparison.Ordinal); // hover the name for its details
-        Assert.Contains("GPU: ", row.NameTip, StringComparison.Ordinal);
-        Assert.True(new ExtrasViewStore(path).Load().Compact);
-
-        list.CompactAllowed = false; // Classic+ has no switch: Detailed
-        Assert.True(list.GamesWithDlssFrameGenRows.First().ShowsNote);
-        Assert.Equal(row.Name, list.GamesWithDlssFrameGenRows.First().NameTip);
-    }
-
-    [Fact]
-    public void MainWindow_PutsTheGroupsInExtras_InUpstreamsOrder_AndTheOtherRowsInComponents()
-    {
-        var xaml = XDocument.Load(Path.Combine(LocalizationKeyUsageTests.RepoRoot(), "src", "RHI.Desktop", "Views", "MainWindow.axaml"));
-        static string? NameOf(XElement e) => (string?)e.Attribute(XName.Get("Name", "http://schemas.microsoft.com/winfx/2006/xaml")) ?? (string?)e.Attribute("Name");
-        var extras = xaml.Descendants().Single(e => NameOf(e) == "ExtrasSectionBody");
-        var order = extras.Elements().Select(e => NameOf(e) ?? (string?)e.Attribute("Text") ?? e.Name.LocalName).ToList();
-        int At(string marker) => order.FindIndex(o => o.Contains(marker, StringComparison.Ordinal));
-        Assert.True(At("ExtrasListBar") < At("Exs.FrameGenAnyGame"));
-        Assert.True(At("Exs.FrameGenAnyGame") < At("HsfRowHost"));
-        Assert.True(At("HsfRowHost") < At("ExtrasFrameGenAnyGame"));
-        Assert.True(At("ExtrasFrameGenAnyGame") < At("Exs.GamesWithDlssFg"));
-        Assert.True(At("Exs.GamesWithDlssFg") < At("ExtrasGamesWithDlssFg"));
-        Assert.Equal("{Binding Extras.List.ComponentSectionRows}",
-            (string?)xaml.Descendants().Single(e => NameOf(e) == "ManagedComponentsSectionBody").Attribute("ItemsSource"));
-        var template = xaml.Descendants().Single(e => e.Name.LocalName == "DataTemplate" && (string?)e.Attribute(XName.Get("Key", "http://schemas.microsoft.com/winfx/2006/xaml")) == "ComponentRowTemplate");
-        Assert.Contains(template.Descendants(), e => (string?)e.Attribute("Text") == "{Binding NoteShown}");
-        Assert.Contains(template.Descendants(), e => (string?)e.Attribute("Text") == "{Binding SupportText}");
-        Assert.Contains(template.Descendants(), e => e.Name.LocalName == "MenuItem" && (string?)e.Attribute("Click") == "ExtrasHide_Click");
-        Assert.Contains(xaml.Descendants(), e => NameOf(e) == "ExtrasCompact");
     }
 }

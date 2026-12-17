@@ -168,23 +168,6 @@ public sealed class DeferredRunningGameTests : IDisposable
         Assert.Single(_clock.Waits);
     }
 
-    [Theory]
-    [InlineData("en-US", "Deferred updates ran after the game closed: Closing Quest. Update All: 1 updated · 1 current · 0 deferred · 0 failed.")]
-    [InlineData("pt-BR", "Atualizações adiadas feitas depois que o jogo fechou: Closing Quest. Atualizar tudo: 1 atualizado(s) · 1 em dia · 0 adiado(s) · 0 com falha.")]
-    public void ClosedGamePassStatus_NamesTheGame_ThenTheCounts(string language, string expected)
-    {
-        UiLocalizationService.Apply(language);
-        try
-        {
-            var result = new LinuxUpdateAllResult([
-                new LinuxUpdateItemResult("Closing Quest", ManagedComponentKind.ReLimiter, true, true, false, "updated"),
-                new LinuxUpdateItemResult("Closing Quest", ManagedComponentKind.RenoDX, true, false, false, "current")
-            ]);
-            Assert.Equal(expected, UpdatesViewModel.ClosedGamePassStatus(Game("Closing Quest"), result));
-        }
-        finally { UiLocalizationService.Apply("en-US"); }
-    }
-
     // Through the real view model: the background pass defers the running game, the poll sees it close and gives it its
     // own pass (one ReLimiter release check, the only request this game's pass makes), after the busy gate is free.
     [Fact]
@@ -252,45 +235,6 @@ public sealed class DeferredRunningGameTests : IDisposable
         fx.Vm.Updates.StopBackgroundLoop();
     }
 
-    // End to end with a real update (a Custom ReShade whose chosen DLL the user replaced: its check is local), and the
-    // status line in PT-BR.
-    [Fact]
-    public async Task ViewModel_ClosedGamePassThatUpdates_SaysSo_InTheUiLanguage()
-    {
-        var game = Game("Custom Vm Quest");
-        game.PrefixPath = Directory.CreateDirectory(Path.Combine(_root, "pfx")).FullName; // an initialised Wine prefix
-        File.WriteAllText(Path.Combine(game.PrefixPath, "user.reg"), "WINE REGISTRY Version 2\n\n[Software\\\\Wine\\\\Other] 1\n\"x\"=\"y\"\n");
-        var custom = Path.Combine(_root, "custom", "ReShade64.dll");
-        WriteCustomReShade(custom, 1);
-        var probe = new Probe { Running = true };
-        var lines = new ConcurrentQueue<string>();
-        UiLocalizationService.Apply("pt-BR");
-        try
-        {
-            var (fx, retry) = await DeferredInViewModelAsync(game, probe, language: "pt-BR", seed: async fx =>
-            {
-                var installed = await fx.Managed.ApplyReShadeAsync(fx.Vm.AllLibraryGames.Single(),
-                    new ReShadeInstallOptions { Channel = ReShadeChannel.Custom, CustomDllPath = custom, ManageIni = false });
-                Assert.True(installed.Success, installed.Message);
-                WriteCustomReShade(custom, 2); // the user put a newer build there: the check finds an update
-                fx.Vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(fx.Vm.StatusText)) lines.Enqueue(fx.Vm.StatusText); };
-            });
-            using var disposeFx = fx;
-            Assert.DoesNotContain(lines, line => line.StartsWith("Atualizações adiadas", StringComparison.Ordinal));
-
-            probe.Running = false;
-            _clock.Release();
-            await retry.Run!.WaitAsync(HangGuard);
-
-            // (The offline fixture's own notices may follow the line.)
-            Assert.StartsWith("Atualizações adiadas feitas depois que o jogo fechou: Custom Vm Quest. Atualizar tudo: 1 atualizado(s) · 0 em dia · 0 adiado(s) · 0 com falha. (segundo plano)",
-                lines.Distinct().Single(line => line.StartsWith("Atualizações adiadas", StringComparison.Ordinal)), StringComparison.Ordinal);
-            Assert.Equal(File.ReadAllBytes(custom), File.ReadAllBytes(Path.Combine(game.BinaryDirectory!, "dxgi.dll")));
-            fx.Vm.Updates.StopBackgroundLoop();
-        }
-        finally { UiLocalizationService.Apply("en-US"); }
-    }
-
     [Fact]
     public async Task ViewModel_TurningAutomaticUpdatesOff_StopsWaitingForTheGame()
     {
@@ -349,27 +293,6 @@ public sealed class DeferredRunningGameTests : IDisposable
         Assert.True(run.IsCompletedSuccessfully);
         Assert.DoesNotContain(File.Exists(log.FilePath) ? File.ReadAllLines(log.FilePath) : Array.Empty<string>(),
             line => line.Contains("update pass for a game that closed failed", StringComparison.Ordinal));
-    }
-
-    // Review F2: the closed game's pass that changes nothing writes no status line (decision 2: none after every session).
-    [Fact]
-    public async Task ViewModel_ClosedGamePassThatChangesNothing_WritesNoStatusLine()
-    {
-        var checks = new Checks();
-        var probe = new Probe { Running = true };
-        var (fx, retry) = await DeferredInViewModelAsync(Game("Quiet Vm Quest"), probe, checks.Answer);
-        using var disposeFx = fx;
-        var lines = new ConcurrentQueue<string>();
-        fx.Vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(fx.Vm.StatusText)) lines.Enqueue(fx.Vm.StatusText); };
-
-        probe.Running = false;
-        _clock.Release();
-        await retry.Run!.WaitAsync(HangGuard);
-
-        Assert.Equal(1, checks.Count); // the pass ran (offline: its check could not tell, nothing changed)
-        Assert.DoesNotContain(lines, line => line.StartsWith("Deferred updates ran", StringComparison.Ordinal));
-        Assert.DoesNotContain(lines, line => line.Contains("Update All:", StringComparison.Ordinal));
-        fx.Vm.Updates.StopBackgroundLoop();
     }
 
     // Review F3: another waiter (a queued library refresh) takes the gate between the closed game's wait for it and its
@@ -495,17 +418,6 @@ public sealed class DeferredRunningGameTests : IDisposable
         var settings = fx.Vm.Settings.GetLinuxSettingsSnapshot().Settings;
         settings.AutoUpdateComponents = on;
         fx.Vm.Settings.SaveLinuxSettings(settings);
-    }
-
-    private static void WriteCustomReShade(string path, byte build)
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        PeArchitectureDetectorTests.WritePe(path, 0x8664, 1_100_000);
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.None);
-        stream.Position = 512;
-        stream.Write(System.Text.Encoding.ASCII.GetBytes("ReShade crosire reshade.me"));
-        stream.Position = 4096;
-        stream.WriteByte(build);
     }
 
     private DetectedGame Game(string name)

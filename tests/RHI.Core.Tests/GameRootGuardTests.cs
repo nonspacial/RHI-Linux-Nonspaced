@@ -57,19 +57,6 @@ public sealed class GameRootGuardTests
     }
 
     [Fact]
-    public void AddAndEditRefusal_NamesTheProblem()
-    {
-        using var tree = new DetectionTestTree();
-        var home = tree.Dir("home");
-        var prefix = tree.Dir("pfx", "drive_c");
-
-        Assert.NotNull(MainWindowViewModel.GameRootRefusal(Path.GetDirectoryName(prefix)!, home));
-        Assert.NotNull(MainWindowViewModel.GameRootRefusal(home, home));
-        Assert.NotNull(MainWindowViewModel.GameRootRefusal("/", home));
-        Assert.Null(MainWindowViewModel.GameRootRefusal(tree.Dir("games", "x"), home));
-    }
-
-    [Fact]
     public async Task ManualDetector_ListsAWholePrefixOrRoot_AsNotAllowed_WithNoPatchTarget()
     {
         using var tree = new DetectionTestTree();

@@ -24,30 +24,6 @@ public sealed class ControlUeInstallDialogModelTests
             "Resolução de renderização em números pares", "renderer.ini"] },
     };
 
-    [Theory]
-    [MemberData(nameof(RequiredSettings))]
-    public void Message_ListsEveryRequiredInGameSetting(string language, string[] settings)
-    {
-        UiLocalizationService.Apply(language);
-        try
-        {
-            var model = new ControlUeInstallDialogModel();
-
-            Assert.Equal(7, model.RequiredSettings.Count);
-            foreach (var setting in settings)
-                Assert.Contains(setting, model.Message, StringComparison.Ordinal);
-            Assert.Contains(model.RequiredSettingsHeading + "\n• ", model.Message, StringComparison.Ordinal);
-            // The earlier parts of the confirmation are still there (not an HDR mod; the two strategies; what the install changes).
-            Assert.StartsWith(model.Warning, model.Message, StringComparison.Ordinal);
-            Assert.Contains("nvngx_dlssd.dll", model.Message, StringComparison.Ordinal);
-            Assert.Contains("m_eHDRPreset", model.Message, StringComparison.Ordinal);
-        }
-        finally
-        {
-            UiLocalizationService.Apply("en-US");
-        }
-    }
-
     [Fact]
     public async Task InstallingRenoDxOnControl_AsksWithTheFullSettingsList()
     {
@@ -103,28 +79,6 @@ public sealed class ControlUeInstallDialogModelTests
         { "en-US", "Install OptiScaler FG", "Using HDR?", "No", "Yes" },
         { "pt-BR", "Instalar o OptiScaler FG", "Usando HDR?", "Não", "Sim" }, // #328 review P1: upstream's pt-BR
     };
-
-    [Theory]
-    [MemberData(nameof(ChoiceTexts))]
-    public void FrameGenerationChoices_AreLocalised_AndSayWhatTheyInstall(string language, string fg, string hdr, string no, string yes)
-    {
-        UiLocalizationService.Apply(language);
-        try
-        {
-            var model = new ControlUeInstallDialogModel();
-            Assert.Equal(fg, model.FrameGenerationLabel);
-            Assert.Equal(hdr, model.HdrLabel);
-            Assert.Equal([no, yes], model.Choices);
-            Assert.Contains("2026-10-04", model.FrameGenerationTip);
-            Assert.Contains("winmm.dll", model.FrameGenerationTip);
-            Assert.Contains("FgSlHdr10=1", model.HdrTip);
-            Assert.Contains(model.InstallAlso, line => line.Contains("winmm.dll") && line.Contains("2026-10-04"));
-        }
-        finally
-        {
-            UiLocalizationService.Apply("en-US");
-        }
-    }
 
     private static async Task<(ViewModelFixture Fx, DetectedGame Game)> ControlFixtureAsync(bool withReShade, Func<HttpRequestMessage, HttpResponseMessage?>? extra = null)
     {

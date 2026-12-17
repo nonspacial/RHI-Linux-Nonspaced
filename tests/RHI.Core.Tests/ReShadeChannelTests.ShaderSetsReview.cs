@@ -270,32 +270,6 @@ public sealed partial class ReShadeChannelTests
         Assert.Contains("RHI", File.ReadAllText(ReShadeIniManager.ResolveIniPath(game.BinaryDirectory!)));
     }
 
-    // The change is in the update history (ReShade's version did not move, so a plain ledger diff would log nothing).
-    [Fact]
-    public async Task Review_R3c_PackChange_IsLoggedInTheUpdateHistory()
-    {
-        var (game, store) = SetGame("r3c");
-        var cache = Path.Combine(_root, "r3c-cache");
-        SeedShaderCache(cache, "CrosireMaster");
-        var sets = Sets(store, "r3c");
-        var (service, _) = VersionedService(store, cache, sets);
-        Assert.True((await service.InstallAsync(game, new ReShadeInstallOptions { ManageIni = false })).Success);
-        var log = new ComponentUpdateLogStore(Path.Combine(_root, "r3c-log.json"));
-        var managed = new LinuxManagedComponentService(store, reshade: service, addonManager: null!, renodx: null!, renodxUpgrade: null!,
-            optiscaler: null!, relimiter: null!, displayCommander: null!, mfgAdaUnlock: null!, dlssg2030: null!,
-            dlssEnablerStandalone: null!, rtx40Mfg: null!, dlss5Feeder: null!, dlss5Bridge: null!, d3dCompilerTools: null!,
-            ultimateAsiLoader: null!, shortFuse: null!, dofFix: null!, reFramework: null!, lumaFramework: null!, lumaPolicy: null!,
-            updateLog: log) { ShaderSets = sets };
-        sets.SetShaderMode(game, ShaderAddonMode.Select, ["CrosireMaster"]);
-
-        Assert.Equal(ShaderSetOutcome.Changed, (await managed.ApplyShaderSetAsync(game)).Outcome);
-        Assert.Equal(ShaderSetOutcome.Unchanged, (await managed.ApplyShaderSetAsync(game)).Outcome); // nothing changed: nothing logged
-
-        var entry = Assert.Single(log.GetAll());
-        Assert.Equal((ManagedComponentKind.ReShade, "ReShade (reshade-shaders)", "\u2014", "CrosireMaster", true),
-            (entry.Component, entry.ComponentName, entry.FromVersion, entry.ToVersion, entry.Success));
-    }
-
     // A global edit is a mass update: a game left out of Update All for ReShade keeps its packs (#177/#178).
     [Fact]
     public async Task Review_R3d_GlobalEdit_LeavesAGameLeftOutOfUpdateAll_AsItIs()

@@ -39,13 +39,6 @@ public sealed class OptiScalerRecommendedPresetsTests : IDisposable
         Assert.Equal("Apex Neural Rendering FG", presets[3].Settings.Single(pair => pair.Key == "FGNvngxReplacement").Value);
     }
 
-    [Fact]
-    public void BuiltIn_IsUpstreamsFile()
-        => Assert.Equal(OptiScalerRecommendedPresets.Parse(Upstream())!.Select(Describe), OptiScalerRecommendedPresets.BuiltIn.Select(Describe));
-
-    private static string Describe(OptiScalerRecommendedPreset preset)
-        => $"{preset.Id}|{preset.Name}|{preset.Description}|{string.Join(";", preset.Settings)}|{preset.InstallUniversalMfg}|{preset.InstallAnrFg}";
-
     [Theory]
     [InlineData("not json")]
     [InlineData("{\"presets\":[]}")]

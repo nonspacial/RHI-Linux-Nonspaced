@@ -501,18 +501,6 @@ public sealed class AppSelfUpdateTests : IDisposable
         Assert.DoesNotContain("Checking", presenter.StatusText, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void PlatformRows_AreBuilt_AndBackToStableShowsOnlyOnABetaWithBetasOn()
-    {
-        var presenter = new AppUpdatePresenter(new AppUpdateCheckService(new HttpClient(new Web()), "2.9.4", Repo),
-            new AccountsPreferenceStore(Path.Combine(_root, "accounts.json")), _ => (true, null));
-        var section = (Avalonia.Controls.Panel)RHI.Desktop.Views.ParitySettingsTab.AppUpdateSection(presenter);
-        var names = section.GetLogicalDescendants().OfType<Avalonia.Controls.Control>().Select(control => control.Name).Where(name => name is not null).ToList();
-        Assert.Contains("AppUpdateGetBeta", names);
-        var back = section.GetLogicalDescendants().OfType<Avalonia.Controls.Button>().Single(button => button.Name == "AppUpdateBackToStable");
-        Assert.False(back.IsVisible); // a release build: there is no beta to leave
-    }
-
     // ── Helpers ───────────────────────────────────────────────────────────────────
 
     private (AppInstallation Installation, string Folder) AppImageAt(string version)

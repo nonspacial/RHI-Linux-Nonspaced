@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- RHI's own Roslyn analyzers: rules about how the code is written, checked at build time instead of by tests that
+       read the source (docs/testing.md, "Rules that are lint, not tests"). Every project in the solution loads it. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsRoslynComponent>true</IsRoslynComponent>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <IsPackable>false</IsPackable>
+    <!-- Release tracking is for analyzers shipped to others; these ship only inside this repository. -->
+    <NoWarn>$(NoWarn);RS2008</NoWarn>
+    <!-- An analyzer has no runtime graph: the linux-x64 identifier the products publish for doesn't apply here. -->
+    <RuntimeIdentifiers></RuntimeIdentifiers>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

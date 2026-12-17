@@ -355,28 +355,6 @@ public sealed class BfiPresenterDesktopTests : IDisposable
     private static T Named<T>(Control body, string name) where T : Control
         => body.GetLogicalDescendants().OfType<T>().Single(c => c.Name == name);
 
-    [Fact]
-    public async Task Row_InMotionClarity_OffersInstall_AndAVulkanGameSaysWhy()
-    {
-        using var fx = await ViewModelFixture.StartAsync([Game("Strobe Quest", GraphicsApi.DirectX12), Game("Vulkan Quest", GraphicsApi.Vulkan)]);
-        fx.Vm.SelectedGame = fx.Vm.AllLibraryGames.Single(g => g.Name == "Strobe Quest");
-        await fx.WhenSelectionProbeIdleAsync(TimeSpan.FromSeconds(60));
-        var row = new BfiPresenterRow { DataContext = fx.Vm };
-        row.Sync();
-
-        Assert.True(row.IsVisible);
-        Assert.Equal("Motion Clarity", Named<TextBlock>(row, "BfiGroup").Text);
-        Assert.Equal("Ready", Named<TextBlock>(row, "BfiStatus").Text);
-        Assert.True(Named<Button>(row, "BfiInstall").IsVisible);
-        Assert.True(Named<Button>(row, "BfiInstall").IsEnabled);
-        Assert.False(Named<Button>(row, "BfiRemove").IsVisible);
-
-        var vulkan = fx.Vm.Bfi.StateFor(fx.Vm.AllLibraryGames.Single(g => g.Name == "Vulkan Quest"), idle: true);
-        Assert.Equal("Not available in this game", vulkan.Status);
-        Assert.StartsWith("This is a Vulkan game. BFI Presenter's Vulkan layer is a Windows DLL", vulkan.Refusal);
-        Assert.False(vulkan.CanAct);
-    }
-
     // r1 R5 (upstream ShowBfiInstallDialogAsync): before every install, flicker with Ctrl+Shift+B, anti-cheat, where it
     // goes and, for DirectX 11 and 9, borderless or windowed; shown every time, Cancel installs nothing.
     [Theory]

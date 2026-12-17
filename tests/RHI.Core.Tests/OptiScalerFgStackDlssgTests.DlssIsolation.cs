@@ -209,18 +209,6 @@ public sealed partial class OptiScalerFgStackDlssgTests
         Assert.Equal(ComponentAvailability.Installed, withOwn.Availability);
     }
 
-    [Fact]
-    public void OptiScalerDialogInfoLine_IsPresentedInPortuguese()
-    {
-        var fx = CreateFixture("pt-info");
-        var warning = fx.Service.GetAdvancedSettings(fx.Game).Warning!;
-
-        var presented = UiLocalizationService.PresentFor("pt-BR", warning);
-
-        Assert.NotEqual(warning, presented);
-        Assert.NotEqual(UiLocalizationService.UnlocalizedFallbackFor("pt-BR"), presented);
-    }
-
     private static Dictionary<string, string> Snapshot(string directory)
         => Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories)
             .Order(StringComparer.Ordinal)

@@ -32,13 +32,6 @@ public sealed class LumaSettingsCardTests
             .Select(card => card.GetLogicalDescendants().OfType<TextBlock>().First(t => t.Classes.Contains("settingsCardTitle")).Text ?? "")
             .ToList();
 
-    [Fact]
-    public async Task NoStandaloneLuma_NoLumaCard()
-    {
-        using var fx = await ViewModelFixture.StartAsync([]);
-        Assert.DoesNotContain("Luma", ReShadeCards(Page(fx)));
-    }
-
     // r1 C6 (upstream FeatureFlags.LumaStandalone): the manifest's featureFlags.lumaStandalone shows the card before any game
     // has a standalone build, so Install ReShade with Luma can be chosen first.
     [Fact]
@@ -62,31 +55,6 @@ public sealed class LumaSettingsCardTests
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
             => Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json") });
-    }
-
-    [Fact]
-    public async Task WithStandaloneLuma_TheLumaCardComesLast_WithUpstreamsRows()
-    {
-        using var fx = await ViewModelFixture.StartAsync([]);
-        var game = fx.Game("Luma Game");
-        var record = new LinuxDeploymentRecord
-        {
-            GameKey = LinuxDeploymentRecordStore.GameKey(game), GameName = game.Name, Component = ManagedComponentKind.LumaFramework,
-            BinaryDirectory = game.BinaryDirectory!,
-        };
-        record.Metadata[LumaFrameworkDeploymentService.MetaFormat] = LumaFrameworkDeploymentService.StandaloneFormatValue;
-        fx.Records.Upsert(record);
-
-        var view = Page(fx);
-
-        var cards = ReShadeCards(view);
-        Assert.Equal("Luma", cards[^1]);
-        Assert.Equal("ReShade defaults (Linux)", cards[^2]);
-        var reShade = view.GetLogicalDescendants().OfType<ComboBox>().Single(c => c.Name == "LumaInstallsReShade");
-        Assert.Equal(OptionLists.OffOn.Display(true), reShade.SelectedItem); // On, upstream's default
-        var key = view.GetLogicalDescendants().OfType<ComboBox>().Single(c => c.Name == "LumaMenuKey");
-        Assert.Equal("Default (Insert)", ((IReadOnlyList<string>)key.ItemsSource!)[key.SelectedIndex]);
-        Assert.Contains(view.GetLogicalDescendants().OfType<Button>(), b => b.Name == "LumaMenuKeyWriteAll" && (string?)b.Content == "Write key to all Luma games");
     }
 
     [Fact]

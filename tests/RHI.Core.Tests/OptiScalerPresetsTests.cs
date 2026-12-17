@@ -150,15 +150,6 @@ public sealed class OptiScalerPresetsTests : IDisposable
     }
 
     [Fact]
-    public async Task Recommended_AreUpstreamsPresets_AnrFgIncluded()
-    {
-        using var fx = await ViewModelFixture.StartAsync([]);
-        var presets = fx.Vm.OptiScalerPresets;
-        // #272 (w14/optiscaler-2): RHI installs ANR FG, so upstream's fourth preset is offered too.
-        Assert.Equal(["Real DLSS FG", "DLSS Enabler FG", "UMFG XeFG", "ANR FG"], presets.Recommended.Select(preset => preset.Name));
-    }
-
-    [Fact]
     public async Task Clear_EmptiesTheSlot_AndTheLabelsFollow()
     {
         using var fx = await ViewModelFixture.StartAsync([]);
@@ -314,31 +305,6 @@ public sealed class OptiScalerPresetsTests : IDisposable
     [InlineData(null, "")]
     public void MenuKeySetting_KeepsOnlyKeysOptiScalerReads(string? stored, string expected)
         => Assert.Equal(expected, new LinuxAppSettings { OptiScalerMenuKey = stored! }.Normalize().OptiScalerMenuKey);
-
-    [Fact]
-    public void MenuKeyList_IsUpstreamsKeysAsVirtualKeyCodes()
-    {
-        var values = OptiScalerDeploymentService.MenuKeyOptions.Select(option => (option.Value, option.Name)).ToArray();
-        Assert.Contains(("0x2D", "Insert"), values);
-        Assert.Contains(("0x2E", "Delete"), values);
-        Assert.Contains(("0x21", "Page Up"), values);
-        Assert.Contains(("0x70", "F1"), values);
-        Assert.Contains(("0x7B", "F12"), values);
-        Assert.Equal("", OptionLists.OptiScalerMenuKey.Fallback);
-    }
-
-    [Fact]
-    public void PortugueseUi_HasThePresetLines()
-    {
-        UiLocalizationService.Apply("pt-BR");
-        try
-        {
-            Assert.Equal("Slot 2", UiLocalizationService.Format("Shell.PresetSlot", 2)); // #328 review P1: upstream's pt-BR
-            Assert.Equal("Como no modelo de INI", OptionLists.OptiScalerMenuKey.Display(""));
-            Assert.Equal("Page Up", UiLocalizationService.Present("Page Up"));
-        }
-        finally { UiLocalizationService.Apply("en-US"); }
-    }
 
     // #273 (owner rule 2026-11-16, upstream OsPreset.OsVariant): a slot keeps its version; applying it switches the game to
     // that version, after asking, because that reinstalls OptiScaler.

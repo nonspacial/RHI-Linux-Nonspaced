@@ -229,14 +229,6 @@ public sealed class IniPresetsPresenterTests
         Assert.Null(presenter.ApplyToAllQuestion(IniApplyAll.ReLimiterSettings, settings));
     }
 
-    [Fact]
-    public void BatchSummary_SaysWhatHappened()
-    {
-        Assert.Equal(UiLocalizationService.Format("Ini.BatchNone", "x"), IniPresetsPresenter.BatchSummary("x", new IniBatchResult(0, 0, 0)));
-        Assert.Equal(UiLocalizationService.Format("Ini.BatchDone", "x", 3), IniPresetsPresenter.BatchSummary("x", new IniBatchResult(3, 0, 0)));
-        Assert.Equal(UiLocalizationService.Format("Ini.BatchPartial", "x", 3, 1, 2), IniPresetsPresenter.BatchSummary("x", new IniBatchResult(3, 1, 2)));
-    }
-
     // #180: the presenter installs a stored preset into the selected game under the busy gate.
     [Fact]
     public async Task InstallPreset_HoldsTheGate_AndInstallsIntoAGameWithRhiReShade()

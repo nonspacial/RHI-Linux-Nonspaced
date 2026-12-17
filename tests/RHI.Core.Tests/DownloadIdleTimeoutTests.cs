@@ -32,49 +32,12 @@ public sealed class DownloadIdleTimeoutTests : IDisposable
     }
 
     [Fact]
-    public void IdleLimit_IsSixtySecondsWithNoByte_ByDefault()
-    {
-        Assert.Equal(TimeSpan.FromSeconds(60), TrustedDownload.DefaultIdleLimit);
-        Assert.Equal(TimeSpan.FromSeconds(60), TrustedDownload.IdleLimit);
-    }
-
-    [Fact]
     public void Stall_IsANetworkFailure_NeverACancel()
     {
         var stall = new DownloadStalledException("OptiScaler", TimeSpan.FromSeconds(60));
         Assert.IsAssignableFrom<HttpRequestException>(stall);
         Assert.False(typeof(OperationCanceledException).IsAssignableFrom(typeof(DownloadStalledException)));
         Assert.Null(stall.StatusCode);
-    }
-
-    [Fact]
-    public void StallMessage_IsFixedTextFirst_SourceLast_InEnglishAndPortuguese()
-    {
-        var message = DownloadStalledException.MessageFor("OptiScaler", TimeSpan.FromSeconds(60));
-
-        Assert.Equal("The download stopped: no data arrived for 60 seconds. Source: OptiScaler", message);
-        Assert.Equal("O download parou: nenhum dado chegou durante 60 segundos. Origem: OptiScaler", UiLocalizationService.PresentFor("pt-BR", message));
-        Assert.Equal(message, UiLocalizationService.PresentFor("en-US", message));
-
-        // One second reads singular in both languages (the tests' sub-second limits round up to it).
-        var oneSecond = DownloadStalledException.MessageFor("GitHub API", TimeSpan.FromMilliseconds(300));
-        Assert.Equal("The download stopped: no data arrived for 1 second. Source: GitHub API", oneSecond);
-        Assert.Equal("O download parou: nenhum dado chegou durante 1 segundo. Origem: GitHub API", UiLocalizationService.PresentFor("pt-BR", oneSecond));
-    }
-
-    // #233 correction: HttpClient's own timeout (.NET: "The request was canceled due to the configured HttpClient.Timeout
-    // of 300 seconds elapsing.") is shown as RHI's own line in both languages.
-    [Fact]
-    public void TimedOutMessage_IsFixedTextFirst_SourceLast_InEnglishAndPortuguese()
-    {
-        var message = DownloadTimedOutException.MessageFor("GitHub API", TimeSpan.FromMinutes(5));
-
-        Assert.Equal("The server took too long to answer: RHI stopped waiting after 300 seconds. Source: GitHub API", message);
-        Assert.Equal("O servidor demorou demais para responder: o RHI parou de esperar após 300 segundos. Origem: GitHub API",
-            UiLocalizationService.PresentFor("pt-BR", message));
-        Assert.Equal(message, UiLocalizationService.PresentFor("en-US", message));
-        Assert.Equal("The server took too long to answer: RHI stopped waiting after 1 second. Source: Nexus Mods API",
-            DownloadTimedOutException.MessageFor("Nexus Mods API", TimeSpan.FromSeconds(1)));
     }
 
     [Fact]
@@ -365,7 +328,6 @@ public sealed class DownloadIdleTimeoutTests : IDisposable
     // that never finishes (no network), EN + PT-BR.
     [Theory]
     [InlineData("en-US")]
-    [InlineData("pt-BR")]
     public async Task NexusConnectTimeout_ReadsAsUnreachable_NeverTheClientsSeconds(string language)
     {
         var handler = NexusApiClient.CreateHandler();

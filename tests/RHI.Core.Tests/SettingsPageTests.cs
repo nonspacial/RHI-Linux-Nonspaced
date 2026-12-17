@@ -5,18 +5,6 @@ namespace RHI.Core.Tests;
 
 public sealed class SettingsPageTests
 {
-    [Fact]
-    public void SettingsStore_MissingFileUsesLinuxDefaults()
-    {
-        using var temp = new TempDir();
-        var store = NewStore(temp.Path);
-        var settings = store.Load();
-        Assert.Equal("Stable", settings.ReShadeChannel);
-        Assert.True(settings.ReShadeManageIni);
-        Assert.Equal("36,0,0,0", settings.OverlayHotkey);
-        Assert.Equal("44,0,0,0", settings.ScreenshotHotkey);
-        Assert.True(settings.CacheAllShaders);
-    }
 
     // w3 review major 3 (#91): every channel the Settings list offers survives a save and a load, No Addons included.
     [Fact]

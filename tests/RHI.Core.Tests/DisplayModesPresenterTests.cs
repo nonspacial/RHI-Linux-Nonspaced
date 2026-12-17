@@ -229,34 +229,6 @@ public sealed class DisplayModesPresenterTests : IDisposable
         Assert.Equal(["Monitor", "TV"], dm.SelectedButtons.Select(b => b.Name));
     }
 
-    [Fact]
-    public async Task PortugueseUi_SummaryAndChoices()
-    {
-        using var fx = await ViewModelFixture.StartAsync([Game("Direct Quest")], uiLanguage: "pt-BR", hdrProfiles: Service());
-        UiLocalizationService.Apply("pt-BR");
-        var game = fx.Vm.Games.Single().Game;
-        var dm = fx.Vm.DisplayModes;
-        dm.Enabled = true;
-        dm.SetModeValue("tv", DisplayModeItemKeys.DriverFpsCap, "0");
-        Assert.Equal("Direct Quest: modo TV. Definido: Limite de FPS Desligado.", await dm.SwitchAsync(game, "tv"));
-        Assert.Equal("Seguir o global", DisplayModeText.Choices(DisplayModeItems.Get(DisplayModeItemKeys.DriverFpsCap)!)[0].Label);
-    }
-
-    [Fact]
-    public void EveryItemGroupAndReason_HasEnglishAndPortugueseText()
-    {
-        var keys = DisplayModeItems.All.SelectMany(i => new[] { "DmItem." + i.Key, "DmHelp." + i.Key })
-            .Concat(DisplayModeItems.Groups.Select(g => "DmGroup." + g))
-            .Concat(Enum.GetNames<DisplayModeUnavailable>().Where(n => n != "None").Select(n => "DmWhy." + n))
-            .Concat(Enum.GetNames<DisplayModeNameProblem>().Select(n => "DmName." + n))
-            .Concat(["Dm.MenuButton", "Dm.MenuButtonTip", "Dm.CogTip", "Dm.MenuOff", "Dm.Label", "Dm.Off", "Dm.Custom"]);
-        foreach (var language in new[] { "en-US", "pt-BR" })
-        {
-            UiLocalizationService.Apply(language);
-            foreach (var key in keys) Assert.NotEqual(key, UiLocalizationService.Text(key));
-        }
-    }
-
     private static LinuxHdrLaunchProfileService Service()
         => new(environment: name => name == "XDG_SESSION_TYPE" ? "wayland" : name == "XDG_CURRENT_DESKTOP" ? "KDE" : null,
             commandExists: name => name == "kscreen-doctor", nvidiaVersion: () => null, nvidiaGpu: () => NvidiaGpuFacts.None);

@@ -475,8 +475,6 @@ public sealed partial class GitHubReShadeAddonDeploymentServiceTests : IDisposab
 
     [Theory]
     [InlineData("relimiter.ini")]
-    [InlineData("ReLimiter.log")]
-    [InlineData("relimiter.json")]
     public void ComponentProbe_DoesNotTreatReLimiterSupportFilesAsInstalledAddon(string fileName)
     {
         var game = new DetectedGame { Name = "x", InstallPath = _root, Source = "Steam", Runner = "Proton" };

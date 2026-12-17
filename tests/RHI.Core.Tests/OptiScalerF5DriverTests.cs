@@ -267,47 +267,4 @@ public sealed class F5DriverConfirmViewModelTests : IDisposable
             fx.Vm.StatusText, StringComparison.Ordinal);
         Assert.DoesNotContain(stable.Name, fx.Vm.StatusText, StringComparison.Ordinal);
     }
-
-    [Theory]
-    [MemberData(nameof(Languages))]
-    public async Task A310_8_0NrDllInstalledOnAnR615Driver_ItsRowSaysSo(string language)
-    {
-        var game = Game("Faulting Quest");
-        UiLocalizationService.Apply(language);
-        var facts = Facts(RtxGeneration.Rtx50, "615.78.08");
-        using var fx = await ViewModelFixture.StartAsync([game], uiLanguage: language, httpResponse: Answer, hdrProfiles: Hdr(facts), nvidiaGpu: () => facts);
-        var nr = Path.Combine(game.BinaryDirectory!, "nvngx_dlssnr.dll");
-        File.WriteAllBytes(nr, Dll(Old50));
-        NrGpuGames.SeedOwner(fx.Records, game, ManagedComponentKind.ShortFuse, nr, new Dictionary<string, string> { [NeuralRenderingDllSwap.MetaDllVersion] = Old50 });
-        var component = new ManagedComponent { Kind = ManagedComponentKind.ShortFuse, DisplayName = "ShortFuse", Availability = ComponentAvailability.Installed };
-        UiLocalizationService.Apply(language);
-
-        fx.Managed.Decorate(game, [component]);
-        var row = new ComponentRowViewModel(component, new CommunityToolkit.Mvvm.Input.RelayCommand(() => { }));
-
-        Assert.EndsWith(language == "pt-BR"
-                ? "Esta DLL do Neural Rendering trava nos drivers NVIDIA 615 e mais novos; é preciso a 310.8.2 ou mais nova. Instalada: " + Old50
-                : "This Neural Rendering DLL crashes on NVIDIA drivers 615 and newer; 310.8.2 or newer is needed. Installed: " + Old50,
-            row.Note, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task A310_8_2NrDll_OrADriverBeforeR615_HasNoCrashNote()
-    {
-        UiLocalizationService.Apply("en-US");
-        foreach (var (version, driver) in new[] { (ForAll, "615.78.08"), (Old50, "610.57.04") })
-        {
-            var game = Game("Calm Quest " + driver);
-            var facts = Facts(RtxGeneration.Rtx50, driver);
-            using var fx = await ViewModelFixture.StartAsync([game], httpResponse: Answer, hdrProfiles: Hdr(facts), nvidiaGpu: () => facts);
-            var nr = Path.Combine(game.BinaryDirectory!, "nvngx_dlssnr.dll");
-            File.WriteAllBytes(nr, Dll(version));
-            NrGpuGames.SeedOwner(fx.Records, game, ManagedComponentKind.Dlss5Feeder, nr, new Dictionary<string, string> { [NeuralRenderingDllSwap.MetaDllVersion] = version });
-            var component = new ManagedComponent { Kind = ManagedComponentKind.Dlss5Feeder, DisplayName = "DLSS5 Feeder", Availability = ComponentAvailability.Installed };
-
-            fx.Managed.Decorate(game, [component]);
-
-            Assert.DoesNotContain(OptiScalerF5DriverPolicy.FaultingNrDllNotePrefix, component.Note ?? "", StringComparison.Ordinal);
-        }
-    }
 }

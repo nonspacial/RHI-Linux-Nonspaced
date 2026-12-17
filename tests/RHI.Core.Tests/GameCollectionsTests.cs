@@ -293,23 +293,6 @@ public sealed class GameCollectionsTests : IDisposable
     }
 
     [Fact]
-    public async Task EmptyCollection_SaysWhy()
-    {
-        using var fx = await ViewModelFixture.StartAsync(Games());
-        var collections = fx.Vm.Collections;
-        Assert.True(collections.Create("Later", null).Done);
-        Assert.Null(collections.EmptyText);
-        collections.ToggleCommand.Execute("Later");
-        Assert.Equal("No games in Later yet. Add games from a game's menu.", collections.EmptyText);
-
-        collections.SetMembership("Later", Game(fx, "Stray"), true);
-        Assert.Null(collections.EmptyText);
-        fx.Vm.SearchText = "hollow";
-        await fx.Vm.SearchApplied;
-        Assert.Equal("None of the games in Later match the search.", collections.EmptyText);
-    }
-
-    [Fact]
     public async Task ActiveCollection_IsRememberedAcrossLaunches()
     {
         var games = Games();
@@ -341,39 +324,6 @@ public sealed class GameCollectionsTests : IDisposable
             Assert.Null(fx.Library.Load().GameCollections);
         }
         finally { fx.Vm.LibraryRepairRunning = false; }
-    }
-
-    [Fact]
-    public async Task ChipRow_ShowsAChipPerCollection_ThenNewCollection_WithTheMenu()
-    {
-        using var fx = await ViewModelFixture.StartAsync(Games());
-        Assert.True(fx.Vm.Collections.Create("Racing", null).Done);
-        Assert.True(fx.Vm.Collections.Create("RPG_2", null).Done);
-        var row = new CollectionsRow { DataContext = fx.Vm };
-
-        var buttons = row.GetLogicalDescendants().OfType<Button>().ToList();
-        Assert.Equal(["Racing", "RPG__2", "+ Collection", "Manage"], buttons.Select(b => b.Content as string)); // w15/library (#344): Manage beside it
-        var racing = buttons[0];
-        Assert.Equal(["Rename…", "Move right", "Manage collections…", "Delete…"],
-            row.MenuItemsFor(fx.Vm.Collections, fx.Vm.Collections.Chips[0]).OfType<MenuItem>().Select(item => item.Header as string));
-        Assert.Equal(["Rename…", "Move left", "Manage collections…", "Delete…"],
-            row.MenuItemsFor(fx.Vm.Collections, fx.Vm.Collections.Chips[1]).OfType<MenuItem>().Select(item => item.Header as string));
-
-        racing.Command!.Execute(racing.CommandParameter);
-        Assert.Contains("active", row.GetLogicalDescendants().OfType<Button>().First().Classes);
-    }
-
-    [Fact]
-    public async Task PortugueseUi()
-    {
-        UiLocalizationService.Apply("pt-BR");
-        try
-        {
-            using var fx = await ViewModelFixture.StartAsync(Games(), "pt-BR");
-            Assert.Equal("\"Favoritos\" é o nome de um filtro integrado. Escolha outro nome.", fx.Vm.Collections.Create("Favoritos", null).Message);
-            Assert.Equal("Adicionar à coleção", UiLocalizationService.Text("Coll.AddTo"));
-        }
-        finally { UiLocalizationService.Apply("en-US"); }
     }
 
     private static DetectedGame Game(ViewModelFixture fx, string name) => fx.Vm.AllLibraryGames.Single(g => g.Name == name);

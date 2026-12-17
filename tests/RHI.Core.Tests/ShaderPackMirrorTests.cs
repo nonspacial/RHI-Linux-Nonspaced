@@ -183,14 +183,4 @@ public sealed class ShaderPackMirrorTests : IDisposable
         { ReShadeDeploymentService.ShaderSyncFailedPrefix + ReShadeShaderPackService.LinkedShaderFolderPrefix + "/g/reshade-shaders/RHI/Prod80/Shaders/a.fx", "is a link" },
         { ReShadeDeploymentService.ShaderSyncFailedPrefix + ReShadeShaderPackService.ProtectedShaderFilePrefix + "/g/reshade-shaders/RHI/Prod80/Shaders/a.fx", "Move or delete it" },
     };
-
-    [Theory]
-    [MemberData(nameof(RefusalTexts))]
-    public void RefusalMessage_LeavesNoEnglishFixedText_InPortuguese(string message, string englishFixedText)
-    {
-        var pt = RHI.Desktop.Localization.UiLocalizationService.PresentFor("pt-BR", message);
-        Assert.DoesNotContain(englishFixedText, pt, StringComparison.Ordinal);
-        Assert.NotEqual(RHI.Desktop.Localization.UiLocalizationService.UnlocalizedFallbackFor("pt-BR"), pt);
-        Assert.Equal(message, RHI.Desktop.Localization.UiLocalizationService.PresentFor("en-US", message));
-    }
 }

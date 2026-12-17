@@ -36,15 +36,6 @@ public sealed class UiTextLanguageFilesTests : IDisposable
     }
 
     [Fact]
-    public void UpstreamKeys_UseUpstreamsTranslations()
-    {
-        // Settings › General: our "General" is upstream's key, so every upstream language translates it.
-        foreach (var (code, text) in new[] { ("de", "Allgemein"), ("pt-BR", "Geral"), ("en-US", "General") })
-            Assert.Equal(text, UiLocalizationService.TextFor(code, "Set.SectionGeneral"));
-        Assert.Equal("General", UiLocalizationService.FileKey("Set.SectionGeneral"));
-    }
-
-    [Fact]
     public void PlatformMessages_FollowTheLanguage_EnglishWhereAFileLacksThem()
     {
         var drop = Directory.CreateDirectory(Path.Combine(_root, "drop")).FullName;

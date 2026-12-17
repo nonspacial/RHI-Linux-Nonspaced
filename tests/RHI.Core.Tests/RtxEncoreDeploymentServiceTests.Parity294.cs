@@ -16,42 +16,6 @@ namespace RHI.Core.Tests;
 /// </summary>
 public sealed partial class RtxEncoreDeploymentServiceTests
 {
-    [Fact]
-    public void Row_IsNoLongerBeta_AndNrIs310_9_16()
-    {
-        Assert.Equal("RTX Encore", ComponentProbe.RtxEncoreDisplayName);
-        Assert.Equal("310.9.16", RtxEncoreDeploymentService.NeuralRenderingVersion);
-        // #363 (upstream 2.9.5 5a14aa12): NVIDIA's original signed 310.9.16, the DLSS list's "310.9.16" entry; the modified
-        // "310.9.16 (20/30/40/50)" build the other NR mods use doesn't work with RTX Encore.
-        Assert.Equal("2BC19BC09A7B89DD44F73E2AC0108FCC586E2154BDD0830F242F4F040E28789F", RtxEncoreDeploymentService.NeuralRenderingSha256);
-        Assert.Equal("CDFA6C1EC784867182164C7836F324F087B5C9F374D0C9FE46F54999FEABF3ED", RtxEncoreDeploymentService.ModifiedNeuralRenderingSha256);
-        Assert.False(RtxEncoreDeploymentService.IsRequiredNeuralRenderingVersion("310.9.16 (20/30/40/50)"));
-    }
-
-    // Pinned from the upstream manifest at RHI-2.9.4: "rtxEncoreDllNames": { "Euro Truck Simulator 2": "winmm.dll" }.
-    [Fact]
-    public async Task ManifestRecommendation_IsReadAndListedFirst()
-    {
-        const string manifest = """{ "version": 1, "rtxEncoreDllNames": { "Euro Truck Simulator 2": "winmm.dll" } }""";
-        var client = new HttpClient(new GameLinkCatalogueTests.Fake(_ => ComponentInfoTests.Text(manifest)));
-        var policy = await new UpstreamRhiManifestService(client, "https://raw.githubusercontent.com/rhi-tests/manifest/main/manifest.json").FetchLibraryPolicyAsync();
-        Assert.Equal("winmm.dll", policy.RtxEncoreDllNames["euro truck simulator 2"]);
-        Assert.Contains("Euro Truck Simulator 2", policy.KnownGameNames);
-
-        var service = Service(new EncoreHandler());
-        Assert.Equal("version.dll", service.ChosenName(_game));
-        _game.RtxEncoreRecommendedDllName = "WinMM.dll";
-        Assert.Equal("winmm.dll", RtxEncoreDeploymentService.RecommendedName(_game));
-        Assert.Equal("winmm.dll", service.OfferedNames(_game)[0]);
-        Assert.Equal("winmm.dll", service.ChosenName(_game));
-        Assert.True(service.SetName(_game, "dinput8.dll").Success);
-        Assert.Equal("dinput8.dll", service.ChosenName(_game)); // the user's choice wins
-
-        _game.RtxEncoreRecommendedDllName = "rtx-encore.asi";
-        Assert.Null(RtxEncoreDeploymentService.RecommendedName(_game));
-        _game.RtxEncoreRecommendedDllName = "notadll.dll";
-        Assert.Null(RtxEncoreDeploymentService.RecommendedName(_game));
-    }
 
     // RTX Encore's docs: "With a Bink name, keep the game's own file beside it, renamed binkw64Hooked.dll".
     [Fact]

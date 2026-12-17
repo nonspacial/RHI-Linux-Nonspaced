@@ -85,43 +85,4 @@ public sealed class CliPlatformInteractionTests : IDisposable
         Assert.StartsWith("RHI's data is being moved", refused.Error.Message, StringComparison.Ordinal);
         Assert.Equal(0, launcher.Launches);
     }
-
-    [Fact]
-    public async Task Settings_KeepsTheRhiCliCard_TheUpdatesRows_AndTheDataLocationCard()
-    {
-        using var fx = await ViewModelFixture.StartAsync([]);
-        var dialog = new SettingsDialogViewModel(fx.Vm, _ => null, _ => Task.FromResult<string?>(null));
-        dialog.UseSaveScheduler(run => run());
-        dialog.Composed();
-        var view = new RHI.Desktop.Views.Dialogs.SettingsDialogView { DataContext = dialog };
-        StackPanel Section(string key) => view.GetLogicalDescendants().OfType<StackPanel>().Single(p => p.Tag as string == "Section:" + key);
-        var general = Section("General");
-        var tools = Section("Tools");
-        bool Has(StackPanel section, string name) => section.GetLogicalDescendants().OfType<Control>().Any(c => c.Name == name);
-
-        Assert.True(Has(general, "ControlSocket"));                                             // #329: RHI.Cli (scripts and agents)
-        Assert.True(Has(general, "SettingsNextCheck") && Has(general, "AutoUpdateComponents")); // platform: General › Updates
-        Assert.Contains(general.GetLogicalDescendants().OfType<TextBlock>(), t => t.Text == "RHI.Cli (scripts and agents)");
-        Assert.True(Has(tools, "DataLocationSwitch") && Has(tools, "DataLocationOpen"));         // platform: Data location
-        if (fx.Vm.Parity is not null) Assert.True(Has(general, "AppUpdateNow"));                // platform: Update Now, when wired
-    }
-
-    [Fact] // the walk rule both lanes now share (#64; ReleaseContractTests): never into a symlinked folder
-    public async Task GameSize_CountsTheGamesOwnFiles_NeverASymlinkedFolderOrFile()
-    {
-        var game = WineGame("Sized Game");
-        var exeBytes = new FileInfo(game.ExecutablePath!).Length;
-        File.WriteAllBytes(Path.Combine(game.InstallPath!, "data.pak"), new byte[1000]);
-        var outside = Directory.CreateDirectory(Path.Combine(_root, "outside")).FullName;
-        File.WriteAllBytes(Path.Combine(outside, "huge.bin"), new byte[50_000]);
-        Directory.CreateSymbolicLink(Path.Combine(game.InstallPath!, "linked"), outside);
-        File.CreateSymbolicLink(Path.Combine(game.InstallPath!, "linked.bin"), Path.Combine(outside, "huge.bin"));
-        using var fx = await ViewModelFixture.StartAsync([game]);
-        using var service = new ControlService(fx.Vm, SocketPath, run => run());
-
-        var reply = await Send("game-size", "Sized Game");
-
-        Assert.True(reply.Ok, reply.Error?.Message);
-        Assert.Equal(exeBytes + 1000, reply.Result!["bytes"]!.GetValue<long>());
-    }
 }

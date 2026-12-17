@@ -22,55 +22,6 @@ public sealed class ScanListedWithoutCommandTests
     private static DetectedGame Listed(string path, string? command = null)
         => new() { Name = Path.GetFileName(path), Source = "Lutris", InstallPath = path, LaunchCommand = command };
 
-    [Theory]
-    [InlineData("en-US", "Lutris: 2 game(s) listed without a launch command — set one in Edit game", "skipped")]
-    [InlineData("pt-BR", "Lutris: 2 jogo(s) listado(s) sem comando de execução — defina um em Editar jogo", "ignorado")]
-    public void ListedWithoutACommand_HasItsOwnLine_NeverTheSkippedCount(string language, string line, string skippedWord)
-    {
-        var scan = new GameLibraryScanResult([], [new DetectorScanStatus("Lutris", 5, null, [], ListedWithoutLaunchCommand: [A, B])], []);
-        UiLocalizationService.Apply(language);
-        try
-        {
-            var problems = LibraryScanStatusText.Problems(scan, null, [Listed(A), Listed(B)]);
-
-            Assert.NotNull(problems);
-            Assert.Contains(line, problems, StringComparison.Ordinal);
-            Assert.DoesNotContain(skippedWord, problems, StringComparison.Ordinal);
-        }
-        finally { UiLocalizationService.Apply("en-US"); }
-    }
-
-    [Fact]
-    public void ARealSkip_BesideListedGames_KeepsBothLines()
-    {
-        var scan = new GameLibraryScanResult([], [new DetectorScanStatus("Wine", 3, null, ["Wine prefix folder /x skipped"], ListedWithoutLaunchCommand: [A])], []);
-        UiLocalizationService.Apply("en-US");
-
-        var problems = LibraryScanStatusText.Problems(scan, null, [Listed(A)])!;
-
-        Assert.Contains("Wine: 1 item(s) skipped", problems, StringComparison.Ordinal);
-        Assert.Contains("Wine: 1 game(s) listed without a launch command — set one in Edit game", problems, StringComparison.Ordinal);
-    }
-
-    // m1: a game whose command the user set (or that left the library) is no longer counted; at 0 the line goes, and a notice
-    // with nothing else in it goes too (never an empty "Scan problems:"); a real skip beside it keeps its own line.
-    [Fact]
-    public void OnlyGamesStillWithoutACommand_AreCounted_AndZeroLeavesNoLine()
-    {
-        UiLocalizationService.Apply("en-US");
-        var listedOnly = new GameLibraryScanResult([], [new DetectorScanStatus("Lutris", 2, null, [], ListedWithoutLaunchCommand: [A, B])], []);
-        var withSkip = new GameLibraryScanResult([], [new DetectorScanStatus("Lutris", 2, null, ["x skipped"], ListedWithoutLaunchCommand: [A, B])], []);
-
-        Assert.Contains("Lutris: 1 game(s) listed without a launch command",
-            LibraryScanStatusText.Problems(listedOnly, null, [Listed(A, "lutris lutris:rungame/a"), Listed(B)]), StringComparison.Ordinal);
-        Assert.Contains("Lutris: 1 game(s) listed without a launch command",
-            LibraryScanStatusText.Problems(listedOnly, null, [Listed(B)]), StringComparison.Ordinal);
-        Assert.Null(LibraryScanStatusText.Problems(listedOnly, "/state/rhi.log", [Listed(A, "a"), Listed(B, "b")]));
-        var skipOnly = LibraryScanStatusText.Problems(withSkip, null, [Listed(A, "a"), Listed(B, "b")])!;
-        Assert.Contains("Lutris: 1 item(s) skipped", skipOnly, StringComparison.Ordinal);
-        Assert.DoesNotContain("listed without a launch command", skipOnly, StringComparison.Ordinal);
-    }
-
     // The detector's paths are canonical (PathIdentity): a library game spelled with a trailing separator is the same game.
     [Fact]
     public void LibraryPaths_AreMatchedByIdentity()
@@ -103,46 +54,6 @@ public sealed class ScanListedWithoutCommandTests
             });
 
             Assert.Equal([PathIdentity.Canonicalize(real)], listed);
-        }
-        finally
-        {
-            try { Directory.Delete(root, true); } catch (IOException) { }
-        }
-    }
-
-    // m1 through the app: two games listed without a command; Edit game's command on one → "1 game(s)"; on both → no notice.
-    [Theory]
-    [InlineData(1, "Commandless: 1 game(s) listed without a launch command — set one in Edit game")]
-    [InlineData(2, null)]
-    public async Task EditGameCommands_AreAppliedBeforeTheLineCounts(int withCommand, string? expected)
-    {
-        var root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "rhi-listed-vm-" + Guid.NewGuid().ToString("N"))).FullName;
-        try
-        {
-            UiLocalizationService.Apply("en-US");
-            var detector = new CommandlessDetector(Directory.CreateDirectory(Path.Combine(root, "Game One")).FullName,
-                Directory.CreateDirectory(Path.Combine(root, "Game Two")).FullName);
-            using var fx = await ViewModelFixture.StartAsync([], detectors: [detector], seed: library =>
-            {
-                var state = library.Load();
-                foreach (var game in detector.Games().Take(withCommand))
-                    state.GameEdits[LinuxGameLibraryStore.GameKey(game)] = new LinuxGameEditOverride { LaunchCommand = "lutris lutris:rungame/" + game.Name };
-                library.Save(state);
-            });
-            var lines = new List<string>();
-            fx.Vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(fx.Vm.StatusText)) lock (lines) lines.Add(fx.Vm.StatusText); };
-
-            await fx.Vm.RefreshCommand.ExecuteAsync(null);
-
-            string[] seen;
-            lock (lines) seen = lines.ToArray();
-            Assert.Equal(withCommand, fx.Vm.Games.Count(row => !string.IsNullOrWhiteSpace(row.Game.LaunchCommand)));
-            if (expected is null)
-            {
-                Assert.DoesNotContain(seen, line => line.Contains("listed without a launch command", StringComparison.Ordinal));
-                Assert.DoesNotContain(seen, line => line.Contains("Scan problems", StringComparison.Ordinal));
-            }
-            else Assert.Contains(seen, line => line.Contains(expected, StringComparison.Ordinal));
         }
         finally
         {

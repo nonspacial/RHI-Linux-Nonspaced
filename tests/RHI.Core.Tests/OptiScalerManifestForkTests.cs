@@ -30,13 +30,6 @@ public sealed class OptiScalerManifestForkTests
     }
 
     [Fact]
-    public void Registry_StartsWithTheBuiltInFour_ByLabel_AsUpstreamListsThem()
-    {
-        var registry = new OptiScalerForkRegistry();
-        Assert.Equal(["Feeder NR", "NR PreSR MFG", "OpenNR", "Venom"], registry.All.Select(fork => fork.Label));
-    }
-
-    [Fact]
     public void ManifestForks_ReplaceTheBuiltIns_ADroppedOrDisabledForkStaysKnownToItsGames()
     {
         var registry = new OptiScalerForkRegistry();

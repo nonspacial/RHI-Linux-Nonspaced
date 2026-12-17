@@ -199,22 +199,4 @@ public sealed partial class ReShadeChannelTests
         Assert.Empty(sets.AdoptFromLedger());
         Assert.False(File.Exists(setsPath));
     }
-
-    // B15 (shader-sets re-review nit 5): the "not up to date" lines name the real causes (a change that did not finish, a
-    // game left out of Update all, no native compiler for shaders), never only "cancelled or skipped"; and the missing-
-    // compiler note says a DLL picked with Browse takes effect through the profile's Apply.
-    [Theory]
-    [InlineData("en-US")]
-    [InlineData("pt-BR")]
-    public void BehindLines_NameTheRealCauses(string language)
-    {
-        var shaders = RHI.Desktop.Localization.UiLocalizationService.TextFor(language, "Sets.ShadersBehind");
-        var addons = RHI.Desktop.Localization.UiLocalizationService.TextFor(language, "Sets.AddonsBehind");
-        var updateAll = language == "en-US" ? "Update all" : "Atualizar tudo";
-        Assert.Contains(updateAll, shaders);
-        Assert.Contains(updateAll, addons);
-        Assert.Contains("D3DCompiler 47", shaders);
-        Assert.DoesNotContain("D3DCompiler", addons);
-        Assert.Contains("Browse", LinuxManagedComponentService.ShaderPacksNotInstalledNote);
-    }
 }

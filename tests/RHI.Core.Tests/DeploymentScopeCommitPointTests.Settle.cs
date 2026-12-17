@@ -303,27 +303,6 @@ public sealed partial class DeploymentScopeCommitPointTests
             new OwnedFileSetRollback([DeploymentOperation.UndecidedNote]) { Decision = CommitDecision.Undecided }),
     };
 
-    [Theory]
-    [MemberData(nameof(UnreadableLedgerHoldTexts))]
-    public void TheUnreadableLedgerHoldTexts_SayPlainlyToRestartRHI(string message)
-    {
-        Assert.Contains("Restart RHI to finish it", message, StringComparison.Ordinal);
-        Assert.Contains("Reinicie o RHI para concluir", UiLocalizationService.PresentFor("pt-BR", message), StringComparison.Ordinal);
-        Assert.DoesNotContain("Restart RHI", UiLocalizationService.PresentFor("pt-BR", message), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void TheUnreadableLedgerRefusal_LeadsWithTheRestart_AndKeepsNothingWasChanged()
-    {
-        Assert.EndsWith("Nothing was changed. Restart RHI to finish it, then try again.", DeploymentJournal.EarlierChangeUndecidedMessage, StringComparison.Ordinal);
-        Assert.DoesNotContain("Repair the ledger", DeploymentJournal.EarlierChangeUndecidedMessage, StringComparison.Ordinal);
-        Assert.EndsWith("Nada foi alterado. Reinicie o RHI para concluir e tente novamente.",
-            UiLocalizationService.PresentFor("pt-BR", DeploymentJournal.EarlierChangeUndecidedMessage), StringComparison.Ordinal);
-        Assert.EndsWith("nothing was undone now. Restart RHI to finish it.", DeploymentOperation.UndecidedNote, StringComparison.Ordinal);
-        Assert.EndsWith("nada foi desfeito agora. Reinicie o RHI para concluir.",
-            UiLocalizationService.PresentFor("pt-BR", DeploymentOperation.UndecidedNote), StringComparison.Ordinal);
-    }
-
     // C10 (R6): a waiting entry whose probe cannot be read (or is not a record probe) holds up every game — fail closed;
     // a readable probe holds up only its own game, and a plain file transaction (no record probe) is never held up.
     [Fact]

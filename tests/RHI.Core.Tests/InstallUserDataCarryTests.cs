@@ -25,7 +25,7 @@ public sealed class InstallUserDataCarryTests : IDisposable
     // A published build (its RHI says which build it is) and the installer, as the repo has them.
     private string Tree(string build)
     {
-        var repo = LocalizationKeyUsageTests.RepoRoot();
+        var repo = RepoFiles.Root;
         var tree = Directory.CreateDirectory(Path.Combine(_root, "tree-" + build)).FullName;
         File.Copy(Path.Combine(repo, "install-user.sh"), Path.Combine(tree, "install-user.sh"), overwrite: true);
         Directory.CreateDirectory(Path.Combine(tree, "packaging"));

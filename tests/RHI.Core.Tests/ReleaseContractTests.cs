@@ -67,40 +67,6 @@ public sealed class ReleaseContractTests
             Assert.Contains(assembly.GetCustomAttributes<SupportedOSPlatformAttribute>(), a => a.PlatformName == "linux");
     }
 
-    [Fact]
-    public void NoSourceFile_WalksAllDirectories_RecursiveWalksGoThroughSafeFileEnumeration()
-    {
-        // The framework's recursive search follows directory symlinks (a Wine prefix's z: -> /), so every
-        // recursive walk in src/ must use SafeFileEnumeration (#64).
-        Assert.Empty(SourceFilesContaining("SearchOption.AllDirectories"));
-        // The same walk spelt as options (w15: RhiDataMover, DroppedArchiveExtractor, ExternalArchiveRunner, FeederLayoutPlanner).
-        Assert.Empty(SourceFilesMatching(new System.Text.RegularExpressions.Regex(@"RecurseSubdirectories\s*=\s*true")));
-    }
-
-    [Fact]
-    public void UnhandledExceptionHooks_AreInstalledOnlyByUiExceptionGuard()
-    {
-        // One installer, one sink (the app log): two sets of handlers logged every crash twice to two files.
-        foreach (var hook in new[] { "UnhandledException +=", "UnobservedTaskException +=" })
-            Assert.Equal(["UiExceptionGuard.cs"], SourceFilesContaining(hook).Select(Path.GetFileName));
-    }
-
-    private static string[] SourceFilesMatching(System.Text.RegularExpressions.Regex pattern)
-        => SourceFilesContaining("RecurseSubdirectories").Where(file => pattern.IsMatch(File.ReadAllText(file))).ToArray();
-
-    private static string[] SourceFilesContaining(string text)
-    {
-        var root = AppContext.BaseDirectory;
-        while (!File.Exists(Path.Combine(root, "RHI-Linux.sln")))
-            root = Path.GetDirectoryName(root) ?? throw new InvalidOperationException("repository root not found");
-        var obj = $"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}";
-        return Directory.EnumerateFiles(Path.Combine(root, "src"), "*.cs", new EnumerationOptions { RecurseSubdirectories = true })
-            .Where(file => !file.Contains(obj, StringComparison.Ordinal))
-            .Where(file => File.ReadAllText(file).Contains(text, StringComparison.Ordinal))
-            .Order(StringComparer.Ordinal)
-            .ToArray();
-    }
-
     private sealed class NoOpCommand : ICommand
     {
         public event EventHandler? CanExecuteChanged { add { } remove { } }

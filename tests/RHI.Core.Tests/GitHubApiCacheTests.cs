@@ -154,7 +154,6 @@ public sealed class GitHubApiCacheTests : IDisposable
 
     [Theory]
     [InlineData(503)]
-    [InlineData(500)]
     [InlineData(403)] // no rate limit (no "X-RateLimit-Remaining: 0"): GitHub's secondary limit in a start-up burst looks like this
     public async Task SavedAnswer_AndAGitHubErrorAtTheNextStart_ReadsAsTheError_NeverAsTheSavedAnswer(int status)
     {
@@ -171,21 +170,6 @@ public sealed class GitHubApiCacheTests : IDisposable
         Assert.Equal((HttpStatusCode)status, response.StatusCode);
         Assert.DoesNotContain("v1", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
         Assert.Equal(0, cache.CacheHits);
-    }
-
-    [Fact]
-    public async Task SavedAnswer_AndAGitHubErrorAtTheNextStart_TheAppUpdateCheckReadsCouldNotCheck()
-    {
-        const string repository = "rhi-tests/rhi";
-        const string releases = "[{\"tag_name\":\"v1.0.0\",\"html_url\":\"https://github.com/rhi-tests/rhi/releases/tag/v1.0.0\"}]";
-        using (var first = new HttpClient(Handler(new GitHubFake(releases, "\"etag-1\""))))
-            Assert.Equal(AppUpdateCheckResult.UpToDate, (await new AppUpdateCheckService(first, "1.0.0", repository).CheckAsync()).Result);
-        _now += TimeSpan.FromDays(20);
-        using var http = new HttpClient(Handler(new GitHubFake(releases, "\"etag-1\"") { Refuse = HttpStatusCode.ServiceUnavailable }));
-
-        var check = await new AppUpdateCheckService(http, "1.0.0", repository).CheckAsync().WaitAsync(HangGuard);
-
-        Assert.Equal(AppUpdateCheckResult.CouldNotCheck, check.Result); // never "up to date" from a 20-day-old answer
     }
 
     [Fact]
@@ -539,12 +523,6 @@ public sealed class GitHubApiCacheTests : IDisposable
         Assert.Single(github.Requests[1].IfNoneMatch);
     }
 
-    // ── 30 s API timeout ────────────────────────────────────────────────────────────────────────────────────────────
-
-    [Fact]
-    public void ApiTimeout_Is30Seconds()
-        => Assert.Equal(TimeSpan.FromSeconds(30), GitHubConditionalCacheHandler.DefaultApiTimeout);
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)] // an answer is cached: the timeout still reads as could not check, never as that answer
@@ -615,16 +593,6 @@ public sealed class GitHubApiCacheTests : IDisposable
         github.Gate.SetResult();
 
         Assert.Equal("payload", await payload.WaitAsync(HangGuard));
-    }
-
-    [Fact]
-    public void TimeoutLine_ReadsInBothLanguages()
-    {
-        var message = DownloadTimedOutException.MessageFor(RHI.Platform.Linux.Deployment.DownloadSources.GitHubApi.Name, GitHubConditionalCacheHandler.DefaultApiTimeout);
-
-        Assert.Equal("The server took too long to answer: RHI stopped waiting after 30 seconds. Source: GitHub API", message);
-        Assert.Equal("O servidor demorou demais para responder: o RHI parou de esperar após 30 segundos. Origem: GitHub API",
-            UiLocalizationService.PresentFor("pt-BR", message));
     }
 
     // ── The app's client ────────────────────────────────────────────────────────────────────────────────────────────

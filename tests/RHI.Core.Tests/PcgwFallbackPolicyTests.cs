@@ -117,14 +117,6 @@ public sealed class PcgwFallbackPolicyTests : IDisposable
         Assert.Equal(1, handler.Requests);
     }
 
-    [Fact]
-    public void DefaultCache_LivesInTheRhiLinuxCacheFolder()
-    {
-        var service = new PcGamingWikiGraphicsApiService(new HttpClient(new CountingHandler(_ => Json(NoResults))));
-
-        Assert.Equal(Path.Combine(LinuxPaths.CacheHome, "rhi-linux", "pcgw_graphics_api_cache.json"), service.CachePath);
-    }
-
     private LinuxGameRuntimeProbe Probe(CountingHandler handler, TimeSpan? budget = null)
         => new(pcGamingWiki: new PcGamingWikiGraphicsApiService(new HttpClient(handler), Path.Combine(_root, "probe-cache.json"), minRequestGap: TimeSpan.Zero),
             pcgwSelectionBudget: budget ?? TimeSpan.FromSeconds(10));

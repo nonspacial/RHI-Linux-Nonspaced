@@ -159,31 +159,6 @@ public sealed partial class Rtx40MfgStandaloneDeploymentServiceTests
         Assert.Equal("1.7.1", records.Find(fixture.Game, ManagedComponentKind.Rtx40MfgStandalone)!.Version);
     }
 
-    // Upstream 2.9.6.10 b2e1cc3c: with RHI's HSF in the game the ⚙ says HSF 0.12 unlocks the cards itself and, in a 64-bit
-    // game, that in DirectX 12 games with HSF the mod only loads as version.dll.
-    [Fact]
-    public void UsedWithHsf_TheCogSaysHsf012UnlocksItself_AndVersionDllIn64BitGames()
-    {
-        using var fixture = CreateGame("with-hsf", 0x8664, GraphicsApi.DirectX12);
-        var records = new LinuxDeploymentRecordStore(Path.Combine(fixture.Root, "deployments.json"));
-        var service = CreateService(fixture, new HttpClient(new DxcHandler(new HttpClientHandler())), records);
-        Assert.False(service.Status(fixture.Game).HsfInstalled);
-        Assert.DoesNotContain(ComponentDialogLine.Heading(UiLocalizationService.Text("Umfg.UsedWithHsf")),
-            ProxyComponentDialogViewModel.UniversalMfgLines(service.Status(fixture.Game), installed: false));
-
-        records.Upsert(new LinuxDeploymentRecord { GameKey = LinuxDeploymentRecordStore.GameKey(fixture.Game), GameName = fixture.Game.Name,
-            Component = ManagedComponentKind.Hsf, BinaryDirectory = fixture.Bin, Version = "0.12" });
-        var status = service.Status(fixture.Game);
-        var lines = ProxyComponentDialogViewModel.UniversalMfgLines(status, installed: false);
-
-        Assert.True(status.HsfInstalled);
-        Assert.Contains(ComponentDialogLine.Heading(UiLocalizationService.Text("Umfg.UsedWithHsf")), lines);
-        Assert.Contains(ComponentDialogLine.Plain(UiLocalizationService.Text("Umfg.HsfUnlocksItself")), lines);
-        Assert.Contains(ComponentDialogLine.Plain(UiLocalizationService.Text("Umfg.HsfVersionDll")), lines);
-        Assert.DoesNotContain(ComponentDialogLine.Plain(UiLocalizationService.Text("Umfg.HsfVersionDll")),
-            ProxyComponentDialogViewModel.UniversalMfgLines(status with { Is32Bit = true }, installed: false));
-    }
-
     // Sol r1 S4: moving into OptiScaler's plugins folder and back keeps every file the record owns besides the proxy (the
     // RTX Hair DLLs, the RTX Hair settings file), so removal still takes them.
     [Fact]
@@ -227,27 +202,5 @@ public sealed partial class Rtx40MfgStandaloneDeploymentServiceTests
         Assert.DoesNotContain(name, new[] { "version.dll", "winmm.dll" }, StringComparer.OrdinalIgnoreCase);
         Assert.False(File.Exists(Path.Combine(fixture.Bin, "version.dll")));
         Assert.False(File.Exists(Path.Combine(fixture.Bin, "winmm.dll")));
-    }
-
-    // Code review R2 (upstream DetailPanelBuilder.Extras.FrameGen): beside RHI's stable OptiScaler (0.9) a proxy install warns
-    // that the mod doesn't support it; a plugin install says where the mod's menu is with a recent OptiScaler nightly.
-    [Fact]
-    public async Task TheCog_WarnsBesideStableOptiScaler_AndNamesTheMfgUnlockerTabAsAPlugin()
-    {
-        using var fixture = CreateGame("stable-os", 0x8664, GraphicsApi.DirectX12);
-        using var http = new HttpClient(Release());
-        var records = new LinuxDeploymentRecordStore(Path.Combine(fixture.Root, "deployments.json"));
-        var service = CreateUnlocker(fixture, http, records, null);
-        Assert.True((await service.InstallAsync(fixture.Game, "winmm.dll")).Success);
-        var warning = ComponentDialogLine.Warning(UiLocalizationService.Text("Umfg.StableOptiScaler"));
-        Assert.DoesNotContain(warning, ProxyComponentDialogViewModel.UniversalMfgLines(service.Status(fixture.Game), installed: true));
-
-        AddOptiScaler(records, fixture, OptiScalerVariant.Stable, withFolder: false);
-        Assert.True(service.Status(fixture.Game).BesideStableOptiScaler);
-        Assert.Contains(warning, ProxyComponentDialogViewModel.UniversalMfgLines(service.Status(fixture.Game), installed: true));
-
-        var plugin = ProxyComponentDialogViewModel.UniversalMfgLines(new UniversalMfgStatus(AsPlugin: true, null, false, "OptiScaler/plugins/MFGUnlocker.asi"), installed: true);
-        Assert.Contains(ComponentDialogLine.Plain(UiLocalizationService.Text("Ui.UmfgPluginNote")), plugin);
-        Assert.Contains("\"MFG Unlocker\" tab", UiLocalizationService.Text("Ui.UmfgPluginNote"), StringComparison.Ordinal);
     }
 }

@@ -728,15 +728,4 @@ public sealed partial class ReShadeChannelTests
         Assert.True(File.Exists(Path.Combine(moved.BinaryDirectory, "d3d9.dll")));
         Assert.False(File.Exists(Path.Combine(moved.BinaryDirectory, "vulkan-1.dll")));
     }
-
-    [Fact]
-    public void DxvkHdr_Presets_AreUpstreamsSixTiers_SafestFirst()
-    {
-        Assert.Equal(new[] { "Safest", "2nd Safest", "Slightly Unsafe", "Unsafer", "Even Unsafer", "Experimental" }, DxvkHdrPresets.All.Select(p => p.Name));
-        Assert.Equal(DxvkHdrPresets.All[0], DxvkHdrPresets.For(99));
-        Assert.All(DxvkHdrPresets.All, preset => Assert.Contains("d3d9.upgradeSwapChainColorSpaceTo         = scRGB", preset.Content, StringComparison.Ordinal));
-        Assert.DoesNotContain("enableBackBufferUpgrade", DxvkHdrPresets.For(0).Content, StringComparison.Ordinal);
-        Assert.DoesNotContain("renderTarget", DxvkHdrPresets.For(2).Content, StringComparison.Ordinal);
-        Assert.Contains("upgrade_RGBA8_UNORM_renderTargetTo   = rgba16_unorm", DxvkHdrPresets.For(3).Content, StringComparison.Ordinal);
-    }
 }

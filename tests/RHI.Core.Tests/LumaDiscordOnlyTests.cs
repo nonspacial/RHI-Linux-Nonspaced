@@ -75,26 +75,4 @@ public sealed class LumaDiscordOnlyTests : IDisposable
         Assert.NotEqual(LumaFrameworkDeploymentService.DiscordOnlyInstallMessage,
             UiLocalizationService.PresentFor("pt-BR", LumaFrameworkDeploymentService.DiscordOnlyInstallMessage));
     }
-
-    [Fact]
-    public void Row_DiscordOnlyMod_ShowsGetOnDiscord_AndOpensTheThread()
-    {
-        var state = new LumaNexusRowState();
-        var opened = new List<string?>();
-        var command = new CommunityToolkit.Mvvm.Input.RelayCommand<string?>(opened.Add);
-
-        state.SetDiscord("https://discord.com/channels/1161035767917850784/1573653633076302015", command);
-
-        Assert.True(state.IsVisible);
-        Assert.Equal(LumaNexusRowMode.Discord, state.Mode);
-        Assert.Equal(UiLocalizationService.Text("Get on Discord"), state.Label);
-        Assert.Equal(UiLocalizationService.Text("Lu.GetOnDiscordTip"), state.Tip);
-        state.Command!.Execute(state.Url);
-        Assert.Equal(["https://discord.com/channels/1161035767917850784/1573653633076302015"], opened);
-
-        // A link that is not on Discord's own sites is never offered.
-        var other = new LumaNexusRowState();
-        other.SetDiscord("https://evil.example/channels/1/2", command);
-        Assert.False(other.IsVisible);
-    }
 }

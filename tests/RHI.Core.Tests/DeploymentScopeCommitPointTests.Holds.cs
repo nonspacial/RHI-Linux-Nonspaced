@@ -242,22 +242,4 @@ public sealed partial class DeploymentScopeCommitPointTests
 
         Assert.Equal(["game"], journal.WaitingForTesting.Order(StringComparer.Ordinal));
     }
-
-    // The text: it says plainly to restart RHI to finish the undo (and what to check first), keeps "Nothing was changed",
-    // and no longer promises an in-session retry; PT-BR alike.
-    [Fact]
-    public void TheFailedUndoRefusal_SaysPlainlyToRestartRHI()
-    {
-        var en = DeploymentJournal.EarlierUndoFailedMessage;
-        var pt = UiLocalizationService.PresentFor("pt-BR", en);
-
-        Assert.StartsWith("RHI could not finish undoing an earlier change to this game", en, StringComparison.Ordinal);
-        Assert.Contains("Nothing was changed. Restart RHI to finish it", en, StringComparison.Ordinal);
-        Assert.Contains("rhi.log names the file that failed", en, StringComparison.Ordinal);
-        Assert.DoesNotContain("RHI tries the undo again first", en, StringComparison.Ordinal);
-        Assert.Contains("Nada foi alterado. Reinicie o RHI para concluir", pt, StringComparison.Ordinal);
-        Assert.Contains("o rhi.log indica o arquivo que falhou", pt, StringComparison.Ordinal);
-        Assert.DoesNotContain("Restart RHI", pt, StringComparison.Ordinal);
-        Assert.DoesNotContain("o RHI tenta desfazer a alteração primeiro", pt, StringComparison.Ordinal);
-    }
 }
