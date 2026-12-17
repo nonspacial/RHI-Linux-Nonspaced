@@ -226,12 +226,17 @@ public partial class MainWindowViewModel
         if (games.Count == 0) return ControlReply.Success(Reply());
         return await ControlChangeAsync($"dlss batch-deploy ({games.Count} games)", games, cancellationToken, async token =>
         {
+            // Council r2 (should 12): the batch is planned from one look at the processes, off the UI thread; each game is
+            // looked at again (off the UI thread too) right before RHI writes to it.
+            var updateAll = Updates.UpdateAll;
+            var running = (await Task.Run(() => updateAll.RunningOf(games), token)).ToHashSet(ReferenceEqualityComparer.Instance);
             foreach (var game in games)
             {
                 token.ThrowIfCancellationRequested();
                 var entry = new JsonObject { ["game"] = game.DisplayName(), ["store"] = game.Source };
-                if (Updates.UpdateAll.IsRunning(game)) { entry["status"] = "skipped"; entry["reason"] = "game_running"; skipped++; results.Add(entry); continue; }
+                if (running.Contains(game)) { entry["status"] = "skipped"; entry["reason"] = "game_running"; skipped++; results.Add(entry); continue; }
                 if (!Directory.Exists(game.InstallPath)) { entry["status"] = "skipped"; entry["reason"] = "folder_missing"; skipped++; results.Add(entry); continue; }
+                if (await Task.Run(() => updateAll.IsRunning(game), token)) { entry["status"] = "skipped"; entry["reason"] = "game_running"; skipped++; results.Add(entry); continue; }
                 try
                 {
                     var result = await _dlssDefaults.ApplyDefaultsAsync(game, versions, _session.CachedFiles(game), token);

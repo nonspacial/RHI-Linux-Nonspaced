@@ -88,19 +88,19 @@ public sealed class RestoredCustomDllTests : IDisposable
 
         await Service().UpdateAllAsync([a, b]); // the start's pass, before the review opens
         Assert.Equal((v1, v1), (Hash(a), Hash(b)));
-        Assert.Equal(["SpecialK64.dll"], Service().HeldRestored(a)); // what the review names
+        Assert.Equal(["SpecialK64.dll"], Service().HeldRestored(a).Select(h => h.Name)); // what the review names
         new RhiRestore(_folders).ClearPlan(); // Don't restore
         await Service().UpdateAllAsync([a, b]); // the next start, and the folder watcher's pass
         Assert.Equal((v1, v1), (Hash(a), Hash(b)));
 
-        Assert.True(Service().ApproveRestored(a, ["SpecialK64.dll"]));
+        Assert.True(Service().ApproveRestored(a, Service().HeldRestored(a)));
         var result = await Service().UpdateAllAsync([a, b]);
 
         Assert.Equal(1, result.Updated);
         Assert.Equal(FileHash.Sha256Hex(Source), Hash(a)); // the approved game
         Assert.Equal(v1, Hash(b)); // the other one, as it was
         Assert.Empty(Service().HeldRestored(a));
-        Assert.Equal(["SpecialK64.dll"], Service().HeldRestored(b));
+        Assert.Equal(["SpecialK64.dll"], Service().HeldRestored(b).Select(h => h.Name));
 
         // The user's own bytes, put in the folder afterwards, update every game as before
         File.WriteAllBytes(Source, CustomDllDeploymentServiceTests.Dll(0x8664, 0x53));
@@ -127,7 +127,7 @@ public sealed class RestoredCustomDllTests : IDisposable
         var list = RestoredCustomDlls.ForFolders(_folders);
         File.WriteAllText(list.FilePath, "{ not json");
         Assert.True(list.Holds("manual:x", "Any.dll", "00"));
-        Assert.False(list.Approve("manual:x", ["Any.dll"]));
+        Assert.False(list.Approve("manual:x", [new RestoredCustomDlls.Held("DLLs/Any.dll", "00")]));
     }
 
     // ── The review ───────────────────────────────────────────────────────────
@@ -142,8 +142,9 @@ public sealed class RestoredCustomDllTests : IDisposable
         public IReadOnlyList<DetectedGame> LibraryGames => [a, b];
         public bool IsInstalled(DetectedGame game, ManagedComponentKind kind) => false;
         public Task<string?> RestoreInstallAsync(DetectedGame game, ManagedComponentKind kind, CancellationToken cancellationToken) => Task.FromResult<string?>(null);
-        public IReadOnlyList<(DetectedGame Game, IReadOnlyList<string> Sources)> HeldRestoredDlls() => [(a, ["SpecialK64.dll"]), (b, ["SpecialK64.dll"])];
-        public bool ApproveRestoredDlls(DetectedGame game, IReadOnlyList<string> sources)
+        private static readonly RestoredCustomDlls.Held Held = new("DLLs/SpecialK64.dll", "AB");
+        public IReadOnlyList<(DetectedGame Game, IReadOnlyList<RestoredCustomDlls.Held> Held)> HeldRestoredDlls() => [(a, [Held]), (b, [Held])];
+        public bool ApproveRestoredDlls(DetectedGame game, IReadOnlyList<RestoredCustomDlls.Held> held)
         {
             Approved.Add(game.Name);
             return true;

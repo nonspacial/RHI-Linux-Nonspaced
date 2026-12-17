@@ -372,25 +372,10 @@ public sealed class ShelfGroupPanel : Panel
 
     private (int Columns, Size Size) Layout(double width, bool measure)
     {
-        double x = 0, y = 0, row = 0, widest = 0;
-        var first = true;
-        foreach (var child in Children)
-        {
-            if (measure) child.Measure(Size.Infinity);
-            var size = child.DesiredSize;
-            var starts = (child as Control)?.DataContext is GameRowViewModel { GroupHeading: { Length: > 0 } } && !first;
-            if (!first && (starts || x + size.Width > width + 0.5))
-            {
-                y += row;
-                x = 0;
-                row = 0;
-            }
-            if (!measure) child.Arrange(new Rect(x, y, size.Width, size.Height));
-            x += size.Width;
-            row = Math.Max(row, size.Height);
-            widest = Math.Max(widest, x);
-            first = false;
-        }
-        return (0, new Size(double.IsFinite(width) ? width : widest, y + row));
+        if (measure) foreach (var child in Children) child.Measure(Size.Infinity);
+        var (places, size) = ShelfCoverWindow.Grid(Children.Select(child => (child.DesiredSize,
+            (child as Control)?.DataContext is GameRowViewModel { GroupHeading: { Length: > 0 } })).ToList(), width);
+        if (!measure) for (var i = 0; i < Children.Count; i++) Children[i].Arrange(places[i]);
+        return (0, size);
     }
 }

@@ -217,7 +217,10 @@ internal sealed class AppComposition
         // w3/parity hook (#93): the one shader-pack service, shared with the shader-profile export (same cache dir as before).
         var shaderPacks = new ReShadeShaderPackService(http, Path.Combine(LinuxPaths.RhiCache, "reshade", "shader-packs"), upstreamManifest);
         var reshade = new ReShadeDeploymentService(http, deployment, records, wineOverrides, reshadeExtractor, shaderPacks: shaderPacks, upstreamManifest: upstreamManifest, journal: journal);
-        var addonManager = new ReShadeAddonManagerService(http, upstreamManifest, records: records, journal: journal); // #168: state in the ledger
+        var addonManager = new ReShadeAddonManagerService(http, upstreamManifest, records: records, journal: journal) // #168: state in the ledger
+        {
+            Restored = RHI.Platform.Linux.Backup.RestoredCustomDlls.ForFolders(RHI.Platform.Linux.Backup.RhiFolders.Current), // council r2 (blocker 1)
+        };
         var renodxCatalog = new RenoDxCatalogService(http, upstreamManifest);
         var dlss = new DlssManagerService(http, deployment, LinuxPaths.RhiCache);
         var renodx = new RenoDxDeploymentService(http, records, renodxCatalog, upstreamManifest: upstreamManifest,

@@ -81,7 +81,18 @@ public sealed class RestorePlan
     public List<string> Unverified { get; set; } = [];
     /// <summary>S1: stores that are links or not files here ("config/settings.json"): left as they are.</summary>
     public List<string> RefusedFiles { get; set; } = [];
+    /// <summary>
+    /// Council r2 (blocker 2): the launch commands the backup had that this PC's library doesn't (a command runs through the
+    /// login shell at Play): held out of the restored library, each applied only once the review approves it.
+    /// </summary>
+    public List<RestoredLaunchCommand> LaunchCommands { get; set; } = [];
 }
+
+/// <summary>
+/// Council r2 (blocker 2): a launch command from the backup, held for the review. <paramref name="Key"/> is the Edit game
+/// entry's key (an Edit game command), or the hand-added game's name, folder and executable (<paramref name="Manual"/>).
+/// </summary>
+public sealed record RestoredLaunchCommand(string Key, string Name, string Command, bool Manual = false, string? InstallPath = null, string? ExecutablePath = null);
 
 /// <summary>One game of this PC, as the backup writer and the restore review see it.</summary>
 /// <param name="Folders">Where RHI installed its components (the records' folders): the game's settings files sit beside them.</param>

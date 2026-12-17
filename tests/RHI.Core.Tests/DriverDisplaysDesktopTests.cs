@@ -221,7 +221,10 @@ public sealed class DriverDisplaysDesktopTests : IDisposable
             fx.Vm.GameDriverSettings.LayoutChoices.Select(c => c.Label));
         // Driver Settings: Texture Filtering and Power, G-Sync and FPS side by side, bound to the game's rows.
         var main = File.ReadAllText(Path.Combine(LocalizationKeyUsageTests.RepoRoot(), "src", "RHI.Desktop", "Views", "MainWindow.axaml"));
-        Assert.True(main.IndexOf("x:Name=\"DriverTextureGroup\"", StringComparison.Ordinal) < main.IndexOf("x:Name=\"DriverPowerGroup\"", StringComparison.Ordinal));
+        var (texture, power) = (main.IndexOf("x:Name=\"DriverTextureGroup\"", StringComparison.Ordinal), main.IndexOf("x:Name=\"DriverPowerGroup\"", StringComparison.Ordinal));
+        Assert.True(texture >= 0, "DriverTextureGroup is missing from MainWindow.axaml");
+        Assert.True(power >= 0, "DriverPowerGroup is missing from MainWindow.axaml");
+        Assert.True(texture < power);
         Assert.Contains("SelectedItem=\"{Binding GameDriver.SelectedLod}\"", main);
         Assert.Contains("SelectedItem=\"{Binding GameDriver.SelectedBackground}\"", main);
     }

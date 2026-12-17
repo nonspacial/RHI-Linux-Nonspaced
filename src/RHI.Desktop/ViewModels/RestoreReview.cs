@@ -24,19 +24,37 @@ internal interface IRestoreShell : IBackupShell
     /// Council r1 (blocker 3): the games whose custom DLLs the restore brought new bytes for, and which (held out of the game
     /// until approved here).
     /// </summary>
-    IReadOnlyList<(DetectedGame Game, IReadOnlyList<string> Sources)> HeldRestoredDlls() => [];
-    /// <summary>The user approved <paramref name="sources"/> for <paramref name="game"/>: they go in at the next update pass. False when not saved.</summary>
-    bool ApproveRestoredDlls(DetectedGame game, IReadOnlyList<string> sources) => false;
+    IReadOnlyList<(DetectedGame Game, IReadOnlyList<RestoredCustomDlls.Held> Held)> HeldRestoredDlls() => [];
+    /// <summary>
+    /// The user approved exactly these bytes (<paramref name="held"/>) for <paramref name="game"/>: they go in at the next
+    /// update pass. False when not saved.
+    /// </summary>
+    bool ApproveRestoredDlls(DetectedGame game, IReadOnlyList<RestoredCustomDlls.Held> held) => false;
     /// <summary>After approvals: the custom DLL update pass, so the approved games get them now.</summary>
     Task RunCustomDllUpdatesAsync() => Task.CompletedTask;
+    /// <summary>
+    /// Council r2 (blocker 2): the user approved these launch commands from the backup; each goes into the library as shown.
+    /// False when the library couldn't be saved (none is applied then).
+    /// </summary>
+    Task<bool> ApplyRestoredLaunchCommandsAsync(IReadOnlyList<RestoredLaunchCommand> commands) => Task.FromResult(false);
+}
+
+/// <summary>Council r2 (blocker 2): a launch command the backup had; ticked, Restore puts that exact command back.</summary>
+public sealed partial class RestoredLaunchChoice(RestoredLaunchCommand command) : ObservableObject
+{
+    public RestoredLaunchCommand Held { get; } = command;
+    public string Name => Held.Name;
+    public string Command => Held.Command;
+    [ObservableProperty] private bool _isSelected;
 }
 
 /// <summary>Council r1 (blocker 3): a game whose custom DLLs the restore brought new bytes for; ticked, Restore puts them in.</summary>
-public sealed partial class RestoredDllChoice(DetectedGame game, IReadOnlyList<string> sources) : ObservableObject
+public sealed partial class RestoredDllChoice(DetectedGame game, IReadOnlyList<RestoredCustomDlls.Held> held) : ObservableObject
 {
     public DetectedGame Game { get; } = game;
-    public IReadOnlyList<string> Sources { get; } = sources;
-    public string Label => $"{Game.DisplayName()}: {string.Join(", ", Sources)}";
+    /// <summary>What the review shows: each file and the exact bytes (hash) a tick approves.</summary>
+    public IReadOnlyList<RestoredCustomDlls.Held> Held { get; } = held;
+    public string Label => $"{Game.DisplayName()}: {string.Join(", ", Held.Select(h => h.Name))}";
     [ObservableProperty] private bool _isSelected;
 }
 
@@ -85,7 +103,14 @@ public sealed class RestoreReview
         Plan = plan;
         Rows = rows;
         CustomDlls = customDlls;
+        LaunchCommands = (plan.LaunchCommands ?? []).Where(c => c is { Command.Length: > 0 }).Select(c => new RestoredLaunchChoice(c)).ToList();
     }
+
+    /// <summary>
+    /// Council r2 (blocker 2): the backup's launch commands this PC's library didn't have, each with the exact command and
+    /// unticked. Only a ticked one goes into the library (Restore); Don't restore drops them, Later asks again.
+    /// </summary>
+    public IReadOnlyList<RestoredLaunchChoice> LaunchCommands { get; }
 
     public RestorePlan Plan { get; }
     public IReadOnlyList<RestoreRow> Rows { get; }
@@ -154,7 +179,7 @@ public sealed class RestoreReview
                     string.Join("\n", backup.ConfigFiles) + "\n\n" + L("Put back after the installs. A file that's already in the game folder is kept.")));
             rows.Add(new RestoreRow(backup, game, note, folderOk, choices));
         }
-        var customDlls = shell.HeldRestoredDlls().Select(h => new RestoredDllChoice(h.Game, h.Sources)).ToList();
+        var customDlls = shell.HeldRestoredDlls().Select(h => new RestoredDllChoice(h.Game, h.Held)).ToList();
         return new RestoreReview(shell, restore, plan, rows, customDlls);
     }
 
@@ -193,6 +218,15 @@ public sealed class RestoreReview
         var installed = new List<string>();
         var failed = new List<string>();
         var configs = 0;
+        // Council r2 (blocker 1): the approvals first, so the review's own installs (the Addon Manager's) take what was approved.
+        var approved = 0;
+        foreach (var choice in CustomDlls.Where(c => c.IsSelected))
+        {
+            if (_shell.ApproveRestoredDlls(choice.Game, choice.Held)) approved++;
+            else failed.Add($"{choice.Label} — {UiLocalizationService.Text("Backup.RestoredDllsNotSaved")}");
+        }
+        if (LaunchCommands.Where(c => c.IsSelected).Select(c => c.Held).ToList() is { Count: > 0 } commands && !await _shell.ApplyRestoredLaunchCommandsAsync(commands))
+            failed.AddRange(commands.Select(c => $"{c.Name} — {UiLocalizationService.Text("Backup.LaunchCommandNotSaved")}"));
         var rows = Rows.Where(r => r.Game is not null && r.FolderOk && r.Choices.Any(c => c.IsEnabled && c.IsSelected)).ToList();
         for (var n = 0; n < rows.Count; n++)
         {
@@ -219,12 +253,6 @@ public sealed class RestoreReview
             }
             if (row.Choices.Any(c => c is { Kind: null, IsEnabled: true, IsSelected: true }))
                 configs += await Task.Run(() => _restore.RestoreGameConfigs(row.Backup, game.InstallPath, preExisting), cancellationToken);
-        }
-        var approved = 0;
-        foreach (var choice in CustomDlls.Where(c => c.IsSelected))
-        {
-            if (_shell.ApproveRestoredDlls(choice.Game, choice.Sources)) approved++;
-            else failed.Add($"{choice.Label} — {UiLocalizationService.Text("Backup.RestoredDllsNotSaved")}");
         }
         if (approved > 0) await _shell.RunCustomDllUpdatesAsync();
         _restore.ClearPlan();

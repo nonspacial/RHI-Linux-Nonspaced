@@ -3953,8 +3953,9 @@ Upstream's ReShade, RenoDX/Luma and Extras bug fixes from 2.9.5 to 2.9.6.10, eac
 - Linux, **Steam Input**: for a Steam game the group says whether Steam Input may already take the controller's gyro,
   read from the game's `UseSteamControllerConfig` in Steam's `localconfig.vdf` ("0" = off). Not checked against a live
   Steam client.
-- Not ported: the controller icon in the game header. rhi-cli's VAC confirmation: RHI Linux doesn't detect VAC; games
-  on the anti-cheat list are refused instead.
+- Not ported: the controller icon in the game header. ~~rhi-cli's VAC confirmation: RHI Linux doesn't detect VAC; games
+  on the anti-cheat list are refused instead.~~ Superseded (council r2): since council r1 the first Gyro4All install asks
+  the window's VAC question too, and rhi-cli answers `needs_confirmation` until `--force`.
 
 ## Parity notes (upstream 2.9.5–2.9.6.10, lane tune)
 
@@ -4251,7 +4252,8 @@ Linux deviations:
 - **Does not apply, DLSS5 add-ons picked in an older version coming back** (2.9.6.10 `0bc6a3b4`). RHI Linux's Addon Manager never took the Neural Rendering add-ons: it refuses the component rows' ids and file names (`ComponentManagedIds`, `IsReservedCustomFileName`, since #194), now Neural Sliders' too.
 - **Does not apply, Feeder back to Latest doing nothing** (2.9.6.10 `2c9d1081`, an unregistered service upstream). RHI Linux has no service container; Latest swaps in place (`NeuralAddonVersionSwapTests.FeederSwap_…`).
 - **Does not apply, nvngx_dlssnr.dll removed while another component uses it** (2.9.6 `513b25f0`). RHI Linux gives the file one owner per game (`NeuralRenderingRuntimeOwnership`, #157): a second owner is refused before anything changes, and only the owner's record removes the file (`OptiScalerDeploymentServiceTests.SwitchToDlssNr_WhileDlss5FeederOwnsTheNrDll_IsRefusedBeforeRemoving`).
-- **Not ported: Tune presets' automatic method** (2.9.6.4): RHI Linux has no Tune presets yet (lane settings-ui).
+- ~~**Not ported: Tune presets' automatic method** (2.9.6.4): RHI Linux has no Tune presets yet (lane settings-ui).~~
+  Superseded (council r2): Tune presets came with #347 (lane tune, below).
 
 ### #370 — OptiScaler: Install / Uninstall in its ⚙, Load as ASI, old nightly pins, the DLSS NR asset, a download in progress, fixes (2.9.5–2.9.6.10)
 
@@ -5665,3 +5667,59 @@ are RHI Linux's own; upstream has no matching change unless a note says so.
   `GameRunners.NativeLinux`, so the deploy paths' native-Linux refusal never saw it. It is now Native Linux, and every
   Windows component refuses it. A `linux`-runner config that names a Wine prefix (`game: prefix:`) or a Wine version
   (`wine: version:`) runs a Windows program through a script (a wrapper such as Rekordbox's) and keeps its Wine runner.
+
+## Parity notes (upstream 2.9.5–2.9.6.10, lane council-r2)
+
+Fixes for the wave 15 council's restarted round 1. None changes what upstream's interface shows; each is Linux RHI's own
+safety rule, or a Linux equivalent of upstream's behaviour.
+
+### #322 — Backup and restore
+
+- **Programs a restore writes wait for the review** (blocker 1). Every `.dll`, `.asi`, `.addon32` and `.addon64` under
+  `data/Custom` is held (`RestoredCustomDlls`, keyed by its path there and its SHA-256): the custom DLL updater and the
+  Addon Manager (its update check says held, its update and every apply refuse before the first write) never put held
+  bytes into a game. The review lists them per game, unticked; its approvals now come before its installs, so its own
+  Addon Manager install takes what was approved. Upstream restores Custom Addons and uses them; Linux deviation: they wait.
+- **addon-manager.json is not in backups** (blocker 1): it is the Addon Manager's copy of its install records, and a fresh
+  PC imported it as ledger records. `BackupStores.Excluded`, "install records".
+- **Holds by file and digest** (blocker 3): a second restore adds its holds beside the earlier ones and drops those only
+  after a verified commit, so one that fails or is cut short leaves the declined bytes held; a hold list that can't be read
+  refuses the restore and is never written over; an approval stands for the exact digest the review showed.
+- **Launch commands** (blocker 2). A launch command runs through the login shell at Play, so `game-library.json` keeps this
+  PC's (Edit game's, and a hand-added game's) and the backup's other ones go into the review plan: one row per game with the
+  exact command, unticked; only a ticked one goes into the library. Don't restore drops them; Later and a restart ask again.
+  Checked for other restored settings that name a program: launch arguments (the library's and display modes') are split
+  into arguments and quoted (`LaunchArguments.CommandWith`), HDR and NVIDIA values are parsed or fixed, and no restored
+  store names a tool path. Linux deviation: upstream restores the commands as they were.
+- **A backup a restore can't take is never saved** (blocker 5). One size policy (`BackupSizePolicy`: 256 MiB a file, 4 GiB in
+  all) for the writer and the restore; a store of RHI's that can't be read (at once or partway) or is over the policy
+  refuses the backup; the temporary archive is read back (each entry's length and SHA-256) before it is published; the
+  manifest goes last and lists only the settings files that went in. The card says which file; an automatic backup that
+  fails says so in the window, keeps the fingerprint and prunes nothing.
+
+### #321 — The user installer and self-contained data
+
+- `install-user.sh` (and `install-user.fish`, which runs it) carries `Data` and `portable.mode` from the old install to the
+  new one, the marker last, as `AppSelfUpdate.Carry` does. A carry that fails puts the old install back with its data; a
+  build's own `Data` is set aside (`Data.from-build-<time>`), never the user's; an `rhi-linux.prev` that still holds data is
+  kept aside (`rhi-linux.prev.kept-<time>`), never deleted (blocker 4).
+
+### #410, #345, #348, #341, #339, #329 — the rest
+
+- **The Vulkan layer after a store uninstall** (should 6): with the game's folder gone, a switched-in RHI loader with no
+  backup has nothing to put back; Remove takes the prefix side and the record. While the folder is there it still refuses.
+- **The custom DLL updater can't tell** (should 7): a game in safe mode (its gate, or a `.safemode` file after a restart), a
+  game whose folder moved, a recorded folder that isn't there or can't be read, or a missing executable keep the record and
+  the Wine override whole.
+- **Shift + Refresh** (should 8, upstream's `InstallRecordCheck`): a record also stays while a replaced file still holds
+  RHI's bytes, a `.original` is there, a Wine override still holds RHI's value (any recorded one when the prefix isn't
+  known), or the Vulkan layer's registry values are recorded.
+- **Faugus' uninstall** (should 9, GitHub #8 port): the plan names Faugus' list and the game's ID; the uninstall is done only
+  when that list, read whole, lacks the entry. A list that is missing, unreadable or malformed can't tell.
+- **A refresh during an uninstall** (should 10, upstream's `CleanUpUninstalledGameAsync`): the tidy-up looks the game up by
+  its key; the folder goes to the Trash only while it is still the plan's.
+- **Spotlight covers** (should 11): decoded only in or within half a view of the shelf's view, in the strip and the side
+  lists' grid (which lays out every tile), released further out; at most three decode at once. Upstream's side list is a
+  virtualising grid; Avalonia's `ShelfGroupPanel` lays out every tile, so the covers follow the view instead.
+- **rhi-cli's DLSS batch** (should 12): planned from one look at `/proc` on the thread pool; each game is looked at again,
+  off the UI thread, right before RHI writes to it.

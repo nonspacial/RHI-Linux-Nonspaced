@@ -51,8 +51,11 @@ public static class GameUninstallRoutes
 /// <param name="AppManifest">Steam: the game's <c>steamapps/appmanifest_&lt;id&gt;.acf</c>.</param>
 /// <param name="Uninstaller">The game's own uninstaller and the Wine that runs it.</param>
 /// <param name="Launcher">Lutris and Faugus: the program that opens it (native or Flatpak).</param>
+/// <param name="Faugus">Council r2 (should 9): the game's entry in Faugus' list (the list and its game ID); the uninstall is
+/// done only once that list, read whole, no longer has it.</param>
 public sealed record GameUninstallPlan(GameUninstallRoute Route, string Folder, int? SteamAppId = null, string? AppManifest = null,
-    string? Uninstaller = null, string? WineBinary = null, string? Prefix = null, IReadOnlyList<string>? Launcher = null)
+    string? Uninstaller = null, string? WineBinary = null, string? Prefix = null, IReadOnlyList<string>? Launcher = null,
+    FaugusGameDetector.Entry? Faugus = null)
 {
     /// <summary>
     /// U8 (upstream <c>QuietArgs</c>): the uninstaller runs without asking anything (an Inno Setup <c>unins###.exe</c> with
@@ -199,6 +202,9 @@ public sealed class GameUninstallService(IGameUninstallRunner runner, Freedeskto
 {
     private readonly FreedesktopTrash _trash = trash ?? new FreedesktopTrash();
 
+    /// <summary>Council r2 (should 9): finds a Faugus game's entry in Faugus' lists (a test points it at its own).</summary>
+    internal Func<DetectedGame, FaugusGameDetector.Entry?> LocateFaugus { get; init; } = FaugusGameDetector.Locate;
+
     /// <summary>U5: Steam is open now (asked again right before RHI acts on a plan made while it was closed).</summary>
     public bool SteamOpen() => runner.IsSteamRunning();
 
@@ -222,7 +228,7 @@ public sealed class GameUninstallService(IGameUninstallRunner runner, Freedeskto
         if (string.Equals(game.Source, "Lutris", StringComparison.OrdinalIgnoreCase))
             return new GameUninstallPlan(GameUninstallRoute.LutrisClient, folder, Launcher: LutrisProgram(game));
         if (string.Equals(game.Source, FaugusGameDetector.SourceName, StringComparison.OrdinalIgnoreCase))
-            return new GameUninstallPlan(GameUninstallRoute.FaugusClient, folder, Launcher: FaugusProgram(game));
+            return new GameUninstallPlan(GameUninstallRoute.FaugusClient, folder, Launcher: FaugusProgram(game), Faugus: LocateFaugus(game));
 
         if (FindUninstaller(folder) is { } uninstaller && !string.IsNullOrWhiteSpace(game.PrefixPath) && Directory.Exists(game.PrefixPath)
             && WineFor(game) is { } wine)

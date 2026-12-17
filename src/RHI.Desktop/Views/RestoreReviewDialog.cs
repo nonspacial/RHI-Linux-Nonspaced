@@ -69,6 +69,34 @@ internal static class RestoreReviewDialog
             list.Children.Add(item);
         }
 
+        if (review.LaunchCommands.Count > 0) // council r2 (blocker 2): the backup's launch commands go in only once ticked here
+        {
+            var item = new StackPanel { Spacing = 4, Name = "RestoreReviewLaunchCommands" };
+            item.Children.Add(new TextBlock { Text = T("Backup.LaunchCommandsTitle"), FontWeight = FontWeight.SemiBold });
+            item.Children.Add(new TextBlock { Text = T("Backup.LaunchCommandsNote"), FontSize = 12, TextWrapping = TextWrapping.Wrap, Opacity = 0.85 });
+            foreach (var choice in review.LaunchCommands)
+            {
+                var box = new CheckBox
+                {
+                    IsChecked = choice.IsSelected, MinWidth = 0,
+                    Content = new StackPanel
+                    {
+                        Spacing = 2,
+                        Children =
+                        {
+                            new TextBlock { Text = choice.Name, TextWrapping = TextWrapping.Wrap },
+                            // The exact command, as it would run
+                            new SelectableTextBlock { Text = choice.Command, TextWrapping = TextWrapping.Wrap, FontFamily = new FontFamily("monospace"), FontSize = 12, Name = "RestoreReviewCommand" },
+                        },
+                    },
+                };
+                Avalonia.Automation.AutomationProperties.SetName(box, choice.Name + ": " + choice.Command); // what a screen reader says
+                box.IsCheckedChanged += (_, _) => choice.IsSelected = box.IsChecked == true;
+                item.Children.Add(box);
+            }
+            list.Children.Add(item);
+        }
+
         var buttons = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, ItemSpacing = 8, LineSpacing = 8, Name = "RestoreReviewButtons" };
         Button Make(string text, string name, RestoreReviewAnswer value)
         {

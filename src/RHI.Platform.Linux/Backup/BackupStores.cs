@@ -45,7 +45,6 @@ public static class BackupStores
         // Settings and per-game choices (config)
         new(BackupRoot.Config, "settings.json", HasPaths: true),
         new(BackupRoot.Config, "accounts.json"),
-        new(BackupRoot.Config, "addon-manager.json"),
         new(BackupRoot.Config, "dismissed-notices.json"),
         new(BackupRoot.Config, "display-layouts.json"),
         new(BackupRoot.Config, "display-modes.json"),
@@ -100,6 +99,8 @@ public static class BackupStores
         ["config/motd-state.json"] = "which message of the day this PC showed",
         ["config/steam-update-blocks.json"] = "the Steam files RHI changed on this PC (the change itself is not in a backup)",
         ["config/launcher-options.json"] = "the launcher files RHI changed on this PC; the launch arguments themselves are in the library",
+        // Council r2 (blocker 1): the Addon Manager's copy of its ledger records for older builds; a fresh PC would import it
+        ["config/addon-manager.json"] = "install records: the Addon Manager's copy of what it placed in each game on this PC",
         ["data/deployments.json"] = "install records: a backup lists what was installed and the restore installs it again",
         ["data/game-locks"] = "the per-game holds RHI windows on this PC take while one switches ReLimiter (#359; empty lock files)",
         ["data/tune-backups"] = "Tune's copies of this PC's game files from before a Tune; a restore keeps this PC's tuned games, so Untune finds them",

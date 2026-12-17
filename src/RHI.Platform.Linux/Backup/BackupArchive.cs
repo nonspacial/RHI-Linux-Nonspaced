@@ -21,6 +21,27 @@ public sealed record RhiFolders(string Config, string Data, string State)
 }
 
 /// <summary>
+/// Council r2 (blocker 5): how big a backup may be. A restore refuses an entry or a whole backup over these, so the writer
+/// refuses the same: a backup that is written can be restored.
+/// </summary>
+public sealed record BackupSizePolicy(long MaxEntryBytes, long MaxTotalBytes)
+{
+    /// <summary>256 MiB per file, 4 GiB in all.</summary>
+    public static readonly BackupSizePolicy Default = new(256L * 1024 * 1024, 4L * 1024 * 1024 * 1024);
+}
+
+/// <summary>
+/// Council r2 (blocker 5): a backup that couldn't be written whole: nothing was published. <see cref="Entry"/> names the file
+/// (its entry name, never an exception's text) and <see cref="TooLarge"/> says whether it was over the size policy.
+/// </summary>
+public sealed class BackupIncompleteException(string entry, bool tooLarge, Exception? inner = null)
+    : IOException(tooLarge ? $"{entry} is larger than a restore takes" : $"{entry} couldn't be read", inner)
+{
+    public string Entry { get; } = entry;
+    public bool TooLarge { get; } = tooLarge;
+}
+
+/// <summary>
 /// #322 (upstream 2.9.5 <c>BackupArchive</c>): writes and reads .rhibackup files (a zip). Layout, as upstream:
 /// <list type="bullet">
 /// <item><c>backup.json</c>: <see cref="BackupManifest"/>.</item>
@@ -176,42 +197,94 @@ public static class BackupArchive
     }
 
     /// <summary>
-    /// Writes the backup to <paramref name="zipPath"/>: beside it first, renamed into place once complete and on disk.
-    /// <paramref name="gameFolders"/>: each manifest game's install folder, by index (only those games' settings files go in).
+    /// Writes the backup to <paramref name="zipPath"/>: beside it first, checked whole (every entry read back against what was
+    /// written, within <see cref="BackupSizePolicy"/>), and renamed into place only then, so a failed or incomplete write never
+    /// leaves a backup. <paramref name="gameFolders"/>: each manifest game's install folder, by index (only those games' settings
+    /// files go in).
+    /// <para>Council r2 (blocker 5): a store of RHI's that can't be read whole, or that is over the size policy, throws
+    /// <see cref="BackupIncompleteException"/> (nothing is published). A game's settings file that can't be read is left out of
+    /// the backup and of its game's list (it belongs to the game, and a restore installs the game's components without it).</para>
     /// </summary>
     public static void Write(string zipPath, BackupManifest manifest, RhiFolders folders, IReadOnlyDictionary<int, string> gameFolders)
+        => Write(zipPath, manifest, folders, gameFolders, BackupSizePolicy.Default);
+
+    /// <param name="open">Test seam: opens a file to back up (a test fails it partway).</param>
+    internal static void Write(string zipPath, BackupManifest manifest, RhiFolders folders, IReadOnlyDictionary<int, string> gameFolders,
+        BackupSizePolicy policy, Func<string, Stream>? open = null)
     {
         ArgumentNullException.ThrowIfNull(manifest);
+        open ??= full => new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         var dir = Path.GetDirectoryName(Path.GetFullPath(zipPath)) ?? throw new IOException("No folder for " + zipPath);
         Directory.CreateDirectory(dir);
         var temp = AtomicFile.TempPathFor(zipPath);
+        var written = new Dictionary<string, (long Length, string Sha256)>(StringComparer.Ordinal);
+        long total = 0;
         try
         {
             using (var fs = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
                 using (var zip = new ZipArchive(fs, ZipArchiveMode.Create, leaveOpen: true))
                 {
-                    AddText(zip, ManifestEntry, JsonSerializer.Serialize(manifest, JsonOptions));
-                    foreach (var (entry, full) in CollectStoreFiles(folders)) AddFile(zip, entry, full);
+                    foreach (var (entry, full) in CollectStoreFiles(folders))
+                        written[entry] = AddFile(zip, entry, full, policy, open, ref total) ?? throw new BackupIncompleteException(entry, tooLarge: false);
                     for (var i = 0; i < manifest.Games.Count; i++)
                     {
                         if (!gameFolders.TryGetValue(i, out var installPath)) continue;
                         var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(installPath));
                         var game = manifest.Games[i];
                         var presets = PresetsNamedBy(root, game.ConfigFiles);
-                        foreach (var rel in game.ConfigFiles)
-                            if ((IsConfigName(rel) || presets.Contains(rel)) && Inside(root, Path.Combine(root, rel)) is { } full && IsRegularFile(full))
-                                AddFile(zip, game.ConfigFolder + "/" + rel, full);
+                        foreach (var rel in game.ConfigFiles.ToList())
+                        {
+                            if (!((IsConfigName(rel) || presets.Contains(rel)) && Inside(root, Path.Combine(root, rel)) is { } full && IsRegularFile(full))) continue;
+                            var name = game.ConfigFolder + "/" + rel;
+                            if (AddFile(zip, name, full, policy, open, ref total) is { } added) written[name] = added;
+                            else game.ConfigFiles.Remove(rel); // left out: not listed either
+                        }
                     }
+                    // The manifest last: it lists only the settings files that went in.
+                    var text = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(manifest, JsonOptions));
+                    AddBytes(zip, ManifestEntry, text);
+                    written[ManifestEntry] = (text.LongLength, Convert.ToHexString(SHA256.HashData(text)));
                 }
                 fs.Flush(flushToDisk: true);
             }
+            Verify(temp, written, policy);
             AtomicFile.Rename(temp, zipPath, overwrite: false);
         }
         finally
         {
             FileCleanup.TryDelete(temp);
         }
+    }
+
+    // Council r2 (blocker 5): the temporary archive, read back as a restore reads it: the manifest, then every entry whole,
+    // each the bytes written (length and hash) and within the size policy, and nothing else in it.
+    private static void Verify(string path, IReadOnlyDictionary<string, (long Length, string Sha256)> written, BackupSizePolicy policy)
+    {
+        _ = ReadManifest(path);
+        using var zip = ZipFile.OpenRead(path);
+        long total = 0;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var entry in zip.Entries)
+        {
+            if (!written.TryGetValue(entry.FullName, out var expected) || !seen.Add(entry.FullName))
+                throw new BackupIncompleteException(entry.FullName, tooLarge: false);
+            if (entry.Length > policy.MaxEntryBytes || (total += entry.Length) > policy.MaxTotalBytes)
+                throw new BackupIncompleteException(entry.FullName, tooLarge: true);
+            using var input = entry.Open();
+            using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            var buffer = new byte[81920];
+            long length = 0;
+            int read;
+            while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                sha.AppendData(buffer, 0, read);
+                length += read;
+            }
+            if (length != expected.Length || length != entry.Length || !string.Equals(Convert.ToHexString(sha.GetHashAndReset()), expected.Sha256, StringComparison.Ordinal))
+                throw new BackupIncompleteException(entry.FullName, tooLarge: false);
+        }
+        if (seen.Count != written.Count) throw new BackupIncompleteException(written.Keys.First(k => !seen.Contains(k)), tooLarge: false);
     }
 
     /// <summary>
@@ -330,27 +403,58 @@ public static class BackupArchive
 
     // ── Helpers ────────────────────────────────────────────────────────────────────
 
-    private static void AddText(ZipArchive zip, string entryName, string text)
+    private static void AddBytes(ZipArchive zip, string entryName, byte[] bytes)
     {
         var entry = zip.CreateEntry(entryName, CompressionLevel.Optimal);
-        using var writer = new StreamWriter(entry.Open(), new UTF8Encoding(false));
-        writer.Write(text);
+        using var target = entry.Open();
+        target.Write(bytes);
     }
 
-    private static void AddFile(ZipArchive zip, string entryName, string full)
+    // One file into the archive, counted against the size policy as it is copied (a file that grows meanwhile included):
+    // what went in (length, hash), or null when it couldn't be read whole. Over the policy throws (the backup can't be
+    // restored). A read that fails partway leaves the archive unusable, so it throws too (the caller publishes nothing).
+    private static (long Length, string Sha256)? AddFile(ZipArchive zip, string entryName, string full, BackupSizePolicy policy,
+        Func<string, Stream> open, ref long total)
     {
+        Stream source;
         try
         {
             // FileShare.ReadWrite: a store or a game's ini may be open in RHI or in a running game.
-            using var source = new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            var entry = zip.CreateEntry(entryName, CompressionLevel.Optimal);
-            entry.LastWriteTime = File.GetLastWriteTime(full);
-            using var target = entry.Open();
-            source.CopyTo(target);
+            source = open(full);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && ex is not BackupIncompleteException)
         {
-            AppLog.Warn("backup", $"{full} was left out of the backup", ex);
+            AppLog.Warn("backup", $"{full} couldn't be read for the backup", ex);
+            return null;
+        }
+        using (source)
+        {
+            if (source.CanSeek && source.Length > policy.MaxEntryBytes) throw new BackupIncompleteException(entryName, tooLarge: true);
+            var entry = zip.CreateEntry(entryName, CompressionLevel.Optimal);
+            try { entry.LastWriteTime = File.GetLastWriteTime(full); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentOutOfRangeException) { }
+            using var target = entry.Open();
+            using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            var buffer = new byte[81920];
+            long length = 0;
+            try
+            {
+                int read;
+                while ((read = source.Read(buffer, 0, buffer.Length)) > 0)
+                {
+                    length += read;
+                    if (length > policy.MaxEntryBytes || total + length > policy.MaxTotalBytes) throw new BackupIncompleteException(entryName, tooLarge: true);
+                    sha.AppendData(buffer, 0, read);
+                    target.Write(buffer, 0, read);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && ex is not BackupIncompleteException)
+            {
+                AppLog.Warn("backup", $"{full} failed partway through the backup", ex);
+                throw new BackupIncompleteException(entryName, tooLarge: false, ex);
+            }
+            total += length;
+            return (length, Convert.ToHexString(sha.GetHashAndReset()));
         }
     }
 

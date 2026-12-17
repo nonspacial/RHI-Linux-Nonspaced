@@ -27,6 +27,12 @@ public sealed partial class LinuxManagedComponentService
             : Task.FromResult(guard);
     }
 
+    /// <summary>Council r2 (blocker 1): the restored Custom Addons the game would take with new bytes, not approved yet.</summary>
+    public IReadOnlyList<Backup.RestoredCustomDlls.Held> HeldRestoredAddons(DetectedGame game) => _addonManager?.HeldRestored(game) ?? [];
+
+    /// <summary>The restore review's approval of exactly those bytes for <paramref name="game"/>. False when not saved.</summary>
+    public bool ApproveRestoredAddons(DetectedGame game, IEnumerable<Backup.RestoredCustomDlls.Held> held) => _addonManager?.ApproveRestored(game, held) ?? false;
+
     /// <summary>Test seam: the Addon Manager's own apply inside <see cref="ApplyReShadeAddonSelectionAsync"/> (VM tests run offline).</summary>
     internal Func<DetectedGame, IReadOnlyList<string>, CancellationToken, Task<ComponentOperationResult>>? AddonSelectionForTesting { get; set; }
 

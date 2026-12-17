@@ -103,7 +103,7 @@ public partial class MainWindowViewModel
                 return (false, TF("Lib.RefreshNoFolder", name, fresh.InstallPath ?? ""));
 
             // 3. Records whose files are gone (only checked where the folder is there).
-            var gone = await Task.Run(() => InstallRecordCheck.Gone(_deploymentRecords.FindAll(fresh)), op.Token);
+            var gone = await Task.Run(() => InstallRecordCheck.Gone(_deploymentRecords.FindAll(fresh), prefixPath: fresh.PrefixPath), op.Token);
             foreach (var record in gone)
             {
                 if (TryPersist(() => _deploymentRecords.Remove(fresh, record.Component), "Ui.WhatDeploymentRecords", sessionOnly: false, reportStatus: false) is { } refused)

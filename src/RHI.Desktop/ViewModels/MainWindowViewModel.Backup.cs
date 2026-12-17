@@ -1,4 +1,5 @@
 using RHI.Core.Models;
+using RHI.Core.Services;
 using RHI.Desktop.Localization;
 using RHI.Platform.Linux.Backup;
 using RHI.Platform.Linux.Settings;
@@ -13,8 +14,15 @@ public partial class MainWindowViewModel : IRestoreShell
     /// <summary>#322: the Backup and restore card (a test sets one on its own folders).</summary>
     public BackupPresenter Backup
     {
-        get => _backup ??= new BackupPresenter(this);
+        get => _backup ??= Watched(new BackupPresenter(this));
         internal set => _backup = value;
+    }
+
+    // Council r2 (blocker 5): an automatic backup that wasn't made says so in the window, not only in the log.
+    private BackupPresenter Watched(BackupPresenter presenter)
+    {
+        presenter.AutoBackupFailed += error => StatusText = _statusNotice.Raise(error);
+        return presenter;
     }
 
     /// <summary>#322: a restore is staged and RHI restarts to apply it: no game starts meanwhile (Play, shortcuts, safe mode).</summary>
@@ -85,13 +93,34 @@ public partial class MainWindowViewModel : IRestoreShell
         }
     }
 
-    IReadOnlyList<(DetectedGame Game, IReadOnlyList<string> Sources)> IRestoreShell.HeldRestoredDlls()
-        => _managedComponents.CustomDlls is not { } service ? []
-            : _library.AllGames.Where(g => service.GetRecord(g) is not null)
-                .Select(g => (Game: g, Sources: service.HeldRestored(g))).Where(h => h.Sources.Count > 0).ToList();
+    // Council r2 (blocker 1): custom DLLs and Custom Addons alike, per game.
+    IReadOnlyList<(DetectedGame Game, IReadOnlyList<RestoredCustomDlls.Held> Held)> IRestoreShell.HeldRestoredDlls()
+        => _library.AllGames
+            .Select(g => (Game: g, Held: (IReadOnlyList<RestoredCustomDlls.Held>)[
+                .. _managedComponents.CustomDlls is { } service && service.GetRecord(g) is not null ? service.HeldRestored(g) : [],
+                .. _managedComponents.HeldRestoredAddons(g)]))
+            .Where(h => h.Held.Count > 0).ToList();
 
-    bool IRestoreShell.ApproveRestoredDlls(DetectedGame game, IReadOnlyList<string> sources)
-        => _managedComponents.CustomDlls?.ApproveRestored(LibraryGameFor(game) ?? game, sources) ?? false;
+    bool IRestoreShell.ApproveRestoredDlls(DetectedGame game, IReadOnlyList<RestoredCustomDlls.Held> held)
+    {
+        var target = LibraryGameFor(game) ?? game;
+        var dlls = held.Where(h => h.Source.StartsWith("DLLs/", StringComparison.Ordinal)).ToList();
+        var addons = held.Except(dlls).ToList();
+        return (dlls.Count == 0 || (_managedComponents.CustomDlls?.ApproveRestored(target, dlls) ?? false))
+               && (addons.Count == 0 || _managedComponents.ApproveRestoredAddons(target, addons));
+    }
+
+    // Council r2 (blocker 2): the approved commands, exactly as the review showed them, then a library refresh so Play uses them.
+    async Task<bool> IRestoreShell.ApplyRestoredLaunchCommandsAsync(IReadOnlyList<RestoredLaunchCommand> commands)
+    {
+        var state = WorkingLibraryCopy();
+        RestorePaths.ApplyLaunchCommands(state, commands);
+        if (TryPersist(() => _libraryStore.Save(state), "Ui.WhatGameLibrary", sessionOnly: false) is not null) return false;
+        _libraryState = state;
+        AppLog.Current?.Write("backup", $"restore review: {commands.Count} launch command(s) from the backup approved");
+        await RefreshWhenIdleAsync(NoDetectors);
+        return true;
+    }
 
     async Task IRestoreShell.RunCustomDllUpdatesAsync()
     {

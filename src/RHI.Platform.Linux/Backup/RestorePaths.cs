@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Settings_ = RHI.Platform.Linux.Settings;
 
 namespace RHI.Platform.Linux.Backup;
 
@@ -16,6 +17,9 @@ namespace RHI.Platform.Linux.Backup;
 /// left out (its names, bitness, launch command and the rest stay) and the review lists them. Custom game folders and
 /// ignored folders that are missing are left out.</item>
 /// <item>xbox-folders.json and screenshot_folders.json: missing folders are left out.</item>
+/// <item>Council r2 (blocker 2): game-library.json keeps this PC's launch commands (Edit game's and a hand-added game's); a
+/// command only the backup has is held out (<paramref name="launchCommands"/> of <see cref="Keep"/>) for the review, which
+/// applies one only once the user approves it.</item>
 /// </list>
 /// Unknown fields are kept as they are (a newer RHI's).
 /// </summary>
@@ -28,10 +32,12 @@ public static class RestorePaths
     /// <param name="current">This PC's file now (null when there is none).</param>
     /// <param name="unverified">S5: game folders that exist here but that this PC's library doesn't have for that game, as
     /// "what: folder" lines for the review.</param>
+    /// <param name="launchCommands">Council r2 (blocker 2): the backup's launch commands this PC's library doesn't have, held out.</param>
     public static byte[] Keep(BackupStore store, byte[] content, Func<string, bool> exists, ICollection<string> missing,
-        byte[]? current = null, ICollection<string>? unverified = null)
+        byte[]? current = null, ICollection<string>? unverified = null, ICollection<RestoredLaunchCommand>? launchCommands = null)
     {
         unverified ??= new List<string>();
+        launchCommands ??= new List<RestoredLaunchCommand>();
         if (!store.HasPaths) return content;
         JsonNode? root;
         try { root = JsonNode.Parse(content); }
@@ -40,7 +46,7 @@ public static class RestorePaths
         var changed = store.Path switch
         {
             "settings.json" => Settings(obj, exists, missing),
-            "game-library.json" => Library(obj, exists, missing, Parse(current), unverified),
+            "game-library.json" => Library(obj, exists, missing, Parse(current), unverified) | LaunchCommands(obj, Parse(current), launchCommands),
             "xbox-folders.json" => FolderList(obj, "Folders", exists, missing),
             "screenshot_folders.json" => FolderMap(obj, exists, missing),
             _ => false,
@@ -146,6 +152,77 @@ public static class RestorePaths
         changed |= FolderList(obj, "CustomGameFolders", exists, missing);
         changed |= FolderList(obj, "IgnoredCustomGameFolders", exists, missing);
         return changed;
+    }
+
+    private static string? Command(JsonNode? node) => Settings_.LinuxGameEditOverride.NormalizeLaunchCommand(Text(node));
+
+    // Council r2 (blocker 2): a launch command is a program to run (Play runs it through the login shell), so the restored
+    // library keeps this PC's: an Edit game command and a kept hand-added game's command come from this PC's file, and the
+    // backup's, when it is another, is held out for the review. A command this PC has for a game the backup doesn't edit
+    // stays too.
+    private static bool LaunchCommands(JsonObject obj, JsonObject? mine, ICollection<RestoredLaunchCommand> held)
+    {
+        var changed = false;
+        var mineEdits = mine?["GameEdits"] as JsonObject;
+        var edits = obj["GameEdits"] as JsonObject;
+        if (edits is not null)
+        {
+            foreach (var (key, node) in edits.ToList())
+            {
+                if (node is not JsonObject edit) continue;
+                var theirs = Command(edit["LaunchCommand"]);
+                var ours = Command(mineEdits?[key]?["LaunchCommand"]);
+                if (theirs == ours) continue;
+                if (theirs is not null) held.Add(new RestoredLaunchCommand(key, Text(edit["DisplayName"]) ?? key, theirs));
+                if (ours is null) edit.Remove("LaunchCommand");
+                else edit["LaunchCommand"] = ours;
+                changed = true;
+            }
+        }
+        foreach (var (key, node) in mineEdits?.ToList() ?? [])
+        {
+            if (Command(node?["LaunchCommand"]) is not { } ours || edits?[key] is JsonObject) continue;
+            edits ??= (JsonObject)(obj["GameEdits"] = new JsonObject());
+            edits[key] = new JsonObject { ["LaunchCommand"] = ours };
+            changed = true;
+        }
+        if (obj["ManualGames"] is JsonArray manual)
+        {
+            static string Identity(JsonObject m) => $"{Text(m["Name"])?.Trim().ToLowerInvariant()}\n{Text(m["InstallPath"])}\n{Text(m["ExecutablePath"])}";
+            var mineManual = (mine?["ManualGames"] as JsonArray)?.OfType<JsonObject>().GroupBy(Identity).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal) ?? [];
+            foreach (var entry in manual.OfType<JsonObject>())
+            {
+                var theirs = Command(entry["LaunchCommand"]);
+                var ours = mineManual.TryGetValue(Identity(entry), out var m) ? Command(m["LaunchCommand"]) : null;
+                if (theirs == ours) continue;
+                if (theirs is not null)
+                    held.Add(new RestoredLaunchCommand(Identity(entry), Text(entry["Name"]) ?? "?", theirs, Manual: true, Text(entry["InstallPath"]), Text(entry["ExecutablePath"])));
+                entry["LaunchCommand"] = ours;
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    /// <summary>
+    /// Council r2 (blocker 2): the launch commands the review approved, each exactly as it showed it: an Edit game command under
+    /// its key, a hand-added game's on the entry with the same name, folder and executable (none: nothing).
+    /// </summary>
+    public static void ApplyLaunchCommands(Settings_.LinuxGameLibraryState state, IEnumerable<RestoredLaunchCommand> commands)
+    {
+        foreach (var command in commands)
+        {
+            if (Settings_.LinuxGameEditOverride.NormalizeLaunchCommand(command.Command) is not { } text) continue;
+            if (command.Manual)
+            {
+                foreach (var entry in state.ManualGames.Where(m => string.Equals(m.Name.Trim(), command.Name.Trim(), StringComparison.OrdinalIgnoreCase)
+                                                                   && m.InstallPath == command.InstallPath && m.ExecutablePath == command.ExecutablePath))
+                    entry.LaunchCommand = text;
+                continue;
+            }
+            if (!state.GameEdits.TryGetValue(command.Key, out var edit)) state.GameEdits[command.Key] = edit = new Settings_.LinuxGameEditOverride();
+            edit.LaunchCommand = text;
+        }
     }
 
     private static bool FolderList(JsonObject obj, string name, Func<string, bool> exists, ICollection<string> missing)

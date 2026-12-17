@@ -301,6 +301,9 @@ public partial class MainWindowViewModel
             await _operations.WhenIdleAsync(cts.Token);
             using var op = BeginOperation("component", cancellable: false);
             if (op is null) return;
+            // Council r2 (should 10, upstream's CleanUpUninstalledGameAsync): a refresh during the wait replaced the game's
+            // instance (or already dropped it): the tidy-up goes by its key.
+            game = LibraryGameFor(game) ?? game;
             StatusText = await AfterStoreGoneAsync(game, plan, keepFolder, op);
         }
         catch (OperationCanceledException)
@@ -331,6 +334,15 @@ public partial class MainWindowViewModel
         {
             if (plan.Route == GameUninstallRoute.SteamClient)
                 return (plan.AppManifest is { } manifest ? File.Exists(manifest) : Directory.Exists(plan.Folder)) ? StoreState.Has : StoreState.Gone;
+            // Council r2 (should 9): Faugus' own list, read whole, no longer has the game's entry; a list that is gone, can't be
+            // read or is malformed (and a game whose entry wasn't found) can't tell. Its executable going proves nothing.
+            if (plan.Route == GameUninstallRoute.FaugusClient)
+                return plan.Faugus is not { } entry ? StoreState.CantTell : await Task.Run(() => FaugusGameDetector.StateOf(entry)) switch
+                {
+                    FaugusGameDetector.ListState.Listed => StoreState.Has,
+                    FaugusGameDetector.ListState.Gone => StoreState.Gone,
+                    _ => StoreState.CantTell,
+                };
             if (DetectorFor(game) is not { } detector) return Directory.Exists(plan.Folder) ? StoreState.Has : StoreState.Gone;
             var scan = await _scanner.ScanWithReportAsync(new HashSet<string>(StringComparer.Ordinal) { detector });
             var status = scan.Detectors.FirstOrDefault(d => d.Name == detector);
@@ -354,10 +366,15 @@ public partial class MainWindowViewModel
     private static bool StillInstalledByFiles(DetectedGame game)
         => !string.IsNullOrWhiteSpace(game.ExecutablePath) ? File.Exists(game.ExecutablePath) : Directory.Exists(game.InstallPath);
 
+    private static bool SameFolder(string? a, string? b)
+        => !string.IsNullOrWhiteSpace(a) && !string.IsNullOrWhiteSpace(b)
+           && PathIdentity.Canonicalize(Path.TrimEndingDirectorySeparator(Path.GetFullPath(a))) == PathIdentity.Canonicalize(Path.TrimEndingDirectorySeparator(Path.GetFullPath(b)));
+
     /// <summary>The other games' folders and Wine prefixes (U2: compared by filesystem identity).</summary>
     private (string[] Folders, string[] Prefixes) OtherGameFolders(DetectedGame game)
     {
-        var others = _library.AllGames.Where(g => !ReferenceEquals(g, game)).ToArray();
+        var key = UninstallKey(game);
+        var others = _library.AllGames.Where(g => !ReferenceEquals(g, game) && UninstallKey(g) != key).ToArray();
         static string[] Paths(IEnumerable<string?> paths) => paths.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p!).Distinct(StringComparer.Ordinal).ToArray();
         return (Paths(others.Select(g => g.InstallPath)), Paths(others.Select(g => g.PrefixPath)));
     }
@@ -366,6 +383,12 @@ public partial class MainWindowViewModel
     private async Task<string> FinishUninstallAsync(DetectedGame game, GameUninstallPlan plan, bool keepFolder = false)
     {
         var name = game.DisplayName();
+        // Council r2 (should 10): the folder goes to the Trash only while it is still the game's, the one the plan named.
+        if (!keepFolder && !SameFolder(game.InstallPath, plan.Folder))
+        {
+            AppLog.Current?.Write("uninstall", $"{name}: its folder is no longer {plan.Folder}; nothing was trashed");
+            return TF("Unin.FolderKept", name);
+        }
         var (others, prefixes) = OtherGameFolders(game);
         var service = GameUninstalls;
         if (!keepFolder && await Task.Run(() => service.TrashLeftovers(plan, game.PrefixPath, others, prefixes)) is { } kept)

@@ -418,6 +418,22 @@ Not on `main` yet: wave 15 (upstream RHI 2.9.5 to 2.9.6.10).
   waiting; it is turned off only once the uninstall can go ahead (council r1).
 - **Gyro4All's first install asks the Valve Anti-Cheat question** like every other install, from the ⚙ and from
   rhi-cli (needs_confirmation, or --force) (council r1).
+- **Custom Addons from a restored backup** wait for the restore review too, as do any .dll, .asi or add-on there, and a
+  backup no longer carries the Addon Manager's install records (council r2).
+- **A failed second restore never frees bytes you declined**, and an approval stands for the exact bytes shown
+  (council r2).
+- **A restore keeps this PC's launch commands**: the review lists the backup's, each with its command, unticked
+  (council r2).
+- **Reinstalling a user build keeps its self-contained data** (portable.mode and Data), byte for byte (council r2).
+- **A backup is saved only when a restore can take it, whole**; a file RHI can't read, or one too large, says so and
+  keeps your earlier automatic backups (council r2).
+- **ReShade's Vulkan layer comes off after the store uninstalled the game**, with RHI's loader switched in (council r2).
+- **A custom DLL on a drive that isn't plugged in, or set aside for safe mode, stays recorded** (council r2).
+- **Shift + Refresh keeps a record while a replaced DLL, its .original or a Wine override is still there** (council r2).
+- **Uninstall game for a Faugus game finishes only when Faugus' own list no longer has it** (council r2).
+- **A Refresh while RHI waits for a store's uninstall no longer leaves the folder behind** (council r2).
+- **Spotlight's side lists decode only the covers in view**, a few at a time (council r2).
+- **rhi-cli's DLSS batch looks at the running games once, off the window's thread** (council r2).
 - **The overlay key goes to a native Wayland game** with the overlay off, as it does for XWayland games; RHI follows
   KWin's active window with one script instead of a new one every check (council r1).
 - **Search finds Tuned and Gyro4All games**, as upstream's search by installed extra (council r1).
@@ -431,9 +447,9 @@ Not on `main` yet: wave 15 (upstream RHI 2.9.5 to 2.9.6.10).
   runner name, give the Proton version (GitHub #4, pedroribeiro1718).
 - **A game's own graphics proxy is no longer taken for an external ReShade** when its version resource names another
   product (Star Wars Zero Company's SCSKiller d3d12.dll), so ReShade installs (GitHub #9, pedroribeiro1718).
-- **ReShade add-ons install beside ReShade's Vulkan layer**: ReLimiter, Display Commander, BFI Presenter, upstream's
-  add-ons, the Shaders/Add-ons manager, dropped add-ons and RenoDX Upgrade, as Neural Sliders did; RHI's No Addons
-  ReShade still refuses them (GitHub #6, pedroribeiro1718).
+- **ReShade add-ons install beside ReShade's Vulkan layer**: ReLimiter, Display Commander, upstream's add-ons, the
+  Shaders/Add-ons manager, dropped add-ons and RenoDX Upgrade, as Neural Sliders did; RHI's No Addons ReShade still
+  refuses them, and BFI Presenter still refuses Vulkan games (GitHub #6, pedroribeiro1718).
 - **Settings no longer stall as they save**: the selected game's rows are drawn again only when the language or
   Settings' ReShade channel changes (GitHub #3, pedroribeiro1718).
 - **ReShade's Vulkan layer uses a game's own LunarG loader** (The Surge 2) instead of refusing the game (GitHub #5,

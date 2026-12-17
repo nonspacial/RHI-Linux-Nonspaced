@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Installs the published build (./build.sh -> artifacts/linux-x64) for the current user:
-#   ~/.local/opt/rhi-linux                program files (the previous install is kept as rhi-linux.prev)
+#   ~/.local/opt/rhi-linux                program files (the previous install is kept as rhi-linux.prev); a self-contained
+#                                         install's Data folder and portable.mode come across to the new one
 #   ~/.local/bin/rhi-linux                command-line launcher (symlink)
 #   ~/.local/bin/rhi-cli                  rhi-cli, for scripts and AI agents (symlink, #329)
 #   $XDG_DATA_HOME/applications           desktop entry (absolute Exec path, so menus work without PATH)
@@ -30,10 +31,26 @@ STAGE="$(mktemp -d "$DEST.new.XXXXXX")"
 trap 'rm -rf -- "$STAGE"' EXIT
 cp -a "$SRC/." "$STAGE/"
 
+# #321 (council r2): a self-contained install keeps portable.mode and its Data folder beside RHI. They come across to the
+# new install (the marker last, as RHI's own update does), and an earlier install that still holds them is never deleted.
+CARRIED=(Data portable.mode)
+STAMP="$(date +%Y%m%d-%H%M%S)"
+holds_data() {
+    local name
+    for name in "${CARRIED[@]}"; do [[ -e "$1/$name" || -L "$1/$name" ]] && return 0; done
+    return 1
+}
+
 if [[ -e "$DEST" || -L "$DEST" ]]; then
     if [[ -e "$PREV" || -L "$PREV" ]]; then
-        echo "Removing the older backup $PREV"
-        rm -rf -- "$PREV"
+        if holds_data "$PREV"; then
+            kept="$PREV.kept-$STAMP"
+            mv -- "$PREV" "$kept"
+            echo "The older backup $PREV still holds RHI data that never came across, so it was kept at $kept" >&2
+        else
+            echo "Removing the older backup $PREV"
+            rm -rf -- "$PREV"
+        fi
     fi
     mv -- "$DEST" "$PREV"
     if ! mv -- "$STAGE" "$DEST"; then
@@ -41,6 +58,25 @@ if [[ -e "$DEST" || -L "$DEST" ]]; then
         echo "Could not move the new files into $DEST; the previous install was put back." >&2
         exit 1
     fi
+    carried=()
+    failed=""
+    for name in "${CARRIED[@]}"; do
+        [[ -e "$PREV/$name" || -L "$PREV/$name" ]] || continue
+        # The new build's own (it should have none) is set aside, never the user's.
+        if [[ -e "$DEST/$name" || -L "$DEST/$name" ]] && ! mv -- "$DEST/$name" "$DEST/$name.from-build-$STAMP"; then failed="$name"; break; fi
+        if mv -- "$PREV/$name" "$DEST/$name"; then carried+=("$name"); else failed="$name"; break; fi
+    done
+    if [[ -n "$failed" ]]; then
+        # Everything back as it was: the data into the previous install, and that install back in place.
+        for name in "${carried[@]}"; do mv -- "$DEST/$name" "$PREV/$name" || true; done
+        if mv -- "$DEST" "$STAGE" && mv -- "$PREV" "$DEST"; then
+            echo "Could not bring $failed across to the new install; the previous install was put back with its data." >&2
+        else
+            echo "Could not bring $failed across to the new install, nor put the previous one back; your data is in $PREV." >&2
+        fi
+        exit 1
+    fi
+    if [[ ${#carried[@]} -gt 0 ]]; then echo "Self-contained data carried across: ${carried[*]}"; fi
     echo "Previous install kept at $PREV"
 else
     mv -- "$STAGE" "$DEST"

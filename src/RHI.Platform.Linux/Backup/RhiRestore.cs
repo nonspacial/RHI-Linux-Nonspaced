@@ -62,8 +62,8 @@ public sealed class RhiRestore
     private const string Incoming = ".restore-incoming-";
     /// <summary>How many earlier restores' copies of the replaced data are kept.</summary>
     public const int KeptCopies = 3;
-    public const long MaxEntryBytes = 256L * 1024 * 1024;
-    public const long MaxTotalBytes = 4L * 1024 * 1024 * 1024;
+    /// <summary>Council r2 (blocker 5): the writer's own size policy (<see cref="BackupSizePolicy.Default"/>).</summary>
+    internal BackupSizePolicy SizePolicy { get; init; } = BackupSizePolicy.Default;
 
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
@@ -135,9 +135,10 @@ public sealed class RhiRestore
     /// <param name="KeptSha256">The copy of what was there (null when there was nothing).</param>
     private sealed record Target(BackupRoot Root, string Path, bool Existed, string RestoredSha256, string? KeptSha256);
 
-    // A file the custom DLL updater takes from the custom DLL folder (data/Custom/DLLs/<name>.dll; never a sub-folder).
-    private static bool IsCustomDllSource(string rel)
-        => rel.Split('/') is ["Custom", "DLLs", var name] && name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase);
+    // Council r2 (blocker 1): a program under RHI's Custom folder (a custom DLL, a Custom Addon, any .dll, .asi, .addon32 or
+    // .addon64 there): its path under data/Custom, or null.
+    private static string? CustomProgram(BackupRoot root, string rel)
+        => root == BackupRoot.Data && rel.StartsWith("Custom/", StringComparison.Ordinal) && RestoredCustomDlls.IsProgram(rel) ? rel["Custom/".Length..] : null;
 
     /// <param name="Problems">S9: why the last rollback couldn't finish (the recovery window names them).</param>
     private sealed record Record(string Id, string KeepFolder, List<Target> Targets, List<string>? Problems = null);
@@ -171,6 +172,7 @@ public sealed class RhiRestore
         var missing = new SortedSet<string>(StringComparer.Ordinal);
         var unverified = new SortedSet<string>(StringComparer.Ordinal);
         var refused = new SortedSet<string>(StringComparer.Ordinal);
+        var launchCommands = new List<RestoredLaunchCommand>();
         Record? record = null;
         var locks = new List<IDisposable>();
         try
@@ -207,7 +209,7 @@ public sealed class RhiRestore
                                 AppLog.Warn("backup", $"restore: {rel} is a link or not a file; left as it is");
                                 continue;
                         }
-                        var bytes = Read(entry, ref total);
+                        var bytes = Read(entry, ref total, SizePolicy);
                         var mine = Path.Combine(rhiFolder, rel);
                         if (store.KeepFromThisPc is not null)
                         {
@@ -230,7 +232,7 @@ public sealed class RhiRestore
                             bytes = merged;
                         }
                         var current = File.Exists(mine) ? File.ReadAllBytes(mine) : null;
-                        if (store.HasPaths) bytes = RestorePaths.Keep(store, bytes, _folderExists, missing, current, unverified);
+                        if (store.HasPaths) bytes = RestorePaths.Keep(store, bytes, _folderExists, missing, current, unverified, launchCommands);
                         var path = Path.Combine(stage, BackupStores.RootName(store.Root), rel);
                         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                         AtomicFile.WriteNew(path, bytes);
@@ -240,7 +242,7 @@ public sealed class RhiRestore
                              && configFolders.ContainsKey(parts[0] + "/" + parts[1])
                              && (BackupArchive.IsConfigName(string.Join('/', parts[2..])) || presets.Contains(name)))
                     {
-                        var bytes = Read(entry, ref total);
+                        var bytes = Read(entry, ref total, SizePolicy);
                         if (bytes.LongLength > BackupArchive.MaxConfigFileBytes) continue;
                         var path = Path.Combine(stage, "plan", name);
                         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -252,7 +254,7 @@ public sealed class RhiRestore
             var plan = new RestorePlan
             {
                 BackupCreatedUtc = manifest.CreatedUtc, RhiVersion = manifest.RhiVersion, Games = manifest.Games, MissingFolders = [.. missing],
-                Unverified = [.. unverified], RefusedFiles = [.. refused],
+                Unverified = [.. unverified], RefusedFiles = [.. refused], LaunchCommands = launchCommands,
             };
             Directory.CreateDirectory(Path.Combine(stage, "plan"));
             AtomicFile.WriteNew(Path.Combine(stage, "plan", "plan.json"), JsonSerializer.SerializeToUtf8Bytes(plan, JsonOptions));
@@ -275,12 +277,15 @@ public sealed class RhiRestore
                 targets.Add(new Target(root, rel, existed, sha, kept));
             }
 
-            // Council r1 (blocker 3): custom DLLs the backup brings into the custom DLL folder (new bytes there) are held out of
-            // every game until the review approves them; written down before any of them lands.
-            RestoredCustomDlls.ForFolders(_folders).Mark(staged
-                .Where(s => s.Root == BackupRoot.Data && IsCustomDllSource(s.Path))
+            // Council r1 (blocker 3), r2 (blockers 1 and 3): programs the backup brings into RHI's Custom folder (new bytes there)
+            // are held out of every game until the review approves them; written down before any of them lands, next to every
+            // hold already there (a list that can't be read refuses the restore).
+            var holds = RestoredCustomDlls.ForFolders(_folders);
+            var programs = staged
+                .Where(s => CustomProgram(s.Root, s.Path) is not null)
                 .Where(s => targets.First(t => t.Root == s.Root && t.Path == s.Path) is var t && !(t.Existed && t.KeptSha256 == s.Sha256))
-                .Select(s => (Path.GetFileName(s.Path), s.Sha256)).ToList());
+                .Select(s => (Source: CustomProgram(s.Root, s.Path)!, s.Sha256, Target: Path.Combine(_folders.Of(s.Root), s.Path))).ToList();
+            holds.Mark(programs.Select(p => (p.Source, p.Sha256)).ToList());
 
             // 3. The record, before anything of RHI's changes.
             record = new Record(id, keepName, targets);
@@ -300,6 +305,8 @@ public sealed class RhiRestore
             Directory.Move(Path.Combine(stage, "plan"), PlanFolder);
             AtomicFile.Delete(RecordPath);
             record = null;
+            // Committed: the older holds of each restored program go once its file is checked to hold what was written.
+            holds.Settle(programs.Where(p => Holds(p.Target, p.Sha256)).Select(p => (p.Source, p.Sha256)).ToList());
             FolderOps.TryDeleteTree(stage, "backup");
             PruneCopies();
             AppLog.Current?.Write("backup", $"restored {staged.Count} file(s) from a backup made {manifest.CreatedUtc:u} by RHI {manifest.RhiVersion}"
@@ -319,6 +326,13 @@ public sealed class RhiRestore
         {
             foreach (var held in locks) held.Dispose();
         }
+    }
+
+    // Whether the file holds these bytes now (a file that can't be read doesn't).
+    private static bool Holds(string path, string sha256)
+    {
+        try { return File.Exists(path) && FileHash.HexEquals(FileHash.Sha256Hex(path), sha256); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }
 
     // S10: a store's own lock (<file>.lock, an exclusive flock, as TunePresetFile takes it), or null when it can't be had in time.
@@ -580,9 +594,9 @@ public sealed class RhiRestore
             FolderOps.TryDeleteTree(old, "backup");
     }
 
-    private static byte[] Read(ZipArchiveEntry entry, ref long total)
+    private static byte[] Read(ZipArchiveEntry entry, ref long total, BackupSizePolicy policy)
     {
-        if (entry.Length > MaxEntryBytes || (total += entry.Length) > MaxTotalBytes) throw new InvalidDataException(BackupArchive.Damaged);
+        if (entry.Length > policy.MaxEntryBytes || (total += entry.Length) > policy.MaxTotalBytes) throw new InvalidDataException(BackupArchive.Damaged);
         using var input = entry.Open();
         using var buffer = new MemoryStream((int)Math.Min(entry.Length, int.MaxValue));
         input.CopyTo(buffer);

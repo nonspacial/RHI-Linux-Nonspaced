@@ -37,6 +37,10 @@ public sealed partial class MainWindow
     /// <summary>#327 (upstream 2.9.6.3): the shelf keeps the 120 covers it showed last, not every one.</summary>
     internal const int CoversKept = 120;
     private readonly RecentCache<string, Bitmap> _coverBitmaps = new(CoversKept, StringComparer.Ordinal);
+    /// <summary>Council r2 (should 11): covers decode a few at a time, and only for tiles in or near the shelf's view.</summary>
+    private static readonly CoverDecodeGate CoverDecodes = new(ShelfCoverWindow.MaxDecodes);
+    private readonly HashSet<ShelfTile> _coversLoading = [];
+    private bool _coverPassQueued;
     private int _coverDecodeWidth;
     private bool _spotOn;
     private MainWindowViewModel? _spotVm;
@@ -69,6 +73,9 @@ public sealed partial class MainWindow
             shelf.AddHandler(PointerReleasedEvent, Shelf_Released, RoutingStrategies.Tunnel);
             shelf.AddHandler(PointerCaptureLostEvent, (_, _) => _shelfDragPointer = null, RoutingStrategies.Bubble);
             shelf.SizeChanged += (_, _) => UpdateShelfCentering();
+            // Council r2 (should 11): covers follow the view as it scrolls or the layout changes
+            shelf.AddHandler(ScrollViewer.ScrollChangedEvent, (_, _) => QueueCoverPass(), RoutingStrategies.Bubble);
+            shelf.LayoutUpdated += (_, _) => QueueCoverPass();
             shelf.SelectionChanged += (_, _) =>
             {
                 if (_spotOn && shelf.SelectedItem is { } selected) Dispatcher.UIThread.Post(() => shelf.ScrollIntoView(selected));
@@ -361,7 +368,11 @@ public sealed partial class MainWindow
     internal void RegisterShelfTile(ShelfTile tile, bool attached)
     {
         if (attached) _shelfTiles.Add(tile);
-        else _shelfTiles.Remove(tile);
+        else
+        {
+            _shelfTiles.Remove(tile);
+            _coversLoading.Remove(tile);
+        }
     }
 
     private void ApplyTileUpdate(ShelfTile tile)
@@ -372,36 +383,71 @@ public sealed partial class MainWindow
     {
         ApplyTileUpdate(tile);
         if (!_spotOn || _spotVm is not { Artwork: { } artwork } vm || tile.Row is not { } row) { tile.SetCover(null); return; }
+        if (!CoverWanted(tile)) { tile.SetCover(null); return; } // council r2 (should 11): the cover pass loads it once it's near the view
+        if (!_coversLoading.Add(tile)) return; // already on its way
         var game = row.Game;
         // #340: RHI's pick, the Steam library's, Steam's, then SteamGridDB's (ArtworkResolver)
         if (vm.ArtResolver is not { } resolver) { tile.SetCover(null); return; }
         var source = vm.ArtSourceFor(game);
         if (resolver.TryResolveNow(source, ArtworkKind.Cover) is { } now) { ShowCover(tile, game, now); return; }
-        if (source.AppId is null && !source.AutoSteamGridDb) { tile.SetCover(null); return; }
+        if (source.AppId is null && !source.AutoSteamGridDb) { _coversLoading.Remove(tile); tile.SetCover(null); return; }
         tile.SetCover(null);
         var token = SpotlightLoads();
         _ = Task.Run(async () =>
         {
             var path = await resolver.ResolveAsync(source, ArtworkKind.Cover, token).ConfigureAwait(false);
-            if (path is null || token.IsCancellationRequested) return;
-            Dispatcher.UIThread.Post(() => { if (ReferenceEquals(tile.Row?.Game, game)) ShowCover(tile, game, path); });
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (path is not null && !token.IsCancellationRequested && ReferenceEquals(tile.Row?.Game, game)) ShowCover(tile, game, path);
+                else _coversLoading.Remove(tile);
+            });
         }, CancellationToken.None);
+    }
+
+    // Council r2 (should 11): whether the tile is in or near the shelf's view (a tile not laid out yet isn't).
+    private bool CoverWanted(ShelfTile tile)
+    {
+        if (this.FindControl<ListBox>("SpotlightShelf")?.FindDescendantOfType<ScrollViewer>() is not { } view) return false;
+        return tile.TranslatePoint(default, view) is { } at && ShelfCoverWindow.Wanted(new Rect(at, tile.Bounds.Size), view.Bounds.Size);
+    }
+
+    private void QueueCoverPass()
+    {
+        if (_coverPassQueued || !_spotOn) return;
+        _coverPassQueued = true;
+        Dispatcher.UIThread.Post(() =>
+        {
+            _coverPassQueued = false;
+            if (!_spotOn) return;
+            foreach (var tile in _shelfTiles.ToList())
+            {
+                var wanted = CoverWanted(tile);
+                if (wanted && !tile.HasCover && !_coversLoading.Contains(tile)) LoadShelfCover(tile);
+                else if (!wanted && tile.HasCover) tile.SetCover(null); // out of view: released
+            }
+        }, DispatcherPriority.Background);
     }
 
     private CancellationToken SpotlightLoads() => (_spotLoads ??= new CancellationTokenSource()).Token;
 
     private void ShowCover(ShelfTile tile, DetectedGame game, string path)
     {
-        if (_coverBitmaps.TryGetValue(path, out var cached)) { tile.SetCover(cached); return; }
-        var width = _coverDecodeWidth = CoverDecodeWidth;
-        _ = Task.Run(() =>
+        if (_coverBitmaps.TryGetValue(path, out var cached))
         {
-            var bitmap = DecodeImage(path, width);
+            _coversLoading.Remove(tile);
+            if (CoverWanted(tile)) tile.SetCover(cached);
+            return;
+        }
+        var width = _coverDecodeWidth = CoverDecodeWidth;
+        _ = Task.Run(async () =>
+        {
+            var bitmap = await CoverDecodes.RunAsync(() => DecodeImage(path, width)).ConfigureAwait(false);
             Dispatcher.UIThread.Post(() =>
             {
+                _coversLoading.Remove(tile);
                 if (bitmap is null) return;
                 _coverBitmaps.Set(path, bitmap);
-                if (ReferenceEquals(tile.Row?.Game, game)) tile.SetCover(bitmap);
+                if (ReferenceEquals(tile.Row?.Game, game) && CoverWanted(tile)) tile.SetCover(bitmap);
             });
         });
     }

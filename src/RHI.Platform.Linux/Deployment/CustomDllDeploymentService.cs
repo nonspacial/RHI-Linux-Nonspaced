@@ -234,27 +234,31 @@ public sealed class CustomDllDeploymentService
     /// Council r1 (blocker 3): the custom DLLs of <paramref name="game"/> whose source in the folder is a restore's bytes it
     /// hasn't approved and doesn't have yet (what the restore review names). Hashes files: off the UI thread.
     /// </summary>
-    public IReadOnlyList<string> HeldRestored(DetectedGame game)
+    public IReadOnlyList<Backup.RestoredCustomDlls.Held> HeldRestored(DetectedGame game)
     {
         if (_restored is null) return [];
         var key = LinuxDeploymentRecordStore.GameKey(game);
-        var held = new List<string>();
+        var held = new List<Backup.RestoredCustomDlls.Held>();
         foreach (var install in Installed(game))
         {
             try
             {
                 if (SourcePath(install.Source) is not { } src || !File.Exists(install.Path)) continue;
                 var sha = FileHash.Sha256Hex(src);
-                if (_restored.Holds(key, install.Source, sha) && !FileHash.HexEquals(FileHash.Sha256Hex(install.Path), sha)) held.Add(install.Source);
+                var source = Backup.RestoredCustomDlls.DllSource(install.Source);
+                if (_restored.Holds(key, source, sha) && !FileHash.HexEquals(FileHash.Sha256Hex(install.Path), sha)) held.Add(new(source, sha));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { AppLog.Warn("custom-dll", "A custom DLL couldn't be read", ex); }
         }
-        return held.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        return held.DistinctBy(h => h.Source, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
-    /// <summary>The review's approval for <paramref name="game"/> (the next update pass puts them in). False when it couldn't be saved.</summary>
-    public bool ApproveRestored(DetectedGame game, IEnumerable<string> sources)
-        => _restored?.Approve(LinuxDeploymentRecordStore.GameKey(game), sources) ?? true;
+    /// <summary>
+    /// The review's approval for <paramref name="game"/> of the exact bytes it showed (the next update pass puts them in).
+    /// False when it couldn't be saved.
+    /// </summary>
+    public bool ApproveRestored(DetectedGame game, IEnumerable<Backup.RestoredCustomDlls.Held> held)
+        => _restored?.Approve(LinuxDeploymentRecordStore.GameKey(game), held) ?? true;
 
     /// <summary>The state of each DLL in the game (hashes files: off the UI thread).</summary>
     public IReadOnlyList<(CustomDllInstall Install, CustomDllState State)> States(DetectedGame game)
@@ -509,6 +513,7 @@ public sealed class CustomDllDeploymentService
                         if (!File.Exists(install.Path))
                         {
                             if (_overrides.EditRefusal(game.PrefixPath) is not null) continue;
+                            if (!DeletedByHand(game, install)) continue; // council r2 (should 7): can't tell, so the record stays whole
                             var gone = await RemoveInstallAsync(game, GetRecord(game)!, install, cancellationToken).ConfigureAwait(false);
                             if (gone.Success) dropped++; else failed++;
                             continue;
@@ -519,7 +524,7 @@ public sealed class CustomDllDeploymentService
                         var gameHash = await FileHash.Sha256HexAsync(install.Path, cancellationToken).ConfigureAwait(false);
                         if (FileHash.HexEquals(gameHash, snapshot.Sha256) || !FileHash.HexEquals(gameHash, install.Sha256)) continue; // current, or changed by hand
                         if (!BitnessMatches(snapshot.Is64Bit, architecture)) { failed++; continue; } // Sol r1 S7: never the other bitness
-                        if (_restored?.Holds(LinuxDeploymentRecordStore.GameKey(game), install.Source, snapshot.Sha256) == true) continue; // council r1: not approved
+                        if (_restored?.Holds(LinuxDeploymentRecordStore.GameKey(game), Backup.RestoredCustomDlls.DllSource(install.Source), snapshot.Sha256) == true) continue; // council r1: not approved
                         if (await UpdateInstallAsync(game, install, snapshot, cancellationToken).ConfigureAwait(false)) updated++; else failed++;
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -537,6 +542,32 @@ public sealed class CustomDllDeploymentService
         if (updated + failed + dropped > 0)
             AppLog.Current?.Write("custom-dll", $"Update pass: {checkedGames} games checked, {updated} updated, {failed} failed, {dropped} removed by hand");
         return new CustomDllUpdateResult(checkedGames, updated, failed, dropped);
+    }
+
+    /// <summary>
+    /// Council r2 (should 7): a custom DLL missing from the game was deleted by the user only when RHI can tell: the game is
+    /// not in a safe mode launch (its gate, or a file set aside beside the DLL after a restart), the game is where the record
+    /// says (its folder didn't move), and the recorded folder is there and readable (not a drive that isn't plugged in).
+    /// </summary>
+    internal static bool DeletedByHand(DetectedGame game, CustomDllInstall install)
+    {
+        if (SafeModeGate.IsActive(game) || SafeModeGate.PathRefusal(install.Path) is not null) return false;
+        if (File.Exists(install.Path + SafeModeService.Suffix) || File.Exists(install.Path + SafeModeService.NewcomerSuffix)) return false;
+        var folder = Path.GetDirectoryName(install.Path);
+        if (string.IsNullOrWhiteSpace(folder) || string.IsNullOrWhiteSpace(game.BinaryDirectory)) return false;
+        if (PathIdentity.Canonicalize(folder) != PathIdentity.Canonicalize(game.BinaryDirectory)) return false;
+        try
+        {
+            if (!Directory.Exists(folder)) return false;
+            using var entries = Directory.EnumerateFileSystemEntries(folder).GetEnumerator();
+            _ = entries.MoveNext(); // readable
+            return string.IsNullOrWhiteSpace(game.ExecutablePath) || File.Exists(game.ExecutablePath); // the game itself is there
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            AppLog.Warn("custom-dll", "A game's folder couldn't be read; its custom DLLs are kept as recorded", ex);
+            return false;
+        }
     }
 
     private sealed record Snapshot(string Path, string Sha256, bool Is64Bit);

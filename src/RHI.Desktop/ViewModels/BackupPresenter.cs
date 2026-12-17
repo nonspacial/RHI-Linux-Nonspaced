@@ -100,6 +100,9 @@ public sealed partial class BackupPresenter : ObservableObject
     /// <summary>Raised after a backup was written (the card's "Last backup" line follows).</summary>
     public event Action? BackupWritten;
 
+    /// <summary>Council r2 (blocker 5): an automatic backup wasn't made, and why (the window shows it as a notice).</summary>
+    public event Action<string>? AutoBackupFailed;
+
     private void Refresh()
     {
         OnPropertyChanged(nameof(Saved));
@@ -234,6 +237,12 @@ public sealed partial class BackupPresenter : ObservableObject
             BackupWritten?.Invoke();
             return (result.Path, null);
         }
+        catch (BackupIncompleteException ex)
+        {
+            // Council r2 (blocker 5): nothing was published, the last backup's fingerprint stays and no older one is removed.
+            AppLog.Warn("backup", "the backup was not written: it would not be complete", ex);
+            return (null, ex.TooLarge ? TF("Backup.TooLarge", ex.Entry) : TF("Backup.NotComplete", ex.Entry));
+        }
         catch (UnauthorizedAccessException ex)
         {
             AppLog.Warn("backup", "the backup folder is not writable", ex);
@@ -306,7 +315,10 @@ public sealed partial class BackupPresenter : ObservableObject
         if (settings.LastBackupUtc is { } last && _utcNow() - last < TimeSpan.FromDays(1)) return;
         AppLog.Current?.Write("backup", $"automatic backup ({trigger})");
         var (_, error) = await CreateBackupAsync(onlyIfChanged: true, auto: true);
-        if (error is not null) AppLog.Warn("backup", "the automatic backup was not made: " + error);
+        if (error is null) return;
+        AppLog.Warn("backup", "the automatic backup was not made: " + error);
+        Say(error, error: true);
+        AutoBackupFailed?.Invoke(error);
     }
 
     // ── Restoring ───────────────────────────────────────────────────────────────

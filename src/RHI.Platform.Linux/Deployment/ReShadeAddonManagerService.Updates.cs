@@ -99,6 +99,9 @@ public sealed partial class ReShadeAddonManagerService
 
         if (updates.Count > 0)
         {
+            // Council r2 (blocker 1): a restored Custom Addon the review hasn't approved for this game is held, never updated.
+            if (HeldRestored(game, SelectedIdsOf(record)) is { Count: > 0 } held)
+                return new ManagedUpdateCheck(true, false, RestoredHeldPrefix + string.Join(", ", held.Select(h => h.Name)), installed, HeldBy: RestoreReviewHolder);
             var message = UpdateAvailablePrefix + string.Join(", ", updates);
             // #170: an add-on turned off for No Addons is held by ReShade's channel, not updated.
             return record.Files.Any(file => file.Path.EndsWith(ReShadeAddonSwitch.OffSuffix, StringComparison.Ordinal))

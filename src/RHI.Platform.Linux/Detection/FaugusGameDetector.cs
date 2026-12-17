@@ -140,6 +140,50 @@ public sealed class FaugusGameDetector : IGameDetector
             : !flatpak && nativeOnPath ? $"{Program} --game {Shell(gameId)}"
             : null;
 
+    /// <summary>Council r2 (should 9): a game's entry in a Faugus list: the list, its <c>gameid</c> and its <c>path</c> as written.</summary>
+    public sealed record Entry(string Registry, string? GameId, string? Path);
+
+    /// <summary>Council r2 (should 9): whether a Faugus list still has a game's entry, or RHI can't tell (no list, unreadable, malformed).</summary>
+    public enum ListState { Listed, Gone, CantTell }
+
+    /// <summary>The entry of Faugus' lists whose executable is <paramref name="game"/>'s (null when none is).</summary>
+    public static Entry? Locate(DetectedGame game) => Locate(Registries(LinuxPaths.Home, LinuxPaths.DataHome, LinuxPaths.ConfigHome), LinuxPaths.Home, game);
+
+    internal static Entry? Locate(IEnumerable<Registry> registries, string home, DetectedGame game)
+    {
+        if (string.IsNullOrWhiteSpace(game.ExecutablePath)) return null;
+        var exe = System.IO.Path.GetFullPath(game.ExecutablePath);
+        foreach (var registry in registries)
+            foreach (var entry in ReadEntries(registry.Path))
+                if (Text(entry, "path") is { } configured && Expand(configured, home) is { } expanded && System.IO.Path.IsPathRooted(expanded)
+                    && string.Equals(System.IO.Path.GetFullPath(expanded), exe, StringComparison.Ordinal))
+                    return new Entry(registry.Path, Text(entry, "gameid"), configured);
+        return null;
+    }
+
+    /// <summary>
+    /// Council r2 (should 9): whether <paramref name="entry"/>'s list still has it (by its <c>gameid</c>, else its <c>path</c>),
+    /// read afresh. Only a list read whole that lacks the entry is <see cref="ListState.Gone"/>: a list that is missing,
+    /// can't be read or isn't a list of games is <see cref="ListState.CantTell"/>. The game's executable doesn't matter here.
+    /// </summary>
+    public static ListState StateOf(Entry entry)
+    {
+        try
+        {
+            if (!File.Exists(entry.Registry)) return ListState.CantTell;
+            using var document = JsonDocument.Parse(File.ReadAllText(entry.Registry));
+            if (document.RootElement.ValueKind != JsonValueKind.Array) return ListState.CantTell;
+            foreach (var item in document.RootElement.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.Object))
+                if (entry.GameId is { } id ? Text(item, "gameid") == id : Text(item, "path") == entry.Path) return ListState.Listed;
+            return ListState.Gone;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            DetectorDiagnostics.Warn($"Faugus game list {entry.Registry} unreadable; RHI can't tell whether the game is still there", ex);
+            return ListState.CantTell;
+        }
+    }
+
     private static IEnumerable<JsonElement> ReadEntries(string path)
     {
         if (!File.Exists(path)) return [];

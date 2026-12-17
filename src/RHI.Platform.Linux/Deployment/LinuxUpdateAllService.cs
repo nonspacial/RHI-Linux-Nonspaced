@@ -139,6 +139,9 @@ public interface IGameRunningProbe
 
     /// <summary>Council r1: whether any of <paramref name="games"/> runs now (the real probe: one look at the processes).</summary>
     bool AnyRunning(IReadOnlyList<DetectedGame> games) => games.Any(IsRunning);
+
+    /// <summary>Council r2 (should 12): which of <paramref name="games"/> run now (the real probe: one look at the processes).</summary>
+    IReadOnlyList<DetectedGame> RunningOf(IReadOnlyList<DetectedGame> games) => games.Where(IsRunning).ToList();
 }
 
 /// <summary>
@@ -163,6 +166,23 @@ public sealed class LinuxGameRunningProbe : IGameRunningProbe
     /// set), never one /proc walk per game.
     /// </summary>
     public bool AnyRunning(IReadOnlyList<DetectedGame> games) => AnyNamed(games.Select(g => g.ExecutablePath), _commandLines);
+
+    /// <summary>Council r2 (should 12): the games of the list that run now, from one look at the processes.</summary>
+    public IReadOnlyList<DetectedGame> RunningOf(IReadOnlyList<DetectedGame> games)
+    {
+        var named = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var args in _commandLines())
+            foreach (var arg in args)
+                if (Overlay.GameProcessTree.PathNamed(arg) is { } path) named.Add(path);
+        return games.Where(g => FullPath(g.ExecutablePath) is { } exe && named.Contains(exe)).ToList();
+    }
+
+    private static string? FullPath(string? exe)
+    {
+        if (string.IsNullOrWhiteSpace(exe)) return null;
+        try { return Path.GetFullPath(exe); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return null; }
+    }
 
     /// <summary>A process runs whose command line names <paramref name="executablePath"/> (w15/library #342 M5: safe mode's put-back waits for it).</summary>
     public static bool IsRunningExecutable(string? executablePath) => AnyNamed([executablePath], ProcCommandLines);
@@ -301,6 +321,9 @@ public sealed class LinuxUpdateAllService
 
     /// <summary>Council r1: whether any of <paramref name="games"/> runs now, from one look at the processes.</summary>
     public bool AnyRunning(IReadOnlyList<DetectedGame> games) => RunningProbe.AnyRunning(games);
+
+    /// <summary>Council r2 (should 12): which of <paramref name="games"/> run now, from one look at the processes.</summary>
+    public IReadOnlyList<DetectedGame> RunningOf(IReadOnlyList<DetectedGame> games) => RunningProbe.RunningOf(games);
 
     public static IReadOnlyList<ManagedComponentKind> SupportedComponents => SupportedReadOnly;
 

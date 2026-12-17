@@ -887,7 +887,13 @@ public sealed partial class ReShadeDeploymentService
         if (loaderState == SwitchedLoaderState.Unknown)
             return ComponentOperationResult.Fail(ReShadeVulkanLayer.GameLoaderChangedMessage);
         if (loaderState is SwitchedLoaderState.RhiLoader or SwitchedLoaderState.Missing && ReShadeVulkanLayer.GameLoaderBackupRefusal(layerLoader) is { } backupMissing)
-            return ComponentOperationResult.Fail(backupMissing);
+        {
+            // Council r2 (should 6): the game's folder is gone (its store uninstalled it), so there is no loader to put back:
+            // the prefix side and the record go. While the folder is there, a missing loader with no backup is refused.
+            if (loaderState != SwitchedLoaderState.Missing || Directory.Exists(Path.GetDirectoryName(layerLoader!.Path)))
+                return ComponentOperationResult.Fail(backupMissing);
+            loaderState = null;
+        }
         // Fix round 2 S4 (UPSTREAM.md): RHI's copies of the game's earlier loader go with ReShade while the game's newer one
         // stays: vulkan-1.dll.original after a game update not yet seen, and RHI's vulkan-1.dll.rhi-earlier (a recorded file of
         // RHI's, deleted by the loop below). The line names each.

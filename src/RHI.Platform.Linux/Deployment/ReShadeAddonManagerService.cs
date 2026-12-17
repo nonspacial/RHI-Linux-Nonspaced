@@ -316,6 +316,10 @@ public sealed partial class ReShadeAddonManagerService : IGameStateStore
             if (normalized.Length == 0 && existing is null)
                 return ComponentOperationResult.Ok("RHI-managed generic ReShade addons removed.");
 
+            // Council r2 (blocker 1): a restored Custom Addon the restore review hasn't approved for this game never goes in.
+            var (heldRefusal, cleared) = CheckRestored(game, prepared.Select(item => (item.Definition, item.Source)));
+            if (heldRefusal is not null) return ComponentOperationResult.Fail(heldRefusal);
+
             // w13 final review m2: an AddonPath on a drive the game's Wine prefix does not map is refused, never joined on.
             var addonFolder = AddonPathFolder.Resolve(game.BinaryDirectory, game.PrefixPath);
             if (addonFolder.Refusal is not null) return ComponentOperationResult.Fail(addonFolder.Refusal);
@@ -364,6 +368,7 @@ public sealed partial class ReShadeAddonManagerService : IGameStateStore
                     var target = Path.Combine(deployDir, item.DeployName);
                     var hash = await scope.PlaceCopyAsync(item.Source, target, cancellationToken).ConfigureAwait(false);
                     changed.Add(target);
+                    ThrowIfPlacedHeld(game, item.Definition, item.Source, hash, cleared);
                     placed.Add((item.Definition.Id, target, hash));
                     versions.Add((target, item.Version, item.Definition.DisplayName));
                 }
