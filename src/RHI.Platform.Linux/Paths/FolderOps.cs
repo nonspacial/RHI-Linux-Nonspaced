@@ -79,6 +79,53 @@ public static class FolderOps
         return (BitConverter.ToUInt64(buffer, 0), BitConverter.ToUInt64(buffer, 8));
     }
 
+    /// <summary>
+    /// What tells this folder from one made later at the same path, or null when it cannot be read. Device and inode alone
+    /// cannot: a file system may give a deleted folder's inode number to the next new one (ext4 does at once). So the inode's
+    /// generation number (<c>FS_IOC_GETVERSION</c>, as NFS file handles use it: ext4, XFS, btrfs) and the folder's birth time
+    /// (statx <c>STATX_BTIME</c>: ext4, XFS, btrfs, tmpfs) are read too, each null where the file system does not report it.
+    /// A link is itself, never its target.
+    /// </summary>
+    public static FolderFingerprint? Fingerprint(string path)
+    {
+        if (Identity(path) is not { } identity) return null;
+        return new FolderFingerprint(identity.Device, identity.Inode, Generation(path), BirthNanoseconds(path));
+    }
+
+    private const int StatxMaskBirth = 0x800; // STATX_BTIME
+    private const int StatxNoFollow = 0x100;  // AT_SYMLINK_NOFOLLOW
+
+    [DllImport("libc", SetLastError = true, EntryPoint = "statx")]
+    private static extern int StatX(int dirFd, [MarshalAs(UnmanagedType.LPUTF8Str)] string path, int flags, uint mask, [In, Out] byte[] buffer);
+
+    // struct statx (the same on every architecture): stx_mask at 0, stx_btime at 80 (tv_sec 8 bytes, tv_nsec 4).
+    private static long? BirthNanoseconds(string path)
+    {
+        var buffer = new byte[256];
+        if (StatX(AtFdCwd, path, StatxNoFollow, StatxMaskBirth, buffer) != 0) return null;
+        if ((BitConverter.ToUInt32(buffer, 0) & StatxMaskBirth) == 0) return null;
+        return BitConverter.ToInt64(buffer, 80) * 1_000_000_000L + BitConverter.ToUInt32(buffer, 88);
+    }
+
+    private const int OpenDirectoryNoFollow = 0x0 | 0x10000 | 0x20000 | 0x80000; // O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
+
+    [DllImport("libc", SetLastError = true, EntryPoint = "open")]
+    private static extern int Open([MarshalAs(UnmanagedType.LPUTF8Str)] string path, int flags);
+
+    [DllImport("libc", SetLastError = true, EntryPoint = "ioctl")]
+    private static extern int Ioctl(int fd, nuint request, ref long value);
+
+    // FS_IOC_GETVERSION = _IOR('v', 1, long); the kernel writes an int (i_generation), so only the low 32 bits count.
+    private static uint? Generation(string path)
+    {
+        var descriptor = Open(path, OpenDirectoryNoFollow);
+        if (descriptor < 0) return null;
+        using var handle = new Microsoft.Win32.SafeHandles.SafeFileHandle(descriptor, ownsHandle: true);
+        nuint request = IntPtr.Size == 8 ? 0x80087601u : 0x80047601u;
+        long value = 0;
+        return Ioctl(descriptor, request, ref value) == 0 ? (uint)(value & 0xffffffffL) : null; // ENOTTY: none here
+    }
+
     /// <summary>The first directory link at or inside <paramref name="root"/> (the root itself included), or null.</summary>
     public static string? FirstDirectoryLink(string root)
     {
@@ -89,4 +136,19 @@ public static class FolderOps
             if (entry.LinkTarget is not null && (entry is DirectoryInfo || Directory.Exists(entry.FullName))) return entry.FullName;
         return null;
     }
+}
+
+/// <summary>
+/// A folder's identity: device and inode, with the inode's generation number and the folder's birth time (nanoseconds since
+/// 1970) where the file system reports them (see <see cref="FolderOps.Fingerprint"/>).
+/// </summary>
+public readonly record struct FolderFingerprint(ulong Device, ulong Inode, uint? Generation, long? BirthNanoseconds)
+{
+    /// <summary>
+    /// Whether <paramref name="now"/> is still this folder: the same device and inode, and the same generation and birth time,
+    /// at least one of them known. With neither known, a new folder that got the old inode number cannot be told apart, so
+    /// the answer is no.
+    /// </summary>
+    public bool IsStill(FolderFingerprint now)
+        => (Generation is not null || BirthNanoseconds is not null) && this == now;
 }

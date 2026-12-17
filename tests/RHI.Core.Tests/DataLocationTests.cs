@@ -330,8 +330,35 @@ public sealed class DataLocationTests : IDisposable
 
         RhiDataMover.CompleteAfterSuccessfulStart(_app);
 
-        Assert.Equal("not the copied folder", File.ReadAllText(Xdg(".cache", "rhi-linux", "new.txt"))); // kept: device/inode changed
+        // Kept: a new folder, even where it got the deleted one's inode number (ext4, as /tmp on the CI runner, hands it on at
+        // once): its generation and birth time tell it apart.
+        Assert.Equal("not the copied folder", File.ReadAllText(Xdg(".cache", "rhi-linux", "new.txt")));
         Assert.False(Directory.Exists(Xdg(".config", "rhi-linux"))); // the recorded ones went
+    }
+
+    [Fact]
+    public void Rule2_ARecordWithOnlyDeviceAndInode_KeepsTheOldFolders_ItCannotTellThemFromNewOnes()
+    {
+        // A move recorded by 2.9.6.10 (device and inode only), or on a file system that reports neither the inode's
+        // generation nor a birth time: the same inode number may be a new folder, so nothing is deleted.
+        SeedUserFolders();
+        var mover = new RhiDataMover(_app, () => false);
+        Assert.True(mover.Move(RhiDataMode.SelfContained, deleteOld: true).Moved);
+        var recordPath = Path.Combine(_app, RhiDataMover.RecordFileName);
+        var record = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(recordPath))!;
+        foreach (var root in record["Roots"]!.AsArray())
+        {
+            Assert.NotNull(root!["SourceInode"]?.GetValue<ulong?>());
+            root.AsObject().Remove("SourceGeneration");
+            root.AsObject().Remove("SourceBirth");
+        }
+        File.WriteAllText(recordPath, record.ToJsonString());
+
+        RhiDataMover.CompleteAfterSuccessfulStart(_app);
+
+        Assert.Equal("ghp_secret", File.ReadAllText(Xdg(".config", "rhi-linux", "github_api.txt")));
+        Assert.True(File.Exists(Xdg(".cache", "rhi-linux", "reshade", "ReShade64.dll")));
+        Assert.False(File.Exists(recordPath)); // the move is finished all the same
     }
 
     [Fact]

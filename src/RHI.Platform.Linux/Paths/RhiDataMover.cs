@@ -40,7 +40,8 @@ public sealed record DataMoveResult(DataMoveProblem Problem, string? Detail = nu
 /// at the commit. Until then both sides stay exactly as they were.</item>
 /// <item>Nothing is deleted automatically but this move's own incoming folders. The folders the user chose to delete go
 /// only after the next successful start in the new place, and only when each is still the folder recorded before the copy
-/// (same device and inode); otherwise it is kept and the log says why.</item>
+/// (same device and inode, and same inode generation and birth time where the file system reports them: ext4 gives a
+/// deleted folder's inode number to the next new one); otherwise it is kept and the log says why.</item>
 /// <item>What it does not handle it refuses, with the reason: a game running, another RHI using either place, a folder link
 /// anywhere in either tree.</item>
 /// <item>The commit is durable: the swapped folders' parents are synced and the swapped-in folders checked before
@@ -124,8 +125,16 @@ public sealed class RhiDataMover
 
     private enum MoveState { Copying, Switching, Committed }
 
-    /// <summary>One of the four folders: whether its destination existed, and its source's identity (device, inode) before the copy.</summary>
-    private sealed record RootRecord(bool DestinationExisted, bool Copied, ulong? SourceDevice, ulong? SourceInode);
+    /// <summary>
+    /// One of the four folders: whether its destination existed, and its source's identity before the copy (device, inode,
+    /// and the inode's generation and birth time where the file system reports them; a record from 2.9.6.10 has neither).
+    /// </summary>
+    private sealed record RootRecord(bool DestinationExisted, bool Copied, ulong? SourceDevice, ulong? SourceInode,
+        uint? SourceGeneration = null, long? SourceBirth = null)
+    {
+        public FolderFingerprint? Source => SourceDevice is { } device && SourceInode is { } inode
+            ? new FolderFingerprint(device, inode, SourceGeneration, SourceBirth) : null;
+    }
 
     private sealed record MoveRecord(string Id, RhiDataMode To, RootRecord[] Roots, bool DeleteOld, MoveState State);
 
@@ -180,8 +189,9 @@ public sealed class RhiDataMover
         var roots = new RootRecord[plan.Targets.Count];
         for (var i = 0; i < roots.Length; i++)
         {
-            var identity = FolderOps.Identity(plan.Sources[i]);
-            roots[i] = new RootRecord(Directory.Exists(plan.Targets[i]), !useExisting, identity?.Device, identity?.Inode);
+            var source = FolderOps.Fingerprint(plan.Sources[i]);
+            roots[i] = new RootRecord(Directory.Exists(plan.Targets[i]), !useExisting, source?.Device, source?.Inode,
+                source?.Generation, source?.BirthNanoseconds);
         }
         var record = new MoveRecord(id, to, roots, deleteOld, MoveState.Copying);
         Save(record); // before anything changes
@@ -352,8 +362,8 @@ public sealed class RhiDataMover
     /// <summary>
     /// After a successful start in the new place (the library loaded): this move's own folders go (the destination's
     /// previous contents, swapped out at the commit; every file of them that was not copied over is in the new folder), and,
-    /// when the user chose it, the old folders, each only if it is still the folder recorded before the copy (device and
-    /// inode). The marker files go from the swapped-in folders. <paramref name="keepOld"/> (council r1, blocker 2): something
+    /// when the user chose it, the old folders, each only if it is still the folder recorded before the copy (device, inode,
+    /// generation, birth time: <see cref="FolderFingerprint.IsStill"/>). The marker files go from the swapped-in folders. <paramref name="keepOld"/> (council r1, blocker 2): something
     /// in the new place still names a file in the old one (a pre-Tune copy that could not be verified), so the old folders
     /// stay whatever the user chose. Never throws.
     /// </summary>
@@ -379,12 +389,10 @@ public sealed class RhiDataMover
                     AppLog.Warn("data-location", $"Kept {sources[i]}: the move used the data already there, so nothing was copied from it");
                     continue;
                 }
-                var now = FolderOps.Identity(sources[i]);
-                if (now is null) continue; // already gone
-                if (record.Roots[i].SourceDevice is not { } device || record.Roots[i].SourceInode is not { } inode || now != (device, inode)
-                    || new DirectoryInfo(sources[i]).LinkTarget is not null)
+                if (FolderOps.Fingerprint(sources[i]) is not { } now) continue; // already gone
+                if (record.Roots[i].Source is not { } recorded || !recorded.IsStill(now) || new DirectoryInfo(sources[i]).LinkTarget is not null)
                 {
-                    AppLog.Warn("data-location", $"Kept {sources[i]}: it is not the folder the move copied (device/inode changed)");
+                    AppLog.Warn("data-location", $"Kept {sources[i]}: it cannot be shown to be the folder the move copied (device, inode, generation or birth time changed, or not reported)");
                     continue;
                 }
                 FolderOps.TryDeleteTree(sources[i], "data-location");

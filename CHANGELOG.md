@@ -13,7 +13,10 @@ upstream's release leaves beta; until then its builds carry a beta label (such a
 
 ## In progress
 
-Not on `main` yet: nothing at the moment.
+Not on `main` yet: fixes after 2.9.6.10.
+
+- **Moving RHI's data keeps a replaced old folder**: on ext4 a new folder can take a deleted one's inode number, so RHI
+  now also checks its generation and birth time before it deletes an old folder, and keeps it when it can't tell.
 
 ## 2.9.6.10 — 2026-12-17: level with upstream RHI 2.9.6.10
 
