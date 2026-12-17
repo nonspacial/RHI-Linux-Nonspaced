@@ -13,10 +13,7 @@ upstream's release leaves beta; until then its builds carry a beta label (such a
 
 ## In progress
 
-Not on `main` yet: fixes after 2.9.6.10.
-
-- **Moving RHI's data keeps a replaced old folder**: on ext4 a new folder can take a deleted one's inode number, so RHI
-  now also checks its generation and birth time before it deletes an old folder, and keeps it when it can't tell.
+Not on `main` yet: nothing at the moment.
 
 ## 2.9.6.10 — 2026-12-17: level with upstream RHI 2.9.6.10
 
@@ -533,6 +530,8 @@ Not on `main` yet: fixes after 2.9.6.10.
   Settings' ReShade channel changes (GitHub #3, pedroribeiro1718).
 - **The window no longer waits on running-game checks**: Uninstall game, Switch all games and rhi-cli's DLSS batch
   look at the running games once, off the window's thread, and Switch all says which running games it skipped.
+- **Moving RHI's data keeps a replaced old folder**: on ext4 a new folder can take a deleted one's inode number, so RHI
+  now also checks its generation and birth time before it deletes an old folder, and keeps it when it can't tell.
 - **RHI's folder in /run/user is made private (0700)**, so desktop shortcuts and nxm links keep reaching the running
   RHI; the log says how to fix a folder others can open.
 
