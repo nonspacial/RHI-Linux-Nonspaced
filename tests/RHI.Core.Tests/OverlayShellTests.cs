@@ -454,24 +454,26 @@ public sealed class OverlayShellTests
     public async Task KeyName_ACrashedHoldersNameIsFreed_ByTheBus()
     {
         using var bus = new PrivateBus();
-        // A real other process owns the name on the private bus (dbus-test-tool's black hole claims it and stays)
-        var start = new System.Diagnostics.ProcessStartInfo("dbus-test-tool") { UseShellExecute = false };
-        foreach (var a in new[] { "black-hole", "--session", "--name=" + OverlayKeyOwner.Name }) start.ArgumentList.Add(a);
-        start.Environment["DBUS_SESSION_BUS_ADDRESS"] = bus.Address;
-        using var holder = System.Diagnostics.Process.Start(start)!;
-        using (var watch = (await bus.ConnectAsync())!)
+        // A real other process owns the name on the private bus: this test assembly started again as another RHI, which takes
+        // it with RHI's own OverlayKeyOwner and holds it (TestHelperProgram; nothing needed beyond dbus-daemon and .NET)
+        using var holder = TestHelperProgram.Start("hold-overlay-key", bus.Address);
+        try
         {
-            var wait = System.Diagnostics.Stopwatch.StartNew(); // until the holder has claimed it (asked, never taken)
-            while (await Bus.OwnerOfAsync(watch, OverlayKeyOwner.Name) is null && wait.ElapsedMilliseconds < 5000) await Task.Delay(20);
-            Assert.NotNull(await Bus.OwnerOfAsync(watch, OverlayKeyOwner.Name));
+            Assert.Equal("owned", await holder.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(60)));
+            using (var watch = (await bus.ConnectAsync())!)
+                Assert.NotNull(await Bus.OwnerOfAsync(watch, OverlayKeyOwner.Name));
+            await using var mine = new OverlayKeyOwner(bus.ConnectAsync);
+            Assert.False(await mine.TryOwnAsync()); // a live holder keeps it
+            holder.Kill(); // SIGKILL: it runs no code (only the process this test started)
+            await holder.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            while (!await mine.TryOwnAsync() && clock.ElapsedMilliseconds < 3000) await Task.Delay(20);
+            Assert.True(mine.Owned); // the bus freed the dead holder's name
         }
-        await using var mine = new OverlayKeyOwner(bus.ConnectAsync);
-        Assert.False(await mine.TryOwnAsync()); // a live holder keeps it
-        holder.Kill(); // SIGKILL: it runs no code (only the process this test started)
-        holder.WaitForExit();
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        while (!await mine.TryOwnAsync() && clock.ElapsedMilliseconds < 3000) await Task.Delay(20);
-        Assert.True(mine.Owned); // the bus freed the dead holder's name
+        finally
+        {
+            if (!holder.HasExited) holder.Kill();
+        }
     }
 
     [Fact]
