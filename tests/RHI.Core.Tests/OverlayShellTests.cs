@@ -542,4 +542,147 @@ public sealed class OverlayShellTests
         public IReadOnlyList<string> CommandLine(int pid) => inner.CommandLine(pid);
         public bool SignalIfSame(ProcessEntry entry, int signal) => false;
     }
+
+    // ---- council r1 (Astra 8): KWin's active window, watched by one script ---------------------------------------------
+
+    /// <summary>
+    /// KWin's scripting on the test's private bus: owns org.kde.KWin, loads a script file, and "runs" it the way KWin would
+    /// for RHI's watch: calls its Active method with the window in front, now and at each change.
+    /// </summary>
+    private sealed class FakeKWin : Tmds.DBus.Protocol.IPathMethodHandler, IDisposable
+    {
+        private readonly Tmds.DBus.Protocol.DBusConnection _connection;
+        private string? _script;
+        private (string Name, string Path)? _target;
+        public int Loads, Runs, Unloads;
+        public int Front { get; set; }
+
+        private FakeKWin(Tmds.DBus.Protocol.DBusConnection connection) => _connection = connection;
+
+        public static async Task<FakeKWin> StartAsync(PrivateBus bus, int front)
+        {
+            var kwin = new FakeKWin((await bus.ConnectAsync())!) { Front = front };
+            kwin._connection.AddMethodHandler(kwin);
+            await kwin._connection.CallMethodAsync(Bus.Call(kwin._connection, Bus.DBusName, "/org/freedesktop/DBus", Bus.DBusName, "RequestName", "su",
+                (ref Tmds.DBus.Protocol.MessageWriter w) => { w.WriteString(KWinScripts.Service); w.WriteUInt32(4); }), (m, _) => m.GetBodyReader().ReadUInt32());
+            return kwin;
+        }
+
+        public string Path => "/Scripting";
+        public bool HandlesChildPaths => true;
+
+        public async ValueTask HandleMethodAsync(Tmds.DBus.Protocol.MethodContext context)
+        {
+            var request = context.Request;
+            switch (request.MemberAsString)
+            {
+                case "loadScript":
+                    var reader = request.GetBodyReader();
+                    _script = File.ReadAllText(reader.ReadString());
+                    Loads++;
+                    using (var w = context.CreateReplyWriter("i")) { w.WriteInt32(1); context.Reply(w.CreateMessage()); }
+                    return;
+                case "run":
+                    Runs++;
+                    var m = System.Text.RegularExpressions.Regex.Match(_script!, "callDBus\\(\"(:[0-9.]+)\", \"([^\"]+)\"");
+                    _target = (m.Groups[1].Value, m.Groups[2].Value);
+                    using (var w = context.CreateReplyWriter(null)) context.Reply(w.CreateMessage());
+                    await ActivateAsync(Front); // the script reports the window in front at once
+                    return;
+                case "unloadScript":
+                    Unloads++;
+                    using (var w = context.CreateReplyWriter("b")) { w.WriteBool(true); context.Reply(w.CreateMessage()); }
+                    return;
+                default:
+                    context.ReplyUnknownMethodError();
+                    return;
+            }
+        }
+
+        /// <summary>A window of <paramref name="pid"/> is activated: the loaded script's windowActivated handler calls back.</summary>
+        public async Task ActivateAsync(int pid)
+        {
+            Front = pid;
+            if (_target is not { } target) return;
+            await _connection.CallMethodAsync(Bus.Call(_connection, target.Name, target.Path, "org.rhi_linux.Overlay", "Active", "i",
+                (ref Tmds.DBus.Protocol.MessageWriter w) => w.WriteInt32(pid)));
+        }
+
+        public void Dispose() => _connection.Dispose();
+    }
+
+    private static async Task<int?> PidSoon(KWinActiveWindowWatch watch, int? wanted)
+    {
+        for (var i = 0; i < 100 && watch.Pid != wanted; i++) await Task.Delay(20);
+        return watch.Pid;
+    }
+
+    [Fact]
+    public async Task KWinsActiveWindow_IsWatchedByOneScript_EveryChangeReachesRhi_AndOnlyKWinIsBelieved()
+    {
+        using var bus = new PrivateBus();
+        using var kwin = await FakeKWin.StartAsync(bus, front: 4242);
+        var folder = Directory.CreateTempSubdirectory("rhi-kwin-watch-").FullName;
+        var records = Path.Combine(folder, "records");
+        try
+        {
+            await using var watch = new KWinActiveWindowWatch(bus.ConnectAsync, Path.Combine(folder, "scripts"), records);
+            Assert.True(await watch.StartAsync());
+            Assert.Equal(4242, await PidSoon(watch, 4242));
+
+            await kwin.ActivateAsync(777); // a native Wayland window in front: XWayland doesn't know it, KWin does
+            Assert.Equal(777, await PidSoon(watch, 777));
+            await kwin.ActivateAsync(4242); // back to the XWayland game
+            Assert.Equal(4242, await PidSoon(watch, 4242));
+            for (var i = 0; i < 20; i++) _ = watch.Pid; // the passthrough's checks read it
+            Assert.Equal((1, 1), (kwin.Loads, kwin.Runs)); // one script, not one per check
+            Assert.Single(Directory.GetFiles(records)); // recorded while loaded (a crash's clean-up finds it)
+
+            // Another program on the bus pretending to be KWin is not believed
+            using var other = (await bus.ConnectAsync())!;
+            await Assert.ThrowsAnyAsync<Tmds.DBus.Protocol.DBusExceptionBase>(async () => await other.CallMethodAsync(Bus.Call(other, watch.BusName!,
+                "/org/rhi_linux/overlay/active_window_watch", "org.rhi_linux.Overlay", "Active", "i", (ref Tmds.DBus.Protocol.MessageWriter w) => w.WriteInt32(1))));
+            Assert.Equal(4242, watch.Pid);
+
+            await watch.DisposeAsync();
+            Assert.Equal(1, kwin.Unloads);
+            Assert.Empty(Directory.GetFiles(records));
+            Assert.Null(watch.Pid);
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
+    [Fact]
+    public async Task WithoutKWin_TheWatchDoesntRun_AndThePassthroughKeepsToX11()
+    {
+        using var bus = new PrivateBus();
+        var folder = Directory.CreateTempSubdirectory("rhi-kwin-watch-").FullName;
+        try
+        {
+            await using var watch = new KWinActiveWindowWatch(bus.ConnectAsync, Path.Combine(folder, "scripts"), Path.Combine(folder, "records"));
+            Assert.False(await watch.StartAsync());
+            Assert.Null(watch.Pid);
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
+    [Fact]
+    public void ThePassthroughAndTheResolver_ReadTheWindowInFrontOneWay_BothDirectionsBetweenXWaylandAndWayland()
+    {
+        // XWayland game in front, then a native Wayland window (no X11 window active: KWin's watch says which), and back
+        Assert.Equal(12, OverlayGameResolver.FrontPid(new FrontWindow(FrontKind.Window, 0x400001, 12), compositorFront: 777));
+        Assert.Equal(777, OverlayGameResolver.FrontPid(new FrontWindow(FrontKind.None, 0, 0), compositorFront: 777));
+        Assert.Equal(777, OverlayGameResolver.FrontPid(new FrontWindow(FrontKind.Unknown, 0, 0), compositorFront: 777));
+        Assert.Equal(0, OverlayGameResolver.FrontPid(new FrontWindow(FrontKind.None, 0, 0), compositorFront: null)); // no KWin: as before
+    }
+
+    [Fact]
+    public void TheWatchScript_ReportsNowAndAtEveryActivation_ToRhisOwnNameOnly()
+    {
+        var script = KWinActiveWindowWatch.Script(":1.42");
+        Assert.Contains("workspace.windowActivated.connect(rhiReport)", script);
+        Assert.Contains("workspace.clientActivated.connect(rhiReport)", script); // Plasma 5
+        Assert.Contains("callDBus(\":1.42\"", script);
+        Assert.Throws<ArgumentException>(() => KWinActiveWindowWatch.Script(":1.42\"); evil(); //"));
+    }
 }

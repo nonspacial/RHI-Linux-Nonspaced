@@ -67,7 +67,7 @@ public sealed class TestIsolationGuardTests
             TestEnvironmentIsolation.Redirect(root, [], (name, value) => set[name] = value,
                 () => throw new InvalidOperationException("Test isolation failed: simulated")));
 
-        Assert.Equal(5, set.Count);
+        Assert.Equal(6, set.Count); // HOME, the four XDG homes and XDG_RUNTIME_DIR (council r1)
         Assert.False(Directory.Exists(root));
     }
 
@@ -77,8 +77,9 @@ public sealed class TestIsolationGuardTests
         var root = Path.Combine(TestEnvironmentIsolation.Root, "redirect-ok-" + Guid.NewGuid().ToString("N"));
         var paths = TestEnvironmentIsolation.Redirect(root, [], (_, _) => { }, () => { });
 
-        Assert.Equal(5, paths.Count);
+        Assert.Equal(6, paths.Count);
         Assert.All(paths.Values, path => Assert.True(Directory.Exists(path), path));
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, new DirectoryInfo(paths["XDG_RUNTIME_DIR"]).UnixFileMode);
     }
 
     [Fact]

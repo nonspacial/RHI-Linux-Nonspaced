@@ -1,3 +1,4 @@
+using RHI.Core.Services;
 using RHI.Core.Deployment;
 using RHI.Core.Models;
 using RHI.Platform.Linux.Deployment;
@@ -258,5 +259,49 @@ public sealed class CustomDllDeploymentServiceTests : IDisposable
         Assert.Equal((0, 1), (result.Updated, result.Failed));
         Assert.Equal(installed, File.ReadAllBytes(Path.Combine(game.BinaryDirectory!, "dxgi.dll")));
         Assert.Equal(CustomDllState.UpdatePending, _service.States(game).Single().State); // shown, never forced in
+    }
+
+    [Fact]
+    public async Task CouncilR1_TheUpdatePass_NeverChangesAGameNowNative_NeitherItsFilesNorItsWineOverrides()
+    {
+        var source = Path.Combine(Folder, "SpecialK64.dll");
+        File.WriteAllBytes(source, Dll(0x8664, 0x51));
+        var (newer, gone) = (Game("Now Native"), Game("Now Native, Copy Gone"));
+        Assert.True((await _service.InstallAsync(newer, "SpecialK64.dll", "dxgi.dll")).Success);
+        Assert.True((await _service.InstallAsync(gone, "SpecialK64.dll", "dxgi.dll")).Success);
+        newer.Runner = gone.Runner = GameRunners.NativeLinux; // switched to the native build (same record key)
+        File.Delete(Path.Combine(gone.BinaryDirectory!, "dxgi.dll"));
+        File.WriteAllBytes(source, Dll(0x8664, 0x52));
+        var installed = File.ReadAllBytes(Path.Combine(newer.BinaryDirectory!, "dxgi.dll"));
+        var (hives, records) = ((Hive(newer), Hive(gone)), _records.All().Count);
+
+        var result = await _service.UpdateAllAsync([newer, gone]);
+
+        Assert.Equal(new CustomDllUpdateResult(0, 0, 0, 0), result);
+        Assert.Equal(installed, File.ReadAllBytes(Path.Combine(newer.BinaryDirectory!, "dxgi.dll")));
+        Assert.Equal(hives, (Hive(newer), Hive(gone))); // no Wine override taken away either
+        Assert.Equal(records, _records.All().Count);
+    }
+
+    [Fact]
+    public async Task CouncilR1_AGameOfUnknownBitness_TakesNoCustomDll_AndNoUpdate()
+    {
+        var source = Path.Combine(Folder, "SpecialK64.dll");
+        File.WriteAllBytes(source, Dll(0x8664, 0x51));
+        var game = Game("Unknown Bitness");
+        Assert.True((await _service.InstallAsync(game, "SpecialK64.dll", "dxgi.dll")).Success);
+        var installed = File.ReadAllBytes(Path.Combine(game.BinaryDirectory!, "dxgi.dll"));
+        File.WriteAllText(game.ExecutablePath!, "not a PE any more"); // RHI can't tell its bitness now
+        Assert.Equal(PeArchitecture.Unknown, GameArchitecture.Of(game));
+        File.WriteAllBytes(source, Dll(0x8664, 0x52));
+
+        var result = await _service.UpdateAllAsync([game]);
+
+        Assert.Equal((0, 1), (result.Updated, result.Failed));
+        Assert.Equal(installed, File.ReadAllBytes(Path.Combine(game.BinaryDirectory!, "dxgi.dll")));
+        var fresh = Game("Unknown Fresh");
+        File.WriteAllText(fresh.ExecutablePath!, "not a PE");
+        Assert.Equal(CustomDllDeploymentService.UnknownBitnessMessage, (await _service.InstallAsync(fresh, "SpecialK64.dll", "dxgi.dll")).Message);
+        Assert.False(File.Exists(Path.Combine(fresh.BinaryDirectory!, "dxgi.dll")));
     }
 }

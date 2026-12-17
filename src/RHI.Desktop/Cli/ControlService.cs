@@ -38,6 +38,7 @@ internal sealed class ControlService : IDisposable
         if (_disposed) return;
         if (_vm.ControlSocketEnabled && _server is null)
         {
+            ControlSocket.DiagnosticLog ??= line => AppLog.Current?.Write("control", line); // council r1: a check's details go to RHI's log
             _server = ControlSocketServer.TryStart(HandleAsync, out var problem, _socketPath, line => AppLog.Current?.Write("control", line));
             _vm.ControlSocketProblem = _server is null ? problem : null; // S6: the Settings row says why
             if (_server is null) AppLog.Warn("control", "rhi-cli can't reach this RHI: " + problem);

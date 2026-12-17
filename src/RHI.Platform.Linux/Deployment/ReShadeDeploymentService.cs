@@ -266,7 +266,7 @@ public sealed partial class ReShadeDeploymentService
     {
         // w7/reshade (#201): an XNA game listed by the RHI manifest takes the GAC path (XnaGacReShade).
         var xna = XnaGacReShade.IsListed(game);
-        if (string.Equals(game.Runner, "Native Linux", StringComparison.OrdinalIgnoreCase))
+        if (GameRunners.IsNativeLinux(game))
             return ComponentOperationResult.Fail(xna ? XnaGacReShade.NativeLinuxNote : "ReShade DLL deployment is only for Windows games running through Wine/Proton.");
         if (string.IsNullOrWhiteSpace(game.BinaryDirectory) || !Directory.Exists(game.BinaryDirectory))
             return ComponentOperationResult.Fail("Game binary directory is not known yet.");

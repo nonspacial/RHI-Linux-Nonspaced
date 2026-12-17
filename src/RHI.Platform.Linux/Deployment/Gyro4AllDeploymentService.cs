@@ -125,7 +125,7 @@ public sealed class Gyro4AllDeploymentService
     /// <summary>Why Gyro4All can't apply to the game, as a kind (code review R8: the ⚙ reads this, never the text).</summary>
     public static Gyro4AllRefusal Refusal(DetectedGame game)
     {
-        if (string.Equals(game.Runner, "Native Linux", StringComparison.OrdinalIgnoreCase)) return Gyro4AllRefusal.NativeLinux;
+        if (GameRunners.IsNativeLinux(game)) return Gyro4AllRefusal.NativeLinux;
         if (game.OnAntiCheatList) return Gyro4AllRefusal.AntiCheat; // upstream: blocked (offline single-player games only)
         if (string.IsNullOrWhiteSpace(game.BinaryDirectory) || !Directory.Exists(game.BinaryDirectory)
             || GameArchitecture.Of(game) is not (PeArchitecture.X86 or PeArchitecture.X64))
@@ -217,6 +217,7 @@ public sealed class Gyro4AllDeploymentService
     /// <summary>Brings RHI's Gyro4All to the newest release: its files replaced (one changed since refuses first), its settings kept.</summary>
     public async Task<ComponentOperationResult> UpdateAsync(DetectedGame game, CancellationToken cancellationToken = default)
     {
+        if (GameRunners.IsNativeLinux(game)) return ComponentOperationResult.Fail(NativeLinuxMessage); // council r1: before any change
         if (GetRecord(game) is not { } record) return ComponentOperationResult.Fail(NotInstalledMessage);
         if (Changed(record) is { Count: > 0 } changed) return ComponentOperationResult.Fail(ChangedPrefix + string.Join(", ", changed));
         var name = record.Metadata.GetValueOrDefault(MetaName) ?? DefaultName;

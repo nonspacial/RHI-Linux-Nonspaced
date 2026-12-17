@@ -36,9 +36,9 @@ public static partial class McpServer
             {
                 request = JsonNode.Parse(line) as JsonObject;
             }
-            catch (JsonException ex)
+            catch (JsonException)
             {
-                await writer.WriteLineAsync(ErrorResponse(null, -32700, $"Parse error: {ex.Message}").ToJsonString(ControlPipe.Json));
+                await writer.WriteLineAsync(ErrorResponse(null, -32700, "Parse error: the message isn't valid JSON.").ToJsonString(ControlPipe.Json));
                 continue;
             }
             if (request == null) continue;
@@ -51,7 +51,7 @@ public static partial class McpServer
             catch (Exception ex)
             {
                 // One bad message never ends the server (S11)
-                response = ErrorResponse(request["id"]?.DeepClone(), -32603, $"Internal error: {ex.Message}");
+                response = ErrorResponse(request["id"]?.DeepClone(), -32603, "Internal error: rhi-cli couldn't handle the message (" + ex.GetType().Name + ").");
             }
             if (response != null)
                 await writer.WriteLineAsync(response.ToJsonString(ControlPipe.Json));
@@ -116,7 +116,7 @@ public static partial class McpServer
         }
         catch (Exception ex) when (ex is InvalidOperationException or FormatException or JsonException)
         {
-            return ErrorResponse(id, -32602, $"Invalid params: {ex.Message}");
+            return ErrorResponse(id, -32602, "Invalid params: an argument has the wrong type or form.");
         }
         if (built.Error != null)
             return ToolResult(id, isError: true, new JsonObject { ["error"] = built.Error });
@@ -145,7 +145,7 @@ public static partial class McpServer
             return ToolResult(id, isError: true, new JsonObject
             {
                 ["code"] = "not_running",
-                ["message"] = ex is ControlUnavailableException ? ex.Message : "RHI isn't running or its RHI.Cli setting is off.",
+                ["message"] = ex is ControlUnavailableException unavailable ? unavailable.Sentence : "RHI isn't running or its RHI.Cli setting is off.",
             });
         }
         catch (Exception ex)
@@ -153,7 +153,7 @@ public static partial class McpServer
             return ToolResult(id, isError: true, new JsonObject
             {
                 ["code"] = "internal",
-                ["message"] = ex.Message,
+                ["message"] = "The request to RHI failed (" + ex.GetType().Name + ").",
             });
         }
     }

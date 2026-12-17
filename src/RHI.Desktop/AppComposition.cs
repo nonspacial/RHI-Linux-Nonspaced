@@ -483,7 +483,8 @@ internal sealed class AppComposition
         var displayVendors = new Lazy<IReadOnlyList<string>>(() => RHI.Platform.Linux.Hdr.NvidiaGpuProbe.DisplayVendors());
         managedComponents.Urti = new UrtiDeploymentService(http, records, journal: journal) { DisplayVendors = () => displayVendors.Value }; // #367
         managedComponents.Crcgi = new CrcgiDeploymentService(http, records, journal: journal); // #367
-        managedComponents.CustomDlls = new CustomDllDeploymentService(records, wineOverrides, journal: journal); // w15/tune (#348)
+        managedComponents.CustomDlls = new CustomDllDeploymentService(records, wineOverrides, journal: journal,
+            restored: RHI.Platform.Linux.Backup.RestoredCustomDlls.ForFolders(RHI.Platform.Linux.Backup.RhiFolders.Current)); // w15/tune (#348)
         managedComponents.RenoDxPeakNits = new RenoDxPeakNits(records, journal, managedComponents.IniWriteRefusal); // #182
         _ = managedComponents.RefreshLumaStandaloneFlagAsync(upstreamManifest); // r1 C6: the Luma card's manifest flag, in the background
         // w5/shell-launch rows

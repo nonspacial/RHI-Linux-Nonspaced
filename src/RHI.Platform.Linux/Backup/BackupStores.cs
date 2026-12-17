@@ -122,6 +122,7 @@ public static class BackupStores
         ["state/restore-pending.rhibackup"] = "a restore waiting for the next start (RHI's own)",
         ["state/restore-transaction.json"] = "a restore being applied (RHI's own)",
         ["state/before-restore"] = "RHI's copy of the data a restore replaced",
+        ["state/custom-dlls-restored.json"] = "which restored custom DLLs this PC's games were approved for (council r1); this PC's own review",
         // w15/overlay (#315): a pause record names game processes RHI froze on this PC in one run; a restore must never bring
         // one back (the next start would take it for a game to resume)
         ["state/overlay-pauses"] = "the overlay's pause records: this PC's frozen game processes, for this run's recovery only",

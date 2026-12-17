@@ -18,6 +18,9 @@ namespace RHI.CliProtocol;
 public static class ControlSocket
 {
     public const string FolderName = "rhi-linux";
+
+    /// <summary>Council r1: where the details of a check that failed go (RHI: its log; rhi-cli: nowhere). Replies say a fixed sentence.</summary>
+    public static Action<string>? DiagnosticLog { get; set; }
     public const string SocketFileName = "control.sock";
     private const string LockFileName = "control.lock";
 
@@ -125,7 +128,8 @@ public static class ControlSocket
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DllNotFoundException or EntryPointNotFoundException)
         {
-            return $"This folder can't be checked: {folder} ({ex.Message})";
+            DiagnosticLog?.Invoke($"{folder} couldn't be checked: {ex}"); // council r1: the reason to the log, a fixed sentence out
+            return $"This folder can't be checked: {folder}";
         }
     }
 
@@ -249,6 +253,8 @@ public sealed class ControlSocketServer : IDisposable
                 Directory.CreateDirectory(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             if (ControlSocket.SocketFolderProblem(socketPath, uid) is { } notPrivate)
             {
+                // Council r1: an existing folder is never changed; what the user can do goes to the log
+                log($"{folder} is not private ({notPrivate}); remove that folder (with RHI closed) and RHI makes it again, private to you");
                 problem = notPrivate;
                 return null;
             }
@@ -281,7 +287,8 @@ public sealed class ControlSocketServer : IDisposable
         catch (Exception ex) when (ex is SocketException or IOException or UnauthorizedAccessException or ArgumentException)
         {
             // ArgumentException: a socket path longer than Linux allows (108 bytes)
-            problem = $"{ex.GetType().Name}: {ex.Message}";
+            log($"Listening on {socketPath} failed: {ex}"); // council r1: the exception to the log
+            problem = "RHI couldn't listen on its control socket: " + socketPath;
             return null;
         }
         finally
@@ -384,7 +391,7 @@ public sealed class ControlSocketServer : IDisposable
         catch (Exception ex)
         {
             _log($"{request.Command} failed: {ex.GetType().Name}: {ex.Message}");
-            return (request.Command, ControlReply.Fail(ControlErrorCodes.Internal, ex.Message, "RHI's log has the details."));
+            return (request.Command, ControlReply.Fail(ControlErrorCodes.Internal, "RHI couldn't finish the request.", "RHI's log has the details."));
         }
     }
 
@@ -438,7 +445,11 @@ public sealed class ControlSocketServer : IDisposable
 public sealed class ControlBusyException(string message) : IOException(message);
 
 /// <summary>No private runtime folder, so no control socket (see <see cref="ControlSocket.ResolvePath"/>): RHI doesn't listen.</summary>
-public sealed class ControlUnavailableException(string message) : TimeoutException(message);
+public sealed class ControlUnavailableException(string message) : TimeoutException(message)
+{
+    /// <summary>The fixed sentence it was made with (ControlSocket's own words, never another exception's).</summary>
+    public string Sentence => Message;
+}
 
 /// <summary>rhi-cli's end: one request per connection.</summary>
 public static class ControlSocketClient

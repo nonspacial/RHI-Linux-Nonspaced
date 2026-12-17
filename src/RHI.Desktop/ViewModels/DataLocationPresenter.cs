@@ -86,6 +86,9 @@ public sealed partial class DataLocationPresenter : ObservableObject
     /// <summary>Reopens RHI from <paramref name="executable"/> and closes this one (App sets it); false when it could not start.</summary>
     public Func<string, bool>? RestartInto { get; set; }
 
+    /// <summary>Council r1: the check before the move, asked from the UI thread (the processes looked at on the thread pool).</summary>
+    public Func<Task<bool>>? GameRunningAsync { get; init; }
+
     /// <summary>Test seam: what runs at each step of the move (RhiDataMover's steps).</summary>
     internal Action<string>? StepForTesting { get; set; }
 
@@ -93,7 +96,7 @@ public sealed partial class DataLocationPresenter : ObservableObject
     public async Task<DataMoveResult?> SwitchAsync()
     {
         if (_appFolder is null || IsBusy) return null;
-        if (_gameRunning())
+        if (await (GameRunningAsync?.Invoke() ?? Task.Run(_gameRunning)))
         {
             StatusText = T("Data.GameRunning");
             return new DataMoveResult(DataMoveProblem.GameRunning);

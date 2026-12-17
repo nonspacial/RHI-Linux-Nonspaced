@@ -284,7 +284,7 @@ public sealed class UltimateAsiLoaderDeploymentService
         UalStagedPayload? staged,
         CancellationToken cancellationToken)
     {
-        if (string.Equals(game.Runner, "Native Linux", StringComparison.OrdinalIgnoreCase))
+        if (GameRunners.IsNativeLinux(game))
             return ComponentOperationResult.Fail("Ultimate ASI Loader is a Windows DLL proxy and is not applicable to a native Linux target.");
 
         if (GetRecord(game) is not null)

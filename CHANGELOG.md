@@ -407,6 +407,24 @@ Not on `main` yet: wave 15 (upstream RHI 2.9.5 to 2.9.6.10).
   RHI installed with the DLSS / Streamline versions and presets, your notes, RenoDX and Luma notes and the game's links.
 - **Ultra+ settings in the overlay** (#404, with unlock_extra.txt): a panel beside the running game to change a game's
   Ultra+ settings live, with presets, Restore defaults and Undo.
+- **Switch without copying keeps the old folder**: Delete the old folder is cleared and greyed out while it is chosen,
+  and a folder holding only RHI's lock files no longer counts as having data (council r1).
+- **Tune's pre-Tune copies survive a data move**, so Untune still puts the game's own DLLs back after one (council r1).
+- **Custom DLLs from a restored backup** reach a game only once you tick it in the restore review (council r1).
+- **Native Linux games get no Windows DLLs from the background passes either**: the custom DLL update, Update All and
+  Gyro4All's update leave a game switched to its native build alone, and rhi-cli refuses every install (council r1).
+- **A custom DLL needs the game's bitness**: RHI no longer takes an unknown one as 64-bit (council r1).
+- **Uninstall game keeps Block Steam updates on** when it refuses, or when you cancel in Steam's window or RHI stops
+  waiting; it is turned off only once the uninstall can go ahead (council r1).
+- **Gyro4All's first install asks the Valve Anti-Cheat question** like every other install, from the ⚙ and from
+  rhi-cli (needs_confirmation, or --force) (council r1).
+- **The overlay key goes to a native Wayland game** with the overlay off, as it does for XWayland games; RHI follows
+  KWin's active window with one script instead of a new one every check (council r1).
+- **Search finds Tuned and Gyro4All games**, as upstream's search by installed extra (council r1).
+- **The overlay opens over games the Xbox app installed**: Wine's \??\Z:\ path, and a launcher naming the game's folder,
+  are the game now (from the owner's test) (council r1).
+- **RHI's folder in /run/user is made private (0700)**, so desktop shortcuts and nxm links keep reaching the running
+  RHI; the log says how to fix a folder others can open (council r1).
 
 ## 2.9.4 — 2026-11-17: level with upstream RHI 2.9.4
 

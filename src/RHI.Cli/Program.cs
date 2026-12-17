@@ -244,7 +244,7 @@ public static class Program
             }
             catch (ControlUnavailableException ex)
             {
-                return Fail(ExitNotRunning, "not_running", ex.Message,
+                return Fail(ExitNotRunning, "not_running", ex.Sentence,
                             "Run rhi-cli from your desktop session, where XDG_RUNTIME_DIR is your private /run/user/<uid> folder.");
             }
             catch (TimeoutException)
@@ -270,18 +270,18 @@ public static class Program
             return Fail(ExitTimeout, "timeout", $"No reply within {timeout.TotalSeconds:0} s.",
                         "An install may still be running in RHI: run status before retrying, or raise --timeout.");
         }
-        catch (UnauthorizedAccessException ex)
+        catch (UnauthorizedAccessException)
         {
-            return Fail(ExitError, "access_denied", "RHI refused the connection: " + ex.Message,
+            return Fail(ExitError, "access_denied", "RHI refused the connection.",
                         "rhi-cli only talks to an RHI running as your user, over a socket only you can open.");
         }
         catch (Exception ex) when (ex is IOException or System.Net.Sockets.SocketException)
         {
-            return Fail(ExitError, "internal", $"The connection to RHI broke: {ex.Message}");
+            return Fail(ExitError, "internal", "The connection to RHI broke.", "Retry; RHI's log says why when it was RHI's side.");
         }
-        catch (JsonException ex)
+        catch (JsonException)
         {
-            return Fail(ExitError, "internal", $"RHI's reply wasn't valid JSON: {ex.Message}", "Use the rhi-cli that came with this RHI.");
+            return Fail(ExitError, "internal", "RHI's reply wasn't valid JSON.", "Use the rhi-cli that came with this RHI.");
         }
     }
 

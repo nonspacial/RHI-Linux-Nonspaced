@@ -42,6 +42,8 @@ public sealed partial class MainWindow
     private bool _hotkeyPassthrough;   // key let go because a game with the overlay off is in front
     private int _passthroughPid;       // last window process looked at (0 = none)
     private bool _passthroughBusy;
+    // Council r1 (Astra 8): KWin's active window, watched while the passthrough runs (a native Wayland game in front)
+    private KWinActiveWindowWatch? _activeWindowWatch;
 
     /// <summary>Starts the overlay (once, after startup). Runs whether RHI starts shown or in the tray.</summary>
     private void InitializeRhiOverlay()
@@ -146,12 +148,14 @@ public sealed partial class MainWindow
         }
         var games = vm.OverlayLibraryGames;
         var watch = vm.LaunchedGames;
+        var watched = _activeWindowWatch?.Pid; // council r1: the watch's answer when it runs, else KWin is asked once
         UiExceptionGuard.Forget(Task.Run(() =>
         {
             var running = watch.RunningGames();
             var front = X11Windows.Front();
             // No X11 window in front: a Wayland window may be (fix round 1, C4); KWin says whose it is.
             var compositor = front.Kind == FrontKind.Window ? null
+                : watched is { } known ? (known > 0 ? known : null)
                 : KWinActiveWindow.PidAsync(OverlayStacking.ScriptFolder).GetAwaiter().GetResult();
             return OverlayGameResolver.Resolve(front, games, running, LinuxProcessTable.Instance, Environment.ProcessId, compositor);
         }).ContinueWith(t => Dispatcher.UIThread.Post(() => OpenResolved(vm, t.Result, from)), TaskScheduler.Default), "overlay-resolve");
@@ -281,8 +285,18 @@ public sealed partial class MainWindow
         if (!want)
         {
             _passthroughTimer?.Stop();
+            if (_activeWindowWatch is { } watch)
+            {
+                _activeWindowWatch = null;
+                UiExceptionGuard.Forget(watch.DisposeAsync().AsTask(), "overlay-kwin-watch");
+            }
             if (_hotkeyPassthrough) TakeBackHotkey("no game has the overlay off");
             return;
+        }
+        if (_activeWindowWatch is null)
+        {
+            _activeWindowWatch = KWinActiveWindowWatch.ForSession(OverlayStacking.ScriptFolder);
+            UiExceptionGuard.Forget(_activeWindowWatch.StartAsync(), "overlay-kwin-watch");
         }
         if (_passthroughTimer is null)
         {
@@ -301,11 +315,13 @@ public sealed partial class MainWindow
     {
         if (_passthroughBusy || DataContext is not MainWindowViewModel vm || _overlayHotkey is null) return;
         var games = vm.OverlayLibraryGames;
+        var watched = _activeWindowWatch?.Pid;
         _passthroughBusy = true;
         UiExceptionGuard.Forget(Task.Run(() =>
         {
+            // The resolver's way (council r1): the X11 window in front, else KWin's active window (a Wayland window)
             var front = X11Windows.Front();
-            var pid = front.Kind == FrontKind.Window ? front.Pid : 0;
+            var pid = OverlayGameResolver.FrontPid(front, watched);
             // RHI's own windows (main window, overlay) change nothing: opening the overlay keeps the state
             if (pid == 0 || pid == Environment.ProcessId) return (Pid: -1, Game: (DetectedGame?)null);
             return (Pid: pid, Game: OverlayGameResolver.MatchProcess(LinuxProcessTable.Instance, pid, games, Environment.ProcessId));
@@ -340,6 +356,12 @@ public sealed partial class MainWindow
     {
         _overlayPadTimer?.Stop();
         _passthroughTimer?.Stop();
+        if (_activeWindowWatch is { } activeWatch)
+        {
+            _activeWindowWatch = null;
+            try { activeWatch.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(2)); }
+            catch (AggregateException ex) { AppLog.Warn("overlay", "KWin's watch script was not unloaded", ex); }
+        }
         _overlayPauser?.Resume();
         _overlayWindow?.Destroy(); // saves the notes being typed
         _overlayWindow = null;

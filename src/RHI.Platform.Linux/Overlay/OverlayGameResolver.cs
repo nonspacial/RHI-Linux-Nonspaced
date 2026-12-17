@@ -47,9 +47,9 @@ public static class OverlayGameResolver
     {
         key ??= Settings.LinuxGameLibraryStore.GameKey;
         var launchedKeys = launchedRunning.Select(key).ToHashSet(StringComparer.Ordinal);
-        if (front.Kind == FrontKind.Window) return FromProcess(front.Pid, front.Window);
+        if (front.Kind == FrontKind.Window) return FromProcess(FrontPid(front, compositorFront), front.Window);
         // A Wayland window in front (KWin says which), else the game RHI launched that still runs.
-        if (compositorFront is > 0 and var pid) return FromProcess(pid, 0);
+        if (FrontPid(front, compositorFront) is > 0 and var pid) return FromProcess(pid, 0);
         if (launchedRunning.Count == 0) return (null, front.Kind == FrontKind.None ? NoOverlayGame.NothingInFront : NoOverlayGame.NoLaunchedGame);
         // The launch's copy of the game may be from before a library reload: the library's card is the one the overlay shows.
         var launched = launchedRunning[0];
@@ -64,6 +64,12 @@ public static class OverlayGameResolver
             return (new OverlayGame(game, pid, window, launchedKeys.Contains(key(game))), NoOverlayGame.None);
         }
     }
+
+    /// <summary>
+    /// Council r1 (Astra 8): the process in front, the one way the resolver and the passthrough both read it: the X11 window
+    /// (XWayland) when there is one, else the compositor's active window (KWin's watch: a native Wayland window); 0 for none.
+    /// </summary>
+    public static int FrontPid(FrontWindow front, int? compositorFront) => front.Kind == FrontKind.Window ? front.Pid : compositorFront ?? 0;
 
     /// <summary>The library game <paramref name="pid"/> (or a process it runs under) belongs to; null when none.</summary>
     public static DetectedGame? MatchProcess(IProcessTable table, int pid, IReadOnlyList<DetectedGame> games, int ownPid = 0)
@@ -94,7 +100,8 @@ public static class OverlayGameResolver
             if (Full(game.InstallPath) is not { } folder) continue;
             var root = folder.TrimEnd('/') + "/";
             if (root.Length <= bestLength) continue;
-            if (paths.Any(p => p!.StartsWith(root, StringComparison.Ordinal)))
+            // Council r1 (the Xbox app's launcher names the folder itself): an argument equal to the folder is in it too
+            if (paths.Any(p => (p!.TrimEnd('/') + "/").StartsWith(root, StringComparison.Ordinal)))
             {
                 best = game;
                 bestLength = root.Length;

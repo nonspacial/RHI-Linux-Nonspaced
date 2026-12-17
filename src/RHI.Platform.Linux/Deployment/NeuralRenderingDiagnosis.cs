@@ -425,7 +425,7 @@ public sealed partial class LinuxManagedComponentService
     {
         ArgumentNullException.ThrowIfNull(game);
         if (!_nvidiaGpu().Present) return false;
-        if (string.Equals(game.Runner, "Native Linux", StringComparison.OrdinalIgnoreCase) || !game.HasConfirmedPatchTarget) return false;
+        if (GameRunners.IsNativeLinux(game) || !game.HasConfirmedPatchTarget) return false;
         return nrDllFound || NeuralRenderingMethodsInUse(game).Count > 0;
     }
 

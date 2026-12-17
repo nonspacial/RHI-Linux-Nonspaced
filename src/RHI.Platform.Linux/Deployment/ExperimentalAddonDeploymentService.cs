@@ -143,7 +143,7 @@ public abstract class ExperimentalAddonDeploymentService
     /// <summary>The shared eligibility checks: a Windows game whose executable folder is known.</summary>
     protected string? CommonIneligibleReason(DetectedGame game)
     {
-        if (string.Equals(game.Runner, "Native Linux", StringComparison.OrdinalIgnoreCase)) return DisplayName + NativeLinuxTail;
+        if (GameRunners.IsNativeLinux(game)) return DisplayName + NativeLinuxTail;
         if (string.IsNullOrWhiteSpace(game.BinaryDirectory) || !Directory.Exists(game.BinaryDirectory)) return DisplayName + BinaryFolderTail;
         return game.OnAntiCheatList ? DisplayName + AntiCheatTail : null;
     }

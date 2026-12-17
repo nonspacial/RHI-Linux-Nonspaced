@@ -17,7 +17,7 @@ internal static class FeederLayoutPlanner
 {
     internal static ComponentOperationResult? ValidateTarget(DetectedGame game, Dlss5FeederConsumer consumer, bool requireReShade = true)
     {
-        if (string.Equals(game.Runner, "Native Linux", StringComparison.OrdinalIgnoreCase))
+        if (GameRunners.IsNativeLinux(game))
             return ComponentOperationResult.Fail("DLSS5 Feeder Full currently targets Windows games running through Wine/Proton.");
         if (string.IsNullOrWhiteSpace(game.BinaryDirectory) || !Directory.Exists(game.BinaryDirectory))
             return ComponentOperationResult.Fail("Game binary directory is not known yet.");

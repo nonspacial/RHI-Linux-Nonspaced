@@ -58,6 +58,51 @@ public static class KWinScripts
         }
     }
 
+    /// <summary>
+    /// Council r1: loads and runs <paramref name="source"/> and leaves it loaded (a watcher); its plugin name, or null when
+    /// KWin isn't there or refused it. Recorded like every plugin, so a crashed RHI's is unloaded at the next start.
+    /// </summary>
+    public static async Task<string?> LoadAsync(DBusConnection connection, string source, string scriptFolder, string? recordFolder = null)
+    {
+        if (!await Bus.HasNameAsync(connection, Service).ConfigureAwait(false)) return null;
+        recordFolder ??= RecordFolder;
+        var plugin = "rhi-overlay-" + Environment.ProcessId.ToString(CultureInfo.InvariantCulture) + "-"
+                     + Interlocked.Increment(ref _counter).ToString(CultureInfo.InvariantCulture);
+        var file = Path.Combine(scriptFolder, plugin + ".js");
+        var loaded = false;
+        try
+        {
+            Directory.CreateDirectory(scriptFolder);
+            RHI.Core.Deployment.AtomicFile.WriteStoreFile(file, Encoding.UTF8.GetBytes(source), UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            NoteLoaded(recordFolder, plugin);
+            var id = await connection.CallMethodAsync(Bus.Call(connection, Service, "/Scripting", "org.kde.kwin.Scripting", "loadScript", "ss", (ref MessageWriter w) =>
+            {
+                w.WriteString(file);
+                w.WriteString(plugin);
+            }), (m, _) => m.GetBodyReader().ReadInt32()).ConfigureAwait(false);
+            if (id < 0) return null;
+            await connection.CallMethodAsync(Bus.Call(connection, Service, "/Scripting/Script" + id.ToString(CultureInfo.InvariantCulture), "org.kde.kwin.Script", "run")).ConfigureAwait(false);
+            loaded = true;
+            return plugin;
+        }
+        catch (Exception ex) when (ex is DBusExceptionBase or IOException or UnauthorizedAccessException)
+        {
+            AppLog.Warn("overlay", "KWin did not run RHI's script", ex);
+            return null;
+        }
+        finally
+        {
+            if (!loaded && await Unload(connection, plugin).ConfigureAwait(false)) ForgetLoaded(recordFolder, plugin);
+            try { File.Delete(file); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
+    /// <summary>Unloads a plugin <see cref="LoadAsync"/> left loaded, and its record.</summary>
+    public static async Task UnloadAsync(DBusConnection connection, string plugin, string? recordFolder = null)
+    {
+        if (await Unload(connection, plugin).ConfigureAwait(false)) ForgetLoaded(recordFolder ?? RecordFolder, plugin);
+    }
+
     /// <summary>At start: unloads the plugins of RHIs that are gone (they crashed between load and unload).</summary>
     public static async Task CleanUpAbandonedAsync(string? recordFolder = null)
     {
@@ -117,12 +162,26 @@ public static class KWinScripts
         {
             owner ??= LinuxProcessTable.Instance.Get(Environment.ProcessId);
             if (owner is not { } me) return;
-            if (!Directory.Exists(recordFolder))
-                Directory.CreateDirectory(recordFolder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            // Council r1 (item 15): every level RHI makes is 0700, the session folder above too ($XDG_RUNTIME_DIR/rhi-linux):
+            // Directory.CreateDirectory(path, mode) gives the mode to the last folder only
+            CreatePrivate(recordFolder);
             RHI.Core.Deployment.AtomicFile.WriteStoreFile(Path.Combine(recordFolder, plugin),
                 Encoding.UTF8.GetBytes(string.Create(CultureInfo.InvariantCulture, $"{me.Pid} {me.StartTime}\n")), UnixFileMode.UserRead | UnixFileMode.UserWrite);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { AppLog.Warn("overlay", "KWin script record not written", ex); }
+    }
+
+    /// <summary>Makes each missing folder of <paramref name="folder"/> 0700, from the top down; a folder already there is left as it is.</summary>
+    internal static void CreatePrivate(string folder)
+    {
+        var missing = new Stack<string>();
+        for (var at = Path.GetFullPath(folder); !Directory.Exists(at); at = Path.GetDirectoryName(at)!)
+        {
+            missing.Push(at);
+            if (Path.GetDirectoryName(at) is null) break;
+        }
+        while (missing.TryPop(out var level))
+            Directory.CreateDirectory(level, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
     }
 
     internal static void ForgetLoaded(string recordFolder, string plugin)
@@ -229,6 +288,121 @@ public static class KWinActiveWindow
             var reader = request.GetBodyReader();
             var pid = request.SignatureAsString switch { "i" => reader.ReadInt32(), "u" => (int)reader.ReadUInt32(), "d" => (int)reader.ReadDouble(), "x" => (int)reader.ReadInt64(), _ => 0 };
             answer.TrySetResult(pid);
+            if (!context.NoReplyExpected)
+            {
+                using var writer = context.CreateReplyWriter(null);
+                context.Reply(writer.CreateMessage());
+            }
+            return ValueTask.CompletedTask;
+        }
+    }
+}
+
+/// <summary>
+/// Council r1 (Astra 8): the process of KWin's active window, watched rather than asked. One script, loaded once, tells RHI
+/// the active window's pid now and at every change (<c>workspace.windowActivated</c>; Plasma 5's <c>clientActivated</c>),
+/// through <c>callDBus</c> to a handler on this watch's own connection that takes a call from KWin's bus name only. The
+/// passthrough check (every 300 ms) reads <see cref="Pid"/>, so no script is made per check, and a native Wayland game in
+/// front is seen as the resolver sees it. Disposing unloads the script; a crash leaves its record for the next start.
+/// </summary>
+public sealed class KWinActiveWindowWatch(Func<Task<DBusConnection?>> connect, string scriptFolder, string? recordFolder = null) : IAsyncDisposable
+{
+    private const string ReplyPath = "/org/rhi_linux/overlay/active_window_watch";
+    private const string ReplyInterface = "org.rhi_linux.Overlay";
+    private readonly SemaphoreSlim _sync = new(1, 1);
+    private DBusConnection? _connection;
+    private string? _plugin;
+    private int _pid;
+
+    /// <summary>On the desktop session's bus.</summary>
+    public static KWinActiveWindowWatch ForSession(string scriptFolder) => new(Bus.ConnectAsync, scriptFolder);
+
+    /// <summary>The script; <paramref name="uniqueName"/> is the watch's own bus name, checked to be only that.</summary>
+    internal static string Script(string uniqueName)
+    {
+        if (!System.Text.RegularExpressions.Regex.IsMatch(uniqueName, @"^:[0-9]+\.[0-9]+$")) throw new ArgumentException("not a unique bus name", nameof(uniqueName));
+        return "function rhiReport(w) { callDBus(\"" + uniqueName + "\", \"" + ReplyPath + "\", \"" + ReplyInterface + "\", \"Active\", w ? w.pid : 0); }\n"
+               + "rhiReport(workspace.activeWindow !== undefined ? workspace.activeWindow : workspace.activeClient);\n"
+               + "if (workspace.windowActivated) workspace.windowActivated.connect(rhiReport); else if (workspace.clientActivated) workspace.clientActivated.connect(rhiReport);\n";
+    }
+
+    /// <summary>The watch's own bus name (tests).</summary>
+    internal string? BusName => _connection?.UniqueName;
+
+    /// <summary>Whether the watch runs (KWin took its script).</summary>
+    public bool Watching => Volatile.Read(ref _plugin) is not null;
+
+    /// <summary>The active window's process while watching (0: none, or one KWin gives no pid); null when not watching.</summary>
+    public int? Pid => Watching ? Volatile.Read(ref _pid) : null;
+
+    /// <summary>Starts the watch once; true when it runs. Never throws.</summary>
+    public async Task<bool> StartAsync()
+    {
+        await _sync.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (_plugin is not null) return true;
+            var connection = await connect().ConfigureAwait(false);
+            if (connection is null) return false;
+            var kwin = await Bus.OwnerOfAsync(connection, KWinScripts.Service).ConfigureAwait(false);
+            if (kwin is null || connection.UniqueName is not { } me)
+            {
+                connection.Dispose();
+                return false;
+            }
+            connection.AddMethodHandler(new Reply(kwin, pid => Volatile.Write(ref _pid, pid)));
+            var plugin = await KWinScripts.LoadAsync(connection, Script(me), scriptFolder, recordFolder).ConfigureAwait(false);
+            if (plugin is null)
+            {
+                connection.Dispose();
+                return false;
+            }
+            _connection = connection;
+            Volatile.Write(ref _plugin, plugin);
+            _ = connection.DisconnectedAsync().ContinueWith(_ => Volatile.Write(ref _plugin, null), TaskScheduler.Default); // a dropped bus: not watching
+            AppLog.Warn("overlay", "Watching KWin's active window");
+            return true;
+        }
+        catch (Exception ex) when (ex is DBusExceptionBase or ObjectDisposedException or DBusConnectionException)
+        {
+            AppLog.Warn("overlay", "KWin's active window could not be watched", ex);
+            return false;
+        }
+        finally { _sync.Release(); }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _sync.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            var plugin = Interlocked.Exchange(ref _plugin, null);
+            if (_connection is { } connection)
+            {
+                try { if (plugin is not null) await KWinScripts.UnloadAsync(connection, plugin, recordFolder).ConfigureAwait(false); }
+                catch (Exception ex) when (ex is DBusExceptionBase or ObjectDisposedException or DBusConnectionException) { AppLog.Warn("overlay", "KWin's watch script not unloaded", ex); }
+                connection.Dispose();
+            }
+            _connection = null;
+        }
+        finally { _sync.Release(); }
+    }
+
+    private sealed class Reply(string kwin, Action<int> report) : IPathMethodHandler
+    {
+        public string Path => ReplyPath;
+        public bool HandlesChildPaths => false;
+
+        public ValueTask HandleMethodAsync(MethodContext context)
+        {
+            var request = context.Request;
+            if (request.SenderAsString != kwin || request.InterfaceAsString != ReplyInterface || request.MemberAsString != "Active")
+            {
+                context.ReplyUnknownMethodError();
+                return ValueTask.CompletedTask;
+            }
+            var reader = request.GetBodyReader();
+            report(request.SignatureAsString switch { "i" => reader.ReadInt32(), "u" => (int)reader.ReadUInt32(), "d" => (int)reader.ReadDouble(), "x" => (int)reader.ReadInt64(), _ => 0 });
             if (!context.NoReplyExpected)
             {
                 using var writer = context.CreateReplyWriter(null);

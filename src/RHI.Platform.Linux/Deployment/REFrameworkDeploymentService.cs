@@ -46,7 +46,7 @@ public sealed class REFrameworkDeploymentService
 
     public static bool IsGameEligible(DetectedGame game)
     {
-        if (string.Equals(game.Runner, "Native Linux", StringComparison.OrdinalIgnoreCase)) return false;
+        if (GameRunners.IsNativeLinux(game)) return false;
         if (GameArchitecture.Of(game) == PeArchitecture.X86) return false;
         return !string.IsNullOrWhiteSpace(game.EngineHint) &&
                game.EngineHint.Contains("RE Engine", StringComparison.OrdinalIgnoreCase);
@@ -54,7 +54,7 @@ public sealed class REFrameworkDeploymentService
 
     public static string EligibilityReason(DetectedGame game)
     {
-        if (string.Equals(game.Runner, "Native Linux", StringComparison.OrdinalIgnoreCase))
+        if (GameRunners.IsNativeLinux(game))
             return "RE Framework is a Windows dinput8 injection component and is not used for native-Linux targets.";
         if (GameArchitecture.Of(game) == PeArchitecture.X86)
             return "The current monolithic RE Framework nightly package is enabled only for 64-bit RE Engine games.";

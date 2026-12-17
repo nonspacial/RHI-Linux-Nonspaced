@@ -386,7 +386,7 @@ public sealed class GitHubReShadeAddonDeploymentService
 
     private ComponentOperationResult? ValidateTarget(DetectedGame game)
     {
-        if (string.Equals(game.Runner, "Native Linux", StringComparison.OrdinalIgnoreCase))
+        if (GameRunners.IsNativeLinux(game))
             return ComponentOperationResult.Fail($"{_definition.DisplayName} is a Windows ReShade add-on and is not deployed to native Linux games.");
         if (string.IsNullOrWhiteSpace(game.BinaryDirectory) || !Directory.Exists(game.BinaryDirectory))
             return ComponentOperationResult.Fail("Game binary directory is not known yet.");

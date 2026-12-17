@@ -105,7 +105,9 @@ public partial class MainWindowViewModel
     {
         if (!_installedTags.TryGetValue(game, out var tags))
             _installedTags[game] = tags = InstalledComponentTags.ForAll(_deploymentRecords.FindAll(game).Select(record => record.Component));
-        return tags;
+        // Council r1 (upstream GetInstalledSearchTags): "Tuned" from the Tune ledger in memory, asked each time (an Untune in
+        // another window or the start's clean-up changes it with no component change), never cached
+        return TunePresets.IsTuned(RHI.Platform.Linux.Settings.LinuxGameLibraryStore.GameKey(game)) ? tags.Append("Tuned") : tags;
     }
 
     /// <summary>The sort order, the Last played times and the component words for the list filter.</summary>

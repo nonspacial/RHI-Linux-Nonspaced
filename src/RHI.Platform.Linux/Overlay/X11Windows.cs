@@ -113,7 +113,11 @@ public static class X11Windows
             var root = XDefaultRootWindow(display);
             if (ReadOne(display, root, "_NET_ACTIVE_WINDOW", XA_WINDOW) is not { } window) return new FrontWindow(FrontKind.Unknown, 0, 0);
             if (window == 0) return new FrontWindow(FrontKind.None, 0, 0);
-            var pid = ReadOne(display, window, "_NET_WM_PID", XA_CARDINAL) is { } p ? (int)p : ClientPid(display, window);
+            var wmPid = ReadOne(display, window, "_NET_WM_PID", XA_CARDINAL);
+            // Council r1 (seen in the nested KWin): with a Wayland window in front, KWin points _NET_ACTIVE_WINDOW at a window
+            // of its own (no _NET_WM_PID, no WM_CLASS), not at none. That is no X11 window in front: the compositor says.
+            if (wmPid is null && !HasProperty(display, window, "WM_CLASS")) return new FrontWindow(FrontKind.None, 0, 0);
+            var pid = wmPid is { } p ? (int)p : ClientPid(display, window);
             return new FrontWindow(FrontKind.Window, window, pid);
         }
     }
@@ -170,6 +174,18 @@ public static class X11Windows
         }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { return 0; }
     }
+
+    // Whether the window has the property at all (any type).
+    private static bool HasProperty(nint display, nint window, string name)
+    {
+        var atom = XInternAtom(display, name, true);
+        if (atom == 0) return false;
+        var status = XGetWindowProperty(display, window, atom, 0, 1, false, AnyPropertyType, out var actualType, out _, out _, out _, out var prop);
+        if (prop != 0) XFree(prop);
+        return status == 0 && actualType != 0;
+    }
+
+    private const int AnyPropertyType = 0;
 
     private static nint? ReadOne(nint display, nint window, string name, int type)
     {

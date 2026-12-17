@@ -15,6 +15,8 @@ internal interface IBackupShell
     OperationScope? BeginBackupOperation(string kind);
     /// <summary>A game in the library runs now (or is in safe mode).</summary>
     bool AnyGameRunning();
+    /// <summary>Council r1: the same, asked from the UI thread (the processes looked at on the thread pool).</summary>
+    Task<bool> AnyGameRunningAsync() => Task.FromResult(AnyGameRunning());
 }
 
 /// <summary>
@@ -339,14 +341,14 @@ public sealed partial class BackupPresenter : ObservableObject
             Say(T("Backup.NotABackup"), error: true);
             return false;
         }
-        if (Refusal() is { } refused)
+        if (await RefusalAsync() is { } refused)
         {
             Say(refused, error: true);
             return false;
         }
         var text = Describe(manifest) + "\n\n" + T("Backup.ConfirmText");
         if (ConfirmRestoreAsync is { } confirm && !await confirm(L("Restore from a backup"), text)) return false;
-        if (Refusal() is { } late) // asked again: a game may have started while the question was open
+        if (await RefusalAsync() is { } late) // asked again: a game may have started while the question was open
         {
             Say(late, error: true);
             return false;
@@ -378,8 +380,8 @@ public sealed partial class BackupPresenter : ObservableObject
         return true;
     }
 
-    private string? Refusal()
-        => _shell.AnyGameRunning() ? T("Backup.GameRunning") : null;
+    private async Task<string?> RefusalAsync()
+        => await _shell.AnyGameRunningAsync() ? T("Backup.GameRunning") : null;
 
     /// <summary>Start-up: what the restore staged by the last RHI came to (App passes it once the window exists).</summary>
     public string? StartupNotice(RestoreResult? result, bool keptForLater)

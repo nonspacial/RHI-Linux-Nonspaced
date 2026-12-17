@@ -126,7 +126,7 @@ public sealed partial class Dlss5ToolDeploymentService
     /// </summary>
     public static string? IneligibleReason(DetectedGame game, bool hasNativeDlss)
     {
-        if (string.Equals(game.Runner, "Native Linux", StringComparison.OrdinalIgnoreCase)) return NativeLinuxMessage;
+        if (GameRunners.IsNativeLinux(game)) return NativeLinuxMessage;
         if (string.IsNullOrWhiteSpace(game.BinaryDirectory) || !Directory.Exists(game.BinaryDirectory)) return BinaryFolderMessage;
         if (GameArchitecture.Of(game) != PeArchitecture.X64) return ArchitectureMessage;
         return hasNativeDlss ? null : NeedsDlssMessage;

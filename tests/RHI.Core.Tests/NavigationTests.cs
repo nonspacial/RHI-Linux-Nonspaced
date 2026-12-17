@@ -123,16 +123,37 @@ public sealed class NavigationTests
     public void Esc_ClosesOneLayerAtATime_InUpstreamsOrder(bool editing, bool inlineCog, bool panelCog, bool panel, InPageLayer closed)
         => Assert.Equal(closed, EscapeOrder.Next(editing, inlineCog, panelCog, panel));
 
-    [Fact]
-    public void ThePadsB_ClosesTheSameLayersAsEsc()
+    // A game page whose layers are open as given; it records what was closed.
+    private sealed class Page(bool editing, bool inlineCog, bool panelCog, bool panel) : IInPageLayers
     {
-        // Round 1 C7: one closer for Esc, mouse Back and the controller's B (MainWindow.NavHistory.cs CloseInPageLayer, whose
-        // order EscapeOrder holds). The window can't be built without a display, so this reads the controller's B.
-        var source = File.ReadAllText(Path.Combine(LocalizationKeyUsageTests.RepoRoot(), "src", "RHI.Desktop", "Views", "MainWindow.Controller.cs"));
-        var back = source[source.IndexOf("case PadAction.Back:", source.IndexOf("private void DoPad(", StringComparison.Ordinal), StringComparison.Ordinal)..];
-        back = back[..back.IndexOf("break;", StringComparison.Ordinal)];
-        Assert.Contains("CloseInPageLayer()", back);
-        Assert.DoesNotContain("CloseSpotlightCog()", back); // no second, shorter list of layers
+        public readonly List<InPageLayer> Closed = [];
+        public bool Editing { get; private set; } = editing;
+        public bool InlineCogOpen { get; private set; } = inlineCog;
+        public bool PanelCogOpen { get; private set; } = panelCog;
+        public bool PanelOpen { get; private set; } = panel;
+        public void EditBack() { Editing = false; Closed.Add(InPageLayer.Editing); }
+        public void CloseInlineCog() { InlineCogOpen = false; Closed.Add(InPageLayer.InlineCog); }
+        public void ClosePanelCog() { PanelCogOpen = false; Closed.Add(InPageLayer.PanelCog); }
+        public void ClosePanel() { PanelOpen = false; Closed.Add(InPageLayer.Panel); }
+    }
+
+    [Theory]
+    [InlineData(true, true, true, true)]
+    [InlineData(false, true, true, true)]
+    [InlineData(false, false, true, true)]
+    [InlineData(false, false, false, true)]
+    [InlineData(false, false, false, false)]
+    public void ThePadsB_ClosesTheSameLayersAsEsc_OneAtATime_ThenGoesBackToTheCovers(bool editing, bool inlineCog, bool panelCog, bool panel)
+    {
+        // Round 1 C7, council r1: Esc, mouse Back and the controller's B go through one closer (MainWindow's layers)
+        var (esc, pad) = (new Page(editing, inlineCog, panelCog, panel), new Page(editing, inlineCog, panelCog, panel));
+        var covers = 0;
+        while (InPageCloser.Close(esc)) { }
+        for (var presses = 0; presses < 5; presses++) InPageCloser.PadBack(pad, () => covers++);
+
+        Assert.Equal(esc.Closed, pad.Closed); // the same layers in the same order
+        Assert.Equal(5 - esc.Closed.Count, covers); // once nothing is open, B goes to the covers
+        Assert.Equal(EscapeOrder.Next(editing, inlineCog, panelCog, panel), esc.Closed.FirstOrDefault());
     }
 
     // ---- Settings' sections (headless) -----------------------------------------------------------------------------------

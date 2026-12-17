@@ -72,7 +72,7 @@ public sealed class D3DCompilerToolInstaller
                 return Task.FromResult(ComponentOperationResult.Fail(RuntimeUnknownMessagePrefix + game.PrefixPath));
             if (game.SteamAppId.HasValue)
                 return Task.FromResult(ComponentOperationResult.Fail("This is a Steam/Proton game. Use the Protontricks button instead of Winetricks."));
-            if (string.Equals(game.Runner, "Native Linux", StringComparison.OrdinalIgnoreCase))
+            if (GameRunners.IsNativeLinux(game))
                 return Task.FromResult(ComponentOperationResult.Fail("Winetricks applies only to Windows games running through Wine/Proton."));
             return Task.FromResult(ComponentOperationResult.Fail("Wine prefix is not initialized/detected. Start the game once before running Winetricks."));
         }
@@ -247,7 +247,7 @@ public sealed class D3DCompilerToolInstaller
     /// </summary>
     public static bool CanInstallWithWinetricks(DetectedGame game)
         => !game.SteamAppId.HasValue
-           && !string.Equals(game.Runner, "Native Linux", StringComparison.OrdinalIgnoreCase)
+           && !GameRunners.IsNativeLinux(game)
            && !string.IsNullOrWhiteSpace(game.PrefixPath)
            && Directory.Exists(game.PrefixPath)
            && !IsOrphanedProtonPrefix(game)

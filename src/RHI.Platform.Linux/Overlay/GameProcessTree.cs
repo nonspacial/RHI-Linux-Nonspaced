@@ -56,6 +56,20 @@ public static class GameProcessTree
     /// <summary>Steam's reaper running one launch of <paramref name="appId"/>: <c>… reaper SteamLaunch AppId=&lt;id&gt; -- …</c>.</summary>
     public static bool IsSteamReaperFor(IReadOnlyList<string> args, int appId) => Spotlight.SteamRunningApps.AppIdOf(args) == appId;
 
+    /// <summary>
+    /// The Linux path an argument names (Wine's <c>Z:\</c> spelling, or a rooted path, made full), or null: what
+    /// <see cref="Names"/> compares, for a lookup built once (council r1).
+    /// </summary>
+    public static string? PathNamed(string raw)
+    {
+        var arg = raw.Trim();
+        if (arg.Length == 0) return null;
+        if (WinePaths.FromZDrive(arg) is { } unix) return unix;
+        if (!Path.IsPathRooted(arg)) return null;
+        try { return Path.GetFullPath(arg); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return null; }
+    }
+
     /// <summary>Whether one of <paramref name="args"/> names <paramref name="exe"/> (a full Linux path, or Wine's <c>Z:\</c> spelling).</summary>
     public static bool Names(IReadOnlyList<string> args, string exe)
     {
@@ -102,12 +116,17 @@ public static class GameProcessTree
     }
 }
 
-/// <summary>Wine's <c>Z:</c> drive (the Linux root) in a Windows path: <c>Z:\games\A.exe</c> → <c>/games/A.exe</c>; null for other paths.</summary>
+/// <summary>
+/// Wine's <c>Z:</c> drive (the Linux root) in a Windows path: <c>Z:\games\A.exe</c> → <c>/games/A.exe</c>; null for other paths.
+/// Council r1 (the owner's real-game test, a game the Xbox app installed): Wine may give a process its NT object path, <c>\??\Z:\…</c>
+/// (or the Win32 long-path form <c>\\?\Z:\…</c>); the prefix is taken off first.
+/// </summary>
 public static class WinePaths
 {
     public static string? FromZDrive(string arg)
     {
         arg = arg.Trim();
+        if (arg.StartsWith(@"\??\", StringComparison.Ordinal) || arg.StartsWith(@"\\?\", StringComparison.Ordinal)) arg = arg[4..];
         return arg.Length > 3 && arg[0] is 'Z' or 'z' && arg[1] == ':' && arg[2] is '\\' or '/' ? arg[2..].Replace('\\', '/') : null;
     }
 }

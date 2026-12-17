@@ -447,12 +447,12 @@ public sealed class OverlayPauseTests : IDisposable
         var table = new FakeTable(P(1, 0, "systemd"), P(7, 1, "RHI"), P(13, 1, "StandIn.exe"), P(14, 13, "helper"), P(15, 1, "reused"),
             P(16, 1, "Old.exe"), P(17, 7, "Theirs.exe"));
         table.Rows[13] = table.Rows[13] with { State = 'T' };
-        table.Rows[14] = table.Rows[14] with { State = 'S' };                    // running again: left alone
+        table.Rows[14] = table.Rows[14] with { State = 'S' };                    // running again: not counted (council r1: SIGCONT, a stop may be pending)
         table.Rows[15] = new ProcessEntry(15, 1, 'T', 777, "someone else");       // number given to another program
         table.Rows[16] = table.Rows[16] with { State = 'T' };
         table.Rows[17] = table.Rows[17] with { State = 'T' };
         Assert.Equal(2, GamePauser.ResumeLeftovers(Folder, table, ownPid: 6, legacyRecord: legacy)); // RHIs 5 and 4 are gone
-        Assert.Equal([(13, ProcessSignals.Continue), (16, ProcessSignals.Continue)], table.Signals.OrderBy(s => s.Pid));
+        Assert.Equal([(13, ProcessSignals.Continue), (14, ProcessSignals.Continue), (16, ProcessSignals.Continue)], table.Signals.OrderBy(s => s.Pid));
         Assert.Equal('T', table.Rows[17].State);
         Assert.Equal([Path.Combine(Folder, "7-y.txt")], Records());
         Assert.False(File.Exists(legacy));
@@ -489,5 +489,102 @@ public sealed class OverlayPauseTests : IDisposable
         Assert.Null(PauseRecord.Parse(""));
         Assert.Null(PauseRecord.Parse("owner x 50\n13 130"));
         Assert.Equal([(13, 130UL)], PauseRecord.Parse("owner 5 50 t\n1 10\n13 130\n-4 2\nnonsense")!.Processes); // never init
+    }
+
+    // ── Council r1: a stop that is still pending, and processes stopped before the pause ──────────────────────────
+
+    // A table whose stops can arrive late (a process in 'D', or one the kernel hasn't scheduled yet: the stop is pending
+    // until Wake) and whose state can fail to be read while the process is there.
+    private sealed class PendingTable(params (ProcessEntry Entry, string[] Args)[] rows) : IProcessTable
+    {
+        public readonly List<(int Pid, int Signal)> Signals = [];
+        public readonly HashSet<int> Delayed = [], Pending = [], Unreadable = [];
+        public readonly Dictionary<int, ProcessEntry> Rows = rows.ToDictionary(r => r.Entry.Pid, r => r.Entry);
+        private readonly Dictionary<int, string[]> _args = rows.ToDictionary(r => r.Entry.Pid, r => r.Args);
+        public ProcessEntry? Get(int pid) => !Unreadable.Contains(pid) && Rows.TryGetValue(pid, out var e) ? e : null;
+        public bool Exists(int pid) => Rows.ContainsKey(pid);
+        public IReadOnlyList<ProcessEntry> All() => Rows.Values.Where(e => !Unreadable.Contains(e.Pid)).ToList();
+        public IReadOnlyList<string> CommandLine(int pid) => _args.TryGetValue(pid, out var a) ? a : [];
+        public bool SignalIfSame(ProcessEntry entry, int signal)
+        {
+            // As the pidfd does: the start time is read to check it is the same process (a failed read sends nothing)
+            if (Get(entry.Pid) is not { } now || now.StartTime != entry.StartTime) return false;
+            Signals.Add((entry.Pid, signal));
+            if (signal == ProcessSignals.Stop && Delayed.Contains(entry.Pid)) Pending.Add(entry.Pid);
+            else if (signal == ProcessSignals.Stop) Rows[entry.Pid] = now with { State = 'T' };
+            else
+            {
+                Pending.Remove(entry.Pid); // SIGCONT discards a pending stop
+                if (now.State is 'T' or 't') Rows[entry.Pid] = now with { State = 'S' };
+            }
+            return true;
+        }
+
+        /// <summary>The process runs again in the kernel: a pending stop lands now.</summary>
+        public void Wake(int pid)
+        {
+            if (Pending.Remove(pid)) Rows[pid] = Rows[pid] with { State = 'T' };
+            else if (Rows[pid].State == 'D') Rows[pid] = Rows[pid] with { State = 'S' };
+        }
+    }
+
+    [Theory]
+    [InlineData('D')] // in the kernel when the overlay opened: the stop lands once it wakes
+    [InlineData('R')] // a stop the kernel hasn't delivered yet when the overlay closes
+    public void AStopThatHasntLandedYet_IsCancelledAtResume_SoTheGameNeverStaysFrozen(char state)
+    {
+        var table = new PendingTable(P(1, 0, "systemd"), P(5, 1, "RHI"), P(13, 5, "StandIn.exe", @"Z:\games\Stand In\StandIn.exe"));
+        table.Rows[13] = table.Rows[13] with { State = state };
+        table.Delayed.Add(13);
+        var pauser = new GamePauser(Folder, table, ownPid: 5);
+        Assert.Equal(PauseOutcome.Paused, pauser.Pause(Exe));
+        Assert.Contains(13, table.Pending);
+
+        pauser.Resume();
+        table.Wake(13);
+
+        Assert.NotEqual('T', table.Rows[13].State);
+        Assert.Equal([(13, ProcessSignals.Stop), (13, ProcessSignals.Continue)], table.Signals);
+        Assert.False(pauser.IsPaused);
+        Assert.Empty(Records());
+    }
+
+    [Fact]
+    public void AProcessStoppedBeforeThePause_IsLeftOutOfBothPasses()
+    {
+        var table = new PendingTable(P(1, 0, "systemd"), P(5, 1, "RHI"), P(13, 5, "StandIn.exe", @"Z:\games\Stand In\StandIn.exe"),
+            P(14, 13, "helper"), P(15, 13, "debugged"));
+        table.Rows[15] = table.Rows[15] with { State = 't' }; // stopped by a debugger before the overlay opened
+        var pauser = new GamePauser(Folder, table, ownPid: 5);
+
+        Assert.Equal(PauseOutcome.Paused, pauser.Pause(Exe));
+        Assert.Equal([13, 14], PauseRecord.Read(pauser.RecordPath!)!.Processes.Select(p => p.Pid).Order());
+        pauser.Resume();
+
+        Assert.DoesNotContain(table.Signals, s => s.Pid == 15);
+        Assert.Equal('t', table.Rows[15].State); // still the debugger's
+        Assert.Equal('S', table.Rows[13].State);
+    }
+
+    [Fact]
+    public void AProcessWhoseStateCantBeRead_KeepsItsResume_UntilItCanBe()
+    {
+        var table = new PendingTable(P(1, 0, "systemd"), P(5, 1, "RHI"), P(13, 5, "StandIn.exe", @"Z:\games\Stand In\StandIn.exe"));
+        var pauser = new GamePauser(Folder, table, ownPid: 5);
+        Assert.Equal(PauseOutcome.Paused, pauser.Pause(Exe));
+        var record = pauser.RecordPath!;
+
+        table.Unreadable.Add(13); // /proc/13/stat can't be read just now; the process is there
+        pauser.Resume();
+        Assert.True(pauser.IsPaused); // owed, not taken for gone
+        Assert.Equal([(13, 130UL)], PauseRecord.Read(record)!.Processes);
+        Assert.Equal(0, GamePauser.ResumeRecord(record, PauseRecord.Read(record)!, table)); // the watchdog's pass keeps it too
+        Assert.True(File.Exists(record));
+
+        table.Unreadable.Clear();
+        pauser.Resume();
+        Assert.Equal('S', table.Rows[13].State);
+        Assert.False(pauser.IsPaused);
+        Assert.False(File.Exists(record));
     }
 }

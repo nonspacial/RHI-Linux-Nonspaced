@@ -76,7 +76,7 @@ internal static class PlatformDialogViews
     internal sealed record DataMoveParts(StackPanel Root, CheckBox DeleteOld, RadioButton CopyOver, RadioButton UseExisting, Button Go, Button Cancel)
     {
         /// <summary>The answer the dialog's controls give now.</summary>
-        public ViewModels.DataMoveChoice Choice(bool go) => new(go, DeleteOld.IsChecked == true,
+        public ViewModels.DataMoveChoice Choice(bool go) => new(go, DeleteOld.IsChecked == true && UseExisting.IsChecked != true,
             UseExisting.IsChecked == true ? RHI.Platform.Linux.Paths.DataMoveExisting.UseExisting : RHI.Platform.Linux.Paths.DataMoveExisting.CopyOver);
     }
 
@@ -103,6 +103,15 @@ internal static class PlatformDialogViews
         }
         var deleteOld = new CheckBox { Content = T("Data.DeleteOld"), Name = "DataMoveDeleteOld" };
         ToolTip.SetTip(deleteOld, T("Data.DeleteOldTip"));
+        // Council r1 (upstream SettingsHandler.DataLocation.cs: deleteOld only when copying): switching without copying keeps
+        // the old folder, the only copy of the current data, so the box is cleared and disabled while it is chosen.
+        useExisting.PropertyChanged += (_, e) =>
+        {
+            if (e.Property != Avalonia.Controls.Primitives.ToggleButton.IsCheckedProperty) return;
+            var copying = useExisting.IsChecked != true;
+            deleteOld.IsEnabled = copying;
+            if (!copying) deleteOld.IsChecked = false;
+        };
         root.Children.Add(deleteOld);
         var cancel = DialogButton("DataMoveCancel", T("Win.Cancel"));
         var go = DialogButton("DataMoveGo", T("Data.SwitchAndRestart"), isDefault: true);

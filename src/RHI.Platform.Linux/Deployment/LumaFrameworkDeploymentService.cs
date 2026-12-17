@@ -151,7 +151,7 @@ public sealed partial class LumaFrameworkDeploymentService
     /// </summary>
     public async Task<string?> DiscordPageAsync(DetectedGame game, CancellationToken cancellationToken = default)
     {
-        if (string.Equals(game.Runner, "Native Linux", StringComparison.OrdinalIgnoreCase)) return null;
+        if (GameRunners.IsNativeLinux(game)) return null;
         try
         {
             return await _catalog.ResolveAsync(game, cancellationToken).ConfigureAwait(false) is { IsDiscordOnly: true } entry ? entry.DiscordUrl : null;
@@ -164,7 +164,7 @@ public sealed partial class LumaFrameworkDeploymentService
 
     public async Task<LumaNexusPage?> NexusPageAsync(DetectedGame game, CancellationToken cancellationToken = default)
     {
-        if (string.Equals(game.Runner, "Native Linux", StringComparison.OrdinalIgnoreCase)) return null;
+        if (GameRunners.IsNativeLinux(game)) return null;
         if (await NexusOnlyEntryAsync(game, cancellationToken).ConfigureAwait(false) is not { } entry) return null;
         return GetRecord(game) is { } record
             ? new LumaNexusPage(entry.NexusUrl!, await AskNexusAsync(record, entry, cancellationToken).ConfigureAwait(false))
@@ -257,7 +257,7 @@ public sealed partial class LumaFrameworkDeploymentService
 
     public static bool IsGameEligible(DetectedGame game, LumaGenericGameEntry? metadata = null)
     {
-        if (string.Equals(game.Runner, "Native Linux", StringComparison.OrdinalIgnoreCase)) return false;
+        if (GameRunners.IsNativeLinux(game)) return false;
         if (game.EffectiveGraphicsApi != GraphicsApi.DirectX11) return false;
         if (string.IsNullOrWhiteSpace(game.EngineHint) ||
             !game.EngineHint.Contains("Unreal", StringComparison.OrdinalIgnoreCase)) return false;
@@ -279,7 +279,7 @@ public sealed partial class LumaFrameworkDeploymentService
 
     public static string EligibilityReason(DetectedGame game, LumaGenericGameEntry? metadata = null)
     {
-        if (string.Equals(game.Runner, "Native Linux", StringComparison.OrdinalIgnoreCase))
+        if (GameRunners.IsNativeLinux(game))
             return "Luma Framework is a Windows injection component and is not deployed to native Linux games.";
         if (game.EffectiveGraphicsApi != GraphicsApi.DirectX11)
             return game.HasExplicitGraphicsApiOverride
@@ -311,7 +311,7 @@ public sealed partial class LumaFrameworkDeploymentService
     {
         ArgumentNullException.ThrowIfNull(game);
         ArgumentNullException.ThrowIfNull(entry);
-        if (string.Equals(game.Runner, "Native Linux", StringComparison.OrdinalIgnoreCase)) return false;
+        if (GameRunners.IsNativeLinux(game)) return false;
         if (string.IsNullOrWhiteSpace(entry.DownloadUrl)) return false;
         if (!IsTrustedFiloppiUrl(entry.DownloadUrl)) return false;
         if (string.IsNullOrWhiteSpace(game.ExecutablePath) || !File.Exists(game.ExecutablePath)) return false;
@@ -321,7 +321,7 @@ public sealed partial class LumaFrameworkDeploymentService
 
     public static string NamedEligibilityReason(DetectedGame game, LumaCatalogEntry entry)
     {
-        if (string.Equals(game.Runner, "Native Linux", StringComparison.OrdinalIgnoreCase))
+        if (GameRunners.IsNativeLinux(game))
             return "Luma Framework is a Windows injection component and is not deployed to native Linux games.";
         if (entry.IsNexusOnly) return NexusOnlyInstallMessage; // #245
         if (entry.IsDiscordOnly) return DiscordOnlyInstallMessage; // #356
@@ -477,7 +477,7 @@ public sealed partial class LumaFrameworkDeploymentService
                 !extension.Equals(".addon32", StringComparison.OrdinalIgnoreCase) &&
                 !extension.Equals(".addon64", StringComparison.OrdinalIgnoreCase))
                 return ComponentOperationResult.Fail("Local Luma reinstall accepts .zip, .addon, .addon32 or .addon64 packages only.");
-            if (string.Equals(game.Runner, "Native Linux", StringComparison.OrdinalIgnoreCase))
+            if (GameRunners.IsNativeLinux(game))
                 return ComponentOperationResult.Fail("Luma Framework is a Windows/ReShade component and cannot be installed into a native Linux game.");
             if (string.IsNullOrWhiteSpace(game.ExecutablePath) || !File.Exists(game.ExecutablePath))
                 return ComponentOperationResult.Fail("Local Luma install requires a detected Windows executable.");

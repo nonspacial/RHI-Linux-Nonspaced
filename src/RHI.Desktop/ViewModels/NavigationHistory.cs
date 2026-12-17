@@ -122,6 +122,45 @@ public static class NavRules
 /// <summary>#333: what Esc (and mouse Back) closes on the game page, one step per press (upstream CloseInPageLayer).</summary>
 public enum InPageLayer { None, Editing, InlineCog, PanelCog, Panel }
 
+/// <summary>Council r1 (Astra 10): the game page's layers, as the one closer sees them (MainWindow; a test's own page).</summary>
+public interface IInPageLayers
+{
+    bool Editing { get; }
+    bool InlineCogOpen { get; }
+    bool PanelCogOpen { get; }
+    bool PanelOpen { get; }
+    void EditBack();
+    void CloseInlineCog();
+    void ClosePanelCog();
+    void ClosePanel();
+}
+
+/// <summary>
+/// #333 round 1 C7 / council r1: the one closer behind Esc, the mouse's Back and the controller's B, in <see cref="EscapeOrder"/>'s
+/// order, so the three never close different layers.
+/// </summary>
+public static class InPageCloser
+{
+    /// <summary>Esc and Back: closes the layer on top; false when nothing was open.</summary>
+    public static bool Close(IInPageLayers page)
+    {
+        switch (EscapeOrder.Next(page.Editing, page.InlineCogOpen, page.PanelCogOpen, page.PanelOpen))
+        {
+            case InPageLayer.Editing: page.EditBack(); return true;
+            case InPageLayer.InlineCog: page.CloseInlineCog(); return true;
+            case InPageLayer.PanelCog: page.ClosePanelCog(); return true;
+            case InPageLayer.Panel: page.ClosePanel(); return true;
+            default: return false;
+        }
+    }
+
+    /// <summary>The controller's B: the same closer; with nothing open, back to the covers.</summary>
+    public static void PadBack(IInPageLayers page, Action toCovers)
+    {
+        if (!Close(page)) toCovers();
+    }
+}
+
 public static class EscapeOrder
 {
     /// <summary>Spotlight's Edit layout first, then a ⚙ shown on the page (Tabs) or in the side panel, then the side panel.</summary>

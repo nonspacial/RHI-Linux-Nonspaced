@@ -135,6 +135,10 @@ public sealed class RhiRestore
     /// <param name="KeptSha256">The copy of what was there (null when there was nothing).</param>
     private sealed record Target(BackupRoot Root, string Path, bool Existed, string RestoredSha256, string? KeptSha256);
 
+    // A file the custom DLL updater takes from the custom DLL folder (data/Custom/DLLs/<name>.dll; never a sub-folder).
+    private static bool IsCustomDllSource(string rel)
+        => rel.Split('/') is ["Custom", "DLLs", var name] && name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase);
+
     /// <param name="Problems">S9: why the last rollback couldn't finish (the recovery window names them).</param>
     private sealed record Record(string Id, string KeepFolder, List<Target> Targets, List<string>? Problems = null);
 
@@ -270,6 +274,13 @@ public sealed class RhiRestore
                 }
                 targets.Add(new Target(root, rel, existed, sha, kept));
             }
+
+            // Council r1 (blocker 3): custom DLLs the backup brings into the custom DLL folder (new bytes there) are held out of
+            // every game until the review approves them; written down before any of them lands.
+            RestoredCustomDlls.ForFolders(_folders).Mark(staged
+                .Where(s => s.Root == BackupRoot.Data && IsCustomDllSource(s.Path))
+                .Where(s => targets.First(t => t.Root == s.Root && t.Path == s.Path) is var t && !(t.Existed && t.KeptSha256 == s.Sha256))
+                .Select(s => (Path.GetFileName(s.Path), s.Sha256)).ToList());
 
             // 3. The record, before anything of RHI's changes.
             record = new Record(id, keepName, targets);

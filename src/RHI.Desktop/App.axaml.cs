@@ -313,7 +313,7 @@ public sealed class App : Application
             // #321 D7/S24: shortcuts made before wave 15 named an icon in RHI's data folder; they point at the stable folder now,
             // and a data move's old folders go only after that and after the library loaded (a successful start).
             var iconsMoved = new DesktopShortcutService().MoveIconsOutOfAsync(DesktopShortcutService.LegacyIconFolder);
-            UiExceptionGuard.Forget(CompleteDataMoveAsync(vm.Initialization, iconsMoved), "DataMoveCleanup");
+            UiExceptionGuard.Forget(CompleteDataMoveAsync(vm.Initialization, iconsMoved, vm.TuneBackupsCleaned), "DataMoveCleanup");
             journal.CopiesGoneInSession += entry => { var gone = LinuxDeploymentRecovery.RecordSettled(entry); Dispatcher.UIThread.Post(() => vm.ReportDeploymentRecovery(gone)); }; // w10/journal-holds hook (review finding 1)
             UiExceptionGuard.SetReporter(message =>
             {
@@ -370,12 +370,14 @@ public sealed class App : Application
 
     // #321 rule 2: a finished data move's own folders, and the old ones the user chose to delete, go after the next successful
     // start in the new place: the library loaded, and the shortcut icons were moved out of the old data folder first.
-    private static async Task CompleteDataMoveAsync(Task initialization, Task iconsMoved)
+    // Council r1 (blocker 2): and Tune's pre-Tune copies were found in the new place; one that wasn't keeps the old folders.
+    private static async Task CompleteDataMoveAsync(Task initialization, Task iconsMoved, Task<bool> tuneCopiesHere)
     {
         await initialization;
         await iconsMoved;
+        var keepOld = !await tuneCopiesHere;
         if (s_instanceGate?.OtherInstanceRunning() == true) return; // another RHI may still use the old place
-        await Task.Run(() => RhiDataMover.CompleteAfterSuccessfulStart(RhiDataLocation.AppFolder));
+        await Task.Run(() => RhiDataMover.CompleteAfterSuccessfulStart(RhiDataLocation.AppFolder, keepOld));
     }
 
     // #322 (upstream BackupRestoreHelper.ApplyStagedRestoreAsync): first instance only; waits up to 20 s for the RHI that staged

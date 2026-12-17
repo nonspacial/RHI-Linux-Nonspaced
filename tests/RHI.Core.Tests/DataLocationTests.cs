@@ -198,6 +198,120 @@ public sealed class DataLocationTests : IDisposable
         Assert.True(File.Exists(Xdg(".config", "rhi-linux", "settings.json")));
     }
 
+    // Council r1 (blocker 1): "Switch without copying" with "Delete the old folder" ticked must never delete the only copy.
+    [Theory]
+    [InlineData(RhiDataMode.UserFolders)]
+    [InlineData(RhiDataMode.SelfContained)]
+    public void SwitchingWithoutCopying_WithDeleteOldTicked_NeverDeletesTheOldFolders_EitherWay(RhiDataMode to)
+    {
+        SeedUserFolders();
+        var mover = new RhiDataMover(_app, () => false);
+        Assert.True(mover.Move(RhiDataMode.SelfContained, deleteOld: false).Moved);
+        RhiDataMover.CompleteAfterSuccessfulStart(_app);
+        File.WriteAllText(Path.Combine(_app, "Data", "config", "settings.json"), "portable settings");
+        if (to == RhiDataMode.SelfContained) // start from the user folders, the Data folder holding data
+        {
+            Assert.True(mover.Move(RhiDataMode.UserFolders, deleteOld: false, DataMoveExisting.UseExisting).Moved);
+            RhiDataMover.CompleteAfterSuccessfulStart(_app);
+        }
+        var old = to == RhiDataMode.SelfContained ? Xdg() : Path.Combine(_app, "Data");
+        var before = Snapshot(old);
+
+        var result = mover.Move(to, deleteOld: true, DataMoveExisting.UseExisting);
+
+        Assert.True(result.Moved, result.Detail);
+        var record = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(_app, RhiDataMover.RecordFileName)))!;
+        Assert.False((bool)record["DeleteOld"]!); // the rule is kept in the record too
+        RhiDataMover.CompleteAfterSuccessfulStart(_app);
+        Assert.Equal(before, Snapshot(old));
+        Assert.False(File.Exists(Path.Combine(_app, RhiDataMover.RecordFileName)));
+    }
+
+    [Fact]
+    public void ARecordOnDiskThatSaysDeleteOld_ButCopiedNothing_KeepsTheOldFoldersByteForByte()
+    {
+        SeedUserFolders();
+        var mover = new RhiDataMover(_app, () => false);
+        Assert.True(mover.Move(RhiDataMode.SelfContained, deleteOld: false).Moved);
+        RhiDataMover.CompleteAfterSuccessfulStart(_app);
+        var before = Snapshot(Xdg());
+        // A move without copying that a build before this fix recorded with DeleteOld: stopped right after the commit.
+        Assert.Throws<PowerCut>(() => mover.Move(RhiDataMode.UserFolders, deleteOld: false, DataMoveExisting.UseExisting,
+            step: at => { if (at == "committed") throw new PowerCut(); }));
+        var recordPath = Path.Combine(_app, RhiDataMover.RecordFileName);
+        var record = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(recordPath))!;
+        Assert.All(record["Roots"]!.AsArray(), root => Assert.False((bool)root!["Copied"]!));
+        record["DeleteOld"] = true;
+        File.WriteAllText(recordPath, record.ToJsonString());
+        var dataBefore = Snapshot(Path.Combine(_app, "Data"));
+
+        RhiDataMover.FinishAtStartup(_app);
+        RhiDataMover.CompleteAfterSuccessfulStart(_app);
+
+        Assert.Equal(dataBefore, Snapshot(Path.Combine(_app, "Data"))); // the only copy of the Data folder's data
+        Assert.Equal(before, Snapshot(Xdg()));
+        Assert.False(File.Exists(recordPath));
+    }
+
+    [Fact]
+    public void CouncilR1_KeepOld_KeepsTheOldFoldersTheUserChoseToDelete()
+    {
+        SeedUserFolders();
+        var before = Snapshot(Xdg());
+        var mover = new RhiDataMover(_app, () => false);
+        Assert.True(mover.Move(RhiDataMode.SelfContained, deleteOld: true).Moved);
+
+        RhiDataMover.CompleteAfterSuccessfulStart(_app, keepOld: true); // a pre-Tune copy could not be verified in the new place
+
+        Assert.Equal(before, Snapshot(Xdg()));
+        Assert.False(File.Exists(Path.Combine(_app, RhiDataMover.RecordFileName)));
+        Assert.Empty(Directory.EnumerateFiles(Path.Combine(_app, "Data"), ".rhi-data-move-*", SearchOption.AllDirectories));
+    }
+
+    [Fact]
+    public void APlaceHoldingOnlyCoordinationFiles_HasNoData()
+    {
+        SeedUserFolders();
+        var mover = new RhiDataMover(_app, () => false);
+        Assert.True(mover.Move(RhiDataMode.SelfContained, deleteOld: true).Moved);
+        RhiDataMover.CompleteAfterSuccessfulStart(_app);
+        Assert.False(Directory.Exists(Xdg(".config", "rhi-linux")));
+        // What an RHI on the Data folder still makes in the user folders: the first-run lock (always the user config folder),
+        // the overlay's records without XDG_RUNTIME_DIR, an instance file.
+        Directory.CreateDirectory(Xdg(".config", "rhi-linux", "kwin-scripts"));
+        File.WriteAllText(FirstRunLock.PathIn(Xdg(".config", "rhi-linux")), "");
+        File.WriteAllText(Xdg(".config", "rhi-linux", "kwin-scripts", "1234.json"), "{}");
+        Directory.CreateDirectory(Xdg(".local", "state", "rhi-linux", "overlay-pauses"));
+        File.WriteAllText(Xdg(".local", "state", "rhi-linux", "overlay-pauses", "1234.txt"), "1");
+        Directory.CreateDirectory(Path.GetDirectoryName(Instance)!);
+        File.WriteAllText(Instance, "");
+
+        Assert.False(mover.Plan(RhiDataMode.UserFolders).TargetHasData);
+
+        File.WriteAllText(Xdg(".config", "rhi-linux", "settings.json"), "{}");
+        Assert.True(mover.Plan(RhiDataMode.UserFolders).TargetHasData);
+    }
+
+    [Fact]
+    public void TheDialog_ClearsAndDisablesDeleteOld_WhileSwitchingWithoutCopying()
+    {
+        var confirm = RHI.Desktop.Views.PlatformDialogViews.DataMoveConfirm(new DataMovePlan(RhiDataMode.UserFolders, RhiDataMode.SelfContained, [], [], 1, 1, true, -1));
+        confirm.DeleteOld.IsChecked = true;
+        Assert.True(confirm.Choice(go: true).DeleteOld);
+
+        confirm.CopyOver.IsChecked = false;
+        confirm.UseExisting.IsChecked = true;
+
+        Assert.False(confirm.DeleteOld.IsChecked);
+        Assert.False(confirm.DeleteOld.IsEnabled);
+        confirm.DeleteOld.IsChecked = true; // even if it were ticked again somehow
+        Assert.False(confirm.Choice(go: true).DeleteOld);
+
+        confirm.UseExisting.IsChecked = false;
+        confirm.CopyOver.IsChecked = true;
+        Assert.True(confirm.DeleteOld.IsEnabled);
+    }
+
     [Fact]
     public void ACrashDuringTheCopy_LeavesRhiOnItsOldFolders_AndTheNextStartClearsOnlyThatMovesCopy()
     {

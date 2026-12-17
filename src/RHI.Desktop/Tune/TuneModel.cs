@@ -148,7 +148,10 @@ public sealed class TuneFile
     public string Path { get; set; } = "";
     /// <summary>SHA-256 of the file before Tune.</summary>
     public string PreSha256 { get; set; } = "";
-    /// <summary>The pre-Tune copy, in RHI's data folder (tune-backups).</summary>
+    /// <summary>
+    /// The pre-Tune copy, in RHI's data folder: relative to its tune-backups folder (council r1: so a data move keeps it), or
+    /// an absolute path as builds before that wrote it (migrated at the start's clean-up).
+    /// </summary>
     public string PreCopy { get; set; } = "";
     /// <summary>A <c>.original</c> was beside it before Tune (an earlier swap's): it stays as it is.</summary>
     public bool HadOriginal { get; set; }

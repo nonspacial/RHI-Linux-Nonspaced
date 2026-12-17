@@ -1,3 +1,4 @@
+using RHI.Core.Services;
 using System.Collections.ObjectModel;
 using RHI.Core.Deployment;
 using RHI.Core.Models;
@@ -135,6 +136,9 @@ public interface ILinuxManagedUpdateBackend
 public interface IGameRunningProbe
 {
     bool IsRunning(DetectedGame game);
+
+    /// <summary>Council r1: whether any of <paramref name="games"/> runs now (the real probe: one look at the processes).</summary>
+    bool AnyRunning(IReadOnlyList<DetectedGame> games) => games.Any(IsRunning);
 }
 
 /// <summary>
@@ -145,32 +149,61 @@ public interface IGameRunningProbe
 /// </summary>
 public sealed class LinuxGameRunningProbe : IGameRunningProbe
 {
-    public bool IsRunning(DetectedGame game) => IsRunningExecutable(game.ExecutablePath);
+    private readonly Func<IEnumerable<IReadOnlyList<string>>> _commandLines;
+
+    public LinuxGameRunningProbe() : this(ProcCommandLines) { }
+
+    /// <param name="commandLines">Every process's arguments, read once per call (tests count the reads).</param>
+    internal LinuxGameRunningProbe(Func<IEnumerable<IReadOnlyList<string>>> commandLines) => _commandLines = commandLines;
+
+    public bool IsRunning(DetectedGame game) => AnyRunning([game]);
+
+    /// <summary>
+    /// Council r1: one look at the processes for the whole list, matched against the games' executables built once (a
+    /// set), never one /proc walk per game.
+    /// </summary>
+    public bool AnyRunning(IReadOnlyList<DetectedGame> games) => AnyNamed(games.Select(g => g.ExecutablePath), _commandLines);
 
     /// <summary>A process runs whose command line names <paramref name="executablePath"/> (w15/library #342 M5: safe mode's put-back waits for it).</summary>
-    public static bool IsRunningExecutable(string? executablePath)
-    {
-        if (string.IsNullOrWhiteSpace(executablePath)) return false;
-        string expected;
-        try { expected = Path.GetFullPath(executablePath); }
-        catch { return false; }
-        if (!Directory.Exists("/proc")) return false;
+    public static bool IsRunningExecutable(string? executablePath) => AnyNamed([executablePath], ProcCommandLines);
 
-        foreach (var procDir in Directory.EnumerateDirectories("/proc"))
+    private static bool AnyNamed(IEnumerable<string?> executables, Func<IEnumerable<IReadOnlyList<string>>> commandLines)
+    {
+        var wanted = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var exe in executables)
+        {
+            if (string.IsNullOrWhiteSpace(exe)) continue;
+            try { wanted.Add(Path.GetFullPath(exe)); }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { }
+        }
+        if (wanted.Count == 0) return false;
+        // One rule with the overlay (w15/overlay fix round 1, C16): the Linux path, or Wine's Z:\ spelling of it
+        foreach (var args in commandLines())
+            foreach (var arg in args)
+                if (Overlay.GameProcessTree.PathNamed(arg) is { } path && wanted.Contains(path)) return true;
+        return false;
+    }
+
+    // Every process's arguments, read from /proc as it is walked.
+    private static IEnumerable<IReadOnlyList<string>> ProcCommandLines()
+    {
+        if (!Directory.Exists("/proc")) yield break;
+        IEnumerable<string> dirs;
+        try { dirs = Directory.EnumerateDirectories("/proc"); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { yield break; }
+        foreach (var procDir in dirs)
         {
             if (!int.TryParse(Path.GetFileName(procDir), out _)) continue;
+            string[]? args = null;
             try
             {
                 var bytes = File.ReadAllBytes(Path.Combine(procDir, "cmdline"));
-                if (bytes.Length == 0) continue;
-                var args = System.Text.Encoding.UTF8.GetString(bytes)
-                    .Split('\0', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-                // One rule with the overlay (w15/overlay fix round 1, C16): the Linux path, or Wine's Z:\ spelling of it
-                if (Overlay.GameProcessTree.Names(args, expected)) return true;
+                if (bytes.Length > 0)
+                    args = System.Text.Encoding.UTF8.GetString(bytes).Split('\0', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             }
             catch { }
+            if (args is not null) yield return args;
         }
-        return false;
     }
 }
 
@@ -266,6 +299,9 @@ public sealed class LinuxUpdateAllService
     /// <summary>#242: whether the game runs now, by the same probe a pass defers it with.</summary>
     public bool IsRunning(DetectedGame game) => RunningProbe.IsRunning(game);
 
+    /// <summary>Council r1: whether any of <paramref name="games"/> runs now, from one look at the processes.</summary>
+    public bool AnyRunning(IReadOnlyList<DetectedGame> games) => RunningProbe.AnyRunning(games);
+
     public static IReadOnlyList<ManagedComponentKind> SupportedComponents => SupportedReadOnly;
 
     /// <summary>#178: the item message of a component the update inclusion leaves out.</summary>
@@ -305,7 +341,7 @@ public sealed class LinuxUpdateAllService
                     .Distinct()
                     .OrderBy(UpdateOrder)
                     .ToArray();
-                if (targets.Length == 0) continue;
+                if (targets.Length == 0 || GameRunners.IsNativeLinux(game)) continue; // council r1: no Windows component updates in a native game
 
                 // #178: what the update inclusion leaves out is neither checked nor updated, and never "could not check".
                 var exclusions = targets.ToDictionary(component => component, component => _backend.UpdateExclusionFor(game, component));
@@ -446,7 +482,7 @@ public sealed class LinuxUpdateAllService
                     .Where(component => _backend.UpdateExclusionFor(game, component) == UpdateExclusion.None)
                     .OrderBy(UpdateOrder)
                     .ToArray();
-                if (targets.Length == 0)
+                if (targets.Length == 0 || GameRunners.IsNativeLinux(game))
                 {
                     found[game] = false;
                     continue;

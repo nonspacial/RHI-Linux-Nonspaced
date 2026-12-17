@@ -70,7 +70,7 @@ public sealed partial class TuneDesktopTests
         var preset = new TunePreset { Id = "t1", Name = "SR", DlssSr = "9.9.9" };
         Assert.Empty((await fx.Vm.TuneWithGateAsync(game, preset, await fx.Vm.PlanSelectedTuneAsync(game, preset)))!.Failed);
         var copy = Assert.Single(Assert.Single(fx.Vm.TunedStateFor(game)!.Entries).Files).PreCopy;
-        File.Delete(copy); // the only copy of the game's own DLSS is gone: Untune couldn't put it back
+        File.Delete(Path.Combine(fx.DataDir, "tune-backups", copy)); // the only copy of the game's own DLSS is gone: Untune couldn't put it back
         var (tree, ledger, records) = (Tree(game.InstallPath!), File.ReadAllText(TuneFile(fx)), fx.Records.FindAll(game).Count);
 
         var line = await fx.Vm.UninstallGameAsync(game);

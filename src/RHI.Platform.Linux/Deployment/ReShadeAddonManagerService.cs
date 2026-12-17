@@ -246,7 +246,7 @@ public sealed partial class ReShadeAddonManagerService : IGameStateStore
         IReadOnlyList<string> selectedIds,
         CancellationToken cancellationToken = default)
     {
-        if (string.Equals(game.Runner, "Native Linux", StringComparison.OrdinalIgnoreCase))
+        if (GameRunners.IsNativeLinux(game))
             return ComponentOperationResult.Fail("ReShade addons are only deployed to Windows games running through Wine/Proton.");
         if (string.IsNullOrWhiteSpace(game.BinaryDirectory) || !Directory.Exists(game.BinaryDirectory))
             return ComponentOperationResult.Fail("Game binary directory is not known yet.");

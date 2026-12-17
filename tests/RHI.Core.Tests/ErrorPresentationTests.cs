@@ -145,6 +145,28 @@ public sealed class ErrorPresentationTests
         Assert.Empty(raw);
     }
 
+    /// <summary>
+    /// Council r1: no rhi-cli reply or output (rhi-cli's own, RHI's control socket's, the MCP server's) carries an exception's
+    /// text: a fixed sentence, the exception to the log (<c>log(</c> / <c>_log(</c> / <c>DiagnosticLog</c>).
+    /// </summary>
+    [Fact]
+    public void CliSources_NeverReplyWithRawExceptionText()
+    {
+        var src = Path.Combine(LocalizationKeyUsageTests.RepoRoot(), "src");
+        var raw = new[] { "RHI.Cli", "RHI.CliProtocol" }
+            .SelectMany(project => Directory.EnumerateFiles(Path.Combine(src, project), "*.cs", SearchOption.AllDirectories))
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+            .SelectMany(f => File.ReadAllLines(f).Select((line, i) => (file: Path.GetFileName(f), line, i)))
+            .Where(x => CliRawError.IsMatch(x.line) && !CliLog.IsMatch(x.line))
+            .Select(x => $"{x.file}:{x.i + 1}: {x.line.Trim()}")
+            .ToList();
+
+        Assert.Empty(raw);
+    }
+
+    private static readonly Regex CliRawError = new(@"\bex\.Message\b|\{ex\}");
+    private static readonly Regex CliLog = new(@"\b_?log\(|DiagnosticLog\?\.Invoke\(");
+
     private static readonly Regex RawError = new(@"\bex\.Message\b|\berror\.Message\b|(TF|Format)\(.*\berror\)|Text\s*=\s*error\b");
     private static readonly Regex AllowedRaw = new(@"^\s*error = ex\.Message;|Log\.TryWrite|AppLog\.");
 

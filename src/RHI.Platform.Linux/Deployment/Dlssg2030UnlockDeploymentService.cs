@@ -167,7 +167,7 @@ public sealed partial class Dlssg2030UnlockDeploymentService
     }
 
     public static bool IsGameEligible(DetectedGame game)
-        => !string.Equals(game.Runner, "Native Linux", StringComparison.OrdinalIgnoreCase)
+        => !GameRunners.IsNativeLinux(game)
            && game.HasConfirmedPatchTarget
            && ResolveArchitecture(game) == PeArchitecture.X64
            && game.EffectiveGraphicsApi == GraphicsApi.DirectX12
@@ -178,7 +178,7 @@ public sealed partial class Dlssg2030UnlockDeploymentService
 
     public static string EligibilityReason(DetectedGame game)
     {
-        if (string.Equals(game.Runner, "Native Linux", StringComparison.OrdinalIgnoreCase))
+        if (GameRunners.IsNativeLinux(game))
             return "20/30 FG Unlock é um proxy DLL Windows e não se aplica a jogos Linux nativos.";
         if (!game.HasConfirmedPatchTarget)
             return "Selecione primeiro o executável real do jogo em Editar jogo.";

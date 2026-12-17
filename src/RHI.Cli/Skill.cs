@@ -128,7 +128,7 @@ public static class Skill
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                failed.Add($"{skillDir}: {ex.Message}");
+                failed.Add($"{skillDir}: " + (ex is UnauthorizedAccessException ? "not allowed (permissions)" : "couldn't be written"));
             }
         }
         return new Outcome(done, failed);

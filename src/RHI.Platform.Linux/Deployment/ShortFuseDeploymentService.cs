@@ -382,7 +382,7 @@ public sealed class ShortFuseDeploymentService
         string? neuralRenderingDllVersion,
         CancellationToken cancellationToken = default)
     {
-        if (string.Equals(game.Runner, "Native Linux", StringComparison.OrdinalIgnoreCase))
+        if (GameRunners.IsNativeLinux(game))
             return ComponentOperationResult.Fail("ShortFuse is a Windows/ReShade injection workflow and is not applicable to a native Linux target.");
         if (game.EffectiveGraphicsApi == GraphicsApi.OpenGL)
             return ComponentOperationResult.Fail("ShortFuse is published for 64-bit Windows games except OpenGL targets; OpenGL is not a supported ShortFuse path.");

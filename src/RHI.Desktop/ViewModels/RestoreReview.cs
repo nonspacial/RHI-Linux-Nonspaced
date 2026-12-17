@@ -20,6 +20,24 @@ internal interface IRestoreShell : IBackupShell
     bool IsInstalled(DetectedGame game, ManagedComponentKind kind);
     /// <summary>The library's games (all of them: a hidden game is still restored).</summary>
     IReadOnlyList<DetectedGame> LibraryGames { get; }
+    /// <summary>
+    /// Council r1 (blocker 3): the games whose custom DLLs the restore brought new bytes for, and which (held out of the game
+    /// until approved here).
+    /// </summary>
+    IReadOnlyList<(DetectedGame Game, IReadOnlyList<string> Sources)> HeldRestoredDlls() => [];
+    /// <summary>The user approved <paramref name="sources"/> for <paramref name="game"/>: they go in at the next update pass. False when not saved.</summary>
+    bool ApproveRestoredDlls(DetectedGame game, IReadOnlyList<string> sources) => false;
+    /// <summary>After approvals: the custom DLL update pass, so the approved games get them now.</summary>
+    Task RunCustomDllUpdatesAsync() => Task.CompletedTask;
+}
+
+/// <summary>Council r1 (blocker 3): a game whose custom DLLs the restore brought new bytes for; ticked, Restore puts them in.</summary>
+public sealed partial class RestoredDllChoice(DetectedGame game, IReadOnlyList<string> sources) : ObservableObject
+{
+    public DetectedGame Game { get; } = game;
+    public IReadOnlyList<string> Sources { get; } = sources;
+    public string Label => $"{Game.DisplayName()}: {string.Join(", ", Sources)}";
+    [ObservableProperty] private bool _isSelected;
 }
 
 /// <summary>One box of the review: a component to install again in a game.</summary>
@@ -60,16 +78,25 @@ public sealed class RestoreReview
     private readonly IRestoreShell _shell;
     private readonly RhiRestore _restore;
 
-    private RestoreReview(IRestoreShell shell, RhiRestore restore, RestorePlan plan, IReadOnlyList<RestoreRow> rows)
+    private RestoreReview(IRestoreShell shell, RhiRestore restore, RestorePlan plan, IReadOnlyList<RestoreRow> rows, IReadOnlyList<RestoredDllChoice> customDlls)
     {
         _shell = shell;
         _restore = restore;
         Plan = plan;
         Rows = rows;
+        CustomDlls = customDlls;
     }
 
     public RestorePlan Plan { get; }
     public IReadOnlyList<RestoreRow> Rows { get; }
+
+    /// <summary>
+    /// Council r1 (blocker 3): the games the restored custom DLLs would change, each unticked. Only a ticked game takes them
+    /// (Restore); Don't restore and Later leave every game as it is, and the restored DLLs stay out of them after a restart too.
+    /// </summary>
+    public IReadOnlyList<RestoredDllChoice> CustomDlls { get; }
+
+    public string CustomDllsNote => UiLocalizationService.Text("Backup.RestoredDllsNote");
 
     public string Title => L("Restore your games");
 
@@ -127,7 +154,8 @@ public sealed class RestoreReview
                     string.Join("\n", backup.ConfigFiles) + "\n\n" + L("Put back after the installs. A file that's already in the game folder is kept.")));
             rows.Add(new RestoreRow(backup, game, note, folderOk, choices));
         }
-        return new RestoreReview(shell, restore, plan, rows);
+        var customDlls = shell.HeldRestoredDlls().Select(h => new RestoredDllChoice(h.Game, h.Sources)).ToList();
+        return new RestoreReview(shell, restore, plan, rows, customDlls);
     }
 
     /// <summary>Don't restore: the restored settings stay, nothing is installed, and the review doesn't come back.</summary>
@@ -192,8 +220,15 @@ public sealed class RestoreReview
             if (row.Choices.Any(c => c is { Kind: null, IsEnabled: true, IsSelected: true }))
                 configs += await Task.Run(() => _restore.RestoreGameConfigs(row.Backup, game.InstallPath, preExisting), cancellationToken);
         }
+        var approved = 0;
+        foreach (var choice in CustomDlls.Where(c => c.IsSelected))
+        {
+            if (_shell.ApproveRestoredDlls(choice.Game, choice.Sources)) approved++;
+            else failed.Add($"{choice.Label} — {UiLocalizationService.Text("Backup.RestoredDllsNotSaved")}");
+        }
+        if (approved > 0) await _shell.RunCustomDllUpdatesAsync();
         _restore.ClearPlan();
-        AppLog.Current?.Write("backup", $"restore review done: {installed.Count} installed, {failed.Count} not, {configs} settings file(s) put back");
+        AppLog.Current?.Write("backup", $"restore review done: {approved} game(s) took the restored custom DLLs, {installed.Count} installed, {failed.Count} not, {configs} settings file(s) put back");
         return new Outcome(installed, failed, configs);
     }
 }

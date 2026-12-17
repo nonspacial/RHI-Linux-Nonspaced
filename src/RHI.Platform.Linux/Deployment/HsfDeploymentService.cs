@@ -84,7 +84,7 @@ public sealed partial class HsfDeploymentService
     /// <summary>Why HSF cannot be installed on <paramref name="game"/> at all, or null.</summary>
     public string? EligibilityRefusal(DetectedGame game)
     {
-        if (string.Equals(game.Runner, "Native Linux", StringComparison.OrdinalIgnoreCase)) return NativeLinuxMessage;
+        if (GameRunners.IsNativeLinux(game)) return NativeLinuxMessage;
         if (string.IsNullOrWhiteSpace(game.BinaryDirectory) || !Directory.Exists(game.BinaryDirectory)) return ArchitectureMessage;
         var architecture = GameArchitecture.Of(game);
         if (architecture is not (PeArchitecture.X86 or PeArchitecture.X64)) return ArchitectureMessage;

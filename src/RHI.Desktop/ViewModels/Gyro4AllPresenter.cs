@@ -33,7 +33,19 @@ public sealed class Gyro4AllPresenter(LinuxManagedComponentService components, S
     /// <summary>Steam Input for the game (read by the platform's <see cref="SteamInputProbe"/>).</summary>
     public SteamInputState SteamInput(DetectedGame game) => _steamInput.Read(game);
 
-    public Task<bool> InstallAsync(MainWindowViewModel vm, string name) => RunAsync(vm, "gyro4all", (game, token) => components.InstallGyro4AllAsync(game, name, token));
+    /// <summary>
+    /// Council r1: the game's first Gyro4All asks the shared install notice first (the manifest's warnings, Valve Anti-Cheat,
+    /// as every other first install), after Gyro4All's own refusals (native, the anti-cheat list, bitness); Cancel changes
+    /// nothing and downloads nothing.
+    /// </summary>
+    public async Task<bool> InstallAsync(MainWindowViewModel vm, string name)
+    {
+        if (vm.SelectedGame is { } game && components.Gyro4All is { } gyro && gyro.GetRecord(game) is null
+            && Gyro4AllDeploymentService.EligibilityRefusal(game) is null
+            && !await vm.ConfirmUserInstallAsync(game, ManagedComponentKind.Gyro4All, Gyro4AllDeploymentService.DisplayName, installsTarget: true, null))
+            return false;
+        return await RunAsync(vm, "gyro4all", (game, token) => components.InstallGyro4AllAsync(game, name, token));
+    }
     public Task<bool> UpdateAsync(MainWindowViewModel vm) => RunAsync(vm, "gyro4all", (game, token) => components.UpdateGyro4AllAsync(game, token));
     public Task<bool> RemoveAsync(MainWindowViewModel vm) => RunAsync(vm, "gyro4all", (game, token) => components.RemoveGyro4AllAsync(game, token));
     public Task<bool> AdoptAsync(MainWindowViewModel vm) => RunAsync(vm, "gyro4all", (game, token) => components.AdoptGyro4AllAsync(game, token));

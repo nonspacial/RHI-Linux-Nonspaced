@@ -52,6 +52,18 @@ public sealed class CliControlSocketTests : IDisposable
     }
 
     [Fact]
+    public async Task AHandlerThatThrows_RepliesAFixedSentence_NeverTheExceptionsText()
+    {
+        using var server = Start((_, _) => throw new InvalidOperationException("/home/someone/secret path: Sequence contains no elements"));
+
+        var reply = await Send(new ControlRequest(ControlPipe.ProtocolVersion, "status", "A Game", null));
+
+        Assert.Equal(ControlErrorCodes.Internal, reply!.Error!.Code);
+        Assert.Equal("RHI couldn't finish the request.", reply.Error.Message);
+        Assert.DoesNotContain("secret", reply.Error.Message + reply.Error.Hint);
+    }
+
+    [Fact]
     public async Task AConnectionFromAnotherUid_IsClosedWithoutAReply_AndTheHandlerNeverRuns()
     {
         var ran = 0;
@@ -305,13 +317,17 @@ public sealed class CliControlSocketTests : IDisposable
     }
 }
 
-/// <summary>#329 tests: a temp folder short enough for a Unix socket path (108 bytes): under $XDG_RUNTIME_DIR when there is one.</summary>
+/// <summary>
+/// #329 tests: a temp folder short enough for a Unix socket path (108 bytes): the shorter of $XDG_RUNTIME_DIR (the test run's
+/// own since council r1, never the session's) and the temp folder.
+/// </summary>
 internal static class ShortTempDir
 {
     public static string Create(string prefix)
     {
         var runtime = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR");
-        var parent = !string.IsNullOrWhiteSpace(runtime) && Directory.Exists(runtime) ? runtime : Path.GetTempPath();
+        var temp = Path.TrimEndingDirectorySeparator(Path.GetTempPath());
+        var parent = !string.IsNullOrWhiteSpace(runtime) && Directory.Exists(runtime) && runtime.Length < temp.Length ? runtime : temp;
         var dir = Path.Combine(parent, prefix + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(dir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         return dir;

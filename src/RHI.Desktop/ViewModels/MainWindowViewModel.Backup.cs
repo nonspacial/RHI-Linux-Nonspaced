@@ -43,6 +43,8 @@ public partial class MainWindowViewModel : IRestoreShell
 
     bool IBackupShell.AnyGameRunning() => AnyGameRunning();
 
+    Task<bool> IBackupShell.AnyGameRunningAsync() => AnyGameRunningAsync();
+
     IReadOnlyList<DetectedGame> IRestoreShell.LibraryGames => _library.AllGames;
 
     bool IRestoreShell.IsInstalled(DetectedGame game, ManagedComponentKind kind) => _deploymentRecords.Find(LibraryGameFor(game) ?? game, kind) is not null;
@@ -81,6 +83,20 @@ public partial class MainWindowViewModel : IRestoreShell
                 Diagnostics.UiExceptionGuard.Forget(RefreshLibraryFactsAsync(), "RefreshLibraryFactsAsync");
             }
         }
+    }
+
+    IReadOnlyList<(DetectedGame Game, IReadOnlyList<string> Sources)> IRestoreShell.HeldRestoredDlls()
+        => _managedComponents.CustomDlls is not { } service ? []
+            : _library.AllGames.Where(g => service.GetRecord(g) is not null)
+                .Select(g => (Game: g, Sources: service.HeldRestored(g))).Where(h => h.Sources.Count > 0).ToList();
+
+    bool IRestoreShell.ApproveRestoredDlls(DetectedGame game, IReadOnlyList<string> sources)
+        => _managedComponents.CustomDlls?.ApproveRestored(LibraryGameFor(game) ?? game, sources) ?? false;
+
+    async Task IRestoreShell.RunCustomDllUpdatesAsync()
+    {
+        // The pass waits its turn: another operation holding the gate runs it once free (Sol r1 S8)
+        await RunCustomDllUpdatePassAsync();
     }
 
     /// <summary>#322: the review for a restore waiting for one (after the first scan), or null.</summary>

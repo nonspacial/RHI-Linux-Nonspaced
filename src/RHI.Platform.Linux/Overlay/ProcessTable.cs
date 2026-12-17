@@ -14,6 +14,8 @@ public interface IProcessTable
 {
     /// <summary>The process now, or null when it is gone (or can't be read).</summary>
     ProcessEntry? Get(int pid);
+    /// <summary>Whether a process has this number now, also when its details can't be read (council r1: gone is not unreadable).</summary>
+    bool Exists(int pid) => Get(pid) is not null;
 
     /// <summary>Every process that can be read now.</summary>
     IReadOnlyList<ProcessEntry> All();
@@ -74,6 +76,8 @@ public sealed class LinuxProcessTable : IProcessTable
         try { return Parse(pid, File.ReadAllText($"/proc/{pid}/stat")); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
+
+    public bool Exists(int pid) => pid > 0 && Directory.Exists($"/proc/{pid}");
 
     public IReadOnlyList<ProcessEntry> All()
     {

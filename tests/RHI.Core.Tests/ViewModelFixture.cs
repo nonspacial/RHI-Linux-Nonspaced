@@ -34,6 +34,22 @@ internal sealed class ViewModelFixture : IDisposable
         try { return await StartAsync([]); }
         finally { NextRoot.Value = null; }
     }
+
+    /// <summary>
+    /// Council r1 (blocker 2): RHI's data moved. <paramref name="fx"/> closes without cleaning up, its whole root goes to
+    /// <paramref name="newRoot"/> (the move, the old place deleted), and the next fixture this async flow opens uses it.
+    /// </summary>
+    public static void MoveRootTo(ViewModelFixture fx, string newRoot)
+    {
+        fx._keepRoot = true;
+        fx.Dispose();
+        Directory.Move(fx.Root, newRoot);
+        NextRoot.Value = newRoot;
+    }
+
+    /// <summary>After <see cref="MoveRootTo"/> and the fixture it opened: later fixtures get a root of their own again.</summary>
+    public static void ForgetNextRoot() => NextRoot.Value = null;
+
     public string ConfigDir => Path.Combine(Root, "config");
     public string DataDir => Path.Combine(Root, "data");
     public LinuxSettingsStore Settings { get; }

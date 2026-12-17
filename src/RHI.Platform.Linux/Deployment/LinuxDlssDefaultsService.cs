@@ -102,7 +102,7 @@ public sealed class LinuxDlssDefaultsService
 
         if (!game.HasConfirmedPatchTarget)
             return new(game, false, "Alvo de modificações não definido — o launcher foi preservado, mas o executável real do jogo ainda precisa ser confirmado em Editar jogo.", new());
-        if (string.Equals(game.Runner, "Native Linux", StringComparison.OrdinalIgnoreCase))
+        if (GameRunners.IsNativeLinux(game))
             return new(game, false, "Native Linux target — Windows DLSS/Streamline DLL swapping does not apply.", new());
         if (game.DlssScanSkippedByManifest)
             return new(game, false, "Upstream manifest suppresses recursive DLSS/Streamline scanning for this title.", new());

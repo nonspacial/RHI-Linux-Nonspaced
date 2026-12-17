@@ -184,7 +184,7 @@ public sealed partial class RtxEncoreDeploymentService
     /// </summary>
     public static string? IneligibleReason(DetectedGame game)
     {
-        if (string.Equals(game.Runner, "Native Linux", StringComparison.OrdinalIgnoreCase)) return NativeLinuxMessage;
+        if (GameRunners.IsNativeLinux(game)) return NativeLinuxMessage;
         if (GameArchitecture.Of(game) != PeArchitecture.X64) return NeedsX64Message;
         if (game.EffectiveGraphicsApi is not (GraphicsApi.DirectX11 or GraphicsApi.DirectX12 or GraphicsApi.Vulkan)) return ApiMessage;
         return null;

@@ -220,7 +220,7 @@ public sealed partial class MainWindow
             case PadAction.Back:
                 // Round 1 C7 (#333): B closes the same layers as Esc, in the same order (MainWindow.NavHistory.cs CloseInPageLayer);
                 // with none open it goes back to the covers, as before.
-                if (!CloseInPageLayer()) FocusSelectedCover();
+                InPageCloser.PadBack(this, FocusSelectedCover);
                 break;
             case PadAction.Launch:
                 if (vm.LaunchCommand.CanExecute(null)) vm.LaunchCommand.Execute(null);

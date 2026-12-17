@@ -341,7 +341,9 @@ public partial class MainWindowViewModel
         return new JsonObject { ["games"] = games };
     }
 
-    private static bool IsNativeLinux(DetectedGame game) => string.Equals(game.Runner, "Native Linux", StringComparison.OrdinalIgnoreCase);
+    private static bool IsNativeLinux(DetectedGame game) => RHI.Core.Services.GameRunners.IsNativeLinux(game);
+
+    private const string NativeLinuxRefusal = "It runs natively on Linux: RHI installs Windows components only into Wine / Proton games.";
 
     private async Task<ControlReply> ControlStatusAsync(ControlRequest request, CancellationToken cancellationToken)
     {
@@ -426,7 +428,7 @@ public partial class MainWindowViewModel
 
     private string? ControlBlocked(DetectedGame game, ManagedComponentKind kind, ManagedComponent? row)
     {
-        if (IsNativeLinux(game)) return "It runs natively on Linux: RHI installs Windows components only into Wine / Proton games.";
+        if (IsNativeLinux(game)) return NativeLinuxRefusal;
         if (kind == ManagedComponentKind.BfiPresenter) return _managedComponents.BfiPresenterRefusal(game); // #360: the row's reason
         if (IsRecordOnlyExtra(kind)) return null;
         if (row is null) return "RHI doesn't offer it for this game.";
@@ -535,6 +537,7 @@ public partial class MainWindowViewModel
         if (ControlTargets.Find(request.Component) is not { } target) return ControlErrors.BadComponent(verb, request.Component);
         if (target.NotAvailable is not null) return ControlErrors.TargetNotAvailable(target);
         if (FindControlGame(request, out var game) is { } error) return error;
+        if (install && IsNativeLinux(game)) return ControlErrors.Refused(NativeLinuxRefusal); // council r1: every target, before its own checks
         var force = ControlFlag(request, "force");
         if (target.Kind == ControlTargets.Kind.NeuralRendering) return await ControlNeuralRenderingAsync(request, game, install, force, cancellationToken);
         if (target.Kind == ControlTargets.Kind.NeuralSliders) return await ControlNeuralSlidersAsync(game, install, cancellationToken, force); // #369

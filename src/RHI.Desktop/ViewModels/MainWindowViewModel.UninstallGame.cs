@@ -137,54 +137,87 @@ public partial class MainWindowViewModel
             AppLog.Current?.Write("uninstall", $"{name}: Steam opened since the plan was made; Steam's own uninstall instead");
             plan = await Task.Run(() => service.Plan(game, letSteamDoIt: true)) ?? plan;
         }
-        if (plan.SteamAppId is not null && SteamUpdates.State(game) is SteamUpdateBlockState.Blocked or SteamUpdateBlockState.LaunchOnly)
+        // Council r1 (upstream MainWindow.UninstallGame.cs): Block Steam updates is turned off only once every refusal has
+        // passed, and on again in the finally while the game is still installed (a refusal after it, a cancel in Steam's
+        // or the uninstaller's window, the wait giving up or stopped). A wait hands that duty to itself.
+        var unblocked = false;
+        var waiting = false;
+        try
         {
-            var allowed = await SteamUpdates.SetAsync(game, blocked: false);
-            if (!allowed.Success) return StatusText = TF("Unin.SteamBlocked", name) + " " + UiLocalizationService.Present(allowed.Message);
-            AppLog.Current?.Write("uninstall", $"{name}: Block Steam updates turned off first");
-        }
-
-        if (plan.Route.RhiDoesItAll())
-        {
-            using var op = BeginOperation("component", cancellable: false);
-            if (op is null) return StatusText;
-            using var activity = Activity.Begin(TF("Unin.Uninstalling", name));
-            AppLog.Current?.Write("uninstall", $"{name}: {plan.Route}, folder {plan.Folder}");
-            var blockers = await Task.Run(() => _managedComponents.RemovalBlockersAsync(game, op.Token));
-            if (blockers.Count > 0) return StatusText = TF("Unin.ModsKept", name, DescribeKept(blockers));
-            if (!keepFolder)
+            if (plan.Route.RhiDoesItAll())
             {
-                var (others, prefixes) = OtherGameFolders(game);
-                if (await Task.Run(() => GameUninstallService.FolderProblem(plan.Folder, game.PrefixPath, others, otherPrefixes: prefixes)) is { } problem)
-                    return StatusText = TF("Unin.NotUninstalled", name) + " " + UiLocalizationService.Present(problem);
+                using var op = BeginOperation("component", cancellable: false);
+                if (op is null) return StatusText;
+                using var activity = Activity.Begin(TF("Unin.Uninstalling", name));
+                AppLog.Current?.Write("uninstall", $"{name}: {plan.Route}, folder {plan.Folder}");
+                var blockers = await Task.Run(() => _managedComponents.RemovalBlockersAsync(game, op.Token));
+                if (blockers.Count > 0) return StatusText = TF("Unin.ModsKept", name, DescribeKept(blockers));
+                if (!keepFolder)
+                {
+                    var (others, prefixes) = OtherGameFolders(game);
+                    if (await Task.Run(() => GameUninstallService.FolderProblem(plan.Folder, game.PrefixPath, others, otherPrefixes: prefixes)) is { } problem)
+                        return StatusText = TF("Unin.NotUninstalled", name) + " " + UiLocalizationService.Present(problem);
+                }
+                var (done, refused) = await UnblockSteamForUninstallAsync(game, plan);
+                unblocked = done;
+                if (refused is not null) return StatusText = refused;
+                // w15/tune (#347): Tune's own undo first, as "Also uninstall" does; the folder never goes while a pre-Tune copy
+                // still holds the only bytes of one of its files
+                if (await UntuneForUninstallAsync(game, op.Token) is { } tuneLeft) return StatusText = TF("Unin.TuneKept", name, tuneLeft);
+                // Safety net (review round 3): the pre-check passed, but a removal that still refuses part-way stops here at
+                // once; the folder is never moved to the Trash, and the line says what went and what is still installed.
+                if (await RemoveModsStoppingAsync(game, op) is { } stopped) return StatusText = stopped;
+                return StatusText = await FinishUninstallAsync(game, plan, keepFolder);
             }
-            // w15/tune (#347): Tune's own undo first, as "Also uninstall" does; the folder never goes while a pre-Tune copy
-            // still holds the only bytes of one of its files
-            if (await UntuneForUninstallAsync(game, op.Token) is { } tuneLeft) return StatusText = TF("Unin.TuneKept", name, tuneLeft);
-            // Safety net (review round 3): the pre-check passed, but a removal that still refuses part-way stops here at
-            // once; the folder is never moved to the Trash, and the line says what went and what is still installed.
-            if (await RemoveModsStoppingAsync(game, op) is { } stopped) return StatusText = stopped;
-            return StatusText = await FinishUninstallAsync(game, plan, keepFolder);
-        }
 
-        if (plan.Route == GameUninstallRoute.GameUninstaller)
+            var (off, notOff) = await UnblockSteamForUninstallAsync(game, plan);
+            unblocked = off;
+            if (notOff is not null) return StatusText = notOff;
+            if (plan.Route == GameUninstallRoute.GameUninstaller)
+            {
+                using var op = BeginOperation("component", cancellable: false);
+                if (op is null) return StatusText;
+                StatusText = TF("Unin.UninstallerRunning", name);
+                if (await service.StartAsync(plan) is { } notRun) return StatusText = UiLocalizationService.Present(notRun);
+                // Cancelled in the uninstaller: the game's exe is still there, and nothing of RHI's changed either.
+                if (StillInstalledByFiles(game)) return StatusText = TF("Unin.Cancelled", name);
+                return StatusText = await AfterStoreGoneAsync(game, plan, keepFolder, op);
+            }
+
+            if (await service.StartAsync(plan) is { } notOpened) return StatusText = UiLocalizationService.Present(notOpened);
+            // A store's own window: wait in the background for the store to let go of the game.
+            var key = UninstallKey(game);
+            var cts = new CancellationTokenSource();
+            _gameUninstalls[key] = cts;
+            waiting = true;
+            UninstallWait = WaitForStoreUninstallAsync(game, plan, key, cts, keepFolder, unblocked);
+            return StatusText = plan.Route == GameUninstallRoute.SteamClient ? TF("Unin.WaitingSteam", name) : TF("Unin.WaitingLauncher", name);
+        }
+        finally
         {
-            using var op = BeginOperation("component", cancellable: false);
-            if (op is null) return StatusText;
-            StatusText = TF("Unin.UninstallerRunning", name);
-            if (await service.StartAsync(plan) is { } notRun) return StatusText = UiLocalizationService.Present(notRun);
-            // Cancelled in the uninstaller: the game's exe is still there, and nothing of RHI's changed either.
-            if (StillInstalledByFiles(game)) return StatusText = TF("Unin.Cancelled", name);
-            return StatusText = await AfterStoreGoneAsync(game, plan, keepFolder, op);
+            if (unblocked && !waiting) await ReblockSteamIfStillInstalledAsync(game);
         }
+    }
 
-        if (await service.StartAsync(plan) is { } notOpened) return StatusText = UiLocalizationService.Present(notOpened);
-        // A store's own window: wait in the background for the store to let go of the game.
-        var key = UninstallKey(game);
-        var cts = new CancellationTokenSource();
-        _gameUninstalls[key] = cts;
-        UninstallWait = WaitForStoreUninstallAsync(game, plan, key, cts, keepFolder);
-        return StatusText = plan.Route == GameUninstallRoute.SteamClient ? TF("Unin.WaitingSteam", name) : TF("Unin.WaitingLauncher", name);
+    /// <summary>
+    /// U6: Block Steam updates off for the uninstall (Steam nor the Trash can take a locked manifest). Done: it was on and is
+    /// off now (the caller turns it on again while the game stays); Refused: the line when it couldn't be turned off.
+    /// </summary>
+    private async Task<(bool Done, string? Refused)> UnblockSteamForUninstallAsync(DetectedGame game, GameUninstallPlan plan)
+    {
+        if (plan.SteamAppId is null || SteamUpdates.State(game) is not (SteamUpdateBlockState.Blocked or SteamUpdateBlockState.LaunchOnly)) return (false, null);
+        var allowed = await SteamUpdates.SetAsync(game, blocked: false);
+        if (!allowed.Success) return (false, TF("Unin.SteamBlocked", game.DisplayName()) + " " + UiLocalizationService.Present(allowed.Message));
+        AppLog.Current?.Write("uninstall", $"{game.DisplayName()}: Block Steam updates turned off first");
+        return (true, null);
+    }
+
+    /// <summary>Council r1: Block Steam updates on again for a game that is still installed (its Steam manifest is still there).</summary>
+    private async Task ReblockSteamIfStillInstalledAsync(DetectedGame game)
+    {
+        if (SteamUpdates.State(game) is not SteamUpdateBlockState.Allowed) return; // gone with the game (Unavailable), or on again
+        var blocked = await SteamUpdates.SetAsync(game, blocked: true);
+        AppLog.Current?.Write("uninstall", $"{game.DisplayName()}: still installed; Block Steam updates on again" + (blocked.Success ? "" : $" failed ({blocked.Message})"));
     }
 
     private static string DescribeKept(IEnumerable<(ManagedComponentKind Component, string Reason)> kept)
@@ -247,7 +280,8 @@ public partial class MainWindowViewModel
     /// <summary>What a store's check found: still installed, gone, or RHI can't tell (U4: a failed or partial scan).</summary>
     private enum StoreState { Has, Gone, CantTell }
 
-    private async Task WaitForStoreUninstallAsync(DetectedGame game, GameUninstallPlan plan, string key, CancellationTokenSource cts, bool keepFolder)
+    private async Task WaitForStoreUninstallAsync(DetectedGame game, GameUninstallPlan plan, string key, CancellationTokenSource cts, bool keepFolder,
+        bool unblocked = false)
     {
         var name = game.DisplayName();
         try
@@ -280,6 +314,7 @@ public partial class MainWindowViewModel
         }
         finally
         {
+            if (unblocked) await ReblockSteamIfStillInstalledAsync(game); // council r1: cancelled, gave up or stopped waiting
             _gameUninstalls.Remove(key);
             cts.Dispose();
         }

@@ -23,6 +23,10 @@ public partial class MainWindowViewModel
 {
     private string TuneBackupRoot => Path.Combine(_settingsStore.DataRoot, "tune-backups");
 
+    /// <summary>Where <paramref name="file"/>'s pre-Tune copy is: its relative path under <see cref="TuneBackupRoot"/>, or an older absolute one.</summary>
+    private string PreCopyOf(TuneFile file)
+        => file.PreCopy.Length == 0 || Path.IsPathRooted(file.PreCopy) ? file.PreCopy : Path.Combine(TuneBackupRoot, file.PreCopy);
+
     private static string KeyFolder(string key) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)))[..16].ToLowerInvariant();
 
     /// <summary>Why the ledger can't be kept now (tune-presets.json unreadable or unwritable), or null. Asked before any change.</summary>
@@ -69,10 +73,10 @@ public partial class MainWindowViewModel
     internal Action<string>? TuneCheckpointForTesting { get; set; }
 
     /// <summary>Test seam: the start's clean-up of pre-Tune copies no ledger entry needs (Sol r2 S15).</summary>
-    internal Task TuneBackupsCleanedForTesting { get; private set; } = Task.CompletedTask;
+    internal Task<bool> TuneBackupsCleanedForTesting { get; private set; } = Task.FromResult(true);
 
     /// <summary>Test seam: the start's clean-up of pre-Tune copies, run again (as the next start would).</summary>
-    internal Task CleanTuneBackupsForTestingAsync() => CleanTuneBackupsAsync();
+    internal Task<bool> CleanTuneBackupsForTestingAsync() => CleanTuneBackupsAsync();
 
     // ── Tune ──────────────────────────────────────────────────────────────
 
@@ -365,7 +369,7 @@ public partial class MainWindowViewModel
         void Forget()
         {
             st.Entries.Remove(entry);
-            foreach (var file in entry.Files) FileCleanup.TryDelete(file.PreCopy);
+            foreach (var file in entry.Files) FileCleanup.TryDelete(PreCopyOf(file));
         }
         // The pre-Tune copies: until the entry naming them is on disk, a failure or a cancel takes them away again (Sol r2 S15)
         try
@@ -376,7 +380,7 @@ public partial class MainWindowViewModel
                 token.ThrowIfCancellationRequested();
                 var sha = await FileHash.Sha256HexAsync(path, token);
                 var copy = Path.Combine(folder, $"{step.Id}-{Guid.NewGuid():N}.bin");
-                entry.Files.Add(new TuneFile { Path = path, PreSha256 = sha, PreCopy = copy, HadOriginal = File.Exists(path + OwnedFileSet.BackupExtension) });
+                entry.Files.Add(new TuneFile { Path = path, PreSha256 = sha, PreCopy = Path.GetRelativePath(TuneBackupRoot, copy), HadOriginal = File.Exists(path + OwnedFileSet.BackupExtension) });
                 await AtomicFile.CopyAsync(path, copy, sha, CancellationToken.None, overwrite: false);
                 TuneCheckpointForTesting?.Invoke("dll-backup");
             }
@@ -411,7 +415,7 @@ public partial class MainWindowViewModel
             file.WrittenSha256 = File.Exists(file.Path) ? await FileHash.Sha256HexAsync(file.Path, CancellationToken.None) : null;
         foreach (var unchanged in entry.Files.Where(f => FileHash.HexEquals(f.WrittenSha256, f.PreSha256)).ToList())
         {
-            FileCleanup.TryDelete(unchanged.PreCopy);
+            FileCleanup.TryDelete(PreCopyOf(unchanged));
             entry.Files.Remove(unchanged);
         }
         if (entry.Files.Count == 0) st.Entries.Remove(entry);
@@ -672,7 +676,7 @@ public partial class MainWindowViewModel
             var original = file.Path + OwnedFileSet.BackupExtension;
             try
             {
-                if (!File.Exists(file.Path)) { kept.Add(TF("Tune.DllGone", $"{label} ({shown})")); FileCleanup.TryDelete(file.PreCopy); continue; }
+                if (!File.Exists(file.Path)) { kept.Add(TF("Tune.DllGone", $"{label} ({shown})")); FileCleanup.TryDelete(PreCopyOf(file)); continue; }
                 var now = await FileHash.Sha256HexAsync(file.Path, token);
                 var swapMadeOriginal = !file.HadOriginal && File.Exists(original)
                     && FileHash.HexEquals(await FileHash.Sha256HexAsync(original, token), file.PreSha256);
@@ -680,22 +684,22 @@ public partial class MainWindowViewModel
                 if (FileHash.HexEquals(now, file.PreSha256)) { }
                 else if (ours)
                 {
-                    if (!File.Exists(file.PreCopy) || !FileHash.HexEquals(await FileHash.Sha256HexAsync(file.PreCopy, token), file.PreSha256))
+                    if (!File.Exists(PreCopyOf(file)) || !FileHash.HexEquals(await FileHash.Sha256HexAsync(PreCopyOf(file), token), file.PreSha256))
                     {
                         failedFiles.Add(file);
                         continue;
                     }
-                    await AtomicFile.CopyAsync(file.PreCopy, file.Path, file.PreSha256, CancellationToken.None, overwrite: true);
+                    await AtomicFile.CopyAsync(PreCopyOf(file), file.Path, file.PreSha256, CancellationToken.None, overwrite: true);
                 }
                 else
                 {
                     kept.Add(TF("Tune.DllChangedSince", $"{label} ({shown})", ComponentHistory.DllVersion([file.Path]) ?? "?"));
-                    FileCleanup.TryDelete(file.PreCopy);
+                    FileCleanup.TryDelete(PreCopyOf(file));
                     entry.Files.Remove(file);
                     continue;
                 }
                 if (swapMadeOriginal) AtomicFile.Delete(original);
-                FileCleanup.TryDelete(file.PreCopy);
+                FileCleanup.TryDelete(PreCopyOf(file));
                 entry.Files.Remove(file);
                 putBack++;
             }
@@ -780,19 +784,26 @@ public partial class MainWindowViewModel
     /// At start (Sol r2 S15, r3 S17): deletes the pre-Tune copies no entry of the ledger, read under its hold, names. A
     /// copy an entry names, and its entry, only go through Untune or an explicit removal ("Also uninstall" untunes first):
     /// a game folder that isn't there now may be on a drive that is unplugged, and its copy is the only pre-Tune bytes.
+    /// Council r1 (blocker 2): first, under the same hold, an entry an older build wrote with an absolute path is moved to a
+    /// path relative to tune-backups, once its copy here is verified against the hash it was taken with (a data move copied
+    /// it from the old place). False when one could not be verified, or the ledger could not be read or saved: then
+    /// nothing is deleted, here or (the caller's part) the old place of a data move.
     /// </summary>
-    private async Task CleanTuneBackupsAsync()
+    private async Task<bool> CleanTuneBackupsAsync()
     {
-        if (!Directory.Exists(TuneBackupRoot)) return;
+        if (!Directory.Exists(TuneBackupRoot) && !TunePresets.Games.Values.SelectMany(g => g.Entries).SelectMany(e => e.Files)
+                .Any(f => Path.IsPathRooted(f.PreCopy))) return true;
         await _tuneLedgerRun.WaitAsync();
         try
         {
             var (hold, refused) = await BeginTuneLedgerAsync(CancellationToken.None);
-            if (refused is not null) return; // another window has it, or it can't be read: nothing is deleted
+            if (refused is not null) return false; // another window has it, or it can't be read: nothing is deleted
             using (hold)
             {
+                if (!await MigrateTuneCopiesAsync()) return false; // kept: both places, every copy
+                if (!Directory.Exists(TuneBackupRoot)) return true;
                 var needed = TunePresets.Games.Values.SelectMany(g => g.Entries).SelectMany(e => e.Files)
-                    .Where(f => f.PreCopy.Length > 0).Select(f => Path.GetFullPath(f.PreCopy)).ToHashSet(StringComparer.Ordinal);
+                    .Where(f => f.PreCopy.Length > 0).Select(f => Path.GetFullPath(PreCopyOf(f))).ToHashSet(StringComparer.Ordinal);
                 var deleted = 0;
                 foreach (var copy in SafeFileEnumeration.Files(TuneBackupRoot, "*", ignoreInaccessible: true).ToList())
                     if (!needed.Contains(Path.GetFullPath(copy)) && FileCleanup.TryDelete(copy)) deleted++;
@@ -802,13 +813,61 @@ public partial class MainWindowViewModel
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
                 }
                 if (deleted > 0) AppLog.Current?.Write("tune", $"Clean-up: {deleted} pre-Tune copies no ledger entry names deleted");
+                return true;
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             AppLog.Warn("tune", "Clean-up of pre-Tune copies failed", ex);
+            return false;
         }
         finally { _tuneLedgerRun.Release(); }
+    }
+
+    /// <summary>The start's clean-up as it ran (true: every pre-Tune copy is where the ledger says, in this data folder).</summary>
+    internal Task<bool> TuneBackupsCleaned => TuneBackupsCleanedForTesting;
+
+    // Council r1 (blocker 2): each absolute PreCopy (builds before it) becomes relative to tune-backups. One under this data
+    // folder's tune-backups is so already; one elsewhere (a data folder RHI moved from) is taken by its path under that
+    // folder's tune-backups, and only when the copy there here has the hash it was taken with. The caller holds the ledger.
+    private async Task<bool> MigrateTuneCopiesAsync()
+    {
+        const string folderName = "tune-backups";
+        var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(TuneBackupRoot)) + "/";
+        var verified = true;
+        var changed = new List<string>();
+        var games = TunePresets.Games;
+        foreach (var (key, st) in games)
+            foreach (var file in st.Entries.SelectMany(e => e.Files).Where(f => Path.IsPathRooted(f.PreCopy)))
+            {
+                var full = Path.GetFullPath(file.PreCopy);
+                string? relative = null;
+                if (full.StartsWith(root, StringComparison.Ordinal)) relative = full[root.Length..];
+                else
+                {
+                    var at = full.LastIndexOf("/" + folderName + "/", StringComparison.Ordinal);
+                    var candidate = at < 0 ? null : full[(at + folderName.Length + 2)..];
+                    var here = candidate is null ? null : Path.Combine(TuneBackupRoot, candidate);
+                    if (here is not null && File.Exists(here)
+                        && FileHash.HexEquals(await FileHash.Sha256HexAsync(here, CancellationToken.None), file.PreSha256))
+                        relative = candidate;
+                }
+                if (relative is null)
+                {
+                    AppLog.Warn("tune", $"The pre-Tune copy {file.PreCopy} is not in this data folder with the bytes it was taken with; nothing is cleaned up");
+                    verified = false;
+                    continue;
+                }
+                file.PreCopy = relative;
+                if (!changed.Contains(key)) changed.Add(key);
+            }
+        foreach (var key in changed) TunePresets.SetGameState(key, games[key]); // the store hands out copies
+        if (changed.Count > 0 && SaveTune([.. changed]) is { } problem)
+        {
+            AppLog.Warn("tune", $"The pre-Tune copies' new paths could not be saved ({problem}); nothing is cleaned up");
+            return false;
+        }
+        return verified;
     }
 }
 
@@ -829,7 +888,7 @@ public partial class MainWindowViewModel
         {
             if (!File.Exists(file.Path) || (file.WrittenSha256 ?? file.ExpectedSha256) is not { } tunes) continue;
             if (!FileHash.HexEquals(await FileHash.Sha256HexAsync(file.Path, CancellationToken.None), tunes)) continue; // changed since: kept, as Untune does
-            if (!File.Exists(file.PreCopy) || !FileHash.HexEquals(await FileHash.Sha256HexAsync(file.PreCopy, CancellationToken.None), file.PreSha256))
+            if (!File.Exists(PreCopyOf(file)) || !FileHash.HexEquals(await FileHash.Sha256HexAsync(PreCopyOf(file), CancellationToken.None), file.PreSha256))
                 return TF("Tune.CopyGone", Path.GetRelativePath(game.InstallPath ?? "/", file.Path));
         }
         return null;

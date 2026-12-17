@@ -3720,8 +3720,8 @@ Linux deviations:
 
 Not ported:
 
-- Upstream's `Tuned` and `Gyro4All` / `dgVoodoo2` / `BFI` words: those components are not in RHI Linux (Tune is #347,
-  the others are other lanes'); their words join `InstalledComponentTags` when they land.
+- Upstream's `dgVoodoo2` words: dgVoodoo2 is not in RHI Linux. Council r1: `Tuned` (from the Tune ledger, launch-only
+  presets included, read each time so an Untune elsewhere takes it away at once), `Gyro4All` and `BFI` are found now.
 
 ### #344 — Manage collections, Ctrl / Shift multi-select (2.9.5)
 
@@ -4710,6 +4710,12 @@ Linux deviations:
   is looked at again before the next), and a failure or a crash halfway puts every target back (the next start does it
   before reading any store). Threat model: a backup file is untrusted; another process of the same user racing these
   checks is not defended against, since it could rewrite `~/.config/rhi-linux` directly (no descriptor-relative writes).
+- **Restored executable content reaches no game until the user approves it** (council r1): a restore that brings new bytes
+  for a custom DLL in `data/Custom/DLLs` writes them down first (`state/custom-dlls-restored.json`: the file name and the
+  hash the restore wrote). The custom DLL updater (at start-up and on the folder watcher) never puts those bytes into a
+  game until the restore review's "Custom DLLs from the backup" box for that game is ticked and Restore chosen; each box is
+  unticked at first and names the game and the files. Don't restore, Later and a restart leave every game as it was; a
+  file the user puts in the folder afterwards (other bytes) updates as before. Upstream has no custom DLL updater.
 - **Links:** the whole target path is checked, the leaf included, at staging, right before each write and in the
   rollback. A folder link inside RHI's folders refuses the restore; a store that is a link here (a settings.json kept in a
   dotfiles repository) is left as it is, never written through, and the review lists it.
@@ -5264,7 +5270,10 @@ Linux design (what was checked, per part):
     overlay off is in front, and taken back otherwise): the portal session is closed or KGlobalAccel's action set
     inactive while such a game's window is in front, and the key bound again when another window comes to the front.
     The window in front is looked at every 300 ms while the overlay is on and a game has it off (upstream: a WinEvent
-    hook); RHI's own windows change nothing.
+    hook); RHI's own windows change nothing. Council r1: it is read as the resolver reads it, the X11 window (XWayland)
+    when there is one, else KWin's active window, so a native Wayland game with the overlay off passes the key too.
+    KWin's answer comes from one script loaded while the passthrough runs (`KWinActiveWindowWatch`: the active window's
+    pid now and at every `windowActivated`), never a script per check; unloaded when it stops or RHI closes.
 - **The controller chord.** RHI's SDL reader (wave 14) opens SDL with `SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS=1`, and SDL's
   Linux joystick code reads the device itself (evdev / hidraw), not through a window, so the pad is read while the game
   has the focus. The overlay reads it on its own timer (upstream: 100 ms idle, 16 ms while open, 500 ms without a pad),
@@ -5460,3 +5469,48 @@ Restore defaults (only the two changed lines rewritten, backup and flag made) an
 running, reopening into it. Not proven: a real Ultra+ install in a real game (the files were made for the test).
 
 Proof write-up for the whole lane: `.scratch/w15/proof/overlay/proof.md`.
+
+## Parity notes (upstream 2.9.5–2.9.6.10, lane council-r1)
+
+Wave 15's council, round 1 (Opus 8.0, Astra 7.8), and two findings from the owner's real-game test.
+
+### #321 — data location
+
+- Switch without copying clears and greys out Delete the old folder, as upstream (`SettingsHandler.DataLocation.cs`:
+  `deleteOld = shouldCopy && …`). The move record never keeps DeleteOld then, and the clean-up after the next start
+  deletes an old folder only when the record says it was copied, so a record an older build wrote keeps it.
+- A folder holding only coordination files (the first-run lock, the overlay's records, instance files) has no data.
+- Tune's pre-Tune copies are named relative to `tune-backups`, so they follow a move; an older absolute entry is moved
+  over at the start, under the ledger's hold, only once its copy here has the hash it was taken with. One that can't be
+  verified deletes nothing, and the move keeps its old folders (Linux addition: upstream's Tune keeps no copies there).
+
+### #341 — Uninstall game and Block Steam updates
+
+- As upstream's `finally`: Block Steam updates is turned off only after the removal blockers and the folder check, and
+  on again whenever the game is still installed afterwards (a refusal, a cancel in Steam's window, the wait giving up).
+
+### #365 — Gyro4All
+
+- The first install from the ⚙ and from `rhi-cli gyro4all install` asks the shared install notice (Valve Anti-Cheat),
+  after Gyro4All's own refusals; rhi-cli replies needs_confirmation without --force. Gyro4All's update refuses a native
+  Linux game (its removal doesn't).
+
+### #315 — the overlay
+
+- Pause: SIGCONT goes to every recorded process still the same one, whatever state it shows (a stop still pending is
+  discarded); processes stopped before the pause are in neither pass.
+- The watchdog after SIGKILL on the AppImage: proven in the nested KWin, RHI killed alone and RHI with the AppImage's
+  runtime (its FUSE mount gone): the game ran again within a second both times. The watchdog runs from inside the mount;
+  it is left there.
+- With a native Wayland window active, KWin points XWayland's `_NET_ACTIVE_WINDOW` at a window of its own (no
+  `_NET_WM_PID`, no `WM_CLASS`); RHI reads that as no X11 window in front and asks KWin (seen in the nested KWin).
+- Wine's NT object path (`\??\Z:\…`, and `\\?\Z:\…`) is the game's path, and an argument equal to a game's folder is in
+  it (the Xbox app's launcher, from the owner's test).
+
+### Native Linux games, rhi-cli, the runtime folder
+
+- No Windows DLL reaches a native Linux game from the background passes either: the custom DLL update, Update All and
+  its check skip one, and rhi-cli refuses every install target for one. An unknown bitness takes no custom DLL.
+- rhi-cli's replies and output carry fixed sentences only; exceptions go to RHI's log.
+- Every folder RHI makes in `$XDG_RUNTIME_DIR` is 0700, the session folder above KWin's records too; one already there is
+  never changed (the hand-off and the control socket refuse it, and the log says to remove it).

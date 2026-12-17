@@ -58,6 +58,7 @@ public sealed class CustomDllDeploymentService
     public const string UnusablePrefix = "This DLL can't be used: ";
     public const string BadNamePrefix = "This isn't a name a custom DLL can go in as: ";
     public const string WrongBitnessPrefix = "This DLL's bitness doesn't match the game's: ";
+    public const string UnknownBitnessMessage = "RHI can't tell whether the game is 32-bit or 64-bit; set it in Edit game first.";
     public const string NameHeldPrefix = "This name already belongs to another RHI component in this game; pick another: ";
     public const string NameTakenByCustomPrefix = "Another custom DLL already goes in under this name: ";
     public const string AlreadyInstalledPrefix = "This custom DLL is already in the game as: ";
@@ -74,9 +75,13 @@ public sealed class CustomDllDeploymentService
     private readonly DeploymentJournal? _journal;
     private readonly IGameRunningProbe _running;
 
+    private readonly Backup.RestoredCustomDlls? _restored;
+
+    /// <param name="restored">Council r1 (blocker 3): the custom DLLs a restore wrote, held out of games until approved.</param>
     public CustomDllDeploymentService(LinuxDeploymentRecordStore records, WineDllOverrideService overrides, string? folder = null,
-        DeploymentJournal? journal = null, IGameRunningProbe? running = null)
+        DeploymentJournal? journal = null, IGameRunningProbe? running = null, Backup.RestoredCustomDlls? restored = null)
     {
+        _restored = restored;
         _records = records;
         _overrides = overrides;
         _journal = journal;
@@ -225,6 +230,32 @@ public sealed class CustomDllDeploymentService
             return new CustomDllInstall(source, name, file.Path, file.Sha256, file.ExistedBeforeInstall);
         }).ToList();
 
+    /// <summary>
+    /// Council r1 (blocker 3): the custom DLLs of <paramref name="game"/> whose source in the folder is a restore's bytes it
+    /// hasn't approved and doesn't have yet (what the restore review names). Hashes files: off the UI thread.
+    /// </summary>
+    public IReadOnlyList<string> HeldRestored(DetectedGame game)
+    {
+        if (_restored is null) return [];
+        var key = LinuxDeploymentRecordStore.GameKey(game);
+        var held = new List<string>();
+        foreach (var install in Installed(game))
+        {
+            try
+            {
+                if (SourcePath(install.Source) is not { } src || !File.Exists(install.Path)) continue;
+                var sha = FileHash.Sha256Hex(src);
+                if (_restored.Holds(key, install.Source, sha) && !FileHash.HexEquals(FileHash.Sha256Hex(install.Path), sha)) held.Add(install.Source);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { AppLog.Warn("custom-dll", "A custom DLL couldn't be read", ex); }
+        }
+        return held.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    /// <summary>The review's approval for <paramref name="game"/> (the next update pass puts them in). False when it couldn't be saved.</summary>
+    public bool ApproveRestored(DetectedGame game, IEnumerable<string> sources)
+        => _restored?.Approve(LinuxDeploymentRecordStore.GameKey(game), sources) ?? true;
+
     /// <summary>The state of each DLL in the game (hashes files: off the UI thread).</summary>
     public IReadOnlyList<(CustomDllInstall Install, CustomDllState State)> States(DetectedGame game)
         => Installed(game).Select(i => (i, StateOf(i))).ToList();
@@ -247,10 +278,14 @@ public sealed class CustomDllDeploymentService
         }
     }
 
+    // A DLL of this bitness fits a game of this architecture; an unknown architecture fits neither (council r1, blocker 4).
+    private static bool BitnessMatches(bool is64, PeArchitecture architecture)
+        => architecture == (is64 ? PeArchitecture.X64 : PeArchitecture.X86);
+
     /// <summary>Why nothing can go into the game now (native, no executable folder, no prefix), or null.</summary>
     public static string? IneligibleReason(DetectedGame game)
     {
-        if (string.Equals(game.Runner, "Native Linux", StringComparison.OrdinalIgnoreCase)) return NativeLinuxMessage;
+        if (GameRunners.IsNativeLinux(game)) return NativeLinuxMessage;
         if (RtxEncoreDeploymentService.ResolveBinaryDirectory(game) is null) return BinaryFolderMessage;
         if (string.IsNullOrWhiteSpace(game.PrefixPath) || !Directory.Exists(game.PrefixPath) || !WineRegistryEditor.HasUserHive(game.PrefixPath))
             return PrefixMessage;
@@ -293,8 +328,9 @@ public sealed class CustomDllDeploymentService
         if (SourcePath(source) is not { } sourcePath) return ComponentOperationResult.Fail(NotInFolderPrefix + source);
         var (is64, problem) = ReadPe(sourcePath);
         if (problem is not null) return ComponentOperationResult.Fail(UnusablePrefix + problem);
-        var game64 = GameArchitecture.Of(game) != PeArchitecture.X86;
-        if (is64 != game64) return ComponentOperationResult.Fail(WrongBitnessPrefix + (is64 ? "64-bit DLL, 32-bit game" : "32-bit DLL, 64-bit game"));
+        var architecture = GameArchitecture.Of(game);
+        if (architecture == PeArchitecture.Unknown) return ComponentOperationResult.Fail(UnknownBitnessMessage); // council r1: never assumed 64-bit
+        if (!BitnessMatches(is64, architecture)) return ComponentOperationResult.Fail(WrongBitnessPrefix + (is64 ? "64-bit DLL, 32-bit game" : "32-bit DLL, 64-bit game"));
 
         var binaryDir = RtxEncoreDeploymentService.ResolveBinaryDirectory(game)!;
         var record = GetRecord(game);
@@ -323,7 +359,7 @@ public sealed class CustomDllDeploymentService
             staged = copy.Path;
             // The snapshot is what goes in: checked whole again (the folder's file may have changed since the check above)
             var (stagedIs64, stagedProblem) = ReadPe(staged);
-            if (stagedProblem is not null || stagedIs64 != game64) throw new InvalidDataException("The custom DLL changed while it was being copied.");
+            if (stagedProblem is not null || !BitnessMatches(stagedIs64, architecture)) throw new InvalidDataException("The custom DLL changed while it was being copied.");
             if (name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
                 wineOverride = await _overrides.EnsureNativeBuiltinAsync(scope.Operation, game.PrefixPath!, name, Path.GetFileName(game.ExecutablePath), cancellationToken).ConfigureAwait(false);
             if (keepGameFile) await KeepAsync(scope, target, keep, cancellationToken).ConfigureAwait(false);
@@ -461,9 +497,11 @@ public sealed class CustomDllDeploymentService
             foreach (var game in games)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (GetRecord(game) is null || _running.IsRunning(game)) continue;
+                // Council r1 (blocker 4): a native Linux game (one switched to its native build keeps its record) gets no
+                // replace, removal or Wine override change; checked before anything else
+                if (GameRunners.IsNativeLinux(game) || GetRecord(game) is null || _running.IsRunning(game)) continue;
                 checkedGames++;
-                var game64 = GameArchitecture.Of(game) != PeArchitecture.X86;
+                var architecture = GameArchitecture.Of(game); // Unknown matches neither bitness (council r1)
                 foreach (var install in Installed(game))
                 {
                     try
@@ -480,7 +518,8 @@ public sealed class CustomDllDeploymentService
                         if (snapshot is null) continue; // missing, unfinished or unusable: shown in the ⚙, tried again next time
                         var gameHash = await FileHash.Sha256HexAsync(install.Path, cancellationToken).ConfigureAwait(false);
                         if (FileHash.HexEquals(gameHash, snapshot.Sha256) || !FileHash.HexEquals(gameHash, install.Sha256)) continue; // current, or changed by hand
-                        if (snapshot.Is64Bit != game64) { failed++; continue; } // Sol r1 S7: never the other bitness
+                        if (!BitnessMatches(snapshot.Is64Bit, architecture)) { failed++; continue; } // Sol r1 S7: never the other bitness
+                        if (_restored?.Holds(LinuxDeploymentRecordStore.GameKey(game), install.Source, snapshot.Sha256) == true) continue; // council r1: not approved
                         if (await UpdateInstallAsync(game, install, snapshot, cancellationToken).ConfigureAwait(false)) updated++; else failed++;
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

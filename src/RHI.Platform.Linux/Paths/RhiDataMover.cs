@@ -106,7 +106,19 @@ public sealed class RhiDataMover
         return (files, bytes);
     }
 
-    private static bool HasData(string folder) => Directory.Exists(folder) && Directory.EnumerateFileSystemEntries(folder).Any();
+    // Council r1 (blocker 1): a place holding only coordination files (what any RHI makes there whatever its data folder: the
+    // first-run lock, the overlay's records, instance files) has no data, so it is never offered as "use what is there".
+    private static bool HasData(string folder) => Directory.Exists(folder) && DataFiles(folder).Any(file => !IsCoordination(folder, file));
+
+    private static readonly string[] CoordinationFolders = ["kwin-scripts", "overlay-pauses", "instances"];
+
+    private static bool IsCoordination(string root, string file)
+    {
+        var relative = Path.GetRelativePath(root, file);
+        if (relative == FirstRunLock.FileName || relative == "overlay-paused.txt") return true;
+        var first = relative.Split(Path.DirectorySeparatorChar)[0];
+        return first != relative && CoordinationFolders.Contains(first, StringComparer.Ordinal);
+    }
 
     // ---- the record -----------------------------------------------------------------------------------------------------
 
@@ -163,6 +175,7 @@ public sealed class RhiDataMover
         if (!plan.EnoughSpace(existing)) return new DataMoveResult(DataMoveProblem.NotEnoughSpace, $"{plan.Bytes} > {plan.FreeBytes}");
 
         var useExisting = existing == DataMoveExisting.UseExisting && plan.TargetHasData;
+        deleteOld &= !useExisting; // council r1 (blocker 1): switching without copying keeps the old folders, the only copy
         var id = DateTime.UtcNow.ToString("yyyyMMddHHmmss") + "-" + Guid.NewGuid().ToString("N")[..8];
         var roots = new RootRecord[plan.Targets.Count];
         for (var i = 0; i < roots.Length; i++)
@@ -340,9 +353,11 @@ public sealed class RhiDataMover
     /// After a successful start in the new place (the library loaded): this move's own folders go (the destination's
     /// previous contents, swapped out at the commit; every file of them that was not copied over is in the new folder), and,
     /// when the user chose it, the old folders, each only if it is still the folder recorded before the copy (device and
-    /// inode). The marker files go from the swapped-in folders. Never throws.
+    /// inode). The marker files go from the swapped-in folders. <paramref name="keepOld"/> (council r1, blocker 2): something
+    /// in the new place still names a file in the old one (a pre-Tune copy that could not be verified), so the old folders
+    /// stay whatever the user chose. Never throws.
     /// </summary>
-    public static void CompleteAfterSuccessfulStart(string? appFolder)
+    public static void CompleteAfterSuccessfulStart(string? appFolder, bool keepOld = false)
     {
         if (appFolder is null) return;
         var mover = new RhiDataMover(appFolder, () => false);
@@ -351,12 +366,19 @@ public sealed class RhiDataMover
             if (!File.Exists(mover.RecordPath) || Load(mover.RecordPath) is not { } record || mover.Current != record.To) return;
             var targets = mover.FoldersOf(record.To);
             var sources = mover.FoldersOf(Other(record.To));
+            if (keepOld && record.DeleteOld) AppLog.Warn("data-location", "Kept the old folders: a pre-Tune copy in them could not be verified in the new place");
+            if (keepOld) record = record with { DeleteOld = false };
             for (var i = 0; i < targets.Count; i++)
             {
                 var incoming = targets[i] + Incoming + record.Id;
                 if (Directory.Exists(incoming) && new DirectoryInfo(incoming).LinkTarget is null) FolderOps.TryDeleteTree(incoming, "data-location");
                 File.Delete(Path.Combine(targets[i], OwnMarker(record.Id)));
                 if (!record.DeleteOld) continue;
+                if (!record.Roots[i].Copied) // council r1 (blocker 1): nothing was copied from it, so it is the only copy
+                {
+                    AppLog.Warn("data-location", $"Kept {sources[i]}: the move used the data already there, so nothing was copied from it");
+                    continue;
+                }
                 var now = FolderOps.Identity(sources[i]);
                 if (now is null) continue; // already gone
                 if (record.Roots[i].SourceDevice is not { } device || record.Roots[i].SourceInode is not { } inode || now != (device, inode)
@@ -368,7 +390,7 @@ public sealed class RhiDataMover
                 FolderOps.TryDeleteTree(sources[i], "data-location");
             }
             var portableRoot = RhiDataLocation.PortableRootFor(appFolder);
-            if (record.DeleteOld && record.To == RhiDataMode.UserFolders && Directory.Exists(portableRoot) && !Directory.EnumerateFileSystemEntries(portableRoot).Any())
+            if (record.DeleteOld && record.Roots.All(root => root.Copied) && record.To == RhiDataMode.UserFolders && Directory.Exists(portableRoot) && !Directory.EnumerateFileSystemEntries(portableRoot).Any())
                 Directory.Delete(portableRoot);
             File.Delete(mover.RecordPath);
         }

@@ -144,7 +144,8 @@ public sealed class GamePauser
                 Resolved();
             }
             HookExit();
-            var tree = GameProcessTree.Find(_table, executablePath, _ownPid, steamAppId).ToList();
+            // Council r1: a process stopped before the pause (a debugger, job control) is not RHI's to stop or to continue
+            var tree = GameProcessTree.Find(_table, executablePath, _ownPid, steamAppId).Where(e => !IsStopped(e)).ToList();
             if (tree.Count == 0) return PauseOutcome.NotRunning;
             var record = Path.Combine(_folder, $"{_ownPid.ToString(CultureInfo.InvariantCulture)}-{Guid.NewGuid():N}.txt");
             if (!WriteRecord(record, tree)) return PauseOutcome.NoRecord;
@@ -152,7 +153,7 @@ public sealed class GamePauser
             StartWatchdog(record);
             var stopped = tree.Where(e => _table.SignalIfSame(e, ProcessSignals.Stop)).ToList();
             // A process the game started while the others were being stopped: one more look under what is stopped now.
-            var more = GameProcessTree.Find(_table, executablePath, _ownPid, steamAppId).Where(e => stopped.All(s => s.Pid != e.Pid)).ToList();
+            var more = GameProcessTree.Find(_table, executablePath, _ownPid, steamAppId).Where(e => !IsStopped(e) && stopped.All(s => s.Pid != e.Pid)).ToList();
             if (more.Count > 0 && WriteRecord(record, stopped.Concat(more).ToList()))
                 stopped.AddRange(more.Where(e => _table.SignalIfSame(e, ProcessSignals.Stop)));
             if (stopped.Count == 0)
@@ -205,12 +206,19 @@ public sealed class GamePauser
         StopWatchdog();
     }
 
-    /// <summary>SIGCONT to a recorded process; true when it runs now or is gone (nothing left to do), false to keep it.</summary>
+    private static bool IsStopped(ProcessEntry entry) => entry.State is 'T' or 't';
+
+    /// <summary>
+    /// SIGCONT to a recorded process; true when it was sent, or the process is gone or its number another program's now
+    /// (nothing left to do); false keeps the duty. Council r1: sent whatever state the process shows, since a stop RHI sent
+    /// may not show as 'T' yet (a process in 'D' takes it when it wakes) and SIGCONT discards a pending stop (to a running
+    /// process it does nothing); a process whose state can't be read, or that the kernel refused, keeps the duty.
+    /// </summary>
     internal static bool Continue(IProcessTable table, ProcessEntry entry)
     {
-        if (table.Get(entry.Pid) is not { } now || now.StartTime != entry.StartTime) return true; // gone, or another program now
-        if (now.State is not ('T' or 't')) return true;
-        return table.SignalIfSame(entry, ProcessSignals.Continue);
+        if (table.SignalIfSame(entry, ProcessSignals.Continue)) return true;
+        if (table.Get(entry.Pid) is { } now) return now.StartTime != entry.StartTime; // another program now: done; the same: refused
+        return !table.Exists(entry.Pid); // gone: done; there but unreadable: kept
     }
 
     /// <summary>

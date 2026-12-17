@@ -13,7 +13,13 @@ namespace RHI.Core.Tests;
 internal static class TestEnvironmentIsolation
 {
     private static readonly string[] Variables =
-        ["HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME"];
+        ["HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR"];
+
+    /// <summary>
+    /// Council r1 (item 15): the per-run XDG_RUNTIME_DIR, mode 0700. A short folder beside the per-run root rather than in it:
+    /// a Unix socket path has 108 bytes, and the control socket's tests put theirs under it.
+    /// </summary>
+    public static string RuntimeRoot { get; private set; } = "";
 
     /// <summary>Per-run root every redirected variable points under.</summary>
     public static string Root { get; private set; } = "";
@@ -32,15 +38,18 @@ internal static class TestEnvironmentIsolation
         RealRhiDirectories = RealRhiDirectoriesFrom(original);
 
         var root = Path.Combine(Path.GetTempPath(), $"rhi-tests-home-{Environment.ProcessId}-{Guid.NewGuid():N}");
+        var runtime = Path.Combine(Path.GetTempPath(), "rhr-" + Guid.NewGuid().ToString("N")[..8]);
         Redirect(root, RealRhiDirectories, Environment.SetEnvironmentVariable, () =>
         {
             Root = root;
+            RuntimeRoot = runtime;
             AssertIsolated();
-        });
+        }, runtime);
 
         AppDomain.CurrentDomain.ProcessExit += (_, _) =>
         {
             try { Directory.Delete(root, recursive: true); } catch { }
+            try { Directory.Delete(runtime, recursive: true); } catch { }
         };
     }
 
@@ -54,8 +63,10 @@ internal static class TestEnvironmentIsolation
         string root,
         IReadOnlyList<string> realRhiDirectories,
         Action<string, string?> setVariable,
-        Action assertResolved)
+        Action assertResolved,
+        string? runtime = null)
     {
+        runtime ??= Path.Combine(root, "run");
         var paths = new Dictionary<string, string>
         {
             ["HOME"] = Path.Combine(root, "home"),
@@ -63,13 +74,14 @@ internal static class TestEnvironmentIsolation
             ["XDG_DATA_HOME"] = Path.Combine(root, "data"),
             ["XDG_CONFIG_HOME"] = Path.Combine(root, "config"),
             ["XDG_STATE_HOME"] = Path.Combine(root, "state"),
+            ["XDG_RUNTIME_DIR"] = runtime, // council r1: never the session's /run/user/<uid>
         };
         foreach (var (name, value) in paths)
         {
             var rhi = Path.Combine(value, "rhi-linux");
             foreach (var real in realRhiDirectories)
             {
-                if (IsUnder(root, real) || IsUnder(rhi, real) || IsUnder(real, rhi))
+                if (IsUnder(root, real) || IsUnder(runtime, real) || IsUnder(rhi, real) || IsUnder(real, rhi))
                     throw new InvalidOperationException(
                         $"Test isolation failed: planned {name}/rhi-linux ('{rhi}') overlaps the real directory '{real}'.");
             }
@@ -78,7 +90,9 @@ internal static class TestEnvironmentIsolation
         // Only now, with the planned paths proven clear of every protected directory, create them.
         // (They must exist before LinuxPaths is checked: SpecialFolder.UserProfile resolves to "" for
         // a HOME that does not exist.)
-        foreach (var value in paths.Values) Directory.CreateDirectory(value);
+        foreach (var (name, value) in paths)
+            if (name == "XDG_RUNTIME_DIR") Directory.CreateDirectory(value, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            else Directory.CreateDirectory(value);
         try
         {
             foreach (var (name, value) in paths) setVariable(name, value);
@@ -87,6 +101,7 @@ internal static class TestEnvironmentIsolation
         catch
         {
             try { Directory.Delete(root, recursive: true); } catch { }
+            try { Directory.Delete(runtime, recursive: true); } catch { }
             throw;
         }
         return paths;
@@ -108,6 +123,25 @@ internal static class TestEnvironmentIsolation
             [nameof(LinuxPaths.ConfigHome)] = LinuxPaths.ConfigHome,
             [nameof(LinuxPaths.StateHome)] = LinuxPaths.StateHome,
         };
+        // Council r1 (item 15): the runtime folder too, and what RHI keeps there (the overlay's session records, KWin's
+        // records, the control socket, the hand-off), never the session's /run/user/<uid>/rhi-linux
+        var runtime = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR") ?? "";
+        foreach (var (name, value) in new Dictionary<string, string>
+                 {
+                     ["XDG_RUNTIME_DIR"] = runtime,
+                     ["OverlaySessionFolder"] = RHI.Platform.Linux.Overlay.OverlaySessionFolder.Path(),
+                     ["KWinScripts.RecordFolder"] = RHI.Platform.Linux.Overlay.KWinScripts.RecordFolder,
+                     ["ControlSocket"] = RHI.CliProtocol.ControlSocket.ResolvePath(n => n == "XDG_RUNTIME_DIR" ? runtime : null, out _) ?? Path.Combine(runtime, "rhi-linux"),
+                     ["InstanceHandoff"] = RHI.Platform.Linux.Ux.InstanceHandoff.DefaultSocketPath,
+                 })
+        {
+            if (RuntimeRoot.Length == 0 || !IsUnder(value, RuntimeRoot))
+                throw new InvalidOperationException($"Test isolation failed: {name} resolves to '{value}', outside the per-run runtime folder '{RuntimeRoot}'.");
+            foreach (var real in RealRhiDirectories)
+                if (IsUnder(value, real))
+                    throw new InvalidOperationException($"Test isolation failed: {name} ('{value}') is in the real directory '{real}'.");
+        }
+
         foreach (var (name, value) in roots)
         {
             if (!IsUnder(value, Root))
@@ -149,10 +183,12 @@ internal static class TestEnvironmentIsolation
             result.Add(Path.Combine(home, ".config", "rhi-linux"));
             result.Add(Path.Combine(home, ".local", "state", "rhi-linux"));
         }
-        foreach (var name in new[] { "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME" })
+        foreach (var name in new[] { "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR" })
         {
             if (!string.IsNullOrWhiteSpace(original[name])) result.Add(Path.Combine(original[name]!, "rhi-linux"));
         }
+        // Council r1 (item 15): the session's runtime folder, also when the run was started without XDG_RUNTIME_DIR
+        result.Add(Path.Combine("/run/user", RHI.CliProtocol.ControlSocket.CurrentUid.ToString(System.Globalization.CultureInfo.InvariantCulture), "rhi-linux"));
         return result.Distinct(StringComparer.Ordinal).ToArray();
     }
 

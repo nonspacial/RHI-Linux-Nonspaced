@@ -174,7 +174,7 @@ public sealed partial class Rtx40MfgStandaloneDeploymentService
         _ = gpuGeneration;
         var apiEligible = game.EffectiveGraphicsApi is GraphicsApi.DirectX12 or GraphicsApi.Vulkan;
 
-        return !string.Equals(game.Runner, "Native Linux", StringComparison.OrdinalIgnoreCase)
+        return !GameRunners.IsNativeLinux(game)
                && game.HasConfirmedPatchTarget
                && ResolveArchitecture(game) == PeArchitecture.X64
                && apiEligible
@@ -194,7 +194,7 @@ public sealed partial class Rtx40MfgStandaloneDeploymentService
     public static string EligibilityReason(DetectedGame game, string? gpuGeneration, LinuxDeploymentRecord? managedOptiScaler)
     {
         var gpu = NormalizeGpuGeneration(gpuGeneration);
-        if (string.Equals(game.Runner, "Native Linux", StringComparison.OrdinalIgnoreCase))
+        if (GameRunners.IsNativeLinux(game))
             return "Universal MFG Unlocker é um proxy DLL Windows e não se aplica a jogos Linux nativos.";
         if (!game.HasConfirmedPatchTarget)
             return "Selecione primeiro o executável real do jogo em Editar jogo.";

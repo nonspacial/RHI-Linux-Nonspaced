@@ -93,6 +93,7 @@ public static class InstalledComponentTags
         ManagedComponentKind.DxvkHdr => ["DXVK", "DXVK HDR"],
         ManagedComponentKind.Hsf => ["HSF"],
         ManagedComponentKind.BfiPresenter => ["BFI", "BFI Presenter"], // #360 (upstream's search by installed extra)
+        ManagedComponentKind.Gyro4All => ["Gyro4All"], // council r1 (#365)
         ManagedComponentKind.Dlss => ["DLSS"],
         ManagedComponentKind.Streamline => ["Streamline"],
         _ => []

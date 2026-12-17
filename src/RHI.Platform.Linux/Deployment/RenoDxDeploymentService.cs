@@ -269,7 +269,7 @@ public sealed partial class RenoDxDeploymentService
         CancellationToken cancellationToken = default,
         string? ueExtendedChoice = null)
     {
-        if (string.Equals(game.Runner, "Native Linux", StringComparison.OrdinalIgnoreCase))
+        if (GameRunners.IsNativeLinux(game))
             return ComponentOperationResult.Fail("RenoDX add-ons require the Windows ReShade add-on API and are not deployed to native Linux games.");
         // #141: an unlinked title is still installable from a manifest snapshot override, and only from that.
         if (game.WikiUnlinkedByManifest && !await HasSnapshotOverrideAsync(game, cancellationToken).ConfigureAwait(false))
@@ -1088,7 +1088,7 @@ public sealed partial class RenoDxDeploymentService
     /// </summary>
     public async Task<ComponentOperationResult> InstallLocalAddonAsync(DetectedGame game, string addonPath, CancellationToken cancellationToken = default)
     {
-        if (string.Equals(game.Runner, "Native Linux", StringComparison.OrdinalIgnoreCase))
+        if (GameRunners.IsNativeLinux(game))
             return ComponentOperationResult.Fail("RenoDX add-ons require the Windows ReShade add-on API and are not deployed to native Linux games.");
         var fileName = Path.GetFileName(addonPath);
         if (!IsDroppedRenoDxAddon(addonPath) || fileName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || !File.Exists(addonPath)

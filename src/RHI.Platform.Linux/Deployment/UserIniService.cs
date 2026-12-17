@@ -646,7 +646,7 @@ public sealed class UserIniService(UserIniTemplates templates, LinuxDeploymentRe
     /// <summary>Why nothing may be written into this game now, or null.</summary>
     public string? Refusal(DetectedGame game)
     {
-        if (string.Equals(game.Runner, "Native Linux", StringComparison.OrdinalIgnoreCase)) return NativeGamePrefix + game.Name;
+        if (GameRunners.IsNativeLinux(game)) return NativeGamePrefix + game.Name;
         if (writeRefusal(game) is { } refused) return refused;
         if (string.IsNullOrWhiteSpace(game.BinaryDirectory) || !Directory.Exists(game.BinaryDirectory))
             return NoFolderPrefix + (game.BinaryDirectory ?? game.InstallPath);

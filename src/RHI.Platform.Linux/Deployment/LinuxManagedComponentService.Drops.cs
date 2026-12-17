@@ -49,7 +49,7 @@ public sealed partial class LinuxManagedComponentService
     {
         if (InstallGuard(game) is { } guard) return guard;
         if (DroppedAddonRefusal(game) is { } noReShade) return ComponentOperationResult.Fail(noReShade); // before the Custom Add-ons copy
-        if (!string.Equals(game.Runner, "Native Linux", StringComparison.OrdinalIgnoreCase) && File.Exists(addonPath)
+        if (!GameRunners.IsNativeLinux(game) && File.Exists(addonPath)
             && GameArchitecture.Of(game) is var architecture and (PeArchitecture.X86 or PeArchitecture.X64)
             && PeArchitectureDetector.Detect(addonPath) is var addon and (PeArchitecture.X86 or PeArchitecture.X64) && addon != architecture)
             return ComponentOperationResult.Fail(addon == PeArchitecture.X86 ? DroppedAddon32BitOn64BitMessage : DroppedAddon64BitOn32BitMessage);

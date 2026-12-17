@@ -121,7 +121,8 @@ public static class InstanceHandoff
                 Directory.CreateDirectory(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             if (!IsPrivateFolder(folder))
             {
-                AppLog.Warn("handoff", $"{folder} is not private to this user; desktop shortcuts and nxm links will start a new RHI");
+                AppLog.Warn("handoff", $"{folder} is not private to this user; desktop shortcuts and nxm links will start a new RHI. "
+                                       + "Remove that folder (with RHI closed) and RHI makes it again, private to you");
                 return null;
             }
             // One listener per user: a socket someone answers on is left alone; a stale one (crash) is replaced.

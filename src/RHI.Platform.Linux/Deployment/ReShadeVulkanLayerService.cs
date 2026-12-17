@@ -103,7 +103,7 @@ public static partial class ReShadeVulkanLayer
     /// <summary>Why the layer cannot be offered to <paramref name="game"/> now (plain reason), or null.</summary>
     public static string? OfferRefusal(DetectedGame game)
     {
-        if (string.Equals(game.Runner, "Native Linux", StringComparison.OrdinalIgnoreCase)) return NotVulkanTargetMessage;
+        if (GameRunners.IsNativeLinux(game)) return NotVulkanTargetMessage;
         if (!IsVulkanTarget(game)) return NotVulkanTargetMessage;
         return PrefixRefusal(game);
     }

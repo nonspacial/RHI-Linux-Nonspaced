@@ -253,7 +253,7 @@ internal sealed class ManagedComponentRowDecorator
                         component.ActionAllowed = false;
                         component.Note = "Safe game-local ReShade deployment is currently enabled for DirectX 8/9/10/11/12 and OpenGL targets; this API needs a different integration path.";
                     }
-                    else if (game.PrefixPath is null && !string.Equals(game.Runner, "Native Linux", StringComparison.OrdinalIgnoreCase))
+                    else if (game.PrefixPath is null && !GameRunners.IsNativeLinux(game))
                     {
                         component.ActionAllowed = false;
                         component.Note = "Start the Windows game once so its Wine/Proton prefix is created before installing ReShade.";

@@ -448,7 +448,7 @@ public sealed partial class OptiScalerDeploymentService
             if (variant != OptiScalerVariant.Nightly) return ComponentOperationResult.Fail(NightlyPinWrongChannelMessage);
             if (!OptiScalerPackageProvider.IsNightlyBuild(nightlyBuild)) return ComponentOperationResult.Fail(NightlyBuildInvalidPrefix + nightlyBuild);
         }
-        if (string.Equals(game.Runner, "Native Linux", StringComparison.OrdinalIgnoreCase))
+        if (GameRunners.IsNativeLinux(game))
             return ComponentOperationResult.Fail("OptiScaler is a Windows DLL middleware and is only deployed to Wine/Proton games.");
         if (game.EffectiveGraphicsApi is not (GraphicsApi.DirectX11 or GraphicsApi.DirectX12))
             return ComponentOperationResult.Fail("O suporte de proxy do OptiScaler é habilitado automaticamente apenas para jogos DirectX 11/12 detectados. Vulkan exige uma escolha explícita de loader/proxy antes de poder ser habilitado com segurança.");

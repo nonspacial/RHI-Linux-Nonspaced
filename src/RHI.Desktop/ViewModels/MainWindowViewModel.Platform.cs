@@ -93,10 +93,21 @@ public partial class MainWindowViewModel
     /// <summary>#321: the Data location card (refused while a game in the library runs).</summary>
     public DataLocationPresenter DataLocation => _dataLocation ??= new DataLocationPresenter(AnyGameRunning)
     {
+        GameRunningAsync = AnyGameRunningAsync, // council r1: the first check, off the UI thread
         BeginOperation = () => _operations.TryBegin("data-move", cancellable: false) // D5: held until the restart
     };
 
     /// <summary>A game in the library runs now (the running probe Update All defers games with).</summary>
     /// <para>w15/library (#342): a game in safe mode counts as running (its set-aside is an open journal entry in RHI's data).</para>
-    internal bool AnyGameRunning() => SafeMode?.Active.Count > 0 || _library.AllGames.Any(Updates.UpdateAll.IsRunning);
+    /// <para>Council r1: one look at the processes for the whole library (the probe's AnyRunning).</para>
+    internal bool AnyGameRunning() => SafeMode?.Active.Count > 0 || Updates.UpdateAll.AnyRunning(_library.AllGames.ToList());
+
+    /// <summary>Council r1: <see cref="AnyGameRunning"/> for the UI thread: the library read here, the processes on the thread pool.</summary>
+    internal async Task<bool> AnyGameRunningAsync()
+    {
+        if (SafeMode?.Active.Count > 0) return true;
+        var games = _library.AllGames.ToList();
+        var service = Updates.UpdateAll;
+        return await Task.Run(() => service.AnyRunning(games));
+    }
 }

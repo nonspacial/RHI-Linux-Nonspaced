@@ -146,7 +146,7 @@ public sealed partial class GitcUpliftDeploymentService
     /// <summary>Why GITC Uplift cannot go in this game (null when it can). Uplift supports DX9–12, Vulkan and OpenGL, 32 and 64-bit.</summary>
     public static string? IneligibleReason(DetectedGame game)
     {
-        if (string.Equals(game.Runner, "Native Linux", StringComparison.OrdinalIgnoreCase)) return NativeLinuxMessage;
+        if (GameRunners.IsNativeLinux(game)) return NativeLinuxMessage;
         if (string.IsNullOrWhiteSpace(game.BinaryDirectory) || !Directory.Exists(game.BinaryDirectory)) return BinaryFolderMessage;
         return GameArchitecture.Of(game) is PeArchitecture.X64 or PeArchitecture.X86 ? null : ArchitectureMessage;
     }

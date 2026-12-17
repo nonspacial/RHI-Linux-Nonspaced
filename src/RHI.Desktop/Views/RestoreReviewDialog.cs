@@ -55,6 +55,20 @@ internal static class RestoreReviewDialog
             list.Children.Add(item);
         }
 
+        if (review.CustomDlls.Count > 0) // council r1 (blocker 3): restored custom DLLs go into a game only once ticked here
+        {
+            var item = new StackPanel { Spacing = 4, Name = "RestoreReviewCustomDlls" };
+            item.Children.Add(new TextBlock { Text = T("Backup.RestoredDllsTitle"), FontWeight = FontWeight.SemiBold });
+            item.Children.Add(new TextBlock { Text = review.CustomDllsNote, FontSize = 12, TextWrapping = TextWrapping.Wrap, Opacity = 0.85 });
+            foreach (var choice in review.CustomDlls)
+            {
+                var box = new CheckBox { Content = choice.Label, IsChecked = choice.IsSelected, MinWidth = 0 };
+                box.IsCheckedChanged += (_, _) => choice.IsSelected = box.IsChecked == true;
+                item.Children.Add(box);
+            }
+            list.Children.Add(item);
+        }
+
         var buttons = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, ItemSpacing = 8, LineSpacing = 8, Name = "RestoreReviewButtons" };
         Button Make(string text, string name, RestoreReviewAnswer value)
         {

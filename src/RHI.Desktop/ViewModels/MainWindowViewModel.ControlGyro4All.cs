@@ -32,6 +32,19 @@ public partial class MainWindowViewModel
         if (action == "status") return ControlReply.Success(await ControlGyro4AllJsonAsync(game, gyro, false, cancellationToken));
 
         var label = game.DisplayName();
+        // Council r1: the game's first Gyro4All asks the window's question first (VAC, the manifest's warnings), after
+        // Gyro4All's own refusals; --force answers it (named in the reply's warnings), else needs_confirmation. Nothing is
+        // downloaded or written before.
+        IReadOnlyList<string> warnings = [];
+        if (action == "install" && gyro.GetRecord(game) is null && gyro.FindManualInstall(game) is null && Gyro4AllDeploymentService.EligibilityRefusal(game) is null)
+        {
+            using var prompts = ControlPromptScope.Begin(force);
+            if (!await ConfirmUserInstallAsync(game, ManagedComponentKind.Gyro4All, Gyro4AllDeploymentService.DisplayName, installsTarget: true, null))
+                return prompts.Asked.Count > 0
+                    ? ControlErrors.NeedsConfirmation("install-warning", string.Join(" ", prompts.Asked.Select(En)))
+                    : ControlErrors.Failed("The gyro4all install was cancelled.");
+            warnings = ControlWarnings(prompts);
+        }
         return await ControlChangeAsync($"gyro4all {action} {label}", [game], cancellationToken, async token =>
         {
             if (Updates.UpdateAll.IsRunning(game)) return ControlErrors.GameRunning(label);
@@ -77,7 +90,7 @@ public partial class MainWindowViewModel
                     break;
             }
             return result.Success
-                ? ControlReply.Success(await ControlGyro4AllJsonAsync(game, gyro, true, token))
+                ? ControlReply.Success(WithWarnings(await ControlGyro4AllJsonAsync(game, gyro, true, token), warnings))
                 : ControlErrors.Failed(En(result.Message));
         });
     }

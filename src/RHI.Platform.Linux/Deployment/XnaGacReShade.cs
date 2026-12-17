@@ -65,7 +65,7 @@ public static class XnaGacReShade
         => !string.IsNullOrWhiteSpace(game.ManifestXnaGacFolder);
 
     internal static bool IsNativeLinux(DetectedGame game)
-        => string.Equals(game.Runner, "Native Linux", StringComparison.OrdinalIgnoreCase);
+        => GameRunners.IsNativeLinux(game);
 
     /// <summary>Whether <paramref name="record"/> is an XNA GAC install.</summary>
     internal static bool IsGacRecord(LinuxDeploymentRecord? record)

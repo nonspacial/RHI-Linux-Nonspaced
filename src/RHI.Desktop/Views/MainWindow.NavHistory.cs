@@ -14,7 +14,7 @@ namespace RHI.Desktop.Views;
 /// Esc (and Back) closes one layer on the page at a time: Edit layout, a ⚙ on the page, a ⚙ in the side panel, the side panel.
 /// Settings is its own window here, with its own section history (SettingsDialogView).
 /// </summary>
-public sealed partial class MainWindow
+public sealed partial class MainWindow : IInPageLayers
 {
     private readonly NavigationHistory<NavEntry> _nav = new();
     private bool _navApplying;
@@ -118,33 +118,23 @@ public sealed partial class MainWindow
         if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None && CloseInPageLayer()) e.Handled = true;
     }
 
-    /// <summary>The layer Esc / Back would close now.</summary>
-    private InPageLayer OpenInPageLayer()
-        => EscapeOrder.Next(Editing, _inlineCog is not null, _panelCog is not null, _spotOn && _navVm?.Layout.PanelKey is not null);
+    // The page's layers for the one closer (council r1: InPageCloser, shared by Esc, mouse Back and the pad's B)
+    bool IInPageLayers.Editing => Editing;
+    bool IInPageLayers.InlineCogOpen => _inlineCog is not null;
+    bool IInPageLayers.PanelCogOpen => _panelCog is not null;
+    bool IInPageLayers.PanelOpen => _spotOn && _navVm?.Layout.PanelKey is not null;
+    void IInPageLayers.EditBack() => EditBack();
+    void IInPageLayers.CloseInlineCog()
+    {
+        var anchor = _inlineCog!.Source;
+        CloseInlineCog(false);
+        Dispatcher.UIThread.Post(() => anchor?.Focus(NavigationMethod.Directional));
+    }
+    void IInPageLayers.ClosePanelCog() => CloseSpotlightCog();
+    void IInPageLayers.ClosePanel() => _navVm!.Layout.ClosePanel();
 
     /// <summary>Closes one thing open on the game page that isn't a window (upstream CloseInPageLayer). False when nothing was.</summary>
-    private bool CloseInPageLayer()
-    {
-        switch (OpenInPageLayer())
-        {
-            case InPageLayer.Editing:
-                EditBack();
-                return true;
-            case InPageLayer.InlineCog:
-                var anchor = _inlineCog!.Source;
-                CloseInlineCog(false);
-                Dispatcher.UIThread.Post(() => anchor?.Focus(NavigationMethod.Directional));
-                return true;
-            case InPageLayer.PanelCog:
-                CloseSpotlightCog();
-                return true;
-            case InPageLayer.Panel:
-                _navVm!.Layout.ClosePanel();
-                return true;
-            default:
-                return false;
-        }
-    }
+    private bool CloseInPageLayer() => InPageCloser.Close(this);
 
     /// <summary>One step back or forward. Back closes a ⚙ on the page or a passing panel first (upstream NavigateHistory).</summary>
     private void NavigateHistory(bool back)

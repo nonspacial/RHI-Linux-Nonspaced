@@ -853,6 +853,7 @@ RHI.Platform.Linux.Deployment.CustomDllDeploymentService.NotInFolderPrefix
 RHI.Platform.Linux.Deployment.CustomDllDeploymentService.UnusablePrefix
 RHI.Platform.Linux.Deployment.CustomDllDeploymentService.BadNamePrefix
 RHI.Platform.Linux.Deployment.CustomDllDeploymentService.WrongBitnessPrefix
+RHI.Platform.Linux.Deployment.CustomDllDeploymentService.UnknownBitnessMessage
 RHI.Platform.Linux.Deployment.CustomDllDeploymentService.NameHeldPrefix
 RHI.Platform.Linux.Deployment.CustomDllDeploymentService.NameTakenByCustomPrefix
 RHI.Platform.Linux.Deployment.CustomDllDeploymentService.AlreadyInstalledPrefix
