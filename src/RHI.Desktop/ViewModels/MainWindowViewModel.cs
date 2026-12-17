@@ -94,12 +94,21 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
     /// <summary>Saved or reset settings take effect: language, view mode, ReShade default, DLSS defaults, background loop.</summary>
     internal void AdoptSettings(LinuxAppSettings settings, bool restartLoop, bool runImmediate)
     {
+        _presentedRowSettings ??= ComponentRowSettings.Of(_settings); // GitHub #3: start-up drew the rows with these
         _settings = settings;
         if (_managedComponents.Hsf is { } hsfKeys) hsfKeys.GlobalKeys = _settings.HsfKeys; // #361: Settings' HSF keys into a new HSF.ini
         UiLocalizationService.Apply(_settings.UiLanguage);
         ViewMode = _settings.ViewMode;
         ReShadeProfile.ReShadeManageIni = _settings.ReShadeManageIni;
-        RefreshLocalizedPresentation();
+        // GitHub #3 (pedroribeiro1718): Settings save on every change, and rebuilding the selected game's rows each time
+        // stalled the panel. The rows are drawn from the language and Settings' ReShade channel (a game's other channel
+        // shows in brackets); only a change to those rebuilds them.
+        var rowSettings = ComponentRowSettings.Of(_settings);
+        if (rowSettings != _presentedRowSettings)
+        {
+            _presentedRowSettings = rowSettings;
+            RefreshLocalizedPresentation();
+        }
         NotifyUxSettings();
         Runtime?.NotifyLaunchButtonsShown(); // #312: Settings › Display & HDR › HDR / Resolution button
         if (restartLoop) Updates.RestartBackgroundUpdateLoop(runImmediate);
@@ -111,6 +120,15 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable, ILibra
         ControlSocketSettingChanged?.Invoke(); // #329: Reset settings or a dialog save can turn RHI.Cli on or off
         OnPropertyChanged(nameof(ControlSocketEnabled));
         Overlay.RaiseSettingChanged(); // w15/overlay (#315): the key, the controller chord and on / off follow the save
+    }
+
+    /// <summary>GitHub #3: the settings the selected game's component rows were last drawn with (null until the first save).</summary>
+    private ComponentRowSettings? _presentedRowSettings;
+
+    /// <summary>GitHub #3: the settings a component row reads: its text's language and Settings' ReShade channel.</summary>
+    internal readonly record struct ComponentRowSettings(string? Language, string? ReShadeChannel)
+    {
+        public static ComponentRowSettings Of(LinuxAppSettings settings) => new(settings.UiLanguage, settings.ReShadeChannel);
     }
 
     /// <summary>#325: the games RHI launched, watched until they close (Defer while gaming).</summary>

@@ -71,6 +71,19 @@ public sealed class Dlss5ToolDeploymentServiceTests
         Assert.Null(Dlss5ToolDeploymentService.ParseSha256File("not a hash  renodx-dlss5.addon64"));
     }
 
+    /// <summary>w15/gh-prs fix round 1 C5 (GitHub #6): ReShade loaded as an .asi is a ReShade host too (the one shared check).</summary>
+    [Fact]
+    public async Task Install_TakesReShadeLoadedAsAnAsi()
+    {
+        using var f = new Dlss5ToolFixture();
+        File.Move(Path.Combine(f.Bin, "dxgi.dll"), Path.Combine(f.Bin, "ReShade64.asi"));
+
+        var result = await f.Service.InstallAsync(f.Game, new Dlss5ToolOptions(Dlss5ToolBuild.Stock, null, null), hasNativeDlss: true);
+
+        Assert.NotEqual(Dlss5ToolDeploymentService.NeedsReShadeMessage, result.Message);
+        Assert.True(result.Success, result.Message);
+    }
+
     [Fact]
     public async Task Install_Stock_PlacesTheAddonAndTheNrDll_ThenRemovalPutsTheGameBack()
     {

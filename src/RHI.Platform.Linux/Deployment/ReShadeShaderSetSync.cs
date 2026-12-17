@@ -132,8 +132,8 @@ public sealed partial class ReShadeDeploymentService
                 // the sync (re)creates the file — it was missing, or the cleanup took out RHI's unchanged file — so a key the
                 // user changed (an in-game hotkey) survives a shader toggle.
                 var recreates = !File.Exists(ReShadeIniManager.ResolveIniPath(binaryDirectory));
-                iniResult = ReShadeIniManager.Apply(binaryDirectory, shaderResult.EffectSearchPaths, shaderResult.TextureSearchPaths,
-                    recreates ? IniDefaults?.Invoke(game, layer) : null, game.InstallPath);
+                iniResult = ReShadeIniManager.Apply(game, binaryDirectory, shaderResult.EffectSearchPaths, shaderResult.TextureSearchPaths,
+                    recreates ? IniDefaults?.Invoke(game, layer) : null); // GitHub #1 (C8: the Nexus mapping)
             }
             foreach (var ini in inis) await scope.DeclareWrittenContentAsync(ini, cancellationToken).ConfigureAwait(false);
 

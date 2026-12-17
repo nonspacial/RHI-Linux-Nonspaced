@@ -6,6 +6,9 @@ namespace RHI.Platform.Linux.Deployment;
 
 public sealed partial class OptiScalerDeploymentService
 {
+    /// <summary>GitHub #7: OptiScaler goes into DirectX 11, DirectX 12 and Vulkan games (upstream's three).</summary>
+    public const string ApiNotSupportedMessage = "OptiScaler is installed only on DirectX 11, DirectX 12 and Vulkan games.";
+
     internal const string VariantMetadataKey = "OptiScaler.Variant";
     internal const string DlssNrRuntimeVersionMetadataKey = "OptiScaler.DlssNrRuntimeVersion";
     /// <summary>The nightly build (date) an install is pinned to (#156); absent = Latest, which auto-updates.</summary>
@@ -450,8 +453,10 @@ public sealed partial class OptiScalerDeploymentService
         }
         if (GameRunners.IsNativeLinux(game))
             return ComponentOperationResult.Fail("OptiScaler is a Windows DLL middleware and is only deployed to Wine/Proton games.");
-        if (game.EffectiveGraphicsApi is not (GraphicsApi.DirectX11 or GraphicsApi.DirectX12))
-            return ComponentOperationResult.Fail("O suporte de proxy do OptiScaler é habilitado automaticamente apenas para jogos DirectX 11/12 detectados. Vulkan exige uma escolha explícita de loader/proxy antes de poder ser habilitado com segurança.");
+        // GitHub #7 (pedroribeiro1718), done as upstream 2.9.6.10 (OptiScalerService.Install.cs): Vulkan games too, under
+        // winmm.dll unless a DLL name was chosen (LinuxManagedComponentService.OptiScalerAutomaticProxyName).
+        if (game.EffectiveGraphicsApi is not (GraphicsApi.DirectX11 or GraphicsApi.DirectX12 or GraphicsApi.Vulkan))
+            return ComponentOperationResult.Fail(ApiNotSupportedMessage);
         if (string.IsNullOrWhiteSpace(game.BinaryDirectory) || !Directory.Exists(game.BinaryDirectory))
             return ComponentOperationResult.Fail("Game binary directory is not known yet.");
         if (string.IsNullOrWhiteSpace(game.ExecutablePath) || !File.Exists(game.ExecutablePath))
@@ -838,7 +843,8 @@ public sealed partial class OptiScalerDeploymentService
         if (record is null)
             return ComponentOperationResult.Fail("OptiScaler was detected, but it is not managed by RHI Linux. Removal is locked to protect the external installation.");
 
-        var reShadeRecord = _records.Find(game, ManagedComponentKind.ReShade);
+        // C1/S1 (GitHub #7): only a chained ReShade, never the Vulkan layer's ReShade64.dll in the prefix.
+        var reShadeRecord = ChainedReShade(game);
         var reShade64 = reShadeRecord?.Files.FirstOrDefault(file => Path.GetFileName(file.Path).Equals("ReShade64.dll", StringComparison.OrdinalIgnoreCase));
         // ReShade64.dll goes back to the name OptiScaler took from it (dxgi.dll unless OptiScaler sits elsewhere, #136), which
         // is OptiScaler's own name unless OptiScaler was renamed in place since (#196 decision: ChainedReShadeName).

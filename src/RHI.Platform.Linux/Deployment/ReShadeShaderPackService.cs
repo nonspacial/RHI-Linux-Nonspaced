@@ -39,7 +39,7 @@ internal sealed record ReShadeShaderSyncResult(
 /// The built-in catalog mirrors upstream's DefaultPacks and can be remotely amended
 /// by manifest.shaderPacks. Local custom shaders live under XDG_DATA_HOME.
 /// </summary>
-public sealed class ReShadeShaderPackService
+public sealed partial class ReShadeShaderPackService
 {
     /// <summary>A sync staged and validated by <see cref="PrepareSyncAsync"/>, applied by <see cref="ApplySync"/>.</summary>
     internal sealed record PreparedShaderSync(
@@ -1128,20 +1128,32 @@ public sealed class ReShadeShaderPackService
         using var doc = JsonDocument.Parse(json);
         var root = doc.RootElement;
         var tag = root.TryGetProperty("tag_name", out var tagElement) ? tagElement.GetString() ?? "unknown" : "unknown";
-        if (!root.TryGetProperty("assets", out var assets))
-            throw new InvalidDataException($"GitHub release has no assets: {apiUrl}");
+        if (root.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
+            foreach (var asset in assets.EnumerateArray())
+            {
+                var name = asset.TryGetProperty("name", out var nameElement) ? nameElement.GetString() ?? "" : "";
+                if (!name.EndsWith(assetExtension, StringComparison.OrdinalIgnoreCase)) continue;
+                var url = asset.TryGetProperty("browser_download_url", out var urlElement) ? urlElement.GetString() : null;
+                if (!string.IsNullOrWhiteSpace(url))
+                    return (url!, $"{tag}|{name}|{url}");
+            }
 
-        foreach (var asset in assets.EnumerateArray())
+        // GitHub #1 (pedroribeiro1718), as upstream 2.9.6.10 (ShaderPackService.Download.cs ResolveGhRelease): a release with no
+        // such asset is taken as its source archive. PumboAutoHDR publishes none (v4.2: no assets), so its pack never
+        // installed and the all-or-nothing shader batch failed with it. Upstream takes the API's zipball_url; RHI takes the
+        // same tag's archive on github.com, which the shader-pack host policy allows (it redirects to codeload.github.com).
+        if (assetExtension.Equals(".zip", StringComparison.OrdinalIgnoreCase) && tag != "unknown"
+            && GitHubReleaseApi().Match(apiUrl) is { Success: true } repo)
         {
-            var name = asset.TryGetProperty("name", out var nameElement) ? nameElement.GetString() ?? "" : "";
-            if (!name.EndsWith(assetExtension, StringComparison.OrdinalIgnoreCase)) continue;
-            var url = asset.TryGetProperty("browser_download_url", out var urlElement) ? urlElement.GetString() : null;
-            if (!string.IsNullOrWhiteSpace(url))
-                return (url!, $"{tag}|{name}|{url}");
+            var archive = $"https://github.com/{repo.Groups["owner"].Value}/{repo.Groups["repo"].Value}/archive/refs/tags/{Uri.EscapeDataString(tag)}.zip";
+            return (archive, $"{tag}|source|{archive}");
         }
 
         throw new InvalidDataException($"GitHub release has no {assetExtension} asset: {apiUrl}");
     }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^https://api\.github\.com/repos/(?<owner>[A-Za-z0-9._-]+)/(?<repo>[A-Za-z0-9._-]+)/releases(?:/|$)", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex GitHubReleaseApi();
 
     private static async Task ExtractZipSafelyAsync(string archivePath, string outputRoot, CancellationToken cancellationToken)
     {

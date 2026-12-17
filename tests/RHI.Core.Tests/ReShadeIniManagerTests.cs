@@ -8,6 +8,24 @@ public sealed class ReShadeIniManagerTests : IDisposable
 
     public ReShadeIniManagerTests() => Directory.CreateDirectory(_root);
 
+    /// <summary>GitHub #1: a Nexus title's add-on folder is written only where the user set no AddonPath.</summary>
+    [Fact]
+    public void Apply_AddsRequestedAddonPathWithoutReplacingTheUsersPath()
+    {
+        var requested = @"Z:\home\user\Games\payload\bin";
+        var fresh = ReShadeIniManager.Apply(_root, [], [], addonPath: requested);
+        Assert.Contains("AddonPath=" + requested, File.ReadAllText(fresh.Path));
+
+        var existing = Path.Combine(_root, "existing");
+        Directory.CreateDirectory(existing);
+        File.WriteAllText(Path.Combine(existing, "ReShade.ini"), "[ADDON]\nAddonPath=.\\custom-addons\n");
+        ReShadeIniManager.Apply(existing, [], [], addonPath: requested);
+
+        var text = File.ReadAllText(Path.Combine(existing, "ReShade.ini"));
+        Assert.Contains("AddonPath=.\\custom-addons", text);
+        Assert.DoesNotContain("AddonPath=" + requested, text);
+    }
+
     [Fact]
     public void Apply_WhenMissing_CreatesConservativeBaseline()
     {

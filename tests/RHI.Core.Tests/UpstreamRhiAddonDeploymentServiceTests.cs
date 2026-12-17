@@ -13,11 +13,21 @@ public sealed class UpstreamRhiAddonDeploymentServiceTests : IDisposable
 
     public UpstreamRhiAddonDeploymentServiceTests() => Directory.CreateDirectory(_root);
 
-    [Fact]
-    public async Task Install_ConsumesPinnedManifestReleaseApiUrl()
+    /// <param name="vulkanLayer">GitHub #6: ReShade is RHI's Vulkan layer (its record, no DLL beside the game) instead of dxgi.dll.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Install_ConsumesPinnedManifestReleaseApiUrl(bool vulkanLayer)
     {
         var game = CreateGame();
-        WriteFakeReShade(Path.Combine(game.BinaryDirectory!, "dxgi.dll"));
+        var records = new LinuxDeploymentRecordStore(Path.Combine(_root, "records.json"));
+        if (vulkanLayer) records.Upsert(new LinuxDeploymentRecord
+        {
+            GameKey = LinuxDeploymentRecordStore.GameKey(game), GameName = game.Name, Component = ManagedComponentKind.ReShade,
+            BinaryDirectory = game.BinaryDirectory!,
+            Metadata = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { [ReShadeVulkanLayer.MetaPath] = ReShadeVulkanLayer.PathValue },
+        });
+        else WriteFakeReShade(Path.Combine(game.BinaryDirectory!, "dxgi.dll"));
         var payload = MakePePayload(160 * 1024);
         var digest = Convert.ToHexString(SHA256.HashData(payload)).ToLowerInvariant();
         var manifestJson = """
@@ -58,7 +68,6 @@ public sealed class UpstreamRhiAddonDeploymentServiceTests : IDisposable
                 return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(payload) };
             throw new InvalidOperationException("Unexpected URL: " + url);
         }));
-        var records = new LinuxDeploymentRecordStore(Path.Combine(_root, "records.json"));
         var manifest = new UpstreamRhiManifestService(http, "https://manifest.test/current.json");
         var service = new UpstreamRhiAddonDeploymentService(http, records, manifest, new UpstreamRhiAddonDeploymentOptions(
             ManagedComponentKind.MfgAdaUnlock,

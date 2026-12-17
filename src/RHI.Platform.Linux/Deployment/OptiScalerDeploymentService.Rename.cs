@@ -31,10 +31,15 @@ public sealed partial class OptiScalerDeploymentService
 
     // RHI's ReShade chained to OptiScaler (its record lists ReShade64.dll), or null.
     private LinuxDeploymentRecord? ChainedReShade(DetectedGame game)
-        => _records.Find(game, ManagedComponentKind.ReShade) is { } reShade
-           && reShade.Files.Any(file => Path.GetFileName(file.Path).Equals("ReShade64.dll", StringComparison.OrdinalIgnoreCase))
-            ? reShade
-            : null;
+        => _records.Find(game, ManagedComponentKind.ReShade) is { } reShade && IsChainedReShade(reShade) ? reShade : null;
+
+    /// <summary>
+    /// RHI's ReShade is chained to OptiScaler as <c>ReShade64.dll</c> beside the game. Fix round 1 C1/S1 (GitHub #7): never the
+    /// Vulkan layer, whose record lists a <c>ReShade64.dll</c> in the prefix's ReShadeVulkan folder that OptiScaler never loads.
+    /// </summary>
+    internal static bool IsChainedReShade(LinuxDeploymentRecord? reShade)
+        => reShade is not null && !ReShadeVulkanLayer.IsLayerRecord(reShade)
+           && reShade.Files.Any(file => Path.GetFileName(file.Path).Equals("ReShade64.dll", StringComparison.OrdinalIgnoreCase));
 
     // Re-review 3 (w7/reshade): the refusal for a record that lacks its proxy names the full path (the picker's tooltip reads
     // whether that file is still there); a bare name was read relative to the working directory, so the tip always said

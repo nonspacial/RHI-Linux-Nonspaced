@@ -44,13 +44,13 @@ public static class LaunchHandoffClassifier
     private static readonly string[] SteamPrograms = ["steam", "steam.sh", "steam-runtime", "steam-native"];
     private static readonly string[] HeroicPrograms = ["heroic", "heroic-games-launcher"];
     // The apps that own Xbox installs on Linux (Refs #90); xodus-cli is not one (`xodus-cli run` runs the game).
-    private static readonly string[] XboxPrograms = [RHI.Core.Services.XboxInstallerApp.FileTag, "xodus-gui"];
+    private static readonly string[] XboxPrograms = [RHI.Core.Services.XboxInstallerApp.FileTag, "xodus-gui", "xodus-nexus", "nexus-launcher"]; // GitHub #1: Nexus Launcher
     private static readonly string[] Shells = ["sh", "bash", "dash", "zsh", "ksh", "mksh", "busybox-sh"];
     // Shell set-up that runs before the program (`cd /game && steam …`, `export X=1; steam …`).
     private static readonly string[] SetupCommands = ["cd", "pushd", "popd", "export", "unset", "set", "umask", "ulimit", "source", ".", ":", "true", "trap", "shopt", "alias"];
 
     // Launchers distributed as Flatpaks that start the game themselves; any other Flatpak app is the game.
-    private static readonly string[] LauncherFlatpaks = ["com.usebottles.bottles", "com.playonlinux.PlayOnLinux4"];
+    private static readonly string[] LauncherFlatpaks = ["com.usebottles.bottles", "com.playonlinux.PlayOnLinux4", Detection.FaugusGameDetector.FlatpakId];
 
     // flatpak run options that take their value as the next word (`--branch stable`); `--opt=value` is one word.
     private static readonly string[] FlatpakValueOptions =
@@ -126,6 +126,7 @@ public static class LaunchHandoffClassifier
         if (source.Equals("Steam", StringComparison.OrdinalIgnoreCase)) return LaunchHandoff.Steam;
         if (source.StartsWith("Heroic", StringComparison.OrdinalIgnoreCase)) return LaunchHandoff.Heroic;
         if (source.Equals("Lutris", StringComparison.OrdinalIgnoreCase)) return LaunchHandoff.Lutris;
+        if (source.Equals(Detection.FaugusGameDetector.SourceName, StringComparison.OrdinalIgnoreCase)) return LaunchHandoff.Other; // GitHub #8
         if (source.Equals("Xbox", StringComparison.OrdinalIgnoreCase)) return LaunchHandoff.Xbox;
         return LaunchHandoff.None;
     }
@@ -192,6 +193,8 @@ public static class LaunchHandoffClassifier
         var program = Path.GetFileName(word);
         if (SteamPrograms.Contains(program, StringComparer.OrdinalIgnoreCase)) return LaunchHandoff.Steam;
         if (program.Equals("lutris", StringComparison.OrdinalIgnoreCase)) return LaunchHandoff.Lutris;
+        // GitHub #8: Faugus starts the game with its own runner (umu, the game's prefix and Faugus' options).
+        if (program.Equals(Detection.FaugusGameDetector.Program, StringComparison.OrdinalIgnoreCase)) return LaunchHandoff.Other; // C11
         if (HeroicPrograms.Contains(program, StringComparer.OrdinalIgnoreCase) ||
             (program.StartsWith("heroic", StringComparison.OrdinalIgnoreCase) && program.EndsWith(".AppImage", StringComparison.OrdinalIgnoreCase)))
             return LaunchHandoff.Heroic;

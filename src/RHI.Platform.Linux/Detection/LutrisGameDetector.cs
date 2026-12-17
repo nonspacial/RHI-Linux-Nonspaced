@@ -64,6 +64,10 @@ public sealed partial class LutrisGameDetector : IGameDetector
                         ? (LooksLikeProton(wineVersion) ? "proton" : "wine")
                         : null;
                     var wineBinary = hasWineRuntime ? ResolveLutrisWineBinary(wineVersion) : null;
+                    // Owner rule: Lutris' linux runner runs the game natively, so it is a native Linux game and every deploy
+                    // path refuses it (GameRunners.IsNativeLinux). A linux-runner config naming a Wine prefix or version runs
+                    // a Windows program through a script and keeps its Wine runner.
+                    var nativeLinux = string.Equals(configuredRunner, "linux", StringComparison.OrdinalIgnoreCase) && !hasWineRuntime;
                     var exeExists = exe is not null && File.Exists(exe);
                     var detectedExecutable = exeExists && IsWithin(install, exe!) ? exe : DetectionHelpers.FindLikelyExecutable(install, cancellationToken: ct);
 
@@ -75,7 +79,7 @@ public sealed partial class LutrisGameDetector : IGameDetector
                         ExecutablePath = detectedExecutable,
                         LaunchExecutablePath = exeExists ? exe : detectedExecutable,
                         PrefixPath = Directory.Exists(prefix) ? prefix : null,
-                        Runner = layerType switch
+                        Runner = nativeLinux ? GameRunners.NativeLinux : layerType switch
                         {
                             "proton" => "Lutris Proton",
                             "wine" => "Lutris Wine",

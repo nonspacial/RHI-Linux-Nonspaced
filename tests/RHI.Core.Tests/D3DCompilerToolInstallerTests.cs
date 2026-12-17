@@ -16,6 +16,21 @@ public sealed class D3DCompilerToolInstallerTests
         Assert.True(psi.RedirectStandardError);
     }
 
+    /// <summary>w15/gh-prs fix round 1 C7 (GitHub #1's general fix): the tools never inherit RHI's AppImage variables.</summary>
+    [Fact]
+    public void ToolInvocations_DropRhisAppImageVariables()
+    {
+        // OWD only (nothing in RHI reads it), so tests running alongside never see a changed environment.
+        var before = Environment.GetEnvironmentVariable("OWD");
+        Environment.SetEnvironmentVariable("OWD", "/rhi-proof-owd");
+        try
+        {
+            Assert.False(D3DCompilerToolInstaller.BuildWinetricksStartInfo(Path.GetTempPath()).Environment.ContainsKey("OWD"));
+            Assert.False(D3DCompilerToolInstaller.BuildProtontricksStartInfo(4242).Environment.ContainsKey("OWD"));
+        }
+        finally { Environment.SetEnvironmentVariable("OWD", before); }
+    }
+
     [Fact]
     public void WinetricksInvocation_ScopesSystemWineToSelectedPrefix()
     {

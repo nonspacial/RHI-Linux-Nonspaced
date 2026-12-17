@@ -280,7 +280,7 @@ public sealed partial class RenoDxDeploymentService
             return ComponentOperationResult.Fail("O diretório de binários do jogo ainda não é conhecido.");
         if (string.IsNullOrWhiteSpace(game.ExecutablePath) || !File.Exists(game.ExecutablePath))
             return ComponentOperationResult.Fail("Game executable was not detected.");
-        if (!HasReShade(game.BinaryDirectory))
+        if (!ReShadeDeploymentService.ReShadeAddonHostFound(game, _records)) // fix round 1 C5: the Vulkan layer too, as upstream
             return ComponentOperationResult.Fail("Install ReShade with full add-on support first. RenoDX is a ReShade add-on.");
 
         var architecture = GameArchitecture.Of(game);
@@ -1098,7 +1098,7 @@ public sealed partial class RenoDxDeploymentService
             return ComponentOperationResult.Fail("O diretório de binários do jogo ainda não é conhecido.");
         if (string.IsNullOrWhiteSpace(game.ExecutablePath) || !File.Exists(game.ExecutablePath))
             return ComponentOperationResult.Fail("Game executable was not detected.");
-        if (!HasReShade(game.BinaryDirectory))
+        if (!ReShadeDeploymentService.ReShadeAddonHostFound(game, _records)) // fix round 1 C5: the Vulkan layer too, as upstream
             return ComponentOperationResult.Fail("Install ReShade with full add-on support first. RenoDX is a ReShade add-on.");
         var architecture = GameArchitecture.Of(game);
         if (architecture is PeArchitecture.Unknown or PeArchitecture.Arm64)
@@ -1714,7 +1714,6 @@ public sealed partial class RenoDxDeploymentService
     }
 
     // ReShade under any name it can be installed as (#120).
-    private static bool HasReShade(string binaryDirectory) => ProxyPayloadLocator.HasReShadeOnDisk(binaryDirectory);
 
     /// <summary>The one check of a downloaded or cached payload: a zip for a zip package's link (#357), else a PE add-on.</summary>
     private static bool LooksLikePayload(string url, string path)

@@ -4,7 +4,8 @@ using RHI.Core.Services;
 namespace RHI.Platform.Linux.Detection;
 
 /// <summary>
-/// Wine prefixes that belong to a launcher with its own detector (Lutris configs, umu defaults).
+/// Wine prefixes that belong to a launcher with its own detector (Lutris configs, umu defaults, Faugus' game list and its
+/// default <c>~/Faugus</c> folder, GitHub #8).
 /// The Wine detector must not list their contents again: the launcher already lists the game,
 /// and a direct `wine` launch bypasses the runner the launcher built the prefix with.
 /// </summary>
@@ -13,12 +14,14 @@ internal sealed partial class LauncherOwnedPrefixes
     private readonly HashSet<string> _lutrisPrefixes;
     private readonly string _umuRoot;
     private readonly IReadOnlyList<string> _installerAppEnvironments;
+    private readonly string _faugusRoot;
 
-    private LauncherOwnedPrefixes(HashSet<string> lutrisPrefixes, string umuRoot, IReadOnlyList<string> installerAppEnvironments)
+    private LauncherOwnedPrefixes(HashSet<string> lutrisPrefixes, string umuRoot, IReadOnlyList<string> installerAppEnvironments, string faugusRoot)
     {
         _lutrisPrefixes = lutrisPrefixes;
         _umuRoot = umuRoot;
         _installerAppEnvironments = installerAppEnvironments;
+        _faugusRoot = faugusRoot;
     }
 
     /// <param name="dataHome">
@@ -32,8 +35,9 @@ internal sealed partial class LauncherOwnedPrefixes
     /// beside the prefix, or a runtime template under <c>.templates/</c>), whatever else that folder holds yet (Refs #90).
     /// A broad root (a whole <c>~/Games</c>) therefore never hides the user's own Wine prefixes under it.
     /// </param>
+    /// <param name="configHome"><c>$XDG_CONFIG_HOME</c>, where an older Faugus kept its game list (GitHub #8).</param>
     public static LauncherOwnedPrefixes Load(string home, IEnumerable<string> lutrisConfigRoots, string? dataHome = null,
-        IReadOnlyList<string>? installerAppEnvironments = null)
+        IReadOnlyList<string>? installerAppEnvironments = null, string? configHome = null)
     {
         var prefixes = new HashSet<string>(StringComparer.Ordinal);
         var roots = lutrisConfigRoots.Where(Directory.Exists).ToList();
@@ -65,8 +69,13 @@ internal sealed partial class LauncherOwnedPrefixes
                 }
             }
         }
-        // umu-launcher's default: $HOME/Games/umu/$GAMEID.
-        return new LauncherOwnedPrefixes(prefixes, PathIdentity.Canonicalize(Path.Combine(home, "Games", "umu")), installerAppEnvironments ?? []);
+        // GitHub #8: every prefix Faugus' game list names (made or not); Faugus starts those games with its own runner.
+        foreach (var faugus in FaugusGameDetector.KnownPrefixes(FaugusGameDetector.Registries(home,
+                     dataHome ?? Path.Combine(home, ".local", "share"), configHome ?? Path.Combine(home, ".config")), home))
+            prefixes.Add(PathIdentity.Canonicalize(faugus));
+        // umu-launcher's default: $HOME/Games/umu/$GAMEID. Faugus' default prefix folder: $HOME/Faugus/<game>.
+        return new LauncherOwnedPrefixes(prefixes, PathIdentity.Canonicalize(Path.Combine(home, "Games", "umu")), installerAppEnvironments ?? [],
+            PathIdentity.Canonicalize(Path.Combine(home, "Faugus")));
     }
 
     public bool Owns(string prefixPath)
@@ -74,6 +83,7 @@ internal sealed partial class LauncherOwnedPrefixes
         var canonical = PathIdentity.Canonicalize(prefixPath);
         return _lutrisPrefixes.Contains(canonical) ||
                canonical.StartsWith(_umuRoot + "/", StringComparison.Ordinal) ||
+               canonical.StartsWith(_faugusRoot + "/", StringComparison.Ordinal) ||
                _installerAppEnvironments.Any(root => canonical.StartsWith(root + "/", StringComparison.Ordinal) && HasInstallerAppMarker(canonical, root)) ||
                InInstallerAppEnvironment(canonical);
     }

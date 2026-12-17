@@ -612,7 +612,7 @@ public sealed class Dlss5FeederFullDeploymentService
             // keeps the link and puts the shared file's bytes back.
             var iniTarget = ReShadeIniManager.ResolveWriteTarget(ReShadeIniManager.ResolveIniPath(t.BinaryDirectory), t.BinaryDirectory, gameRoot: null);
             await scope.TrackAsync(iniTarget, CancellationToken.None).ConfigureAwait(false);
-            var iniResult = ReShadeIniManager.Apply(t.BinaryDirectory, [EffectSearchPath], [TextureSearchPath]);
+            var iniResult = ReShadeIniManager.Apply(game, t.BinaryDirectory, [EffectSearchPath], [TextureSearchPath], withAddonPath: false, withGameRoot: false); // C4
             var earlyLoadMutation = consumer == Dlss5FeederConsumer.DeepFriedChicken ? EnsureLoadFromDllMainToken(iniResult.Path, DeepFriedAddonName) : null;
             await scope.DeclareWrittenContentAsync(iniTarget, CancellationToken.None).ConfigureAwait(false);
 

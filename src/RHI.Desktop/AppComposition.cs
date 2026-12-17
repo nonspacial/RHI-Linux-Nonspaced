@@ -197,6 +197,7 @@ internal sealed class AppComposition
             new SteamGameDetector(),
             new HeroicGameDetector(),
             new LutrisGameDetector(),
+            new FaugusGameDetector(), // GitHub #8 (pedroribeiro1718)
             new WinePrefixDetector(xboxFolders), // w3/scan hook: installer-app instances' prefixes are the installer app's
             new ItchGameDetector(), // the native itch app's games (Refs #90)
             new ManualGameDetector(libraryStore),

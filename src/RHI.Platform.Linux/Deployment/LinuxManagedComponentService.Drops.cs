@@ -35,7 +35,7 @@ public sealed partial class LinuxManagedComponentService
     /// </summary>
     public string? DroppedAddonRefusal(DetectedGame game)
         => string.IsNullOrWhiteSpace(game.BinaryDirectory) || !Directory.Exists(game.BinaryDirectory)
-           || !GitHubReShadeAddonDeploymentService.HasReShade(game.BinaryDirectory)
+           || !ReShadeDeploymentService.ReShadeAddonHostFound(game, _records) // GitHub #6: the Vulkan layer too
            || ReShadeDeploymentService.LacksAddonSupport(_records.Find(game, ManagedComponentKind.ReShade))
             ? DroppedAddonNeedsReShadeMessage
             : null;

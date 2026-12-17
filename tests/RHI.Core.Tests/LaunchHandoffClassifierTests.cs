@@ -37,6 +37,9 @@ public sealed class LaunchHandoffClassifierTests : IDisposable
     [InlineData("Manual", "flatpak run --branch=stable com.valvesoftware.Steam -applaunch 1", LaunchHandoff.Steam)]
     [InlineData("Manual", "/usr/bin/flatpak run net.lutris.Lutris lutris:rungameid/5", LaunchHandoff.Lutris)]
     [InlineData("Manual", "lutris lutris:rungameid/5", LaunchHandoff.Lutris)]
+    // GitHub #8 fix round 1 C11: Faugus' program is matched as every other launcher's, ignoring case.
+    [InlineData("Manual", "faugus-launcher --game 'x'", LaunchHandoff.Other)]
+    [InlineData("Manual", "Faugus-Launcher --game 'x'", LaunchHandoff.Other)]
     [InlineData("Manual", "env -i HOME=/home/u steam -applaunch 1", LaunchHandoff.Steam)]
     [InlineData("Manual", "~/.steam/steam.sh -applaunch 1", LaunchHandoff.Steam)]
     [InlineData("Manual", "/usr/games/steam -applaunch 1", LaunchHandoff.Steam)]

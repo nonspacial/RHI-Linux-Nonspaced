@@ -10,25 +10,28 @@ public sealed class WinePrefixDetector : IGameDetector
 {
     private readonly string _home;
     private readonly string? _dataHome;
+    private readonly string? _configHome; // GitHub #8: Faugus' older game list; only the app's constructors pass one (C12)
     private readonly Func<IEnumerable<string>> _lutrisConfigRoots;
     private readonly Func<IEnumerable<string>> _installerAppStateFolders;
 
-    public WinePrefixDetector() : this(LinuxPaths.Home, LinuxPaths.LutrisConfigRoots, LinuxPaths.DataHome) { }
+    public WinePrefixDetector() : this(LinuxPaths.Home, LinuxPaths.LutrisConfigRoots, LinuxPaths.DataHome, null, LinuxPaths.ConfigHome) { }
 
     /// <param name="xboxFolders">The "Xbox / Game Pass folders" setting (w3/scan): prefixes of those instances are the installer app's.</param>
     public WinePrefixDetector(Xbox.XboxFolderStore xboxFolders)
-        : this(LinuxPaths.Home, LinuxPaths.LutrisConfigRoots, LinuxPaths.DataHome, xboxFolders.Folders)
+        : this(LinuxPaths.Home, LinuxPaths.LutrisConfigRoots, LinuxPaths.DataHome, xboxFolders.Folders, LinuxPaths.ConfigHome)
         => XboxFolderStore = xboxFolders;
 
     /// <summary>The "Xbox / Game Pass folders" setting this detector reads (the app passes its one shared store).</summary>
     internal Xbox.XboxFolderStore? XboxFolderStore { get; }
 
     internal WinePrefixDetector(string home, IEnumerable<string> lutrisConfigRoots, string? dataHome = null, IEnumerable<string>? xboxFolders = null)
-        : this(home, () => lutrisConfigRoots, dataHome, () => xboxFolders ?? []) { }
+        : this(home, () => lutrisConfigRoots, dataHome, () => xboxFolders ?? [], configHome: null) { } // never ~/.config (C12)
 
-    private WinePrefixDetector(string home, Func<IEnumerable<string>> lutrisConfigRoots, string? dataHome, Func<IEnumerable<string>>? xboxFolders = null)
+    private WinePrefixDetector(string home, Func<IEnumerable<string>> lutrisConfigRoots, string? dataHome, Func<IEnumerable<string>>? xboxFolders,
+        string? configHome)
     {
         _home = home;
+        _configHome = configHome;
         _dataHome = dataHome;
         _lutrisConfigRoots = lutrisConfigRoots;
         _installerAppStateFolders = xboxFolders ?? (() => []);
@@ -52,7 +55,7 @@ public sealed class WinePrefixDetector : IGameDetector
         var installerApp = Xbox.XboxInstallerInstance.KnownEnvironmentRoots(
             Path.Combine(_dataHome ?? Path.Combine(_home, ".local", "share"), XboxInstallerApp.FolderName, "instances"),
             _installerAppStateFolders().Append(Path.Combine(_home, ".local", "state", XboxInstallerApp.FolderName)));
-        var owned = LauncherOwnedPrefixes.Load(_home, _lutrisConfigRoots(), _dataHome, installerApp);
+        var owned = LauncherOwnedPrefixes.Load(_home, _lutrisConfigRoots(), _dataHome, installerApp, _configHome);
         var games = new List<DetectedGame>();
         foreach (var root in roots.Where(Directory.Exists))
         {

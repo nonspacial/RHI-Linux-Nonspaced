@@ -382,6 +382,45 @@ public sealed class AddonManagerUpdateTests : IDisposable
         Assert.StartsWith("// v1 ", File.ReadAllText(shader), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// GitHub #1 (pedroribeiro1718): PumboAutoHDR's releases publish no asset (v4.2 has none), so its pack never staged and the
+    /// all-or-nothing shader batch failed with it. As upstream 2.9.6.10 (ResolveGhRelease's zipball fallback), the release's
+    /// source archive is taken: the tag's archive on github.com, its version the tag.
+    /// </summary>
+    [Fact]
+    public async Task GitHubReleaseWithoutAnAsset_StagesTheTagsSourceArchive()
+    {
+        var requests = new List<string>();
+        using var http = new HttpClient(new Answer(request =>
+        {
+            var url = request.RequestUri!.AbsoluteUri;
+            requests.Add(url);
+            if (url == "https://api.github.com/repos/Filoppi/PumboAutoHDR/releases/latest")
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"tag_name\":\"v4.2\",\"assets\":[]}", Encoding.UTF8) };
+            if (url != "https://github.com/Filoppi/PumboAutoHDR/archive/refs/tags/v4.2.zip") return new HttpResponseMessage(HttpStatusCode.NotFound);
+            using var stream = new MemoryStream();
+            using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+            {
+                using var entry = new StreamWriter(zip.CreateEntry("PumboAutoHDR-4.2/Shaders/Pumbo/AdvancedAutoHDR.fx", CompressionLevel.NoCompression).Open());
+                entry.Write("// AdvancedAutoHDR " + new string('x', 600));
+            }
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(stream.ToArray()) };
+        }));
+        var service = new ReShadeShaderPackService(http, P("pumbo-cache"), customRoot: P("pumbo-custom"));
+        var pumbo = ReShadeShaderPackCatalog.DefaultPacks.Single(pack => pack.Id == "PumboAutoHDR");
+
+        var staged = await service.EnsurePackAsync(pumbo, CancellationToken.None);
+
+        Assert.Single(Directory.GetFiles(staged, "AdvancedAutoHDR.fx", SearchOption.AllDirectories));
+        Assert.Contains("https://github.com/Filoppi/PumboAutoHDR/archive/refs/tags/v4.2.zip", requests);
+    }
+
+    private sealed class Answer(Func<HttpRequestMessage, HttpResponseMessage> answer) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(answer(request));
+    }
+
     public void Dispose()
     {
         try { Directory.Delete(_root, recursive: true); }

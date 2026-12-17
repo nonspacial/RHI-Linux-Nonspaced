@@ -58,6 +58,19 @@ public sealed class GitcUpliftDeploymentServiceTests
         Assert.NotNull(Rtx40MfgStandaloneDeploymentService.TryFindChecksum(sums, "GITC-Uplift-2.0.0.zip"));
     }
 
+    /// <summary>w15/gh-prs fix round 1 C5 (GitHub #6): ReShade loaded as an .asi is a ReShade host too (the one shared check).</summary>
+    [Fact]
+    public async Task Install_TakesReShadeLoadedAsAnAsi()
+    {
+        using var f = new UpliftFixture();
+        File.Move(Path.Combine(f.Bin, "dxgi.dll"), Path.Combine(f.Bin, "ReShade64.asi"));
+
+        var result = await f.Service.InstallAsync(f.Game, new GitcUpliftOptions(null, null, Launchpad: false, EnableKey: 0));
+
+        Assert.NotEqual(GitcUpliftDeploymentService.NeedsReShadeMessage, result.Message);
+        Assert.True(result.Success, result.Message);
+    }
+
     [Fact]
     public async Task Install_X64WithoutDlss_PlacesEverything_LaunchpadFirst_ThenRemovalPutsTheGameBack()
     {

@@ -287,7 +287,7 @@ public sealed partial class GitcUpliftDeploymentService
         if (GetRecord(game) is not null) return ComponentOperationResult.Fail(AlreadyInstalledMessage);
         if (IneligibleReason(game) is { } ineligible) return ComponentOperationResult.Fail(ineligible);
         var binaryDir = Path.GetFullPath(game.BinaryDirectory!);
-        if (!GitHubReShadeAddonDeploymentService.HasReShade(binaryDir) && !VulkanReShadeInUse(game))
+        if (!ReShadeDeploymentService.ReShadeAddonHostFound(game, _records)) // fix round 1 C5: the one add-on host check
             return ComponentOperationResult.Fail(NeedsReShadeMessage);
         var addonFolder = AddonPathFolder.Resolve(binaryDir, game.PrefixPath);
         if (addonFolder.Refusal is not null) return ComponentOperationResult.Fail(addonFolder.Refusal);
@@ -373,9 +373,9 @@ public sealed partial class GitcUpliftDeploymentService
             var iniPath = ReShadeIniManager.ResolveIniPath(binaryDir);
             var iniTarget = ReShadeIniManager.ResolveWriteTarget(iniPath, binaryDir, game.InstallPath);
             await scope.TrackAsync(iniTarget, CancellationToken.None).ConfigureAwait(false);
-            var iniResult = ReShadeIniManager.Apply(binaryDir,
+            var iniResult = ReShadeIniManager.Apply(game, binaryDir,
                 launchpad is null ? [EffectSearchPath] : [EffectSearchPath, ImmerseLaunchpadService.EffectSearchPath],
-                launchpad is null ? [] : [ImmerseLaunchpadService.TextureSearchPath], gameRoot: game.InstallPath);
+                launchpad is null ? [] : [ImmerseLaunchpadService.TextureSearchPath], withAddonPath: false); // C4
             if (options.EnableKey is > 0 and <= 255) WriteKeyInto(iniResult.Path, binaryDir, game.InstallPath, options.EnableKey, metadata, firstWrite: true);
             await scope.DeclareWrittenContentAsync(iniTarget, CancellationToken.None).ConfigureAwait(false);
             RecordIni(metadata, iniResult);
@@ -441,8 +441,6 @@ public sealed partial class GitcUpliftDeploymentService
         return missing;
     }
 
-    private bool VulkanReShadeInUse(DetectedGame game)
-        => game.EffectiveGraphicsApi == GraphicsApi.Vulkan && _records.Find(game, ManagedComponentKind.ReShade) is not null;
 
     private static void RecordIni(Dictionary<string, string> metadata, ReShadeIniApplyResult iniResult)
     {

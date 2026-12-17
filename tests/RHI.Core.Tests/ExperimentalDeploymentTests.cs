@@ -254,6 +254,19 @@ public sealed class ExperimentalDeploymentTests
         Assert.Equal("110", f.Records.Find(f.Game, ManagedComponentKind.Urti)!.Version);
     }
 
+    /// <summary>w15/gh-prs fix round 1 C5 (GitHub #6): ReShade loaded as an .asi is a ReShade host too (the one shared check).</summary>
+    [Fact]
+    public async Task Install_TakesReShadeLoadedAsAnAsi()
+    {
+        using var f = new Fixture(ManagedComponentKind.Urti);
+        File.Move(Path.Combine(f.Bin, "dxgi.dll"), Path.Combine(f.Bin, "ReShade64.asi"));
+
+        var result = await f.Urti.InstallAsync(f.Game);
+
+        Assert.NotEqual("URTI" + ExperimentalAddonDeploymentService.NeedsReShadeTail, result.Message);
+        Assert.True(result.Success, result.Message);
+    }
+
     [Fact]
     public async Task Install_RefusesWhileTheGameRuns_AndWithoutReShade()
     {

@@ -251,7 +251,7 @@ public sealed partial class GitcUpliftDeploymentService
                 var iniPath = ReShadeIniManager.ResolveIniPath(binaryDir);
                 var iniTarget = ReShadeIniManager.ResolveWriteTarget(iniPath, binaryDir, game.InstallPath);
                 await scope.TrackAsync(iniTarget, CancellationToken.None).ConfigureAwait(false);
-                var added = ReShadeIniManager.Apply(binaryDir, [ImmerseLaunchpadService.EffectSearchPath], [ImmerseLaunchpadService.TextureSearchPath], gameRoot: game.InstallPath);
+                var added = ReShadeIniManager.Apply(game, binaryDir, [ImmerseLaunchpadService.EffectSearchPath], [ImmerseLaunchpadService.TextureSearchPath], withAddonPath: false); // C4
                 await scope.DeclareWrittenContentAsync(iniTarget, CancellationToken.None).ConfigureAwait(false);
                 MergeIniAdditions(updated.Metadata, added);
                 await EditPresetAsync(scope, game, binaryDir, updated.Metadata, updated.Files, (text, m) =>

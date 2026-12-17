@@ -53,6 +53,26 @@ public sealed class RenoDxLocalAddonTests : IDisposable
         return path;
     }
 
+    /// <summary>
+    /// w15/gh-prs fix round 1 C5 (GitHub #6): RenoDX goes beside RHI's Vulkan-layer ReShade too, as upstream installs it
+    /// beside its Vulkan layer (a Vulkan card's ReShade counts as installed once its layer and reshade.ini are there).
+    /// </summary>
+    [Fact]
+    public async Task RenoDx_TakesTheVulkanLayerAsReShade()
+    {
+        var game = Game(_root, "Layer Game", 0x8664, reshade: false);
+        Assert.Equal(RenoDxNeedsReShade, (await _service.InstallLocalAddonAsync(game, Addon(Downloads, "renodx-layergame.addon64"))).Message);
+        VulkanLayerReShade.Record(_store, game);
+
+        var local = await _service.InstallLocalAddonAsync(game, Addon(Downloads, "renodx-layergame.addon64"));
+        var catalog = await _service.InstallAsync(game, []);
+
+        Assert.True(local.Success, local.Message);
+        Assert.NotEqual(RenoDxNeedsReShade, catalog.Message); // past the host check (then offline here)
+    }
+
+    private const string RenoDxNeedsReShade = "Install ReShade with full add-on support first. RenoDX is a ReShade add-on.";
+
     [Fact]
     public async Task ALocalAddon_IsInstalledAndRecordedAsRenoDx_UpdateAllCannotCheckIt_RemoveTakesItOut_TheSourceStays()
     {

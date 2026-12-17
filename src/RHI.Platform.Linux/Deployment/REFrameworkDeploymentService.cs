@@ -48,9 +48,15 @@ public sealed class REFrameworkDeploymentService
     {
         if (GameRunners.IsNativeLinux(game)) return false;
         if (GameArchitecture.Of(game) == PeArchitecture.X86) return false;
-        return !string.IsNullOrWhiteSpace(game.EngineHint) &&
-               game.EngineHint.Contains("RE Engine", StringComparison.OrdinalIgnoreCase);
+        return IsReEngine(game.EngineHint);
     }
+
+    /// <summary>
+    /// Capcom's RE Engine by its exact name (the disk signature and PCGamingWiki's <c>RE_Engine</c> both give it).
+    /// A substring match took Empire Engine (Anno 117) for it (GitHub #10).
+    /// </summary>
+    internal static bool IsReEngine(string? engineHint)
+        => string.Equals(engineHint?.Trim(), "RE Engine", StringComparison.OrdinalIgnoreCase);
 
     public static string EligibilityReason(DetectedGame game)
     {
@@ -58,8 +64,7 @@ public sealed class REFrameworkDeploymentService
             return "RE Framework is a Windows dinput8 injection component and is not used for native-Linux targets.";
         if (GameArchitecture.Of(game) == PeArchitecture.X86)
             return "The current monolithic RE Framework nightly package is enabled only for 64-bit RE Engine games.";
-        if (string.IsNullOrWhiteSpace(game.EngineHint) ||
-            !game.EngineHint.Contains("RE Engine", StringComparison.OrdinalIgnoreCase))
+        if (!IsReEngine(game.EngineHint))
             return "RE Framework está disponível para títulos RE Engine detectados.";
         return $"Eligible for RE Framework ({game.EngineHint}).";
     }

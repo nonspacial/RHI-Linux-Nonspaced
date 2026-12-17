@@ -105,7 +105,7 @@ public sealed class LinuxGameLauncher : IGameLaunchOptionsLauncher
         if (environment is not null)
             foreach (var pair in environment)
                 psi.Environment[pair.Key] = pair.Value;
-        return psi;
+        return psi.WithoutRhiAppImage(); // GitHub #1
     }
 
     /// <param name="started">#191: told the process id once the command started.</param>
@@ -166,6 +166,7 @@ public sealed class LinuxGameLauncher : IGameLaunchOptionsLauncher
             foreach (var pair in options.Environment)
                 psi.Environment[pair.Key] = pair.Value;
         }
+        psi.WithoutRhiAppImage(); // GitHub #1: never RHI's AppImage identity in a game or a launcher
 
         // Commands RHI builds (store hand-offs, direct Wine launches) name absolute paths or programs in
         // the session PATH, so they skip the login profiles: sourcing them on every launch is slow and can

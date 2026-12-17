@@ -245,7 +245,7 @@ public sealed class RenoDxUpgradeDeploymentService
             return ComponentOperationResult.Fail("Game binary directory is not known yet.");
         if (string.IsNullOrWhiteSpace(game.ExecutablePath) || !File.Exists(game.ExecutablePath))
             return ComponentOperationResult.Fail("Game executable was not detected.");
-        if (!GitHubReShadeAddonDeploymentService.HasReShade(game.BinaryDirectory))
+        if (!ReShadeDeploymentService.ReShadeAddonHostFound(game, _records)) // GitHub #6: the Vulkan layer too
             return ComponentOperationResult.Fail("Install ReShade with full add-on support before RenoDX Upgrade.");
         return null;
     }

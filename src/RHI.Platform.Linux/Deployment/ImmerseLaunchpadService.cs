@@ -173,7 +173,7 @@ public sealed class ImmerseLaunchpadService
         var iniPath = ReShadeIniManager.ResolveIniPath(binaryDirectory);
         var target = ReShadeIniManager.ResolveWriteTarget(iniPath, binaryDirectory, game.InstallPath);
         await scope.TrackAsync(target, CancellationToken.None).ConfigureAwait(false);
-        var result = ReShadeIniManager.Apply(binaryDirectory, [EffectSearchPath], [TextureSearchPath], gameRoot: game.InstallPath);
+        var result = ReShadeIniManager.Apply(game, binaryDirectory, [EffectSearchPath], [TextureSearchPath], withAddonPath: false); // C4
         await scope.DeclareWrittenContentAsync(target, CancellationToken.None).ConfigureAwait(false);
         return result.CreatedByRhi && File.Exists(result.Path) ? FileHash.Sha256Hex(result.Path) : null;
     }

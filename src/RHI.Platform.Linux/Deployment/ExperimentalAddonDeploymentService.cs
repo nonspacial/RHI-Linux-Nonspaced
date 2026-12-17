@@ -263,7 +263,7 @@ public abstract class ExperimentalAddonDeploymentService
         if (GetRecord(game) is not null) return ComponentOperationResult.Fail(DisplayName + AlreadyInstalledTail);
         if (IneligibleReason(game) is { } ineligible) return ComponentOperationResult.Fail(ineligible);
         var binaryDir = Path.GetFullPath(game.BinaryDirectory!);
-        if (!GitHubReShadeAddonDeploymentService.HasReShade(binaryDir) && !VulkanReShadeInUse(game))
+        if (!ReShadeDeploymentService.ReShadeAddonHostFound(game, Records)) // fix round 1 C5: the one add-on host check
             return ComponentOperationResult.Fail(DisplayName + NeedsReShadeTail);
         if (_running.IsRunning(game)) return ComponentOperationResult.Fail(DisplayName + RunningTail);
         var addonFolder = AddonPathFolder.Resolve(binaryDir, game.PrefixPath);
@@ -321,7 +321,7 @@ public abstract class ExperimentalAddonDeploymentService
             var iniTarget = ReShadeIniManager.ResolveWriteTarget(iniPath, binaryDir, game.InstallPath);
             await scope.TrackAsync(iniTarget, CancellationToken.None).ConfigureAwait(false);
             var iniResult = plan.Any(f => f.Target == ExperimentalTarget.ShaderTree)
-                ? ReShadeIniManager.Apply(binaryDir, [EffectSearchPath], [], gameRoot: game.InstallPath)
+                ? ReShadeIniManager.Apply(game, binaryDir, [EffectSearchPath], [], withAddonPath: false) // C4
                 : null;
             // Generic Depth on; whether RHI turned it on is one fact of the game, shared with HSF (GenericDepthOwnership, S1).
             GenericDepthOwnership.Record(metadata, EnableGenericDepth(iniPath, binaryDir, game.InstallPath), Records, game, Kind);
@@ -367,8 +367,6 @@ public abstract class ExperimentalAddonDeploymentService
     private string FolderOf(ExperimentalFile file, string addonDir, string binaryDir)
         => file.Target == ExperimentalTarget.AddonFolder ? addonDir : Path.Combine(TreeRoot(binaryDir), "Shaders");
 
-    private bool VulkanReShadeInUse(DetectedGame game)
-        => game.EffectiveGraphicsApi == GraphicsApi.Vulkan && Records.Find(game, ManagedComponentKind.ReShade) is not null;
 
     /// <summary>
     /// Takes Generic Depth out of <c>[ADDON] DisabledAddons</c> (RHI's ReShade.ini turns it off; URTI and CRCGI read depth

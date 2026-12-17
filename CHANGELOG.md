@@ -425,6 +425,33 @@ Not on `main` yet: wave 15 (upstream RHI 2.9.5 to 2.9.6.10).
   are the game now (from the owner's test) (council r1).
 - **RHI's folder in /run/user is made private (0700)**, so desktop shortcuts and nxm links keep reaching the running
   RHI; the log says how to fix a folder others can open (council r1).
+- **Anno 117 and other Empire Engine games get the normal ReShade install**: only Capcom's RE Engine by its exact
+  name needs RE Framework first (GitHub #10, pedroribeiro1718).
+- **ReShade's Vulkan layer works in Proton-CachyOS prefixes**: their CachyOS-11.0-100 marker, and a proton-cachyos
+  runner name, give the Proton version (GitHub #4, pedroribeiro1718).
+- **A game's own graphics proxy is no longer taken for an external ReShade** when its version resource names another
+  product (Star Wars Zero Company's SCSKiller d3d12.dll), so ReShade installs (GitHub #9, pedroribeiro1718).
+- **ReShade add-ons install beside ReShade's Vulkan layer**: ReLimiter, Display Commander, BFI Presenter, upstream's
+  add-ons, the Shaders/Add-ons manager, dropped add-ons and RenoDX Upgrade, as Neural Sliders did; RHI's No Addons
+  ReShade still refuses them (GitHub #6, pedroribeiro1718).
+- **Settings no longer stall as they save**: the selected game's rows are drawn again only when the language or
+  Settings' ReShade channel changes (GitHub #3, pedroribeiro1718).
+- **ReShade's Vulkan layer uses a game's own LunarG loader** (The Surge 2) instead of refusing the game (GitHub #5,
+  pedroribeiro1718); ReShade ⚙ › Vulkan loader switches to RHI's newer one, and removing ReShade puts the game's back.
+- **OptiScaler installs on Vulkan games** as upstream's does: under winmm.dll unless you chose a DLL name, beside
+  ReShade's Vulkan layer (GitHub #7, pedroribeiro1718).
+- **Faugus Launcher games are found**: its games.json (also its Flatpak's), each game's own prefix, Faugus starting the
+  game, and Uninstall game opening Faugus; its Linux-Native games stay native (GitHub #8, pedroribeiro1718).
+- **Nexus Launcher titles get their prefix and runtime** from launcher-state.json, start through Nexus by their id, and
+  its temporary .xodus-chain-* copies are no second card (GitHub #1, pedroribeiro1718).
+- **ReShade on a Nexus title finds its shaders and add-ons** while Nexus runs it from a temporary copy: the
+  payload's own Z:\ paths, and an AddonPath when you set none (GitHub #1).
+- **Games and launchers RHI starts no longer inherit RHI's AppImage variables** (APPIMAGE, APPDIR, ARGV0, OWD), which
+  made Nexus point its shortcut back at RHI (GitHub #1).
+- **PumboAutoHDR installs again**: a GitHub release with no zip takes its source archive, as upstream (GitHub #1).
+- **The all-games Shaders/Add-ons batch reaches games not opened yet** through RHI's ReShade record (GitHub #1).
+- **Lutris games on Lutris' linux runner are native Linux games**: RHI offers them no Windows DLLs (owner rule); a
+  linux-runner script that runs a Wine prefix keeps its Wine runner.
 
 ## 2.9.4 — 2026-11-17: level with upstream RHI 2.9.4
 

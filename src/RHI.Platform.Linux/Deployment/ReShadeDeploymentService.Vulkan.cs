@@ -33,28 +33,67 @@ public sealed partial class ReShadeDeploymentService
             return ComponentOperationResult.Fail(ReShadeVulkanLayer.DllReShadeInstalledMessage);
         var refusal = existing is null ? ReShadeVulkanLayer.OfferRefusal(game) : ReShadeVulkanLayer.PrefixRefusal(game);
         if (refusal is not null) return ComponentOperationResult.Fail(refusal);
+        // Fix round 1 S3: one change to the layer at a time across RHI windows and rhi-cli, held to the commit.
+        var (hold, busy) = HoldVulkanLayer(game);
+        if (busy is not null) return busy;
+        using var held = hold;
+        existing = _records.Find(game, ManagedComponentKind.ReShade);
+        if (existing is not null && !ReShadeVulkanLayer.IsLayerRecord(existing))
+            return ComponentOperationResult.Fail(ReShadeVulkanLayer.DllReShadeInstalledMessage);
+        // Fix round 1 S2/C2 (GitHub #5): Steam's Verify, or a game update, put the game's own loader back over RHI's: the
+        // record follows first, so the update goes on with the game's loader instead of refusing it as changed outside RHI.
+        // Fix round 2 S5: anything else in its place was changed outside RHI: refused before the first write.
+        if (existing is not null && SwitchedLoaderStateOf(game, existing) == SwitchedLoaderState.Unknown)
+            return ComponentOperationResult.Fail(ReShadeVulkanLayer.GameLoaderChangedMessage);
+        string? reconciledNote = null;
+        if (existing is not null && SwitchedLoaderStateOf(game, existing) is SwitchedLoaderState.GameLoaderBack or SwitchedLoaderState.GameShippedNewer)
+        {
+            var kept = await KeepGameLoaderAsync(game, existing, cancellationToken).ConfigureAwait(false);
+            if (!kept.Success) return kept;
+            existing = _records.Find(game, ManagedComponentKind.ReShade);
+            reconciledNote = kept.Message; // fix round 2 S4: the update's line says what happened to the game's loader first
+        }
+        var placed = await PlaceVulkanLayerAsync(game, options, existing, architecture, isUpdate, cancellationToken).ConfigureAwait(false);
+        return reconciledNote is null ? placed : placed with { Message = reconciledNote + " " + placed.Message };
+    }
+
+    /// <summary>The layer's install or update itself, under the hold <see cref="InstallVulkanLayerAsync"/> took.</summary>
+    private async Task<ComponentOperationResult> PlaceVulkanLayerAsync(
+        DetectedGame game, ReShadeInstallOptions options, LinuxDeploymentRecord? existing, PeArchitecture architecture, bool isUpdate,
+        CancellationToken cancellationToken)
+    {
         var prefix = game.PrefixPath!;
         var binaryDirectory = game.BinaryDirectory!;
         var is32 = architecture == PeArchitecture.X86;
-        if (ReShadeVulkanLayer.ForeignLoader(binaryDirectory, existing) is { } foreignLoader)
+        // GitHub #5 (pedroribeiro1718): a game that ships its own LunarG loader of its bitness (The Surge 2) keeps it, and
+        // the layer loads through it; RHI does not fetch, place, record or remove that file. Anything else is refused.
+        var foreignLoader = ReShadeVulkanLayer.ForeignLoader(binaryDirectory, existing);
+        var gameLoaderKept = existing is not null && ReShadeVulkanLayer.KeepsGameLoader(existing);
+        var useGameLoader = foreignLoader is not null && (existing is null || gameLoaderKept)
+                            && VulkanRuntimeProvider.IsLoader(foreignLoader, architecture);
+        if (foreignLoader is not null && !useGameLoader)
             return ComponentOperationResult.Fail(ReShadeVulkanLayer.GameShipsLoaderPrefix + foreignLoader);
         if (existing is null && ProxyPayloadLocator.FindReShadeOnDisk(binaryDirectory) is { } other)
             return ComponentOperationResult.Fail(OtherReShadePresentPrefix + other);
 
         // Where everything goes: an installed layer keeps its own paths (the record decides), a new one gets the game's folder.
         var previousDll = existing is null ? null : ProxyPayloadLocator.ReShadePayload(existing);
-        var previousLoader = existing?.Files.FirstOrDefault(file => Path.GetFileName(file.Path).Equals(ReShadeVulkanLayer.LoaderFileName, StringComparison.OrdinalIgnoreCase));
+        var previousLoader = existing is null ? null : ReShadeVulkanLayer.RhiLoaderFile(existing);
         var previousManifest = existing?.Files.FirstOrDefault(file => Path.GetFileName(file.Path).Equals(ReShadeVulkanLayer.ManifestName(is32), StringComparison.OrdinalIgnoreCase));
-        if (existing is not null && (previousDll is null || previousLoader is null || previousManifest is null || existing.RegistryValues.Count == 0))
+        if (existing is not null && (previousDll is null || (previousLoader is null && !gameLoaderKept) || previousManifest is null || existing.RegistryValues.Count == 0))
             return ComponentOperationResult.Fail(ReShadeVulkanLayer.IncompleteRecordMessage);
+        // GitHub #5: RHI's loader over the game's own keeps the game's as vulkan-1.dll.original, which removal puts back.
+        if (ReShadeVulkanLayer.GameLoaderBackupRefusal(previousLoader) is { } backupMissing)
+            return ComponentOperationResult.Fail(backupMissing);
         var (folder, windowsFolder) = ReShadeVulkanLayer.LayerFolder(game);
         var layerDll = previousDll?.Path ?? Path.Combine(folder, ReShadeVulkanLayer.LayerDllName(is32));
         var manifest = previousManifest?.Path ?? Path.Combine(folder, ReShadeVulkanLayer.ManifestName(is32));
-        var loaderTarget = previousLoader?.Path ?? Path.Combine(binaryDirectory, ReShadeVulkanLayer.LoaderFileName);
+        var loaderTarget = previousLoader?.Path ?? foreignLoader ?? Path.Combine(binaryDirectory, ReShadeVulkanLayer.LoaderFileName);
         foreach (var file in new[] { previousDll, previousLoader, previousManifest })
         {
             if (file is null || !File.Exists(file.Path)) continue;
-            if (!string.Equals(await FileHash.Sha256HexAsync(file.Path, cancellationToken).ConfigureAwait(false), file.Sha256, StringComparison.OrdinalIgnoreCase))
+            // Fix round 4 S7: a file RHI cannot read is refused as changed outside RHI, never thrown.
+            if (LayerFileHashOrNull(file.Path) is not { } sha || !FileHash.HexEquals(sha, file.Sha256))
                 return ComponentOperationResult.Fail(ReShadeVulkanLayer.ModifiedFilePrefix + file.Path);
         }
         if (existing is null && (File.Exists(layerDll) || File.Exists(manifest)))
@@ -88,7 +127,12 @@ public sealed partial class ReShadeDeploymentService
         VerifiedDownload? loaderDownload = null;
         var loaderVersion = existing?.Metadata.GetValueOrDefault(ReShadeVulkanLayer.MetaLoaderVersion);
         var loaderNote = "";
-        try
+        if (useGameLoader)
+        {
+            loaderVersion = null;
+            loaderNote = ReShadeVulkanLayer.GameLoaderKeptNote;
+        }
+        else try
         {
             if (existing is null)
             {
@@ -190,7 +234,7 @@ public sealed partial class ReShadeDeploymentService
             var manifestSha = await scope.PlaceBytesAsync(manifest, ReShadeVulkanLayer.Manifest(is32), cancellationToken).ConfigureAwait(false);
             var loaderSha = loaderSource is not null
                 ? await scope.PlaceCopyAsync(loaderSource, loaderTarget, cancellationToken).ConfigureAwait(false)
-                : previousLoader!.Sha256;
+                : previousLoader?.Sha256;
 
             if (overrideRecord is null)
             {
@@ -209,17 +253,21 @@ public sealed partial class ReShadeDeploymentService
             // ReShade's layer stays inactive without a ReShade.ini beside the game, so the layer always manages one.
             var shaderResult = await _shaderPacks.ApplySyncAsync(preparedShaders, scope.Operation, cancellationToken).ConfigureAwait(false); // #169: journaled
             // w5 integration: the user's reshade.vulkan.ini template and Settings (#181), depth defines kept.
-            var iniResult = ReShadeIniManager.Apply(binaryDirectory, shaderResult.EffectSearchPaths, shaderResult.TextureSearchPaths,
-                IniDefaults?.Invoke(game, true), game.InstallPath);
+            var iniResult = ReShadeIniManager.Apply(game, binaryDirectory, shaderResult.EffectSearchPaths, shaderResult.TextureSearchPaths,
+                IniDefaults?.Invoke(game, true)); // GitHub #1 (C8: the Nexus mapping)
             await scope.DeclareWrittenContentAsync(ini, cancellationToken).ConfigureAwait(false);
 
             var files = new List<LinuxDeployedFile>
             {
                 new() { Path = layerDll, ExistedBeforeInstall = false, Sha256 = dllSha },
                 new() { Path = manifest, ExistedBeforeInstall = false, Sha256 = manifestSha },
-                new() { Path = loaderTarget, ExistedBeforeInstall = false, Sha256 = loaderSha },
                 new() { Path = iniResult.Path, ExistedBeforeInstall = iniResult.ExistedBefore, Sha256 = iniResult.Sha256, AllowUserChanges = true }
             };
+            // GitHub #5: the game's own loader is not RHI's file; RHI's loader is (over the game's when it was switched).
+            if (loaderSha is not null)
+                files.Insert(2, new LinuxDeployedFile { Path = loaderTarget, ExistedBeforeInstall = previousLoader?.ExistedBeforeInstall ?? false, Sha256 = loaderSha });
+            // Fix round 2 S4: RHI's copy of the game's earlier loader stays RHI's across updates (removal deletes it).
+            if (existing is not null && ReShadeVulkanLayer.EarlierLoaderFile(existing) is { } earlierLoader) files.Add(earlierLoader);
             var metadata = existing?.Metadata is { } oldMetadata
                 ? new Dictionary<string, string>(oldMetadata, StringComparer.OrdinalIgnoreCase)
                 : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -229,7 +277,9 @@ public sealed partial class ReShadeDeploymentService
             if (staged.Download is { } download) download.RecordIn(metadata);
             else VerifiedDownload.Forget(metadata);
             if (loaderDownload is not null) loaderDownload.RecordIn(metadata, ReShadeVulkanLayer.DownloadPartLoader);
+            else if (loaderSha is null) VerifiedDownload.Forget(metadata, ReShadeVulkanLayer.DownloadPartLoader);
             SetOrRemove(metadata, ReShadeVulkanLayer.MetaLoaderVersion, loaderVersion);
+            SetOrRemove(metadata, ReShadeVulkanLayer.MetaGameLoader, loaderSha is null ? "1" : null);
             metadata[MetaShaderPacks] = JsonSerializer.Serialize(shaderResult.PackIds);
             SetOrRemove(metadata, MetaCustomSource, options.Channel == ReShadeChannel.Custom ? staged.SourceUrl : null);
             SetOrRemove(metadata, MetaLegacyVersion, options.Channel == ReShadeChannel.Legacy ? options.LegacyVersion?.Trim() : null); // #350: never Legacy No Addons (refused above)

@@ -71,10 +71,19 @@ internal sealed class OwningAppLocator(IReadOnlyList<string> applicationDirs, IR
     }
 
     /// <summary>How to open the Xodus GUI (upstream app id <c>io.github.xodus-gaming.xodus</c>); null while none is installed.</summary>
+    /// <remarks>GitHub #1: Nexus Launcher (Xodus' successor) opens an Xodus install too when the Xodus GUI is not there.</remarks>
     public string? Xodus()
         => DesktopEntry(stem => stem.Equals("io.github.xodus-gaming.xodus", StringComparison.OrdinalIgnoreCase),
                name => name.Equals("Xodus", StringComparison.OrdinalIgnoreCase))
-           ?? OnPath("xodus-gui");
+           ?? OnPath("xodus-gui")
+           ?? Nexus();
+
+    /// <summary>GitHub #1: how to start Nexus Launcher (its desktop entry, else <c>xodus-nexus</c> / <c>nexus-launcher</c> on PATH).</summary>
+    public string? Nexus()
+        => DesktopEntry(stem => stem.Equals("org.xodusgaming.nexus", StringComparison.OrdinalIgnoreCase) ||
+                                stem.Equals("nexus-launcher", StringComparison.OrdinalIgnoreCase),
+               name => name.Equals("Nexus Launcher", StringComparison.OrdinalIgnoreCase))
+           ?? OnPath("xodus-nexus", "nexus-launcher");
 
     // <instance>/state/{app} → <instance>/run.sh, when it is an executable script that starts the installer app.
     private static string? InstanceScript(string stateDir)

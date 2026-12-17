@@ -78,7 +78,7 @@ public partial class MainWindowViewModel
         {
             GameUninstallRoute.SteamDirect => T("Unin.SteamDirect"),
             GameUninstallRoute.SteamClient => TF("Unin.StoreOpens", route.Launcher()!),
-            GameUninstallRoute.HeroicClient or GameUninstallRoute.LutrisClient => TF("Unin.OpenLauncher", route.Launcher()!),
+            GameUninstallRoute.HeroicClient or GameUninstallRoute.LutrisClient or GameUninstallRoute.FaugusClient => TF("Unin.OpenLauncher", route.Launcher()!),
             GameUninstallRoute.GameUninstaller => plan.Quiet ? T("Unin.Uninstaller") : T("Unin.UninstallerOpens"),
             _ => T("Unin.TrashOnly"),
         };

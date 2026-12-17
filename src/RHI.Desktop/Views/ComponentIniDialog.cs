@@ -70,6 +70,7 @@ public static class ComponentIniDialog
         cog.AddSection(T("Setup"));
         cog.AddContent(new ReShadeSetupView { DataContext = vm, PickDll = host.PickDll, Name = "ReShadeSetup" });
         if (installed && presenter.ReShadeAsiMode().Offered) AsiRow(cog, presenter); // #283
+        if (installed && presenter.VulkanLoaderChoice() is not null) VulkanLoaderRow(cog, presenter); // GitHub #5
 
         cog.AddSection(T("Shaders and addons"));
         cog.AddContent(new ReShadeShadersView { DataContext = vm, OpenManager = host.OpenShaderManager, Name = "ReShadeShaders" });
@@ -371,6 +372,27 @@ public static class ComponentIniDialog
             cog.SetStatus(await presenter.SetReShadeAsiModeAsync(on));
             return presenter.ReShadeAsiMode().On == on;
         }, name: "ReShadeAsi");
+    }
+
+    /// <summary>
+    /// GitHub #5 (owner's decision): on a game that ships its own LunarG Vulkan loader, ReShade's layer uses it; this row
+    /// switches to RHI's newer loader (the game's kept as vulkan-1.dll.original) and back. Applied at once; a refused change
+    /// goes back to what the game has. Shown only for RHI's Vulkan layer on such a game. Fix round 2 S5: a vulkan-1.dll changed
+    /// outside RHI shows as that (a third entry, with a tip saying what to do), never as the game's own.
+    /// </summary>
+    private static void VulkanLoaderRow(CogDialog cog, IniPresetsPresenter presenter)
+    {
+        var choice = presenter.VulkanLoaderChoice();
+        var changed = choice?.ChangedOutsideRhi == true;
+        IReadOnlyList<string> items = changed ? [.. OptionLists.VulkanLoader.Items, T("Ini.VulkanLoaderChanged")] : OptionLists.VulkanLoader.Items;
+        cog.AddCombo(T("Ini.VulkanLoader"), T(changed ? "Ini.VulkanLoaderChangedTip" : "Ini.VulkanLoaderTip"), items,
+            changed ? 2 : choice?.UsesRhiLoader == true ? 1 : 0, async i =>
+        {
+            if (i > 1) return false;
+            var rhi = i == 1;
+            cog.SetStatus(await presenter.SetVulkanLoaderAsync(rhi));
+            return presenter.VulkanLoaderChoice() is { ChangedOutsideRhi: false } now && now.UsesRhiLoader == rhi;
+        }, name: "ReShadeVulkanLoader");
     }
 
     /// <summary>

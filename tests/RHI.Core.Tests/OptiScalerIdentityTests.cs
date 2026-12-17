@@ -80,6 +80,61 @@ public sealed class OptiScalerIdentityTests : IDisposable
         Assert.False(BinarySignatureInspector.LooksLikeOptiScaler(path));
     }
 
+    /// <summary>
+    /// GitHub #9 (pedroribeiro1718): Star Wars Zero Company ships SCSKiller's <c>d3d12.dll</c>. It logs its ReShade and
+    /// Special K integration, but its version resource names SCSKiller, so it is not an external ReShade and the ReShade
+    /// row stays installable.
+    /// </summary>
+    [Fact]
+    public void ProxyThatOnlyMentionsReShade_IsNotDetectedAsReShade()
+    {
+        var path = Write("d3d12.dll", PeVersionReaderTests.BuildVersionedPe("1.3.0.0", "1.3.0", 300_000,
+            extraStrings: [("CompanyName", "The SCSKiller authors"), ("FileDescription", "SCSKiller D3D12 proxy")],
+            bodyText: "ReShade reshade.me Special K"));
+
+        Assert.False(BinarySignatureInspector.LooksLikeReShade(path));
+        Assert.False(ProxyDllNames.IsReShadeOnDisk(path));
+        var game = new DetectedGame { Name = "Game", InstallPath = _root, BinaryDirectory = _root, Runner = "Proton" };
+        Assert.Equal(ComponentAvailability.Available, ComponentProbe.Probe(game, [path])
+            .Single(component => component.Kind == ManagedComponentKind.ReShade).Availability);
+    }
+
+    /// <summary>
+    /// GitHub #9: ReShade 6.8.0's own version resource (crosire/reshade <c>res/version.rc2</c> at v6.8.0), both builds.
+    /// Its FileDescription is not "ReShade", so the identity is the company and the product name.
+    /// </summary>
+    [Theory]
+    [InlineData("dxgi.dll", "crosire's ReShade post-processing injector for 64-bit", "ReShade64.dll")]
+    [InlineData("d3d9.dll", "crosire's ReShade post-processing injector for 32-bit", "ReShade32.dll")]
+    public void RealReShade68VersionResource_IsReShade(string name, string description, string original)
+    {
+        var path = Write(name, PeVersionReaderTests.BuildVersionedPe("6.8.0.0", "6.8.0", 300_000,
+            extraStrings: [("CompanyName", "crosire"), ("ProductName", "ReShade"), ("FileDescription", description),
+                ("LegalCopyright", "Copyright © 2014. All rights reserved."), ("OriginalFilename", original)],
+            bodyText: "ReShade crosire reshade.me"));
+
+        Assert.True(BinarySignatureInspector.LooksLikeReShade(path));
+        Assert.True(ProxyDllNames.IsReShadeOnDisk(path));
+        var game = new DetectedGame { Name = "Game", InstallPath = _root, BinaryDirectory = _root, Runner = "Proton" };
+        Assert.Equal(ComponentAvailability.Installed, ComponentProbe.Probe(game, [path])
+            .Single(component => component.Kind == ManagedComponentKind.ReShade).Availability);
+    }
+
+    /// <summary>A ReShade build that names only its product (no company), and one with no identity strings at all.</summary>
+    [Theory]
+    [InlineData(null, "ReShade")]
+    [InlineData(null, null)]
+    public void ReShadeWithoutTheCompany_IsStillReShade(string? company, string? product)
+    {
+        var strings = new List<(string, string)>();
+        if (company is not null) strings.Add(("CompanyName", company));
+        if (product is not null) strings.Add(("ProductName", product));
+        var path = Write("dxgi.dll", PeVersionReaderTests.BuildVersionedPe("6.8.0.0", "6.8.0", 300_000,
+            extraStrings: strings, bodyText: "ReShade crosire reshade.me"));
+
+        Assert.True(BinarySignatureInspector.LooksLikeReShade(path));
+    }
+
     [Theory]
     [InlineData("winmm.dll")]
     [InlineData("dxgi.dll")]

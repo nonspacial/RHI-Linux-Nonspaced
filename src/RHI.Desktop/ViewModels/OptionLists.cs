@@ -290,6 +290,10 @@ public static class OptionLists
         new(RHI.Platform.Linux.Deployment.LumaHdrMode.Default, "Ini.LumaHdrDefault"),
         new(RHI.Platform.Linux.Deployment.LumaHdrMode.Off, "Ini.Off"),
         new(RHI.Platform.Linux.Deployment.LumaHdrMode.On, "Ini.On"));
+    /// <summary>GitHub #5: the Vulkan loader ReShade's layer uses on a game that ships its own (false = the game's).</summary>
+    public static readonly OptionList<bool> VulkanLoader = new(false, null,
+        new(false, "Ini.VulkanLoaderGame"),
+        new(true, "Ini.VulkanLoaderRhi"));
     /// <summary>#188: Off / On (ReLimiter's shared presets and DLSS info on the display).</summary>
     public static readonly OptionList<bool> OffOn = new(false, null,
         new(false, "Ini.Off"),

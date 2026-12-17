@@ -25,9 +25,31 @@ public sealed partial class REFrameworkDeploymentServiceTests : IDisposable
         game.EngineHint = "Unreal Engine 5.4";
         Assert.False(REFrameworkDeploymentService.IsGameEligible(game));
 
+        game.EngineHint = " re engine ";
+        Assert.True(REFrameworkDeploymentService.IsGameEligible(game));
+
         game.EngineHint = "RE Engine";
         game.ForcedArchitecture = PeArchitecture.X86;
         Assert.False(REFrameworkDeploymentService.IsGameEligible(game));
+    }
+
+    /// <summary>
+    /// GitHub #10 (pedroribeiro1718): Anno 117's "Empire Engine" holds the letters "RE Engine". It is not Capcom's
+    /// engine, so its ReShade has no RE Framework dependency and its row says why RE Framework is not offered.
+    /// </summary>
+    [Fact]
+    public void EmpireEngine_IsNotReEngine_SoReShadeNeedsNoReFramework()
+    {
+        var game = CreateGame();
+        game.EngineHint = "Empire Engine";
+
+        Assert.False(REFrameworkDeploymentService.IsGameEligible(game));
+        Assert.Empty(LinuxComponentDependencyPolicy.ManagedDependenciesFor(game, ManagedComponentKind.ReShade));
+        Assert.DoesNotContain("Eligible", REFrameworkDeploymentService.EligibilityReason(game), StringComparison.Ordinal);
+
+        game.EngineHint = "RE Engine";
+        Assert.Equal([ManagedComponentKind.REFramework],
+            LinuxComponentDependencyPolicy.ManagedDependenciesFor(game, ManagedComponentKind.ReShade));
     }
 
     [Fact]

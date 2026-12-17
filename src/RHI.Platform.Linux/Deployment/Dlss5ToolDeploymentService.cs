@@ -318,7 +318,7 @@ public sealed partial class Dlss5ToolDeploymentService
         if (GetRecord(game) is not null) return ComponentOperationResult.Fail(AlreadyInstalledMessage);
         if (IneligibleReason(game, hasNativeDlss) is { } ineligible) return ComponentOperationResult.Fail(ineligible);
         var binaryDir = Path.GetFullPath(game.BinaryDirectory!);
-        if (!GitHubReShadeAddonDeploymentService.HasReShade(binaryDir) && !VulkanReShadeInUse(game))
+        if (!ReShadeDeploymentService.ReShadeAddonHostFound(game, _records)) // fix round 1 C5: the one add-on host check
             return ComponentOperationResult.Fail(NeedsReShadeMessage);
         var addonFolder = AddonPathFolder.Resolve(binaryDir, game.PrefixPath);
         if (addonFolder.Refusal is not null) return ComponentOperationResult.Fail(addonFolder.Refusal);
@@ -406,6 +406,4 @@ public sealed partial class Dlss5ToolDeploymentService
                                            + (options.Build == Dlss5ToolBuild.Foveated ? FoveatedNote : ""));
     }
 
-    private bool VulkanReShadeInUse(DetectedGame game)
-        => game.EffectiveGraphicsApi == GraphicsApi.Vulkan && _records.Find(game, ManagedComponentKind.ReShade) is not null;
 }

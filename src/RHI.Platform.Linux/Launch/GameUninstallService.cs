@@ -18,6 +18,8 @@ public enum GameUninstallRoute
     HeroicClient,
     /// <summary>Lutris opens; the user removes the game there (Lutris 0.5 offers no uninstall link or command).</summary>
     LutrisClient,
+    /// <summary>GitHub #8: Faugus opens; the user removes the game there (Faugus has no uninstall command, only its menu's Remove).</summary>
+    FaugusClient,
     /// <summary>The game's own uninstaller (<c>unins000.exe</c>…) runs in its Wine prefix.</summary>
     GameUninstaller,
     /// <summary>No store and no uninstaller: the game folder goes to the Trash.</summary>
@@ -33,6 +35,7 @@ public static class GameUninstallRoutes
         GameUninstallRoute.SteamClient => "Steam",
         GameUninstallRoute.HeroicClient => "Heroic",
         GameUninstallRoute.LutrisClient => "Lutris",
+        GameUninstallRoute.FaugusClient => "Faugus",
         _ => null
     };
 
@@ -47,7 +50,7 @@ public static class GameUninstallRoutes
 /// <param name="Folder">The game folder that goes to the Trash (what is left of it after a store's uninstall).</param>
 /// <param name="AppManifest">Steam: the game's <c>steamapps/appmanifest_&lt;id&gt;.acf</c>.</param>
 /// <param name="Uninstaller">The game's own uninstaller and the Wine that runs it.</param>
-/// <param name="Launcher">Lutris: the program that opens it (native or Flatpak).</param>
+/// <param name="Launcher">Lutris and Faugus: the program that opens it (native or Flatpak).</param>
 public sealed record GameUninstallPlan(GameUninstallRoute Route, string Folder, int? SteamAppId = null, string? AppManifest = null,
     string? Uninstaller = null, string? WineBinary = null, string? Prefix = null, IReadOnlyList<string>? Launcher = null)
 {
@@ -84,7 +87,7 @@ public sealed class SystemGameUninstallRunner : IGameUninstallRunner
     {
         try
         {
-            var psi = new ProcessStartInfo("xdg-open") { UseShellExecute = false, CreateNoWindow = true };
+            var psi = new ProcessStartInfo("xdg-open") { UseShellExecute = false, CreateNoWindow = true }.WithoutRhiAppImage(); // GitHub #1
             psi.ArgumentList.Add(uri);
             using var process = Process.Start(psi);
             return process is not null;
@@ -100,7 +103,7 @@ public sealed class SystemGameUninstallRunner : IGameUninstallRunner
     {
         try
         {
-            var psi = new ProcessStartInfo(argv[0]) { UseShellExecute = false, CreateNoWindow = true };
+            var psi = new ProcessStartInfo(argv[0]) { UseShellExecute = false, CreateNoWindow = true }.WithoutRhiAppImage(); // GitHub #1
             foreach (var argument in argv.Skip(1)) psi.ArgumentList.Add(argument);
             using var process = Process.Start(psi);
             return process is not null;
@@ -114,7 +117,7 @@ public sealed class SystemGameUninstallRunner : IGameUninstallRunner
 
     public async Task<int> RunAsync(IReadOnlyList<string> argv, IReadOnlyDictionary<string, string>? environment, CancellationToken cancellationToken)
     {
-        var psi = new ProcessStartInfo(argv[0]) { UseShellExecute = false, CreateNoWindow = true };
+        var psi = new ProcessStartInfo(argv[0]) { UseShellExecute = false, CreateNoWindow = true }.WithoutRhiAppImage(); // GitHub #1
         foreach (var argument in argv.Skip(1)) psi.ArgumentList.Add(argument);
         if (environment is not null)
             foreach (var (key, value) in environment) psi.Environment[key] = value;
@@ -181,6 +184,7 @@ public sealed class SystemGameUninstallRunner : IGameUninstallRunner
 /// <item>Steam, with Steam closed: RHI does it all (folder and <c>appmanifest_&lt;id&gt;.acf</c> to the Trash); RHI never
 /// closes the user's Steam (on a Steam Deck or a gamescope session Steam is the session). With Steam open, or with
 /// "Let Steam uninstall it instead": <c>steam://uninstall/&lt;appid&gt;</c>, and Steam asks to confirm.</item>
+/// <item>Faugus (GitHub #8) has no uninstall command either (its command line only starts a game), so it opens the same way.</item>
 /// <item>Heroic and Lutris have no uninstall link or command (Heroic 2.22's <c>heroic://</c> knows ping and launch only;
 /// Lutris 0.5.23's <c>lutris:</c> knows rungame, rungameid and install, and its command line has no game uninstall), so
 /// RHI opens the launcher and the user removes the game there; RHI waits until the launcher no longer lists it.</item>
@@ -217,6 +221,8 @@ public sealed class GameUninstallService(IGameUninstallRunner runner, Freedeskto
         if (!string.IsNullOrWhiteSpace(game.HeroicAppName)) return new GameUninstallPlan(GameUninstallRoute.HeroicClient, folder);
         if (string.Equals(game.Source, "Lutris", StringComparison.OrdinalIgnoreCase))
             return new GameUninstallPlan(GameUninstallRoute.LutrisClient, folder, Launcher: LutrisProgram(game));
+        if (string.Equals(game.Source, FaugusGameDetector.SourceName, StringComparison.OrdinalIgnoreCase))
+            return new GameUninstallPlan(GameUninstallRoute.FaugusClient, folder, Launcher: FaugusProgram(game));
 
         if (FindUninstaller(folder) is { } uninstaller && !string.IsNullOrWhiteSpace(game.PrefixPath) && Directory.Exists(game.PrefixPath)
             && WineFor(game) is { } wine)
@@ -239,6 +245,12 @@ public sealed class GameUninstallService(IGameUninstallRunner runner, Freedeskto
     /// <summary>The Lutris the game's own launch uses: Flatpak Lutris when its command runs it, else <c>lutris</c>.</summary>
     internal static IReadOnlyList<string> LutrisProgram(DetectedGame game)
         => (game.LaunchCommand ?? "").Contains("net.lutris.Lutris", StringComparison.Ordinal) ? ["flatpak", "run", "net.lutris.Lutris"] : ["lutris"];
+
+    /// <summary>GitHub #8: the Faugus the game's own launch uses: its Flatpak when the command runs it, else <c>faugus-launcher</c>.</summary>
+    internal static IReadOnlyList<string> FaugusProgram(DetectedGame game)
+        => (game.LaunchCommand ?? "").Contains(FaugusGameDetector.FlatpakId, StringComparison.Ordinal)
+            ? ["flatpak", "run", "--command=/app/bin/" + FaugusGameDetector.Program, FaugusGameDetector.FlatpakId]
+            : [FaugusGameDetector.Program];
 
     /// <summary>Steam's <c>appmanifest_&lt;id&gt;.acf</c> for a game in <c>&lt;library&gt;/steamapps/common/&lt;folder&gt;</c>, or null.</summary>
     public static string? SteamManifestFor(string folder, int appId)
@@ -342,6 +354,8 @@ public sealed class GameUninstallService(IGameUninstallRunner runner, Freedeskto
                 return runner.OpenUri("heroic://ping") ? null : LauncherNotOpenedMessage;
             case GameUninstallRoute.LutrisClient:
                 return runner.Start(plan.Launcher ?? ["lutris"]) ? null : LauncherNotOpenedMessage;
+            case GameUninstallRoute.FaugusClient:
+                return runner.Start(plan.Launcher ?? [FaugusGameDetector.Program]) ? null : LauncherNotOpenedMessage;
             case GameUninstallRoute.GameUninstaller:
                 try
                 {

@@ -250,7 +250,8 @@ public sealed partial class ReShadeAddonManagerService : IGameStateStore
             return ComponentOperationResult.Fail("ReShade addons are only deployed to Windows games running through Wine/Proton.");
         if (string.IsNullOrWhiteSpace(game.BinaryDirectory) || !Directory.Exists(game.BinaryDirectory))
             return ComponentOperationResult.Fail("Game binary directory is not known yet.");
-        if (!GitHubReShadeAddonDeploymentService.HasReShade(game.BinaryDirectory))
+        // GitHub #6: ReShade as a DLL, an .asi or RHI's Vulkan layer (the one shared add-on host check).
+        if (!ReShadeDeploymentService.ReShadeAddonHostFound(game, _records))
             return ComponentOperationResult.Fail("Install RHI-managed ReShade with add-on support before using the Addon Manager.");
 
         var architecture = RenoDxUpgradeDeploymentService.ResolveArchitecture(game);

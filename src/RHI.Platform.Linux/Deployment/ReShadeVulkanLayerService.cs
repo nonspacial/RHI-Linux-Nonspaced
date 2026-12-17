@@ -36,6 +36,11 @@ public static partial class ReShadeVulkanLayer
     public const string PathValue = "VulkanLayer";
     public const string MetaLoaderVersion = "ReShade.VulkanLoaderVersion";
     public const string DownloadPartLoader = "VulkanLoader";
+    /// <summary>
+    /// GitHub #5: record metadata "1" when the layer loads through the game's own LunarG loader, which is not RHI's file
+    /// (not in the record's files, never fetched, replaced or removed).
+    /// </summary>
+    public const string MetaGameLoader = "ReShade.VulkanGameLoader";
     internal const string ImplicitLayersKey = @"Software\Khronos\Vulkan\ImplicitLayers";
     internal const string ImplicitLayersKey32 = @"Software\Wow6432Node\Khronos\Vulkan\ImplicitLayers";
     public const int MinimumMajorVersion = 8;
@@ -55,6 +60,42 @@ public static partial class ReShadeVulkanLayer
         "This 32-bit game runs in a 32-bit-only Wine prefix (an older Wine or Lutris prefix), where ReShade's Vulkan layer cannot load, so it is not offered. Proton prefixes and new Wine prefixes are 64-bit.";
     public const string GameShipsLoaderPrefix =
         "This game has its own vulkan-1.dll beside its executable; RHI does not replace it with the Vulkan loader ReShade needs, so nothing was installed. File: ";
+    public const string GameLoaderKeptNote = " The game's own Vulkan loader is used and was left as it is.";
+    public const string GameLoaderBackupMissingPrefix =
+        "The game's own Vulkan loader, kept as vulkan-1.dll.original while RHI's loader is in use, is missing, so nothing was changed: ";
+    /// <summary>Fix round 2 S5: refused before the first write (not RHI's loader, not the game's own, not a newer one of the game's).</summary>
+    public const string GameLoaderChangedMessage =
+        "The game's vulkan-1.dll was changed outside RHI: it is not RHI's Vulkan loader, the game's own, or a newer loader of the game's, so nothing was changed. Put back RHI's loader or the game's own (Steam's Verify integrity does that), then try again.";
+    public const string GameLoaderBackNote =
+        " The game's own loader was already back (Steam's Verify integrity, say), so RHI's copy of it, vulkan-1.dll.original, was removed.";
+    /// <summary>Fix round 2 S4: the game's earlier loader moves out of <c>vulkan-1.dll.original</c> to RHI's own file (path follows).</summary>
+    public const string GameLoaderNewerNotePrefix =
+        " The game put a newer Vulkan loader of its own in place (a game update, say): RHI left it, and moved the earlier one aside to ";
+    /// <summary>Fix round 2 S4: removal deletes RHI's copy of the game's earlier loader (path follows).</summary>
+    public const string EarlierLoaderRemovedNotePrefix = " RHI's copy of the game's earlier Vulkan loader was removed: ";
+    /// <summary>Fix round 2 S4: the file the earlier loader moves to is taken by one RHI did not make (path follows).</summary>
+    public const string EarlierLoaderTakenPrefix =
+        "A file RHI did not make is already where RHI keeps the game's earlier Vulkan loader, so nothing was changed: ";
+    /// <summary>Fix round 2 S4: what <c>vulkan-1.dll.original</c> becomes once the game has a newer loader of its own.</summary>
+    public const string EarlierLoaderSuffix = ".rhi-earlier";
+    public const string LayerBusyMessage =
+        "Another RHI window or rhi-cli is changing ReShade's Vulkan layer on this game, so nothing was changed. Try again when it has finished.";
+    public const string GameLoaderBackupTakenPrefix =
+        "A vulkan-1.dll.original RHI did not make is already beside the game, so RHI's Vulkan loader was not put in: ";
+    public const string GameLoaderGonePrefix =
+        "The game's own Vulkan loader is not beside its executable (or is not a Vulkan loader for this game), so nothing was changed: ";
+    public const string LoaderSwitchNeedsLayerMessage =
+        "ReShade is not installed on this game as RHI's Vulkan layer, so there is no Vulkan loader to choose.";
+    public const string LoaderSwitchNotOfferedMessage =
+        "The game has no Vulkan loader of its own, so RHI's loader is the only one it can use.";
+    public const string RhiLoaderInUsePrefix =
+        "RHI's Vulkan loader is in use; the game's own is kept as vulkan-1.dll.original and comes back when ReShade is removed. Version: ";
+    public const string GameLoaderInUseMessage = "The game's own Vulkan loader is in use again; RHI's loader was removed.";
+    public const string LoaderUnchangedMessage = "That Vulkan loader is already in use; nothing was changed.";
+    public const string LoaderFetchFailedMessage =
+        "RHI's Vulkan loader could not be fetched from LunarG, so nothing was changed. Try again later; RHI's log has the reason.";
+    public const string LoaderSwitchFailedMessage =
+        "Changing the Vulkan loader failed and was rolled back; nothing was changed. RHI's log has the reason.";
     public const string DllReShadeInstalledMessage =
         "ReShade is installed on this game as a DLL. A game gets one ReShade: remove it first, then install the Vulkan layer.";
     public const string NotOnRequestMessage =
@@ -81,8 +122,33 @@ public static partial class ReShadeVulkanLayer
     public const string LoaderMissingNotRestoredPrefix =
         "The Vulkan loader beside the game is missing and RHI could not fetch it again, so nothing was changed; try again when LunarG can be reached: ";
     public const string RemovedMessage = "ReShade (Vulkan layer) removed: the loader, the layer, its registration and the Wine override are gone.";
+    public const string RemovedGameLoaderKeptMessage =
+        "ReShade (Vulkan layer) removed: the layer, its registration and the Wine override are gone; the game's own Vulkan loader was left as it is.";
+    public const string RemovedGameLoaderBackMessage =
+        "ReShade (Vulkan layer) removed: RHI's loader, the layer, its registration and the Wine override are gone; the game's own Vulkan loader is back.";
     public const string FailedRolledBackPrefix = "ReShade (Vulkan layer) failed and was rolled back; nothing was changed: ";
     public const string ModifiedFilePrefix = "A file of ReShade's Vulkan layer was changed outside RHI, so it was left as it is and nothing was changed: ";
+
+    /// <summary>GitHub #5: whether the layer loads through the game's own loader (<see cref="MetaGameLoader"/>).</summary>
+    public static bool KeepsGameLoader(LinuxDeploymentRecord record)
+        => record.Metadata.GetValueOrDefault(MetaGameLoader) == "1";
+
+    /// <summary>
+    /// Fix round 1 C9: the refusal when RHI's loader is over the game's own (<paramref name="loader"/> existed before) and the
+    /// game's, kept as <c>vulkan-1.dll.original</c>, is missing; null otherwise.
+    /// </summary>
+    public static string? GameLoaderBackupRefusal(LinuxDeployedFile? loader)
+        => loader is { ExistedBeforeInstall: true } && !File.Exists(loader.Path + TransactionalFileDeploymentService.BackupExtension)
+            ? GameLoaderBackupMissingPrefix + loader.Path + TransactionalFileDeploymentService.BackupExtension
+            : null;
+
+    /// <summary>Fix round 2 S4: RHI's copy of the game's earlier loader in the layer's record, or null.</summary>
+    public static LinuxDeployedFile? EarlierLoaderFile(LinuxDeploymentRecord record)
+        => record.Files.FirstOrDefault(file => Path.GetFileName(file.Path).Equals(LoaderFileName + EarlierLoaderSuffix, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>RHI's loader in the layer's record (null when the layer uses the game's own).</summary>
+    public static LinuxDeployedFile? RhiLoaderFile(LinuxDeploymentRecord record)
+        => record.Files.FirstOrDefault(file => Path.GetFileName(file.Path).Equals(LoaderFileName, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Whether a record is a Vulkan-layer ReShade.</summary>
     public static bool IsLayerRecord(LinuxDeploymentRecord? record)
@@ -153,8 +219,9 @@ public static partial class ReShadeVulkanLayer
 
     /// <summary>
     /// The runner rule: the prefix's Proton marker (<c>version</c>/<c>config_info</c>: <c>GE-Proton10-18</c>,
-    /// <c>9.0-203</c>, <c>10.1000-200</c>) first, else the launcher's runner name (<c>wine-ge-8-26</c>,
-    /// <c>lutris-GE-Proton8-26-x86_64</c>, <c>wine-11.19</c>); major version 8 or newer, unknown refused.
+    /// <c>9.0-203</c>, <c>10.1000-200</c>, Proton-CachyOS's <c>CachyOS-11.0-100</c>) first, else the launcher's runner
+    /// name (<c>wine-ge-8-26</c>, <c>lutris-GE-Proton8-26-x86_64</c>, <c>wine-11.19</c>, <c>proton-cachyos-10.0-…</c>);
+    /// major version 8 or newer, unknown refused.
     /// </summary>
     internal static string? RunnerRefusal(string? prefixMarker, string? compatibilityTool)
     {
@@ -175,10 +242,10 @@ public static partial class ReShadeVulkanLayer
         return match.Success && int.TryParse(match.Groups["major"].Value, out var major) && major is > 0 and < 1000 ? major : null;
     }
 
-    [GeneratedRegex(@"(?:proton|wine)(?:[-_ ]?ge)?[-_ ]?(?<major>\d{1,3})(?:[.\-_]|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?:proton|wine)(?:[-_ ]?(?:ge|cachyos))?[-_ ]?(?<major>\d{1,3})(?:[.\-_]|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex NamedVersion();
 
-    [GeneratedRegex(@"^(?:experimental[-_])?(?<major>\d{1,3})\.\d+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?:(?:experimental|cachyos)[-_])?(?<major>\d{1,3})\.\d+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex LeadingVersion();
 
     /// <summary>The game's folder for the layer inside its prefix, and the same folder as Windows sees it (<c>C:\…</c>).</summary>
@@ -227,7 +294,8 @@ public static partial class ReShadeVulkanLayer
         return JsonSerializer.SerializeToUtf8Bytes(json, new JsonSerializerOptions { WriteIndented = true });
     }
 
-    /// <summary>The loader beside the executable when the game ships its own (not RHI's): the foreign-file refusal.</summary>
+    /// <summary>The loader beside the executable when the game ships its own (not RHI's): kept when it is a LunarG loader of
+    /// the game's bitness (GitHub #5), else the foreign-file refusal.</summary>
     internal static string? ForeignLoader(string binaryDirectory, LinuxDeploymentRecord? layerRecord)
     {
         var path = ReShadeDeploymentService.FindFileCaseInsensitive(binaryDirectory, LoaderFileName);

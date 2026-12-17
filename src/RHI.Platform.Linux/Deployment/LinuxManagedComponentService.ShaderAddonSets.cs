@@ -137,6 +137,7 @@ public sealed partial class LinuxManagedComponentService
     {
         var record = _records.Find(game, ManagedComponentKind.ReShade);
         if (record is null) return new(ShaderSetOutcome.NotApplicable, "");
+        RestoreManagedReShadeTarget(game, record);
         if (EffectiveShaderPacks(game) is not { } packs) return new(ShaderSetOutcome.Failed, ShaderSetsUnreadableMessage);
         if (SamePacks(ReShadeDeploymentService.RecordedShaderPacks(record), packs)) return new(ShaderSetOutcome.Unchanged, "");
         if (PatchTargetGuard(game) is { } guard) return new(ShaderSetOutcome.Failed, guard.Message);
@@ -179,13 +180,27 @@ public sealed partial class LinuxManagedComponentService
     /// </summary>
     public async Task<ShaderSetApplyResult> ApplyAddonSetAsync(DetectedGame game, CancellationToken cancellationToken = default)
     {
-        if (_records.Find(game, ManagedComponentKind.ReShade) is null) return new(ShaderSetOutcome.NotApplicable, "");
+        if (_records.Find(game, ManagedComponentKind.ReShade) is not { } record) return new(ShaderSetOutcome.NotApplicable, "");
+        RestoreManagedReShadeTarget(game, record);
         if (EffectiveAddons(game) is not { } effective) return new(ShaderSetOutcome.Failed, ShaderSetsUnreadableMessage);
         if (effective.HeldByNoAddons) return new(ShaderSetOutcome.Held, ReShadeAddonSwitch.HeldPrefix + ReShadeAddonManagerService.DisplayName);
         if (!AddonSetBehind(game)) return new(ShaderSetOutcome.Unchanged, "");
         var result = await Track(game, ManagedComponentKind.ReShadeAddonManager, ComponentUpdateAction.Update,
             () => ApplyReShadeAddonSelectionAsync(game, effective.Ids, cancellationToken)).ConfigureAwait(false);
         return new(result.Success ? ShaderSetOutcome.Changed : ShaderSetOutcome.Failed, result.Message, result.Landed);
+    }
+
+    /// <summary>
+    /// GitHub #1 (pedroribeiro1718): the all-games batch gets the library's cards, and a game not opened in RHI this run may
+    /// have no binary folder yet. RHI's ReShade record has the folder it installed into: taken when it still exists and is
+    /// inside the game's folder (never a moved or another game's folder).
+    /// </summary>
+    private static void RestoreManagedReShadeTarget(DetectedGame game, LinuxDeploymentRecord record)
+    {
+        if (!string.IsNullOrWhiteSpace(game.BinaryDirectory) || string.IsNullOrWhiteSpace(record.BinaryDirectory)
+            || string.IsNullOrWhiteSpace(game.InstallPath) || !Directory.Exists(record.BinaryDirectory)
+            || !PathIdentity.IsSameOrInside(record.BinaryDirectory, game.InstallPath)) return;
+        game.BinaryDirectory = record.BinaryDirectory;
     }
 
     /// <summary>The message when the shader and add-on choices cannot be read (PT-BR pair).</summary>

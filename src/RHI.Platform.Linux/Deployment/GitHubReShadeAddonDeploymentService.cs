@@ -379,8 +379,8 @@ public sealed class GitHubReShadeAddonDeploymentService
         => architecture == PeArchitecture.X86 ? "32-bit" : "64-bit";
 
     /// <summary>
-    /// w15 r1 S1 (#369): whether ReShade is in <paramref name="game"/> for this add-on; null = a ReShade DLL under one of
-    /// ReShade's names (<see cref="HasReShade"/>). Neural Sliders also takes ReShade as an .asi and as the Vulkan layer.
+    /// Whether ReShade is in <paramref name="game"/> for this add-on; null (every service RHI builds) =
+    /// <see cref="ReShadeDeploymentService.ReShadeAddonHostFound"/>. Only tests set it, for a host the fixture does not lay out.
     /// </summary>
     public Func<DetectedGame, bool>? ReShadeFound { get; set; }
 
@@ -392,7 +392,8 @@ public sealed class GitHubReShadeAddonDeploymentService
             return ComponentOperationResult.Fail("Game binary directory is not known yet.");
         if (string.IsNullOrWhiteSpace(game.ExecutablePath) || !File.Exists(game.ExecutablePath))
             return ComponentOperationResult.Fail("Game executable was not detected.");
-        if (!(ReShadeFound?.Invoke(game) ?? HasReShade(game.BinaryDirectory)))
+        if (!(ReShadeFound?.Invoke(game) ?? ReShadeDeploymentService.ReShadeAddonHostFound(game, _records))
+            || ReShadeDeploymentService.LacksAddonSupport(_records.Find(game, ManagedComponentKind.ReShade)))
             return ComponentOperationResult.Fail($"Install ReShade with full add-on support before {_definition.DisplayName}.");
         return null;
     }

@@ -1,5 +1,6 @@
 using System.Text;
 using RHI.Core.Deployment;
+using RHI.Core.Models;
 
 namespace RHI.Platform.Linux.Deployment;
 
@@ -11,7 +12,11 @@ internal sealed record ReShadeIniApplyResult(
     bool TextureKeyCreated,
     IReadOnlyList<string> AddedEffectPaths,
     IReadOnlyList<string> AddedTexturePaths,
-    string Sha256);
+    string Sha256)
+{
+    /// <summary>Fix round 1 C3 (GitHub #1): the <c>[ADDON] AddonPath</c> value this write added (a Nexus title's), or null.</summary>
+    public string? AddonPathAdded { get; init; }
+}
 
 /// <summary>
 /// What an install (or "Deploy ReShade.ini") writes into a game's ReShade.ini besides RHI's shader search paths (#181;
@@ -84,7 +89,8 @@ internal static class ReShadeIniManager
         IReadOnlyList<string> effectPaths,
         IReadOnlyList<string> texturePaths,
         ReShadeIniDefaults? defaults = null,
-        string? gameRoot = null)
+        string? gameRoot = null,
+        string? addonPath = null)
     {
         var path = ResolveIniPath(gameDirectory);
         var existed = File.Exists(path);
@@ -110,9 +116,11 @@ internal static class ReShadeIniManager
                 "TutorialProgress=4"
             ];
             if (defaults is not null) ApplySettings(baseline, defaults);
+            var addonAdded = !string.IsNullOrWhiteSpace(addonPath) && IniLines.Get(baseline, "ADDON", "AddonPath") is null;
+            if (addonAdded) IniLines.Set(baseline, "ADDON", "AddonPath", addonPath!); // GitHub #1
             SelectPresetInNewFile(baseline, defaults);
             Write(path, baseline, gameDirectory, gameRoot);
-            return new(path, false, true, true, true, effectAdded, textureAdded, FileHash.Sha256Hex(path));
+            return new(path, false, true, true, true, effectAdded, textureAdded, FileHash.Sha256Hex(path)) { AddonPathAdded = addonAdded ? addonPath : null };
         }
 
         // A new file starts as a copy of the template (upstream copies it as-is); an existing one gets the template merged.
@@ -130,10 +138,13 @@ internal static class ReShadeIniManager
         MergeSearchPath(lines, "GENERAL", TextureKey, texturePaths, textureAdded);
         var effectKeyCreated = effectKeyWasMissing && IniLines.Get(lines, "GENERAL", EffectKey) is not null;
         var textureKeyCreated = textureKeyWasMissing && IniLines.Get(lines, "GENERAL", TextureKey) is not null;
+        // GitHub #1: a Nexus title's add-on folder, only where the user (or a template) set none.
+        var addonPathAdded = !string.IsNullOrWhiteSpace(addonPath) && IniLines.Get(lines, "ADDON", "AddonPath") is null;
+        if (addonPathAdded) IniLines.Set(lines, "ADDON", "AddonPath", addonPath!);
         if (before is null || !lines.SequenceEqual(before, StringComparer.Ordinal))
             Write(path, lines, gameDirectory, gameRoot);
 
-        return new(path, existed, !existed, effectKeyCreated, textureKeyCreated, effectAdded, textureAdded, FileHash.Sha256Hex(path));
+        return new(path, existed, !existed, effectKeyCreated, textureKeyCreated, effectAdded, textureAdded, FileHash.Sha256Hex(path)) { AddonPathAdded = addonPathAdded ? addonPath : null };
     }
 
     /// <summary>
@@ -232,6 +243,7 @@ internal static class ReShadeIniManager
         return true;
     }
 
+    /// <param name="addonPathAdded">C3 (GitHub #1): the AddonPath RHI added; the key goes while it still holds that value.</param>
     public static void Cleanup(
         string path,
         bool createdByRhi,
@@ -240,7 +252,8 @@ internal static class ReShadeIniManager
         IReadOnlyList<string> texturePathsAdded,
         bool effectKeyCreated,
         bool textureKeyCreated,
-        string? gameRoot = null)
+        string? gameRoot = null,
+        string? addonPathAdded = null)
     {
         if (!File.Exists(path)) return;
 
@@ -258,9 +271,24 @@ internal static class ReShadeIniManager
         var changed = false;
         changed |= RemoveSearchPaths(lines, "GENERAL", EffectKey, effectPathsAdded, effectKeyCreated);
         changed |= RemoveSearchPaths(lines, "GENERAL", TextureKey, texturePathsAdded, textureKeyCreated);
+        if (!string.IsNullOrWhiteSpace(addonPathAdded) && IniLines.Get(lines, "ADDON", "AddonPath") is { } addonPath
+            && string.Equals(addonPath.Trim(), addonPathAdded.Trim(), StringComparison.Ordinal))
+            changed |= IniLines.Remove(lines, "ADDON", "AddonPath");
         if (changed)
             Write(path, lines, Path.GetDirectoryName(path) ?? path, gameRoot);
     }
+
+    /// <summary>
+    /// Fix round 1 C8 (GitHub #1): <see cref="Apply(string, IReadOnlyList{string}, IReadOnlyList{string}, ReShadeIniDefaults?, string?, string?)"/>
+    /// for <paramref name="game"/>, with the Nexus mapping done once: on a Nexus title the search paths become the payload's own
+    /// <c>Z:\</c> paths and, with <paramref name="withAddonPath"/> (ReShade's own writes, whose record takes the key back), an
+    /// AddonPath the user did not set is added. Every other game is written as before.
+    /// </summary>
+    /// <param name="withGameRoot">False: no game root for the link rule (the DLSS5 Feeder's own write, as before).</param>
+    public static ReShadeIniApplyResult Apply(DetectedGame game, string gameDirectory, IReadOnlyList<string> effectPaths,
+        IReadOnlyList<string> texturePaths, ReShadeIniDefaults? defaults = null, bool withAddonPath = true, bool withGameRoot = true)
+        => Apply(gameDirectory, NexusReShadeSearchPaths.For(game, effectPaths, gameDirectory), NexusReShadeSearchPaths.For(game, texturePaths, gameDirectory),
+            defaults, withGameRoot ? game.InstallPath : null, withAddonPath ? NexusReShadeSearchPaths.AddonPathFor(game, gameDirectory) : null);
 
     /// <summary>
     /// w14/nr-2: takes the given entries out of <c>[GENERAL]</c>'s search paths (a key left empty goes, so ReShade's default

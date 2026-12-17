@@ -92,7 +92,7 @@ public sealed class UserIniService(UserIniTemplates templates, LinuxDeploymentRe
         {
             await scope.TrackAsync(written, cancellationToken).ConfigureAwait(false);
             var hashBefore = File.Exists(written) ? FileHash.Sha256Hex(written) : null;
-            result = ReShadeIniManager.Apply(game.BinaryDirectory!, [], [], defaults, game.InstallPath);
+            result = ReShadeIniManager.Apply(game, game.BinaryDirectory!, [], [], defaults); // C8: the Nexus mapping too
             await scope.DeclareWrittenContentAsync(written, cancellationToken).ConfigureAwait(false);
             if (ReShadeDeploymentService.RecordIniWrite(record, result, hashBefore))
                 records.Upsert(scope.Stamp(record));

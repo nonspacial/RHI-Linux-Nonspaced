@@ -57,6 +57,64 @@ public sealed class SettingsSavingFixesTests : IDisposable
         Assert.Equal("", fx.Settings.Load().AddonWatchFolder);
     }
 
+    /// <summary>GitHub #3 (pedroribeiro1718)'s test: an unrelated automatic save does not redraw the selected game.</summary>
+    [Fact]
+    public async Task SavingAnUnrelatedSetting_DoesNotRebuildTheSelectedGamePane()
+    {
+        using var fx = await ViewModelFixture.StartAsync([]);
+        var notifications = new List<string?>();
+        fx.Vm.PropertyChanged += (_, e) => notifications.Add(e.PropertyName);
+
+        var settings = fx.Vm.Settings.GetLinuxSettingsSnapshot().Settings;
+        settings.VerboseLogging = !settings.VerboseLogging;
+        fx.Vm.Settings.SaveLinuxSettings(settings);
+
+        Assert.DoesNotContain(nameof(MainWindowViewModel.SelectedTitle), notifications);
+    }
+
+    /// <summary>
+    /// GitHub #3: with a game shown, an unrelated save keeps its component rows; a save that changes what they show
+    /// (Settings' ReShade channel, which a game's own channel is compared with, or the language) draws them again.
+    /// </summary>
+    [Fact]
+    public async Task ComponentRows_AreRebuiltOnlyWhenTheLanguageOrTheReShadeChannelChanges()
+    {
+        var install = Directory.CreateDirectory(Path.Combine(_root, "steamapps", "common", "Row Game")).FullName;
+        var exe = Path.Combine(install, "Row Game.exe");
+        File.WriteAllBytes(exe, [0x4D, 0x5A]);
+        using var fx = await ViewModelFixture.StartAsync([new RHI.Core.Models.DetectedGame
+        {
+            Name = "Row Game", Source = "Steam", SteamAppId = 4242, InstallPath = install, ExecutablePath = exe,
+            BinaryDirectory = install, Runner = "Proton",
+        }]);
+        fx.Vm.SelectedGame = fx.Vm.AllLibraryGames.Single(g => g.Name == "Row Game");
+        await fx.WhenSelectionProbeIdleAsync(TimeSpan.FromSeconds(60));
+        var resets = 0;
+        fx.Vm.Components.CollectionChanged += (_, e) =>
+        {
+            if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Reset) resets++;
+        };
+        var first = fx.Vm.Components.First();
+
+        var settings = fx.Vm.Settings.GetLinuxSettingsSnapshot().Settings;
+        settings.VerboseLogging = !settings.VerboseLogging;
+        settings.ReShadeVariableListUseTabs = !settings.ReShadeVariableListUseTabs;
+        fx.Vm.Settings.SaveLinuxSettings(settings);
+        Assert.Equal(0, resets);
+        Assert.Same(first, fx.Vm.Components.First());
+
+        settings = fx.Vm.Settings.GetLinuxSettingsSnapshot().Settings;
+        settings.ReShadeChannel = settings.ReShadeChannel == "Nightly" ? "Stable" : "Nightly";
+        fx.Vm.Settings.SaveLinuxSettings(settings);
+        Assert.Equal(1, resets);
+        Assert.NotSame(first, fx.Vm.Components.First());
+
+        settings = fx.Vm.Settings.GetLinuxSettingsSnapshot().Settings;
+        settings.UiLanguage = "pt-BR";
+        fx.Vm.Settings.SaveLinuxSettings(settings);
+        Assert.Equal(2, resets);
+    }
+
     [Theory]
     [InlineData(165.0, 120, 165, false)]
     [InlineData(null, 120, 120, true)] // an empty box: the saved cap stays and the line says why

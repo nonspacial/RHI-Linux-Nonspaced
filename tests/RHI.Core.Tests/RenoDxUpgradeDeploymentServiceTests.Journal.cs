@@ -7,6 +7,22 @@ namespace RHI.Core.Tests;
 // w3/journal: RenoDX Upgrade journals its add-on (#23); a failure after the copy no longer leaves it without a record (#31).
 public sealed partial class RenoDxUpgradeDeploymentServiceTests
 {
+    /// <summary>GitHub #6, finished: RenoDX Upgrade installs beside RHI's Vulkan-layer ReShade (no ReShade DLL beside the game).</summary>
+    [Fact]
+    public async Task Install_AcceptsRhisVulkanLayerReShade()
+    {
+        var game = CreateGame(0x8664, withReShade: false);
+        var store = NewStore();
+        using var http = NewInstallHttp(CreatePe(0x8664, 96 * 1024, 0x98));
+        Assert.False((await NewService(http, store).InstallAsync(game)).Success); // no ReShade in any form
+        VulkanLayerReShade.Record(store, game);
+
+        var install = await NewService(http, store).InstallAsync(game);
+
+        Assert.True(install.Success, install.Message);
+        Assert.NotNull(store.Find(game, ManagedComponentKind.RenoDXUpgrade));
+    }
+
     [Fact]
     public async Task Install_RecordSaveFails_RemovesTheAddonAgain()
     {

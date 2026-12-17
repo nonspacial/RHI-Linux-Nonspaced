@@ -13,7 +13,25 @@ public static class BinarySignatureInspector
         if (!ContainsAny(path, "ReShade", "reshade.me", "crosire")) return false;
         // RTX Encore's proxies also mention ReShade (#158): their own resource rules ReShade out, as OptiScaler's does.
         var version = PeVersionReader.Read(path);
-        return !IsOptiScalerVersionResource(version) && !IsRtxEncoreVersionResource(version);
+        return !IsOptiScalerVersionResource(version) && !IsRtxEncoreVersionResource(version)
+               && !NamesAnotherProduct(version);
+    }
+
+    /// <summary>
+    /// A version resource that says who made the file and names neither crosire nor ReShade is some other product
+    /// (GitHub #9: Star Wars Zero Company's SCSKiller <c>d3d12.dll</c> logs ReShade and Special K, and was read as an
+    /// external ReShade). ReShade 6.8.0's own resource (<c>res/version.rc2</c>) writes <c>CompanyName = crosire</c> and
+    /// <c>ProductName = ReShade</c>; its <c>FileDescription</c> is "crosire's ReShade post-processing injector for
+    /// 64-bit". A file with no version resource, or one without those names, still goes by its strings.
+    /// </summary>
+    private static bool NamesAnotherProduct(PeVersionInfo? version)
+    {
+        if (version is null) return false;
+        var company = version.CompanyName?.Trim();
+        var product = version.ProductName?.Trim();
+        if (string.IsNullOrEmpty(company) && string.IsNullOrEmpty(product)) return false;
+        return !string.Equals(company, "crosire", StringComparison.OrdinalIgnoreCase)
+               && !string.Equals(product, "ReShade", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>

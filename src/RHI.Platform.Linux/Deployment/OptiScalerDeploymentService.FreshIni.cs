@@ -95,7 +95,7 @@ public sealed partial class OptiScalerDeploymentService
             OptiScalerIniEditor.SetValue(binaryDirectory, "Plugins", "LoadAsiPlugins", "true");
             if (writeMenuKey && IniTemplates?.CurrentChoice.MenuKey is { Length: > 0 } menuKey)
                 OptiScalerIniEditor.SetValue(binaryDirectory, "Menu", "ShortcutKey", menuKey);
-            if (_records.Find(game, ManagedComponentKind.ReShade)?.Files.Any(file => Path.GetFileName(file.Path).Equals("ReShade64.dll", StringComparison.OrdinalIgnoreCase)) == true)
+            if (IsChainedReShade(_records.Find(game, ManagedComponentKind.ReShade)))
                 OptiScalerIniEditor.SetLoadReShade(binaryDirectory, true);
             await scope.DeclareWrittenContentAsync(ini, cancellationToken).ConfigureAwait(false);
             hash = await FileHash.Sha256HexAsync(ini, CancellationToken.None).ConfigureAwait(false);

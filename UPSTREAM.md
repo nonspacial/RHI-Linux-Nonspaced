@@ -464,8 +464,9 @@ build.
   API override set to Vulkan): the ReShade row then reads "ReShade · Vulkan" and its Install (or the ReShade profile's
   Apply) is the explicit choice. A multi-renderer game stays DirectX first; a component that needs ReShade (RenoDX, Luma
   …) never installs the layer by itself. Refused with a plain reason on Proton/Wine older than 8, an unknown runner, a
-  prefix never started, or a game with its own `vulkan-1.dll`. One ReShade per game: the layer is refused while a DLL
-  ReShade is installed; ShortFuse and OptiScaler (which move ReShade's DLL) are refused while the layer is installed.
+  prefix never started, or a game with its own `vulkan-1.dll` that is not a LunarG loader of its bitness (GitHub #5: one
+  that is, such as The Surge 2's, is kept and used; see the lane gh-prs note). One ReShade per game: the layer is refused while a DLL
+  ReShade is installed; ShortFuse (which moves ReShade's DLL) is refused while the layer is installed; OptiScaler goes in beside it (GitHub #7).
 - Update swaps the ReShade DLL; the loader only when LunarG lists a newer version (offline: kept, and the line says so).
   Update All never switches a game between the DLL and the layer. Removal takes away the loader, the layer files, the
   registration (only while it still holds RHI's value) and the Wine override, all journaled; the shared
@@ -1951,8 +1952,9 @@ pinned by tests.
   The ⚙ restyle to upstream's layout (phase 2) brings the selector; this test then covers it.
 - **F5 showing the Stable version (2.9.2), never existed.** The version shown is the record's, which is the F5 release
   installed. Pinned in the F5 install test.
-- **Vulkan DLL-name reset to winmm.dll (2.8.9), not applicable.** RHI Linux does not install OptiScaler on Vulkan
-  games (only DirectX 11/12 are offered), so the name never resets there.
+- **Vulkan DLL-name reset to winmm.dll (2.8.9), ported with GitHub #7.** OptiScaler installs on Vulkan games as
+  upstream 2.9.6.10 does: Automatic stands for winmm.dll there (dxgi.dll does not load), and a reset to Automatic goes
+  back to winmm.dll; see the lane gh-prs note.
 - **A preset saved on F5 switching the game to F5 (2.8.9), Linux deviation kept.** Presets on Linux do not carry the
   channel (#187): changing it reinstalls OptiScaler, which the ⚙ does not do while it is installed. Applying a preset
   never changes the channel. Revisited with the presets panel (#269).
@@ -5514,3 +5516,152 @@ Wave 15's council, round 1 (Opus 8.0, Astra 7.8), and two findings from the owne
 - rhi-cli's replies and output carry fixed sentences only; exceptions go to RHI's log.
 - Every folder RHI makes in `$XDG_RUNTIME_DIR` is 0700, the session folder above KWin's records too; one already there is
   never changed (the hand-off and the control socket refuse it, and the log says to remove it).
+
+## Parity notes (upstream 2.9.5–2.9.6.10, lane gh-prs)
+
+Fixes and additions from pedroribeiro1718's GitHub pull requests on nonspacial/RHI-Linux-Nonspaced (#1, #3–#10). They
+are RHI Linux's own; upstream has no matching change unless a note says so.
+
+### GitHub #10 — Empire Engine isn't RE Engine
+
+- RE Framework (and ReShade's dependency on it) needs the engine named exactly `RE Engine`, case and surrounding spaces
+  aside: the `re_chunk_000.pak` signature and PCGamingWiki's `Engine:RE_Engine` both give that. A substring search took
+  Anno 117's `Empire Engine` for it and held its ReShade behind RE Framework. Upstream keeps the engine as an enum
+  (`EngineType.REEngine`, from the same signature file), so it never had the substring match.
+
+### GitHub #4 — Proton-CachyOS version markers
+
+- ReShade's Vulkan layer (#92) reads the Proton version from Proton-CachyOS's prefix marker (`config_info` line 1,
+  `CachyOS-11.0-100`) and from its runner name (`proton-cachyos-10.0-…`). Before, the row said RHI could not tell the
+  version. The minimum stays Proton or Wine 8. Upstream installs one Vulkan layer for the PC and has no runner rule.
+
+### GitHub #9 — no false external ReShade for versioned proxies
+
+- A DLL that mentions ReShade is ReShade unless its version resource says it is something else: a `CompanyName` or
+  `ProductName` that is neither `crosire` nor `ReShade`. ReShade 6.8.0 writes `CompanyName = crosire` and
+  `ProductName = ReShade` (`res/version.rc2`); its `FileDescription` is "crosire's ReShade post-processing injector for
+  64-bit", so the PR's `FileDescription == "ReShade"` would never have matched a real build and the product name is used
+  instead. A file without a version resource, or without either name, still goes by its strings.
+- Upstream (`AuxInstallService.IsReShadeFileStrict`, 2.9.6.10) goes by a size match with its staged ReShade, then by
+  the strings `ReShade` with `reshade.me` or `crosire`, and refuses files over 15 MB (OptiScaler); it reads no version
+  resource, so SCSKiller's proxy would read as ReShade there too.
+
+### GitHub #6 — ReShade add-ons beside the Vulkan layer
+
+- Every GitHub ReShade add-on service (ReLimiter, Display Commander, BFI Presenter, Neural Sliders, and upstream's RHI
+  add-ons such as MFG Unlock) asks one predicate, `GitHubReShadeAddonDeploymentService.ReShadeAddonHostFound`: a
+  ReShade DLL under one of its names, a ReShade `.asi`, or RHI's Vulkan-layer record (its ReShade.ini, and so its add-on
+  folder, is beside the game). It is the service's own check, so no service RHI builds can miss it; council r1's Neural
+  Sliders hook is now this predicate. The service also refuses RHI's No Addons ReShade itself, before any download.
+- The same predicate (`ReShadeDeploymentService.ReShadeAddonHostFound`) decides everywhere else an add-on goes: the
+  Shaders/Add-ons manager's Apply, a dropped add-on (the drop dialog lists the game), RenoDX (its catalog and local
+  add-ons) and RenoDX Upgrade, GITC Uplift, DLSS5 Tool and the experimental add-ons (fix round 1 C5; their own
+  Vulkan-only checks are gone, and ReShade loaded as an .asi now counts there too). RenoDX was checked first: upstream
+  2.9.6.10 counts a Vulkan card's ReShade as installed once its layer and reshade.ini are there and installs RenoDX into
+  the game folder beside it, so a RenoDX add-on needs no ReShade DLL.
+- Upstream installs one Vulkan layer for the PC and puts add-ons beside the game; it has no per-game layer record.
+
+### GitHub #3 — Settings stall after automatic saves
+
+- Settings save on every change, and each save rebuilt the selected game's component rows and raised its whole pane.
+  The rows are drawn from the language and Settings' ReShade channel (a game's other channel shows in brackets after
+  ReShade's version, #331), so only a change to one of those rebuilds them. The rest of a save's work is unchanged.
+- Owner decision, unlike the PR: no list of setting names to keep in step; the PR's other gates (theme, layout, DLSS
+  defaults, launch buttons) are not taken. Upstream saves settings the same way and has no such rebuild.
+
+### GitHub #5 — the game's own Vulkan loader
+
+- Owner's decision (2026-12-16): a game that ships a `vulkan-1.dll` beside its executable that is a LunarG Vulkan
+  loader of the game's bitness (its version resource says "Vulkan Loader"; The Surge 2's x64 `bin/vulkan-1.dll` is
+  1.1.70.0) keeps it, and ReShade's layer loads through it. RHI does not fetch, replace, record or remove that file; the
+  install line says the game's own loader is used. Any other `vulkan-1.dll` is still refused with the reason.
+- ReShade ⚙ › Setup › **Vulkan loader** (shown only for RHI's Vulkan layer on such a game): "The game's own" or
+  "RHI's (LunarG's newest)". Switching to RHI's fetches the loader first, then keeps the game's as `vulkan-1.dll.original`
+  and records RHI's loader as a file that existed before the install; switching back puts the original back and RHI's
+  loader goes. Refused before the first write: a `vulkan-1.dll.original` RHI did not make, a game loader that is gone or
+  not a loader, RHI's loader changed outside RHI, a missing original, the game's Wine running. Journaled; a failure
+  rolls back both files and the record.
+- Removing ReShade always puts the game's loader back: kept, it is left as it is; switched, it returns from
+  `vulkan-1.dll.original` (the removal refuses before any write when that file is missing). Uninstall game reaches it
+  through ReShade's own remover, in the same place in the removal order. An update keeps the choice (RHI's loader still
+  follows LunarG's newest; the game's is never touched); a game loader that disappeared is replaced by RHI's.
+- Fix rounds 1 and 2 (S2/C2, S4, S5): removal, switch-back and Update first read what is in `vulkan-1.dll` while RHI's
+  loader is recorded.
+  - **RHI's loader:** the game's own returns from `vulkan-1.dll.original`.
+  - **The game's own again** (Steam's Verify): RHI's copy, `.original`, is deleted.
+  - **A Vulkan loader of the game's bitness with a strictly newer file version than `.original`'s** (a game update): the
+    file is left as it is. Switch-back and Update move the earlier loader out of `.original`, journaled, to
+    `vulkan-1.dll.rhi-earlier`. That is a file of RHI's in the record, carried across updates, so a later switch to RHI's
+    loader finds `.original` free. The line names the new place.
+  - **Anything else** (an older loader, the same version with other bytes, a version that can't be read, or no loader at
+    all): changed outside RHI. Every change is refused before the first write, the message says to put back RHI's
+    loader or the game's own, and the ⚙ row reads "Changed outside RHI".
+- Removal and the game's earlier loader (S4, decided): it is deleted, as RHI's own copy, both as `.rhi-earlier` and as
+  `.original` when removal is the first to see the game's newer loader. The game no longer uses it, and Steam's Verify
+  restores whatever the game ships. The removal line names each file deleted.
+- Upstream has no per-game loader: its one global layer uses whatever loader the game loads.
+
+### GitHub #7 — OptiScaler on Vulkan
+
+- Done upstream's way, not the PR's (owner's decision): upstream 2.9.6.10 installs OptiScaler on Vulkan games and picks
+  `winmm.dll` when the game has no DLL name set (`OptiScalerService.Install.cs`, `GetDefaultDllName`). RHI Linux now
+  does the same: the OptiScaler row is installable on a Vulkan game, Automatic in its ⚙ stands for `winmm.dll` (the
+  first free name when another RHI component holds it), and a chosen name still wins. The PR instead kept Vulkan
+  refused until a name was chosen.
+- RHI's Vulkan-layer ReShade is no reason to refuse it, and OptiScaler never chains to it: the layer's record lists a
+  `ReShade64.dll` too, but in the prefix's `ProgramData\RHI-Linux\ReShadeVulkan` folder, so every chained-ReShade rule
+  (moving ReShade64.dll back on removal, LoadReshade in a fresh OptiScaler.ini, the DLL-name rename) skips a layer record
+  (fix round 1 C1). The layer's DLL, its manifest, ReShade's record and its `vulkan-1` override stay as they are, whichever
+  is installed or removed first. ShortFuse is still refused beside the layer.
+- Other APIs (DirectX 9/10, OpenGL) are refused with "OptiScaler is installed only on DirectX 11, DirectX 12 and Vulkan
+  games." (the old Portuguese-only line is gone).
+
+### GitHub #8 — Faugus Launcher
+
+- New library source, Linux only (upstream has no Linux launchers). Checked against Faugus' own source
+  (`faugus/path_manager.py`, `faugus/runner.py`): the list is `$XDG_DATA_HOME/faugus-launcher/games.json` (an older
+  Faugus kept it in `$XDG_CONFIG_HOME/faugus-launcher/`), the Flatpak's under `~/.var/app/io.github.Faugus.faugus-launcher`;
+  each entry has `title`, `gameid`, `path` (the executable), `prefix` and `runner`. Paths expand `~`, `$HOME` and
+  `${HOME}` as Faugus does.
+- A prefix Faugus has not made yet reads "Windows/Proton (prefix not created)"; once the game ran, its Proton, Wine and
+  wineserver come from the prefix's `config_info`. A `Linux-Native` entry is a native Linux game (no prefix, no Windows
+  DLLs); a `Steam` entry (a Steam app id) is left to Steam's detector.
+- Faugus starts the game: `faugus-launcher --game <id>`, or for the Flatpak's list `flatpak run
+  --command=/app/bin/faugus-launcher io.github.Faugus.faugus-launcher --game <id>` (what Faugus writes into its own
+  shortcuts). That is a hand-off to another launcher, so the HDR, launch-argument and display rows say to set them in
+  that launcher. Winetricks for D3DCompiler 47 uses Faugus' Proton Wine, never the system's. Uninstall game opens Faugus (it
+  has no uninstall command) and waits until its list no longer has the game. The Wine scan leaves every prefix Faugus'
+  list names, and anything under `~/Faugus` (its default), to Faugus.
+- Not taken from the PR: listing a `Linux-Native` entry as a Windows game.
+
+### GitHub #1 — Nexus Launcher, and two general fixes
+
+- **PumboAutoHDR (general).** Its GitHub releases publish no asset (v4.2: none), so RHI Linux's resolver refused the pack
+  and the all-or-nothing shader batch failed with it. Upstream 2.9.6.10 (`ShaderPackService.Download.cs`,
+  `ResolveGhRelease`) falls back to the release's `zipball_url`; RHI Linux now does the same for any GitHub-release pack
+  with no matching `.zip`, through the tag's archive on github.com (the shader-pack host policy has no api.github.com;
+  the archive redirects to codeload.github.com). The version stays the tag. The PR's branch archive is not taken: it
+  would follow master instead of the release.
+- **The all-games Shaders/Add-ons batch (general, reproduced first).** A library card of a game not opened in RHI this
+  run can have no binary folder yet, and the batch failed it with "Game binary directory is not known yet". The shader
+  and add-on set steps take the folder from RHI's ReShade record when it still exists inside the game's folder.
+- **AppImage variables (general).** RHI's AppRun exports nothing, but the AppImage runtime gives RHI `APPIMAGE`,
+  `APPDIR`, `ARGV0` and `OWD`, and every game, launcher and store client RHI started inherited them; an AppImage-aware
+  launcher reads them as its own (Nexus rewrote its game shortcut at RHI's AppImage). They are removed from every game
+  launch and every launcher an uninstall opens. RHI's own helpers (rhi-cli, the overlay watchdog) keep them.
+- **Nexus Launcher.** `~/.config/xodus-nexus/launcher-state.json` maps each title's payload folder to its 16-hex id and
+  runtime family; the prefix is `compatdata/<id>/pfx` beside `settings.runtimeRoot`, attached only once it exists, and
+  the Wine is the release `variants/<family>/current.json` names (never another release or the system's). Nexus starts
+  the title (`--nexus-profile <state folder> --launch-game <id>`), found by its desktop entry (`org.xodusgaming.nexus`,
+  `nexus-launcher`) or `xodus-nexus` / `nexus-launcher` on PATH; it also opens a plain Xodus install when the Xodus GUI
+  is not there. The `.xodus-chain-*` copy Nexus makes while it streams a title is skipped. Winetricks for D3DCompiler 47
+  uses that runtime's Wine and refuses without it. ReShade's search paths on a Nexus title are the payload's own `Z:\`
+  paths, and `[ADDON] AddonPath` is set to the payload folder when the user set none.
+- Not ported: a Nexus prefix in the Wine scan's own folders is not marked as Nexus' (its compatdata is outside them).
+
+### Lutris' linux runner (owner rule, found while porting GitHub #8)
+
+- The Lutris detector listed a game on Lutris' `linux` runner with the runner name `linux`, which is not
+  `GameRunners.NativeLinux`, so the deploy paths' native-Linux refusal never saw it. It is now Native Linux, and every
+  Windows component refuses it. A `linux`-runner config that names a Wine prefix (`game: prefix:`) or a Wine version
+  (`wine: version:`) runs a Windows program through a script (a wrapper such as Rekordbox's) and keeps its Wine runner.

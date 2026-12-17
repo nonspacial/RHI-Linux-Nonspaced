@@ -4,6 +4,8 @@ using RHI.Core.Deployment;
 using RHI.Core.Models;
 using RHI.Core.Services;
 
+using RHI.Platform.Linux.Launch;
+
 namespace RHI.Platform.Linux.Deployment;
 
 /// <summary>
@@ -290,15 +292,18 @@ public sealed class D3DCompilerToolInstaller
 
     public static bool IsLauncherManagedPrefix(DetectedGame game)
         => game.Source.StartsWith("Heroic", StringComparison.OrdinalIgnoreCase)
-           || string.Equals(game.Source, "Lutris", StringComparison.OrdinalIgnoreCase);
+           || string.Equals(game.Source, "Lutris", StringComparison.OrdinalIgnoreCase)
+           || string.Equals(game.Source, Detection.FaugusGameDetector.SourceName, StringComparison.OrdinalIgnoreCase) // GitHub #8
+           || string.Equals(game.Runner, Detection.Xbox.NexusLauncher.RunnerName, StringComparison.Ordinal); // GitHub #1: its own runtime
 
+    // Fix round 1 C7: protontricks and winetricks never get RHI's AppImage variables either (Launch.AppImageEnvironment).
     private static ProcessStartInfo BaseStartInfo(string executable)
-        => new(executable)
+        => new ProcessStartInfo(executable)
         {
             UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             CreateNoWindow = true
-        };
+        }.WithoutRhiAppImage();
 
 }

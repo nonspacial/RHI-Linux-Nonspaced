@@ -530,7 +530,7 @@ public sealed partial class ReShadeChannelTests
     }
 
     [Fact]
-    public async Task VulkanRow_InstalledLayer_ShowsInstalledByRhi_AndShortFuseOrOptiScalerAreRefused()
+    public async Task VulkanRow_InstalledLayer_ShowsInstalledByRhi_AndShortFuseIsRefused()
     {
         var (game, store) = CreateVulkanGame("vk-row-installed");
         var reshade = NewVulkanService(store, new LunarGHandler(), Path.Combine(_root, "vk-row-installed-cache"));
@@ -549,9 +549,7 @@ public sealed partial class ReShadeChannelTests
         var shortFuse = await components.InstallAsync(game, ManagedComponentKind.ShortFuse, []);
         Assert.False(shortFuse.Success);
         Assert.StartsWith(ReShadeVulkanLayer.NeedsDllReShadePrefix, shortFuse.Message, StringComparison.Ordinal);
-        var optiScaler = await components.InstallOptiScalerAsync(game, OptiScalerVariant.Stable, null);
-        Assert.False(optiScaler.Success);
-        Assert.StartsWith(ReShadeVulkanLayer.NeedsDllReShadePrefix, optiScaler.Message, StringComparison.Ordinal);
+        // GitHub #7: OptiScaler is no longer refused beside the layer (OptiScalerDeploymentServiceTests.VulkanGame_InstallsUnderWinmm_AndKeepsVulkanLayerReShade).
     }
 
     [Fact]
@@ -634,6 +632,9 @@ public sealed partial class ReShadeChannelTests
         { "9.0-203", null, 9 },
         { "10.1000-200", null, 10 },
         { "experimental-10.0-20250930", null, 10 },
+        { "CachyOS-11.0-100", null, 11 }, // GitHub #4: Proton-CachyOS's prefix marker
+        { "cachyos-7.0-1", null, 7 },
+        { null, "proton-cachyos-10.0-20250714-slr-x86_64_v3", 10 },
         { "GE-Proton7-55", null, 7 },
         { null, "wine-ge-8-26-x86_64", 8 },
         { null, "lutris-GE-Proton8-26-x86_64", 8 },
@@ -652,6 +653,20 @@ public sealed partial class ReShadeChannelTests
         else if (major >= 8) Assert.Null(refusal);
         else Assert.Equal(ReShadeVulkanLayer.RunnerTooOldPrefix + (marker ?? tool), refusal);
         Assert.Equal(major, ReShadeVulkanLayer.MajorVersion(marker ?? tool));
+    }
+
+    /// <summary>
+    /// GitHub #4 (pedroribeiro1718): a Steam prefix Proton-CachyOS made writes <c>CachyOS-11.0-100</c> as the first line
+    /// of <c>config_info</c>. The layer is offered for it; the row said the runner version was unknown.
+    /// </summary>
+    [Fact]
+    public void VulkanLayer_AProtonCachyOsPrefix_IsOffered()
+    {
+        var (game, _) = CreateVulkanGame("vk-cachyos", protonMarker: null);
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(game.PrefixPath!)!, "config_info"),
+            "CachyOS-11.0-100\n/nonexistent/proton-cachyos/files/share/fonts/\n");
+
+        Assert.Null(ReShadeVulkanLayer.OfferRefusal(game));
     }
 
     [Fact]

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using RHI.Core.Models;
 using RHI.Core.Services;
 using RHI.Platform.Linux.Paths;
@@ -10,12 +11,14 @@ namespace RHI.Platform.Linux.Detection.Xbox;
 /// <param name="UserFolders">The "Xbox / Game Pass folders" setting.</param>
 /// <param name="BreadcrumbDir">Where installer-app instances announce themselves (<see cref="InstallerBreadcrumb"/>).</param>
 /// <param name="Apps">How the owning apps are opened.</param>
+/// <param name="NexusLauncherStateFile">GitHub #1: Nexus Launcher's <c>launcher-state.json</c> (its titles' ids, prefixes and runtimes).</param>
 internal sealed record XboxDiscoveryInputs(
     string Home,
     IReadOnlyList<string> DefaultStateDirs,
     IReadOnlyList<string> UserFolders,
     string? BreadcrumbDir,
-    OwningAppLocator Apps);
+    OwningAppLocator Apps,
+    string? NexusLauncherStateFile = null);
 
 /// <summary>
 /// Xbox / Game Pass games (Refs #90; owner: listed straight away). Linux has no official client: installs come from
@@ -45,7 +48,8 @@ public sealed class XboxGameDetector : IGameDetector
             [Path.Combine(LinuxPaths.StateHome, XboxInstallerApp.FolderName), Path.Combine(LinuxPaths.Home, ".local", "state", XboxInstallerApp.FolderName)],
             folders.Folders(),
             Path.Combine(LinuxPaths.DataHome, XboxInstallerApp.FolderName, "instances"),
-            OwningAppLocator.FromEnvironment(LinuxPaths.Home, LinuxPaths.DataHome)))
+            OwningAppLocator.FromEnvironment(LinuxPaths.Home, LinuxPaths.DataHome),
+            Path.Combine(LinuxPaths.ConfigHome, NexusLauncher.StateFolder, NexusLauncher.StateFileName)))
         => FolderStore = folders;
 
     /// <summary>The "Xbox / Game Pass folders" setting this detector reads (the app passes its one shared store).</summary>
@@ -65,6 +69,7 @@ public sealed class XboxGameDetector : IGameDetector
         var seenStates = new HashSet<string>(StringComparer.Ordinal);
         var payloadRoots = new HashSet<string>(StringComparer.Ordinal);
         var xodusRoots = new List<string> { Path.Combine(inputs.Home, "Games") };
+        var nexusTitles = NexusLauncher.Titles(inputs.NexusLauncherStateFile); // GitHub #1
         var defaults = inputs.DefaultStateDirs.Select(PathIdentity.Canonicalize).ToHashSet(StringComparer.Ordinal);
         // The installer app's breadcrumbs are the primary source (one per instance, newest per state folder).
         var breadcrumbs = InstallerBreadcrumb.ReadAll(inputs.BreadcrumbDir)
@@ -112,7 +117,7 @@ public sealed class XboxGameDetector : IGameDetector
             }
         }
 
-        string? xodusCommand = null;
+        string? xodusCommand = null, nexusCommand = null;
         var xodusLooked = false;
         foreach (var root in xodusRoots.Distinct(StringComparer.Ordinal))
             foreach (var dir in PackageFolders(root, ct))
@@ -124,9 +129,13 @@ public sealed class XboxGameDetector : IGameDetector
                 if (!xodusLooked)
                 {
                     xodusCommand = inputs.Apps.Xodus();
+                    nexusCommand = inputs.Apps.Nexus();
                     xodusLooked = true;
                 }
-                if (FromFolder(dir, xodusCommand) is { } game) games.Add(game);
+                // GitHub #1: a payload Nexus Launcher lists gets its prefix and runtime, and Nexus starts it by its id.
+                nexusTitles.TryGetValue(PathIdentity.Canonicalize(dir), out var nexus);
+                var command = (nexusCommand is null ? null : nexus?.LaunchCommand(nexusCommand)) ?? xodusCommand;
+                if (FromFolder(dir, command, nexus, nexus is not null && nexusCommand is not null) is { } game) games.Add(game);
             }
         return games;
     }
@@ -174,7 +183,7 @@ public sealed class XboxGameDetector : IGameDetector
         return game;
     }
 
-    private static DetectedGame? FromFolder(string dir, string? xodusCommand)
+    private static DetectedGame? FromFolder(string dir, string? xodusCommand, NexusLauncher.Title? nexus = null, bool nexusLaunchesGame = false)
     {
         var package = XboxPackageReader.Read(dir);
         if (package is null) return null;
@@ -186,6 +195,16 @@ public sealed class XboxGameDetector : IGameDetector
         var game = Card(name, dir, package.HasExecutable ? package : null,
             new XboxPackageInfo(package.StoreId, ownedByInstallerApp ? InstallerApp : XodusApp, ownedByInstallerApp ? null : xodusCommand, JobsFile: null));
         game.Runner = ownedByInstallerApp ? InstallerApp : XodusApp;
+        if (nexus is not null)
+        {
+            game.PrefixPath = nexus.Prefix;
+            game.CompatibilityLayerType = "wine";
+            game.Runner = NexusLauncher.RunnerName;
+            game.WineBinaryPath = nexus.Wine;
+            game.WineServerPath = nexus.WineServer;
+            game.CompatibilityTool = nexus.Runtime;
+            if (nexusLaunchesGame) game.ParentLauncherName = null; // Nexus starts the game itself (--launch-game)
+        }
         XboxWriteGate.Register(game.XboxPackage!, dir);
         return game;
     }
@@ -248,6 +267,8 @@ public sealed class XboxGameDetector : IGameDetector
                 DetectorDiagnostics.Warn($"Xbox folder search stopped in {root} after {XodusScanMaxDirectories} folders");
                 yield break;
             }
+            // GitHub #1: Nexus makes a temporary .xodus-chain-* copy beside a title while it streams it; it is no install.
+            if (Path.GetFileName(dir).StartsWith(NexusLauncher.ChainFolderPrefix, StringComparison.Ordinal)) continue;
             if (XboxPackageReader.LooksLikePackage(dir))
             {
                 yield return dir;

@@ -26,10 +26,19 @@ public sealed partial class LinuxManagedComponentService
     /// <summary>
     /// The name "Automatic" stands for on <paramref name="game"/> (#172): <see cref="OptiScalerDeploymentService.DefaultProxyName"/>,
     /// or the first of OptiScaler's names no other RHI component holds when that one is held (dxgi.dll again when every
-    /// name is held; the install then refuses with the holder's name).
+    /// name is held; the install then refuses with the holder's name). GitHub #7, upstream 2.9.6.10
+    /// (<c>OptiScalerService.GetDefaultDllName</c>): a Vulkan game's is winmm.dll, because dxgi.dll does not load there.
     /// </summary>
     public string OptiScalerAutomaticProxyName(DetectedGame game)
-        => OptiScalerProxyNamesFor(game).FirstOrDefault() ?? OptiScalerDeploymentService.DefaultProxyName;
+    {
+        var names = OptiScalerProxyNamesFor(game);
+        if (game.EffectiveGraphicsApi == GraphicsApi.Vulkan && names.Contains(OptiScalerVulkanProxyName, StringComparer.OrdinalIgnoreCase))
+            return OptiScalerVulkanProxyName;
+        return names.FirstOrDefault() ?? OptiScalerDeploymentService.DefaultProxyName;
+    }
+
+    /// <summary>GitHub #7: OptiScaler's automatic name on a Vulkan game (upstream's <c>GetDefaultDllName</c>).</summary>
+    public const string OptiScalerVulkanProxyName = "winmm.dll";
 
     /// <summary>
     /// The name OptiScaler is (or will be) installed under on <paramref name="game"/> (#172): the recorded one while it is
@@ -124,6 +133,13 @@ public sealed partial class LinuxManagedComponentService
     /// <summary>#283: turns "Load ReShade as ASI" on or off; an installed ReShade is renamed in place with it.</summary>
     public async Task<ComponentOperationResult> SetReShadeAsiModeAsync(DetectedGame game, bool on, CancellationToken cancellationToken = default)
         => InstallGuard(game) ?? await _reshade.SetAsiModeAsync(game, on, cancellationToken).ConfigureAwait(false);
+
+    /// <summary>GitHub #5: the Vulkan loader choice ReShade's ⚙ offers for <paramref name="game"/>, or null (not offered).</summary>
+    public VulkanLoaderChoice? VulkanLoaderChoice(DetectedGame game) => _reshade.VulkanLoaderChoiceFor(game);
+
+    /// <summary>GitHub #5: ReShade's Vulkan layer on <paramref name="game"/> uses RHI's LunarG loader, or the game's own again.</summary>
+    public async Task<ComponentOperationResult> SetVulkanLoaderAsync(DetectedGame game, bool rhiLoader, CancellationToken cancellationToken = default)
+        => InstallGuard(game) ?? await _reshade.SetVulkanLoaderAsync(game, rhiLoader, cancellationToken).ConfigureAwait(false);
 
     /// <summary>
     /// Renames RHI's installed ReShade on <paramref name="game"/> to <paramref name="name"/> (null = Automatic) in place, in

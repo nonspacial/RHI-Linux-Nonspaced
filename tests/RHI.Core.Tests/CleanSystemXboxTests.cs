@@ -108,6 +108,40 @@ public sealed class CleanSystemXboxTests : IDisposable
         Assert.Contains(warnings, warning => warning.Contains(gone, StringComparison.Ordinal));
     }
 
+    /// <summary>GitHub #8 (pedroribeiro1718)'s test: the app's own scanner lists a Faugus game whose prefix is not made yet.</summary>
+    [Fact]
+    public async Task AppComposition_AutoScansFaugusGames_WithoutAnInitializedPrefix()
+    {
+        var home = Directory.CreateDirectory(Path.Combine(_root, "faugus-home")).FullName;
+        var data = Directory.CreateDirectory(Path.Combine(_root, "faugus-data")).FullName;
+        var bin = Directory.CreateDirectory(Path.Combine(_root, "bin")).FullName;
+        var gameDirectory = Directory.CreateDirectory(Path.Combine(home, "Library", "Faugus Demo")).FullName;
+        var executable = Path.Combine(gameDirectory, "FaugusDemo.exe");
+        File.WriteAllText(executable, "MZ");
+        var registry = Path.Combine(data, "faugus-launcher", "games.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(registry)!);
+        File.WriteAllText(registry, System.Text.Json.JsonSerializer.Serialize(new[]
+        {
+            new { title = "Faugus Demo", gameid = "faugus-demo", path = executable, prefix = Path.Combine(home, "Prefixes", "faugus-demo") }
+        }));
+
+        using (LinuxPaths.UseEnvironmentInThisFlow(new Dictionary<string, string>
+               { ["HOME"] = home, ["XDG_DATA_HOME"] = data, ["PATH"] = bin }))
+        using (var http = new HttpClient(new Offline()))
+        {
+            var overrides = new RHI.Platform.Linux.Deployment.WineDllOverrideService();
+            var services = AppComposition.Create(http, new RHI.Platform.Linux.Deployment.LinuxDeploymentRecordStore(), overrides,
+                RHI.Platform.Linux.Deployment.LinuxDeploymentRecovery.CreateJournal(overrides));
+
+            var scan = await services.Scanner.ScanWithReportAsync(null);
+            var game = Assert.Single(scan.Games, candidate => candidate.Source == "Faugus");
+            Assert.Equal(executable, game.ExecutablePath);
+            Assert.Null(game.PrefixPath);
+            Assert.Equal("Windows/Proton (prefix not created)", game.Runner);
+            Assert.Contains(scan.Detectors, detector => detector.Name == "Faugus" && detector.Error is null);
+        }
+    }
+
     private sealed class Offline : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

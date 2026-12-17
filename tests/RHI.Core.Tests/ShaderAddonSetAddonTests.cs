@@ -232,6 +232,43 @@ public sealed class ShaderAddonSetAddonTests : IDisposable
         Assert.Equal((ShaderAddonMode.Select, "01,02"), (choice.AddonMode, string.Join(",", choice.AddonIds)));
     }
 
+    /// <summary>
+    /// GitHub #1 (pedroribeiro1718), a general fix: the all-games Shaders/Add-ons batch gets the library's cards, and a card
+    /// whose game was never opened in RHI this run has no binary folder yet. RHI's ReShade record still has it (inside the
+    /// game's folder), so the batch uses it instead of failing with "Game binary directory is not known yet".
+    /// </summary>
+    [Fact]
+    public async Task GlobalAddonBatch_UsesTheManagedReShadeTarget_WhenTheLibraryCardWasNotAnalysed()
+    {
+        var s = Fixture();
+        var game = Game(s, "unanalysed", 111);
+        var binary = game.BinaryDirectory!;
+        s.Sets.SetGlobalAddonIds(["01"]);
+        game.BinaryDirectory = null;
+
+        var result = await new ShaderAddonSetBatch(s.Managed, new NeverRunning())
+            .ApplyAsync([game], ShaderAddonSetPart.Addons, CancellationToken.None);
+
+        Assert.Equal(1, result.Changed);
+        Assert.Equal(binary, game.BinaryDirectory);
+        Assert.True(File.Exists(Path.Combine(binary, "one.addon64")));
+    }
+
+    /// <summary>GitHub #1: a record whose folder is outside the game's (moved, or another game's) is never taken.</summary>
+    [Fact]
+    public async Task GlobalAddonBatch_NeverTakesARecordFolderOutsideTheGame()
+    {
+        var s = Fixture();
+        var game = Game(s, "outside", 112);
+        s.Sets.SetGlobalAddonIds(["01"]);
+        game.BinaryDirectory = null;
+        game.InstallPath = Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(game.InstallPath)!, "elsewhere")).FullName;
+
+        await new ShaderAddonSetBatch(s.Managed, new NeverRunning()).ApplyAsync([game], ShaderAddonSetPart.Addons, CancellationToken.None);
+
+        Assert.Null(game.BinaryDirectory);
+    }
+
     private sealed class NeverRunning : IGameRunningProbe
     {
         public bool IsRunning(DetectedGame game) => false;

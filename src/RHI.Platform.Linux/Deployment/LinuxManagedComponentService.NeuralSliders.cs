@@ -44,34 +44,11 @@ public sealed partial class LinuxManagedComponentService
     ];
 
     /// <summary>The add-on service (null in builds and tests constructed without it).</summary>
-    public GitHubReShadeAddonDeploymentService? NeuralSliders
-    {
-        get => _neuralSliders;
-        set
-        {
-            _neuralSliders = value;
-            if (value is not null) value.ReShadeFound = NeuralSlidersReShadeFound; // r1 S1: the .asi and the Vulkan layer too
-        }
-    }
-    private GitHubReShadeAddonDeploymentService? _neuralSliders;
+    public GitHubReShadeAddonDeploymentService? NeuralSliders { get; set; }
 
     /// <summary>ReShade is not in the game in a form Neural Sliders loads beside (PT-BR presentation pair).</summary>
     public const string NeuralSlidersNeedsReShadeMessage = "DLSS 5 Neural Sliders is a ReShade add-on: install ReShade (with add-on support) first.";
 
-    /// <summary>
-    /// r1 S1: ReShade is in <paramref name="game"/> as an add-on host: a ReShade DLL under one of its names, a ReShade
-    /// <c>ReShade64.asi</c> / <c>ReShade32.asi</c> (Load ReShade as ASI, ShortFuse's auto-config) or RHI's Vulkan layer, whose
-    /// ReShade.ini (and so its add-on folder) is beside the game. Files are told apart by ReShade's signature.
-    /// </summary>
-    public bool NeuralSlidersReShadeFound(DetectedGame game)
-    {
-        if (string.IsNullOrWhiteSpace(game.BinaryDirectory) || !Directory.Exists(game.BinaryDirectory)) return false;
-        if (GitHubReShadeAddonDeploymentService.HasReShade(game.BinaryDirectory)) return true;
-        foreach (var asi in new[] { ProxyDllNames.AsiName(false), ProxyDllNames.AsiName(true) })
-            if (ReShadeDeploymentService.FindFileCaseInsensitive(game.BinaryDirectory, asi) is { } path && BinarySignatureInspector.LooksLikeReShade(path))
-                return true;
-        return ReShadeVulkanLayer.IsLayerRecord(_records.Find(game, ManagedComponentKind.ReShade));
-    }
 
     /// <summary>The Neural Sliders add-on as RHI Linux deploys it (a GitHub ReShade add-on, 64-bit only).</summary>
     public static GitHubReShadeAddonDefinition NeuralSlidersDefinition => new(
@@ -124,7 +101,7 @@ public sealed partial class LinuxManagedComponentService
         // r1 S1: RHI's No Addons ReShade can't load it; without ReShade in any form it has nothing to load into.
         if (ReShadeDeploymentService.LacksAddonSupport(_records.Find(game, ManagedComponentKind.ReShade)))
             return ReShadeDeploymentService.NoAddonsBlocksAddonPrefix + NeuralSlidersDisplayName;
-        return NeuralSlidersReShadeFound(game) ? null : NeuralSlidersNeedsReShadeMessage;
+        return ReShadeDeploymentService.ReShadeAddonHostFound(game, _records) ? null : NeuralSlidersNeedsReShadeMessage;
     }
 
     /// <summary>

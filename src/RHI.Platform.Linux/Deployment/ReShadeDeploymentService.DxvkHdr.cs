@@ -134,7 +134,7 @@ public sealed partial class ReShadeDeploymentService
             // .NET counts a dangling link as an existing file, so NeedsIni is false for it (w8 follow-up C15; UPSTREAM.md).
             var ini = ReShadeIniWriteTarget(game, ReShadeIniManager.ResolveIniPath(game.BinaryDirectory!));
             await scope.TrackAsync(ini, cancellationToken).ConfigureAwait(false);
-            var iniResult = ReShadeIniManager.Apply(game.BinaryDirectory!, [], [], IniDefaults?.Invoke(game, true), game.InstallPath);
+            var iniResult = ReShadeIniManager.Apply(game, game.BinaryDirectory!, [], [], IniDefaults?.Invoke(game, true)); // C8
             await scope.DeclareWrittenContentAsync(ini, cancellationToken).ConfigureAwait(false);
             record.Files.Add(new LinuxDeployedFile { Path = iniResult.Path, ExistedBeforeInstall = iniResult.ExistedBefore, Sha256 = iniResult.Sha256, AllowUserChanges = true });
             WriteIniMetadata(record.Metadata, iniResult);

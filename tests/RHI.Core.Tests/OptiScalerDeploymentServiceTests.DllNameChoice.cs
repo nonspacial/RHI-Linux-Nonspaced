@@ -10,6 +10,66 @@ namespace RHI.Core.Tests;
 // stays until removal.
 public sealed partial class OptiScalerDeploymentServiceTests
 {
+    /// <summary>
+    /// GitHub #7 (pedroribeiro1718), done upstream's way (2.9.6.10 <c>OptiScalerService.Install.cs</c>): a Vulkan game takes
+    /// OptiScaler under winmm.dll when no name was chosen (dxgi.dll does not load there), beside RHI's Vulkan-layer ReShade,
+    /// which stays as it is; a chosen name still wins.
+    /// </summary>
+    [Fact]
+    public async Task VulkanGame_InstallsUnderWinmm_AndKeepsVulkanLayerReShade()
+    {
+        var (game, store) = CreateGame("choice-vulkan", GraphicsApi.Vulkan);
+        game.GraphicsApis = [GraphicsApi.Vulkan];
+        var (managed, names) = ManagedWithChoice(store, CreatePackage("choice-vulkan-package"), "choice-vulkan");
+        store.Upsert(new LinuxDeploymentRecord
+        {
+            GameKey = LinuxDeploymentRecordStore.GameKey(game),
+            GameName = game.Name,
+            Component = ManagedComponentKind.ReShade,
+            BinaryDirectory = game.BinaryDirectory!,
+            Metadata = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                [ReShadeVulkanLayer.MetaPath] = ReShadeVulkanLayer.PathValue
+            }
+        });
+        Assert.Equal("winmm.dll", managed.OptiScalerAutomaticProxyName(game));
+        var row = ComponentProbe.Probe(game, []).Single(component => component.Kind == ManagedComponentKind.OptiScaler);
+        managed.Decorate(game, [row]);
+        Assert.True(row.ActionAllowed, row.Note);
+
+        var installed = await managed.InstallOptiScalerAsync(game, OptiScalerVariant.Stable, nightlyBuild: null);
+
+        Assert.True(installed.Success, installed.Message);
+        Assert.True(BinarySignatureInspector.LooksLikeOptiScaler(Path.Combine(game.BinaryDirectory!, "winmm.dll")));
+        Assert.False(File.Exists(Path.Combine(game.BinaryDirectory!, "dxgi.dll")));
+        Assert.True(ReShadeVulkanLayer.IsLayerRecord(store.Find(game, ManagedComponentKind.ReShade)));
+
+        var (other, otherStore) = CreateGame("choice-vulkan-chosen", GraphicsApi.Vulkan);
+        other.GraphicsApis = [GraphicsApi.Vulkan];
+        var (chosenManaged, chosenNames) = ManagedWithChoice(otherStore, CreatePackage("choice-vulkan-chosen-package"), "choice-vulkan-chosen");
+        chosenNames.SetOptiScaler(other, "version.dll");
+        Assert.Equal("version.dll", chosenManaged.OptiScalerProxyNameFor(other));
+        Assert.Equal("dxgi.dll", managed.OptiScalerAutomaticProxyName(CreateGame("choice-dx12", GraphicsApi.DirectX12).Game));
+    }
+
+    /// <summary>GitHub #7: an API OptiScaler has no upscaler for (OpenGL) is still refused, with a plain English reason.</summary>
+    [Fact]
+    public async Task OpenGlGame_IsRefused_BeforeAnyChange()
+    {
+        var (game, store) = CreateGame("choice-opengl", GraphicsApi.OpenGL);
+        var (managed, _) = ManagedWithChoice(store, CreatePackage("choice-opengl-package"), "choice-opengl");
+        var row = ComponentProbe.Probe(game, []).Single(component => component.Kind == ManagedComponentKind.OptiScaler);
+        managed.Decorate(game, [row]);
+
+        var result = await managed.InstallOptiScalerAsync(game, OptiScalerVariant.Stable, nightlyBuild: null);
+
+        Assert.False(row.ActionAllowed);
+        Assert.Equal(OptiScalerDeploymentService.ApiNotSupportedMessage, row.Note);
+        Assert.False(result.Success);
+        Assert.Equal(OptiScalerDeploymentService.ApiNotSupportedMessage, result.Message);
+        Assert.Null(store.Find(game, ManagedComponentKind.OptiScaler));
+    }
+
     [Fact]
     public async Task ChosenDllName_IsTheNameTheInstallTakes_AndStaysWhileInstalled()
     {

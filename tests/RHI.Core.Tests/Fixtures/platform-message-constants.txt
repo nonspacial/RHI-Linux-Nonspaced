@@ -909,3 +909,27 @@ RHI.Platform.Linux.Deployment.RenoDxSourceSetup.NoDxvkMessage
 RHI.Platform.Linux.Deployment.RenoDxSourceSetup.NoReShadeIniMessage
 RHI.Platform.Linux.Deployment.RenoDxSourceSetup.SecondFolderTakenPrefix
 RHI.Platform.Linux.Deployment.RenoDxSourceSetup.WineD3dMessage
+# GitHub #5: the game's own Vulkan loader
+RHI.Platform.Linux.Deployment.ReShadeVulkanLayer.GameLoaderBackupMissingPrefix
+RHI.Platform.Linux.Deployment.ReShadeVulkanLayer.GameLoaderBackupTakenPrefix
+RHI.Platform.Linux.Deployment.ReShadeVulkanLayer.GameLoaderGonePrefix
+RHI.Platform.Linux.Deployment.ReShadeVulkanLayer.GameLoaderInUseMessage
+RHI.Platform.Linux.Deployment.ReShadeVulkanLayer.GameLoaderKeptNote
+RHI.Platform.Linux.Deployment.ReShadeVulkanLayer.LoaderFetchFailedMessage
+RHI.Platform.Linux.Deployment.ReShadeVulkanLayer.LoaderSwitchFailedMessage
+RHI.Platform.Linux.Deployment.ReShadeVulkanLayer.LoaderSwitchNeedsLayerMessage
+RHI.Platform.Linux.Deployment.ReShadeVulkanLayer.LoaderSwitchNotOfferedMessage
+RHI.Platform.Linux.Deployment.ReShadeVulkanLayer.LoaderUnchangedMessage
+RHI.Platform.Linux.Deployment.ReShadeVulkanLayer.RemovedGameLoaderBackMessage
+RHI.Platform.Linux.Deployment.ReShadeVulkanLayer.RemovedGameLoaderKeptMessage
+RHI.Platform.Linux.Deployment.ReShadeVulkanLayer.RhiLoaderInUsePrefix
+# GitHub #7: OptiScaler on Vulkan
+RHI.Platform.Linux.Deployment.OptiScalerDeploymentService.ApiNotSupportedMessage
+# w15/gh-prs fix round 1 (GitHub #5)
+RHI.Platform.Linux.Deployment.ReShadeVulkanLayer.GameLoaderBackNote
+RHI.Platform.Linux.Deployment.ReShadeVulkanLayer.LayerBusyMessage
+# w15/gh-prs fix round 2 (GitHub #5)
+RHI.Platform.Linux.Deployment.ReShadeVulkanLayer.GameLoaderChangedMessage
+RHI.Platform.Linux.Deployment.ReShadeVulkanLayer.GameLoaderNewerNotePrefix
+RHI.Platform.Linux.Deployment.ReShadeVulkanLayer.EarlierLoaderRemovedNotePrefix
+RHI.Platform.Linux.Deployment.ReShadeVulkanLayer.EarlierLoaderTakenPrefix

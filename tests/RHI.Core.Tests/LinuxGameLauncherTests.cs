@@ -11,6 +11,34 @@ public sealed class LinuxGameLauncherTests : IDisposable
 
     public LinuxGameLauncherTests() => Directory.CreateDirectory(_root);
 
+    /// <summary>
+    /// GitHub #1 (pedroribeiro1718), a general fix: the AppImage runtime's APPIMAGE / APPDIR / ARGV0 / OWD never reach what RHI
+    /// starts. Nexus Launcher took them for its own and wrote its game shortcut back at RHI's AppImage; any launcher would.
+    /// </summary>
+    [Fact]
+    public async Task Launch_DropsRhisAppImageVariables()
+    {
+        var launcher = Path.Combine(_root, "some-launcher"); // any program RHI starts (Nexus is a hand-off, which takes no options)
+        var output = Path.Combine(_root, "launcher.out");
+        File.WriteAllText(launcher, $"#!/bin/sh\nprintf '%s|%s|%s|%s\\ndone\\n' \"${{APPIMAGE-unset}}\" \"${{APPDIR-unset}}\" \"${{ARGV0-unset}}\" \"${{OWD-unset}}\" > {Quote(output)}\n");
+        File.SetUnixFileMode(launcher, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        var (install, exe) = GameTree("Bin");
+        var game = new DetectedGame
+        {
+            Name = "Launcher game", Source = "Manual", InstallPath = install, LaunchExecutablePath = exe,
+            LaunchCommand = $"{Quote(launcher)} --launch-game 0123456789abcdef"
+        };
+
+        await new LinuxGameLauncher().LaunchAsync(game, new GameLaunchOptions(new Dictionary<string, string>
+        {
+            ["APPIMAGE"] = "/tmp/RHI.AppImage", ["APPDIR"] = "/tmp/AppDir", ["ARGV0"] = "RHI", ["OWD"] = "/tmp"
+        }));
+
+        Assert.Equal(["unset|unset|unset|unset", "done"], await ReadWhenWritten(output));
+        Assert.All(AppImageEnvironment.Variables, name => Assert.False(
+            LinuxGameLauncher.ArgvStartInfo(["/bin/true"], new Dictionary<string, string> { [name] = "x" }).Environment.ContainsKey(name)));
+    }
+
     [Fact]
     public async Task WinePrefixCommand_RunsFromExecutableDirectory()
     {

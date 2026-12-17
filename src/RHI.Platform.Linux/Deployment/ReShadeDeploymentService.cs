@@ -81,6 +81,8 @@ public sealed partial class ReShadeDeploymentService
     private const string MetaIniTextureCreated = "ReShade.IniTextureKeyCreated";
     private const string MetaIniEffectAdded = "ReShade.IniEffectPathsAdded";
     private const string MetaIniTextureAdded = "ReShade.IniTexturePathsAdded";
+    /// <summary>Fix round 1 C3 (GitHub #1): the <c>[ADDON] AddonPath</c> RHI added to ReShade.ini (a Nexus title's), taken back on removal.</summary>
+    internal const string MetaIniAddonPathAdded = "ReShade.IniAddonPathAdded";
     private const string MetaShortFuseOriginalPayloadPath = ShortFuseDeploymentService.MetaReShadeOriginalPath;
 
     private readonly HttpClient _http;
@@ -687,7 +689,8 @@ public sealed partial class ReShadeDeploymentService
             ReShadeIniApplyResult? iniResult = null;
             var iniDefaults = IniDefaults?.Invoke(game, false);
             if (options.ManageIni)
-                iniResult = ReShadeIniManager.Apply(game.BinaryDirectory, shaderResult.EffectSearchPaths, shaderResult.TextureSearchPaths, iniDefaults, game.InstallPath); // w5/ini-presets hook (#181, review 8)
+                iniResult = ReShadeIniManager.Apply(game, game.BinaryDirectory, shaderResult.EffectSearchPaths, shaderResult.TextureSearchPaths,
+                    iniDefaults); // w5/ini-presets hook (#181, review 8); GitHub #1 (C8: the Nexus mapping)
             await DeclareIniWritesAsync().ConfigureAwait(false);
             if (xnaFolder is not null)
             {
@@ -840,7 +843,7 @@ public sealed partial class ReShadeDeploymentService
                 {
                     var oldShaders = await _shaderPacks.SyncAsync(game.BinaryDirectory, oldOptions.ShaderPackIds, CancellationToken.None).ConfigureAwait(false);
                     if (oldOptions.ManageIni)
-                        _ = ReShadeIniManager.Apply(game.BinaryDirectory, oldShaders.EffectSearchPaths, oldShaders.TextureSearchPaths, gameRoot: game.InstallPath); // w5/ini-presets hook (review 8)
+                        _ = ReShadeIniManager.Apply(game, game.BinaryDirectory, oldShaders.EffectSearchPaths, oldShaders.TextureSearchPaths); // C8: AddonPath too
                 }
                 catch { }
             }
@@ -867,13 +870,46 @@ public sealed partial class ReShadeDeploymentService
         var coexist = managedOptiScaler is not null && !ReShadeVulkanLayer.IsLayerRecord(record) &&
             record.Files.Any(file => Path.GetFileName(file.Path).Equals("ReShade64.dll", StringComparison.OrdinalIgnoreCase));
 
+        // Fix round 1 S3: one change to the Vulkan layer at a time across windows (a dry run changes nothing and takes none).
+        IDisposable? layerHold = null;
+        if (ReShadeVulkanLayer.IsLayerRecord(record) && !RemovalDryRun.IsActive)
+        {
+            var (hold, busy) = HoldVulkanLayer(game);
+            if (busy is not null) return busy;
+            layerHold = hold;
+            record = _records.Find(game, ManagedComponentKind.ReShade) ?? record;
+        }
+        using var heldLayer = layerHold;
+
+        // Fix round 1 S2/C2 (GitHub #5): RHI's loader over the game's own is put back by what the game's vulkan-1.dll is now.
+        var layerLoader = ReShadeVulkanLayer.IsLayerRecord(record) ? ReShadeVulkanLayer.RhiLoaderFile(record) : null;
+        var loaderState = layerLoader is { ExistedBeforeInstall: true } ? SwitchedLoaderStateOf(game, record) : null;
+        if (loaderState == SwitchedLoaderState.Unknown)
+            return ComponentOperationResult.Fail(ReShadeVulkanLayer.GameLoaderChangedMessage);
+        if (loaderState is SwitchedLoaderState.RhiLoader or SwitchedLoaderState.Missing && ReShadeVulkanLayer.GameLoaderBackupRefusal(layerLoader) is { } backupMissing)
+            return ComponentOperationResult.Fail(backupMissing);
+        // Fix round 2 S4 (UPSTREAM.md): RHI's copies of the game's earlier loader go with ReShade while the game's newer one
+        // stays: vulkan-1.dll.original after a game update not yet seen, and RHI's vulkan-1.dll.rhi-earlier (a recorded file of
+        // RHI's, deleted by the loop below). The line names each.
+        var earlierLoaderNote = string.Concat(new[]
+            {
+                loaderState == SwitchedLoaderState.GameShippedNewer ? layerLoader!.Path + TransactionalFileDeploymentService.BackupExtension : null,
+                ReShadeVulkanLayer.IsLayerRecord(record) && ReShadeVulkanLayer.EarlierLoaderFile(record) is { } earlier && File.Exists(earlier.Path) ? earlier.Path : null,
+            }.OfType<string>().Select(path => ReShadeVulkanLayer.EarlierLoaderRemovedNotePrefix + path + "."));
+
         try
         {
             foreach (var file in record.Files.Where(file => !file.AllowUserChanges))
             {
                 if (!File.Exists(file.Path)) continue;
+                if (loaderState is not null && ReferenceEquals(file, layerLoader)) continue; // decided above
                 if (file.ExistedBeforeInstall && File.Exists(file.Path + TransactionalFileDeploymentService.BackupExtension)) continue;
-                var currentHash = await FileHash.Sha256HexAsync(file.Path, cancellationToken).ConfigureAwait(false);
+                // Fix round 4 S7: a file of the Vulkan layer RHI cannot read (RHI's earlier-loader copy, say) is refused with
+                // the layer's fixed line, not the exception's text.
+                var currentHash = ReShadeVulkanLayer.IsLayerRecord(record)
+                    ? LayerFileHashOrNull(file.Path)
+                    : await FileHash.Sha256HexAsync(file.Path, cancellationToken).ConfigureAwait(false);
+                if (currentHash is null) return ComponentOperationResult.Fail(ReShadeVulkanLayer.ModifiedFilePrefix + file.Path);
                 if (!string.Equals(currentHash, file.Sha256, StringComparison.OrdinalIgnoreCase))
                     return ComponentOperationResult.Fail($"Protected modified file: {file.Path} no longer matches the RHI-managed hash, so it was not deleted.");
             }
@@ -954,6 +990,13 @@ public sealed partial class ReShadeDeploymentService
 
             foreach (var file in record.Files.Where(file => !file.AllowUserChanges))
             {
+                // S2/C2: the game's own loader already back, or a newer one of the game's: the file is left, and RHI's copy of
+                // the game's earlier one (vulkan-1.dll.original) goes (fix round 2 S4).
+                if (ReferenceEquals(file, layerLoader) && loaderState is SwitchedLoaderState.GameLoaderBack or SwitchedLoaderState.GameShippedNewer)
+                {
+                    await scope.DeleteAsync(file.Path + TransactionalFileDeploymentService.BackupExtension, cancellationToken).ConfigureAwait(false);
+                    continue;
+                }
                 await scope.TrackAsync(file.Path, cancellationToken).ConfigureAwait(false);
                 if (file.ExistedBeforeInstall && File.Exists(file.Path + TransactionalFileDeploymentService.BackupExtension))
                 {
@@ -1007,7 +1050,9 @@ public sealed partial class ReShadeDeploymentService
             ? [.. record.DirectoriesCreatedByRhi, .. ReShadeVulkanLayer.SharedFolders(game.PrefixPath)]
             : record.DirectoriesCreatedByRhi);
         if (ReShadeVulkanLayer.IsLayerRecord(record))
-            return ComponentOperationResult.Ok(ReShadeVulkanLayer.RemovedMessage
+            return ComponentOperationResult.Ok((layerLoader is null || loaderState == SwitchedLoaderState.GameShippedNewer ? ReShadeVulkanLayer.RemovedGameLoaderKeptMessage
+                    : layerLoader.ExistedBeforeInstall ? ReShadeVulkanLayer.RemovedGameLoaderBackMessage : ReShadeVulkanLayer.RemovedMessage)
+                + earlierLoaderNote
                 + WineDllOverrideService.KeptValueNotes([.. overrideRestores.Select(item => item.Result), .. valueRestores.Select(item => item.Result)]));
         return ComponentOperationResult.Ok((coexist
             ? "RHI-managed ReShade removed; OptiScaler LoadReshade was disabled. RHI shader files were cleaned and user-edited ReShade.ini content was preserved."
@@ -1647,7 +1692,8 @@ public sealed partial class ReShadeDeploymentService
             ReadStringList(record.Metadata.GetValueOrDefault(MetaIniTextureAdded)),
             ReadBool(record.Metadata, MetaIniEffectCreated),
             ReadBool(record.Metadata, MetaIniTextureCreated),
-            gameRoot);
+            gameRoot,
+            record.Metadata.GetValueOrDefault(MetaIniAddonPathAdded));
     }
 
     private static void WriteIniMetadata(Dictionary<string, string> metadata, ReShadeIniApplyResult? ini)
@@ -1659,6 +1705,8 @@ public sealed partial class ReShadeDeploymentService
         metadata[MetaIniTextureCreated] = ini.TextureKeyCreated.ToString();
         metadata[MetaIniEffectAdded] = JsonSerializer.Serialize(ini.AddedEffectPaths);
         metadata[MetaIniTextureAdded] = JsonSerializer.Serialize(ini.AddedTexturePaths);
+        // C3: kept across later writes that find the key already there (RHI's own, from the install).
+        if (ini.AddonPathAdded is { } addonPath) metadata[MetaIniAddonPathAdded] = addonPath;
     }
 
     /// <summary>
@@ -1694,6 +1742,7 @@ public sealed partial class ReShadeDeploymentService
             metadata[addedKey] = JsonSerializer.Serialize(merged);
             metadata[createdKey] = ((ReadBool(metadata, createdKey) || created) && listed is not null).ToString();
         }
+        if (ini.AddonPathAdded is { } addonPath) metadata[MetaIniAddonPathAdded] = addonPath; // C3
         return true;
     }
 

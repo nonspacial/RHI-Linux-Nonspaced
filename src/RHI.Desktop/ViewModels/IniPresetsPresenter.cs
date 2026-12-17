@@ -639,6 +639,23 @@ public sealed class IniPresetsPresenter(MainWindowViewModel vm, LinuxManagedComp
         return line;
     }
 
+    // ---- GitHub #5 Vulkan loader (ReShade ⚙) ----------------------------------------------------------
+
+    /// <summary>The Vulkan loader choice the selected game's ReShade ⚙ shows (RHI's Vulkan layer on a game with its own loader), or null.</summary>
+    public VulkanLoaderChoice? VulkanLoaderChoice() => vm.SelectedGame is { } game ? managed.VulkanLoaderChoice(game) : null;
+
+    /// <summary>Switches the selected game's layer to RHI's LunarG loader, or back to the game's own; the caller reads the choice back.</summary>
+    public async Task<string> SetVulkanLoaderAsync(bool rhiLoader)
+    {
+        if (vm.SelectedGame is not { } game) return Report(UiLocalizationService.Text("Vm.SelectGameFirst"));
+        using var op = vm.Operations.TryBegin("reshade-vulkan-loader", cancellable: false);
+        if (op is null) return Report(UiLocalizationService.Text("Vm.AnotherRHIOperationAlreadyRunning"));
+        var result = await managed.SetVulkanLoaderAsync(game, rhiLoader, op.Token);
+        var line = Report(UiLocalizationService.Present(result.Message));
+        if (result.Success) await ((IPanelHost)vm).ReprobeKeepingStatusAsync(game);
+        return line;
+    }
+
     // ---- #189 Luma ⚙ -------------------------------------------------------------------------------
 
     internal LumaSettingsService Luma => managed.LumaSettings ?? new LumaSettingsService(records, null, managed.IniWriteRefusal);
