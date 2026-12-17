@@ -20,7 +20,7 @@ public sealed partial class ReShadeAddonManagerService
     public const string RestoreReviewHolder = "the restore review";
 
     /// <summary>Fixed text before the add-on names when a restored add-on isn't approved for the game (PT-BR pair).</summary>
-    public const string RestoredHeldPrefix = "A restored add-on is waiting for the restore review's approval for this game: ";
+    public const string RestoredHeldPrefix = "A restored add-on came from a backup and isn't approved for this game yet. Pick it in this game's add-on list, or approve it in Settings › Tools & Maintenance › Backup and restore: ";
 
     // The Custom Addons file a custom add-on id stands for in a game of this bitness, or null.
     private string? CustomFileOf(string id, PeArchitecture architecture)
@@ -40,12 +40,19 @@ public sealed partial class ReShadeAddonManagerService
     /// its recorded selection: an update re-applies the one, a selection change the other). Hashes files: off the UI thread.
     /// </summary>
     public IReadOnlyList<RestoredCustomDlls.Held> HeldRestored(DetectedGame game)
-        => HeldRestored(game, (EffectiveSelectionFor(game) is { HeldByNoAddons: false } effective ? effective.Ids : [])
-            .Concat(SelectedIdsOf(_records.Find(game, RecordKind))));
+        => Restored is null ? [] : HeldRestored(game, Restored.BeginPass());
 
-    private IReadOnlyList<RestoredCustomDlls.Held> HeldRestored(DetectedGame game, IEnumerable<string> ids)
+    /// <summary>As <see cref="HeldRestored(DetectedGame)"/>, inside one pass over the library (the list read once, each file hashed once).</summary>
+    public IReadOnlyList<RestoredCustomDlls.Held> HeldRestored(DetectedGame game, RestoredCustomDlls.Pass pass)
+        => Restored is null || pass.NothingHeld ? []
+            : HeldRestored(game, (EffectiveSelectionFor(game) is { HeldByNoAddons: false } effective ? effective.Ids : [])
+                .Concat(SelectedIdsOf(_records.Find(game, RecordKind))), pass);
+
+    private IReadOnlyList<RestoredCustomDlls.Held> HeldRestored(DetectedGame game, IEnumerable<string> ids, RestoredCustomDlls.Pass? pass = null)
     {
         if (Restored is null) return [];
+        pass ??= Restored.BeginPass();
+        if (pass.NothingHeld) return [];
         var architecture = RenoDxUpgradeDeploymentService.ResolveArchitecture(game);
         if (architecture is not (PeArchitecture.X86 or PeArchitecture.X64)) return [];
         var key = LinuxDeploymentRecordStore.GameKey(game);
@@ -56,10 +63,11 @@ public sealed partial class ReShadeAddonManagerService
             try
             {
                 if (CustomFileOf(id, architecture) is not { } file) continue;
-                var sha = FileHash.Sha256Hex(file);
                 var source = RestoredCustomDlls.AddonSource(Path.GetFileName(file));
-                if (!Restored.Holds(key, source, sha)) continue;
-                if (PlacedCopyOf(record, id) is { } placed && FileHash.HexEquals(FileHash.Sha256Hex(placed), sha)) continue; // has them already
+                if (!pass.MayHold(source)) continue;
+                var sha = pass.Hash(file);
+                if (!pass.Holds(key, source, sha)) continue;
+                if (PlacedCopyOf(record, id) is { } placed && FileHash.HexEquals(pass.Hash(placed), sha)) continue; // has them already
                 held.Add(new(source, sha));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -70,6 +78,12 @@ public sealed partial class ReShadeAddonManagerService
         }
         return held;
     }
+
+    /// <summary>
+    /// Council r2 (Opus F1): the restored Custom Addons among <paramref name="ids"/> (the user's own picks in the game's
+    /// add-on list) that would go into <paramref name="game"/> with bytes it hasn't approved. Hashes files: off the UI thread.
+    /// </summary>
+    public IReadOnlyList<RestoredCustomDlls.Held> HeldRestoredIn(DetectedGame game, IEnumerable<string> ids) => HeldRestored(game, ids);
 
     /// <summary>The review's approval of the exact bytes it showed for <paramref name="game"/>. False when it couldn't be saved.</summary>
     public bool ApproveRestored(DetectedGame game, IEnumerable<RestoredCustomDlls.Held> held)

@@ -2,6 +2,7 @@ using RHI.Core.Models;
 using RHI.Core.Services;
 using RHI.Desktop.Localization;
 using RHI.Platform.Linux.Backup;
+using RHI.Platform.Linux.Deployment;
 using RHI.Platform.Linux.Settings;
 
 namespace RHI.Desktop.ViewModels;
@@ -93,22 +94,68 @@ public partial class MainWindowViewModel : IRestoreShell
         }
     }
 
-    // Council r2 (blocker 1): custom DLLs and Custom Addons alike, per game.
-    IReadOnlyList<(DetectedGame Game, IReadOnlyList<RestoredCustomDlls.Held> Held)> IRestoreShell.HeldRestoredDlls()
-        => _library.AllGames
-            .Select(g => (Game: g, Held: (IReadOnlyList<RestoredCustomDlls.Held>)[
-                .. _managedComponents.CustomDlls is { } service && service.GetRecord(g) is not null ? service.HeldRestored(g) : [],
-                .. _managedComponents.HeldRestoredAddons(g)]))
-            .Where(h => h.Held.Count > 0).ToList();
+    // Council r2 (Opus F1): the window's own confirmation; an rhi-cli request (its own answers) never approves for the user.
+    async Task<bool> IPanelHost.ConfirmRestoredProgramsAsync(DetectedGame game, IReadOnlyList<RestoredCustomDlls.Held> held)
+    {
+        if (held.Count == 0) return true;
+        if (RHI.Desktop.Cli.ControlPromptScope.Current is not null || _confirmAsync is not { } confirm) return false;
+        return await confirm(T("Backup.RestoredPickTitle"),
+            TF("Backup.RestoredPickText", string.Join(", ", held.Select(h => h.Name).Distinct(StringComparer.Ordinal)), game.DisplayName()),
+            T("Backup.RestoredPickAccept"));
+    }
+
+    // Council r2 (Opus F2): off the UI thread, for the review's copy of the library (records only, never the live list).
+    bool IRestoreShell.HasRecord(DetectedGame game, ManagedComponentKind kind) => _deploymentRecords.Find(game, kind) is not null;
+
+    // Council r2 (blocker 1): custom DLLs and Custom Addons alike, per game; (Opus F2) one pass, off the UI thread.
+    IReadOnlyList<(DetectedGame Game, IReadOnlyList<RestoredCustomDlls.Held> Held)> IRestoreShell.HeldRestoredDlls(IReadOnlyList<DetectedGame> games)
+        => _managedComponents.HeldRestoredPrograms(games, RestoredCustomDlls.ForFolders(Backup.Folders));
 
     bool IRestoreShell.ApproveRestoredDlls(DetectedGame game, IReadOnlyList<RestoredCustomDlls.Held> held)
     {
         var target = LibraryGameFor(game) ?? game;
         var dlls = held.Where(h => h.Source.StartsWith("DLLs/", StringComparison.Ordinal)).ToList();
-        var addons = held.Except(dlls).ToList();
+        var builds = held.Where(h => RestoredCustomDlls.IsOptiScalerSource(h.Source)).ToList();
+        var addons = held.Except(dlls).Except(builds).ToList();
         return (dlls.Count == 0 || (_managedComponents.CustomDlls?.ApproveRestored(target, dlls) ?? false))
-               && (addons.Count == 0 || _managedComponents.ApproveRestoredAddons(target, addons));
+               && (addons.Count == 0 || _managedComponents.ApproveRestoredAddons(target, addons))
+               && (builds.Count == 0 || RestoredCustomDlls.ForFolders(Backup.Folders).Approve(LinuxDeploymentRecordStore.GameKey(target), builds));
     }
+
+    // Council r2 (Opus F1): Settings › Tools & Maintenance › Backup and restore's list: the library copied here, the files hashed off the UI thread
+    // in one pass (each file once, nothing when nothing is held).
+    async Task<IReadOnlyList<WaitingApproval>> IBackupShell.WaitingApprovalsAsync()
+    {
+        var games = _library.AllGames.ToList();
+        var folders = Backup.Folders;
+        return await Task.Run(() =>
+        {
+            var pass = RestoredCustomDlls.ForFolders(folders).BeginPass();
+            if (pass.NothingHeld) return (IReadOnlyList<WaitingApproval>)[];
+            var items = _managedComponents.HeldRestoredPrograms(games, pass)
+                .Select(h => new WaitingApproval(h.Game, string.Join(", ", h.Held.Select(x => x.Name).Distinct(StringComparer.Ordinal)), h.Held)).ToList();
+            foreach (var game in games)
+            {
+                if (RHI.Platform.Linux.Deployment.OptiScalerCustomBuilds.Get(ControlOptiScalerVariant(game)) is not { } build) continue;
+                if (pass.HeldBuild(LinuxDeploymentRecordStore.GameKey(game), build.Slug, build.Directory) is { Count: > 0 } held)
+                    items.Add(new WaitingApproval(game, build.Label, held));
+            }
+            return items;
+        });
+    }
+
+    async Task<bool> IBackupShell.ApproveWaitingAsync(WaitingApproval item)
+    {
+        if (!((IRestoreShell)this).ApproveRestoredDlls(item.Game, item.Held)) return false;
+        AppLog.Current?.Write("backup", $"Settings: {item.Held.Count} restored file(s) approved for one game");
+        if (item.Held.Any(h => h.Source.StartsWith("DLLs/", StringComparison.Ordinal))) await RunCustomDllUpdatePassAsync();
+        return true;
+    }
+
+    // Council r2 (Opus 3, Astra 3): the build the review's own install would take (the row's resolution), when it is held.
+    (string Label, IReadOnlyList<RestoredCustomDlls.Held> Held)? IRestoreShell.HeldOptiScalerBuild(DetectedGame game)
+        => OptiScalerPackageProvider.HeldRestoredBuild(ControlOptiScalerVariant(game), LinuxDeploymentRecordStore.GameKey(game),
+            RestoredCustomDlls.ForFolders(Backup.Folders));
 
     // Council r2 (blocker 2): the approved commands, exactly as the review showed them, then a library refresh so Play uses them.
     async Task<bool> IRestoreShell.ApplyRestoredLaunchCommandsAsync(IReadOnlyList<RestoredLaunchCommand> commands)
@@ -129,5 +176,5 @@ public partial class MainWindowViewModel : IRestoreShell
     }
 
     /// <summary>#322: the review for a restore waiting for one (after the first scan), or null.</summary>
-    internal RestoreReview? PendingRestoreReview() => RestoreReview.For(this, new RhiRestore(Backup.Folders));
+    internal Task<RestoreReview?> PendingRestoreReviewAsync() => RestoreReview.ForAsync(this, new RhiRestore(Backup.Folders));
 }

@@ -372,6 +372,11 @@ public static class BackupArchive
         if (manifest is null) throw new InvalidDataException(Damaged);
         if (manifest.Format > BackupManifest.CurrentFormat) throw new InvalidDataException(Newer);
         manifest.Games ??= [];
+        // Council r2 (Astra 10): every game and component whole, or the backup is damaged (a null key got through and the
+        // review then threw at every start, and the automatic backup with it).
+        if (manifest.Games.Any(g => g is null || g.Key is null || g.Name is null || g.Store is null || g.Components is null || g.ConfigFiles is null
+                                    || g.ConfigFolder is null || g.Components.Any(c => c?.Id is null)))
+            throw new InvalidDataException(Damaged);
         return manifest;
     }
 

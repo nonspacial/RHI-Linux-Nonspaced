@@ -27,26 +27,29 @@ public static class RestorePaths
 {
     private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
 
-    /// <summary>The store's content with the folders <paramref name="exists"/> doesn't find left out; the folders left out are added
-    /// to <paramref name="missing"/>. Content that isn't JSON is returned unchanged (the store itself copes, as at any start).</summary>
+    /// <summary>
+    /// The store's content with the folders <paramref name="exists"/> doesn't find left out; the folders left out are added to
+    /// <paramref name="missing"/>. Council r2 (Astra 1): both files are read the way the store reads them (a UTF-8 BOM is
+    /// skipped); content that can't be checked (not a JSON object, or a field given twice, which the store would read as
+    /// the last one) gives null: the store is refused and this PC's file stays. Blank content is the store's "none".
+    /// </summary>
     /// <param name="current">This PC's file now (null when there is none).</param>
     /// <param name="unverified">S5: game folders that exist here but that this PC's library doesn't have for that game, as
     /// "what: folder" lines for the review.</param>
     /// <param name="launchCommands">Council r2 (blocker 2): the backup's launch commands this PC's library doesn't have, held out.</param>
-    public static byte[] Keep(BackupStore store, byte[] content, Func<string, bool> exists, ICollection<string> missing,
+    public static byte[]? Keep(BackupStore store, byte[] content, Func<string, bool> exists, ICollection<string> missing,
         byte[]? current = null, ICollection<string>? unverified = null, ICollection<RestoredLaunchCommand>? launchCommands = null)
     {
         unverified ??= new List<string>();
         launchCommands ??= new List<RestoredLaunchCommand>();
         if (!store.HasPaths) return content;
-        JsonNode? root;
-        try { root = JsonNode.Parse(content); }
-        catch (JsonException) { return content; }
-        if (root is not JsonObject obj) return content;
+        if (IsBlank(WithoutBom(content))) return content;
+        if (Parse(content) is not { } obj) return null;
         var changed = store.Path switch
         {
             "settings.json" => Settings(obj, exists, missing),
-            "game-library.json" => Library(obj, exists, missing, Parse(current), unverified) | LaunchCommands(obj, Parse(current), launchCommands),
+            "game-library.json" => Library(obj, exists, missing, Parse(current), unverified) | LaunchCommands(obj, Parse(current), launchCommands)
+                                   | KeepInsecure(obj, Parse(current)),
             "xbox-folders.json" => FolderList(obj, "Folders", exists, missing),
             "screenshot_folders.json" => FolderMap(obj, exists, missing),
             _ => false,
@@ -103,10 +106,26 @@ public static class RestorePaths
         return changed;
     }
 
+    // As the stores read a file (JsonFileStore): a UTF-8 BOM skipped. A field given twice is refused (the store's reader would
+    // take the last one, this check the first).
+    private static readonly JsonDocumentOptions Strict = new() { AllowDuplicateProperties = false };
+    private static readonly byte[] Utf8Bom = [0xEF, 0xBB, 0xBF];
+
+    private static ReadOnlyMemory<byte> WithoutBom(byte[] bytes)
+        => bytes.AsSpan().StartsWith(Utf8Bom) ? bytes.AsMemory(Utf8Bom.Length) : bytes;
+
+    private static bool IsBlank(ReadOnlyMemory<byte> bytes)
+    {
+        foreach (var b in bytes.Span)
+            if (b is not ((byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n'))
+                return false;
+        return true;
+    }
+
     private static JsonObject? Parse(byte[]? bytes)
     {
         if (bytes is null) return null;
-        try { return JsonNode.Parse(bytes) as JsonObject; }
+        try { return JsonNode.Parse(WithoutBom(bytes).Span, documentOptions: Strict) as JsonObject; }
         catch (JsonException) { return null; }
     }
 
@@ -198,6 +217,30 @@ public static class RestorePaths
                 if (theirs is not null)
                     held.Add(new RestoredLaunchCommand(Identity(entry), Text(entry["Name"]) ?? "?", theirs, Manual: true, Text(entry["InstallPath"]), Text(entry["ExecutablePath"])));
                 entry["LaunchCommand"] = ours;
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    // Council r2 (Astra 5): RenoDX's Source setup puts -insecure in a Source game's launch arguments, so VAC stays off while
+    // the add-on loads. A backup never takes this PC's -insecure away (keeping it only ever keeps VAC off): the backup's
+    // arguments for that game get it added, under every spelling of the key the library would read.
+    private static bool KeepInsecure(JsonObject obj, JsonObject? mine)
+    {
+        if (mine?["LaunchArguments"] is not JsonObject ours) return false;
+        var changed = false;
+        foreach (var (key, node) in ours)
+        {
+            if (!Deployment.RenoDxSourceSetup.HasLaunchArg(Text(node))) continue;
+            if (obj["LaunchArguments"] is not JsonObject theirs) obj["LaunchArguments"] = theirs = new JsonObject();
+            var matching = theirs.Select(p => p.Key).Where(k => k.Equals(key, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (matching.Count == 0) matching.Add(key);
+            foreach (var k in matching)
+            {
+                var args = Text(theirs[k]);
+                if (Deployment.RenoDxSourceSetup.HasLaunchArg(args)) continue;
+                theirs[k] = Deployment.RenoDxSourceSetup.AddLaunchArg(args);
                 changed = true;
             }
         }

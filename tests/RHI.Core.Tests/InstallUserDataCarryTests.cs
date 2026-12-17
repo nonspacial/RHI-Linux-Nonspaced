@@ -143,6 +143,32 @@ public sealed class InstallUserDataCarryTests : IDisposable
         Assert.Contains("one", File.ReadAllText(Path.Combine(Dest, "RHI")));
     }
 
+    /// <summary>
+    /// Council r2 (Opus F4, Astra 7): the marker can't come across and the data can't go back either. The data is never
+    /// deleted (no staging folder that holds it is cleaned up), the installer doesn't claim it put everything back, and it
+    /// names the folder the data is in.
+    /// </summary>
+    [Fact]
+    public void ACarryThatFails_AndAMoveBackThatFailsToo_NeverDeletesTheData_AndSaysWhereItIs()
+    {
+        Assert.Equal(0, Install(Tree("one")).Code);
+        SelfContained(Dest);
+        var tree = Tree("two");
+        Break(tree, "if mv -- \"$PREV/$name\" \"$DEST/$name\"; then", "if [[ $name != portable.mode ]] && mv -- \"$PREV/$name\" \"$DEST/$name\"; then"); // the marker can't move
+        Break(tree, "mv -- \"$DEST/$name\" \"$PREV/$name\"", "{ [[ $name != Data ]] && mv -- \"$DEST/$name\" \"$PREV/$name\"; }"); // nor Data back
+
+        var result = Install(tree);
+
+        Assert.NotEqual(0, result.Code);
+        Assert.DoesNotContain("was put back with its data", result.Output);
+        var holders = Directory.EnumerateDirectories(Path.GetDirectoryName(Dest)!, "rhi-linux*")
+            .Where(d => Directory.Exists(Path.Combine(d, RhiDataLocation.DataFolderName))).ToList();
+        var holder = Assert.Single(holders);
+        foreach (var (rel, bytes) in Stores)
+            Assert.Equal(bytes, File.ReadAllBytes(Path.Combine(holder, RhiDataLocation.DataFolderName, rel)));
+        Assert.Contains(Path.Combine(holder, RhiDataLocation.DataFolderName), result.Output);
+    }
+
     // A failure the script must survive, put in a copy of it (the same text, one step made to fail).
     private static void Break(string tree, string step, string broken)
     {

@@ -4,6 +4,8 @@ using RHI.Core.Deployment;
 using RHI.Core.Services;
 using RHI.Platform.Linux.Paths;
 
+using RHI.Platform.Linux.Deployment;
+
 namespace RHI.Platform.Linux.Backup;
 
 /// <summary>Why a restore did not happen (None: it did).</summary>
@@ -136,9 +138,14 @@ public sealed class RhiRestore
     private sealed record Target(BackupRoot Root, string Path, bool Existed, string RestoredSha256, string? KeptSha256);
 
     // Council r2 (blocker 1): a program under RHI's Custom folder (a custom DLL, a Custom Addon, any .dll, .asi, .addon32 or
-    // .addon64 there): its path under data/Custom, or null.
+    // .addon64 there): its path under data/Custom; (Opus 3, Astra 3) any file of a custom OptiScaler build's build folder, its
+    // companion programs too: its path under data (RestoredCustomDlls.OptiScalerSource). Else null.
     private static string? CustomProgram(BackupRoot root, string rel)
-        => root == BackupRoot.Data && rel.StartsWith("Custom/", StringComparison.Ordinal) && RestoredCustomDlls.IsProgram(rel) ? rel["Custom/".Length..] : null;
+    {
+        if (root != BackupRoot.Data) return null;
+        if (rel.StartsWith("Custom/", StringComparison.Ordinal)) return RestoredCustomDlls.IsProgram(rel) ? rel["Custom/".Length..] : null;
+        return rel.Split('/') is [RestoredCustomDlls.OptiScalerFolder, { Length: > 0 }, OptiScalerCustomBuildStore.BuildFolderName, _, ..] ? rel : null;
+    }
 
     /// <param name="Problems">S9: why the last rollback couldn't finish (the recovery window names them).</param>
     private sealed record Record(string Id, string KeepFolder, List<Target> Targets, List<string>? Problems = null);
@@ -232,7 +239,17 @@ public sealed class RhiRestore
                             bytes = merged;
                         }
                         var current = File.Exists(mine) ? File.ReadAllBytes(mine) : null;
-                        if (store.HasPaths) bytes = RestorePaths.Keep(store, bytes, _folderExists, missing, current, unverified, launchCommands);
+                        if (store.HasPaths)
+                        {
+                            // Council r2 (Astra 1): a store that names folders or launch commands and can't be checked is refused
+                            if (RestorePaths.Keep(store, bytes, _folderExists, missing, current, unverified, launchCommands) is not { } kept)
+                            {
+                                refused.Add(BackupStores.RootName(store.Root) + "/" + rel);
+                                AppLog.Warn("backup", $"restore: {rel} left as it is (the backup's copy can't be checked)");
+                                continue;
+                            }
+                            bytes = kept;
+                        }
                         var path = Path.Combine(stage, BackupStores.RootName(store.Root), rel);
                         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                         AtomicFile.WriteNew(path, bytes);

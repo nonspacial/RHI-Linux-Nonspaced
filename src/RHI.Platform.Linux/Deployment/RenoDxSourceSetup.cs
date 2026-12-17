@@ -156,16 +156,25 @@ public static class RenoDxSourceSetup
 
     // ── -insecure ──────────────────────────────────────────────────────────────────────────────────────────────
 
-    public static bool HasLaunchArg(string? args)
-        => !string.IsNullOrWhiteSpace(args)
-           && args.Split(' ', StringSplitOptions.RemoveEmptyEntries).Any(a => a.Equals(LaunchArg, StringComparison.OrdinalIgnoreCase));
+    // Council r2 (Astra 5): the arguments as the launcher splits them (a Windows command line, LaunchArguments.Split), so a
+    // -insecure inside a quoted argument is not taken for one (the game would start with VAC on).
+    private static bool IsLaunchArg(string arg) => arg.Equals(LaunchArg, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>The launch arguments with -insecure added (unchanged when it's already there).</summary>
-    public static string AddLaunchArg(string? args) => HasLaunchArg(args) ? args!.Trim() : $"{args?.Trim()} {LaunchArg}".Trim();
+    public static bool HasLaunchArg(string? args) => Launch.LaunchArguments.Split(args).Any(IsLaunchArg);
 
-    /// <summary>The launch arguments without -insecure.</summary>
+    /// <summary>The launch arguments with -insecure added as an argument of its own (unchanged when it's already there).</summary>
+    public static string AddLaunchArg(string? args)
+    {
+        var text = args?.Trim() ?? "";
+        if (HasLaunchArg(text)) return text;
+        if (text.Length == 0) return LaunchArg;
+        var appended = $"{text} {LaunchArg}";
+        return HasLaunchArg(appended) ? appended : $"{LaunchArg} {text}"; // a quote left open at the end would take it in
+    }
+
+    /// <summary>The launch arguments without -insecure; the others exactly as they were typed.</summary>
     public static string RemoveLaunchArg(string? args)
-        => string.Join(' ', (args ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(a => !a.Equals(LaunchArg, StringComparison.OrdinalIgnoreCase)));
+        => string.Join(' ', Launch.LaunchArguments.Tokens(args).Where(token => !IsLaunchArg(token.Value)).Select(token => token.Raw));
 
     // ── INI lines (upstream's helpers) ─────────────────────────────────────────────────────────────────────────
 

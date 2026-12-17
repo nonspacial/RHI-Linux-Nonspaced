@@ -434,6 +434,21 @@ Not on `main` yet: wave 15 (upstream RHI 2.9.5 to 2.9.6.10).
 - **A Refresh while RHI waits for a store's uninstall no longer leaves the folder behind** (council r2).
 - **Spotlight's side lists decode only the covers in view**, a few at a time (council r2).
 - **rhi-cli's DLSS batch looks at the running games once, off the window's thread** (council r2).
+- **Custom OptiScaler builds from a backup wait for your approval**: the restore review names the build, says it came
+  from the backup and starts unticked; no install puts it into a game you didn't approve it for (council r3).
+- **A restored add-on isn't stuck after Don't restore**: pick it in the game's add-on list and confirm, or approve it in
+  Settings › Backup and restore, which lists everything still waiting (council r3).
+- **The restore review opens without freezing the window**, hashing each restored file once (council r3).
+- **A restore reads files that start with a BOM as RHI does**, so a backup's launch commands still wait for the review;
+  a library it can't check is left as it is and listed (council r3).
+- **Two restored files whose names differ only in case keep their own holds** (council r3).
+- **A backup with a damaged list of games** is "not an RHI backup" instead of failing at every start (council r3).
+- **Source games keep -insecure**: a restore never takes it away, and one inside a quoted argument isn't taken for it
+  (council r3).
+- **The installer never deletes your data** when a failed reinstall can't move it back; it says where it is
+  (council r3).
+- **Spotlight's covers no longer recheck on every layout pass**, only when the shelf scrolls or changes (council r3).
+- **Uninstall game asks whether the game runs off the window's thread** (council r3).
 - **The overlay key goes to a native Wayland game** with the overlay off, as it does for XWayland games; RHI follows
   KWin's active window with one script instead of a new one every check (council r1).
 - **Search finds Tuned and Gyro4All games**, as upstream's search by installed extra (council r1).

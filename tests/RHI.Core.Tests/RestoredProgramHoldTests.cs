@@ -106,10 +106,12 @@ public sealed class RestoredProgramHoldTests : IDisposable
         var check = await s.Manager.CheckUpdateAsync(s.Game);
         Assert.False(check.UpdateAvailable, check.Message);
         Assert.Equal(ReShadeAddonManagerService.RestoreReviewHolder, check.HeldBy);
-        // Update All's own update and a selection's apply refuse before writing
+        // Update All's own update and an apply nobody approved (the global set's, say) refuse before writing, and say how to
+        // approve it (council r2, Opus F1: the user's own pick in the add-on list, after a confirmation, is RestoredAddonPickTests)
         var refused = await s.Manager.UpdateAsync(s.Game);
         Assert.False(refused.Success);
         Assert.StartsWith(ReShadeAddonManagerService.RestoredHeldPrefix, refused.Message);
+        Assert.Contains("Pick it in this game's add-on list, or approve it in Settings › Tools & Maintenance › Backup and restore", refused.Message);
         Assert.False((await s.Manager.ApplySelectionAsync(s.Game, ["custom-Mine"])).Success);
         Assert.Equal(mine, FileHash.Sha256Hex(s.Placed));
 
@@ -200,16 +202,16 @@ public sealed class RestoredProgramHoldTests : IDisposable
     private CustomDllDeploymentService DllService() => new(new LinuxDeploymentRecordStore(Path.Combine(_folders.Data, "deployments.json")), new WineDllOverrideService(),
         DllFolder, new DeploymentJournal(Path.Combine(_root, "journal")), new NeverRunning(), RestoredCustomDlls.ForFolders(_folders));
 
-    private DetectedGame DllGame()
+    private DetectedGame DllGame(string name = "dll")
     {
-        var dir = Dir("games/dll/bin");
+        var dir = Dir($"games/{name}/bin");
         var exe = Path.Combine(dir, "Game.exe");
         File.WriteAllBytes(exe, CacheForeignFileRejectionTests.Pe(0x8664, 64 * 1024, 0x11));
-        var prefix = Dir("prefixes/dll");
+        var prefix = Dir($"prefixes/{name}");
         File.WriteAllText(Path.Combine(prefix, "user.reg"), "WINE REGISTRY Version 2\n\n[Software\\\\Wine\\\\Other] 1\n\"x\"=\"y\"\n");
         return new DetectedGame
         {
-            Name = "Dll Game", Source = "Manual", Runner = "Wine", InstallPath = Path.GetDirectoryName(dir)!, ExecutablePath = exe, BinaryDirectory = dir,
+            Name = name == "dll" ? "Dll Game" : "Dll Game " + name, Source = "Manual", Runner = "Wine", InstallPath = Path.GetDirectoryName(dir)!, ExecutablePath = exe, BinaryDirectory = dir,
             PrefixPath = prefix, GraphicsApi = GraphicsApi.DirectX11,
         };
     }
@@ -264,6 +266,48 @@ public sealed class RestoredProgramHoldTests : IDisposable
         Assert.Equal(v1, File.ReadAllBytes(placed));
         Assert.Equal(hive, File.ReadAllText(Path.Combine(game.PrefixPath!, "user.reg")));
         Assert.Equal(["SpecialK64.dll"], DllService().HeldRestored(game).Select(h => h.Name));
+    }
+
+    /// <summary>
+    /// Council r2 (Astra 2): two restored files whose names differ only in case are two programs. Neither one's hold clears
+    /// the other's: not in the restore that brings both, nor in a second one that brings only one of them. A background pass
+    /// after each leaves both games as they were.
+    /// </summary>
+    [Fact]
+    public async Task TwoRestoredFilesWhoseNamesDifferOnlyInCase_KeepEachOthersHolds()
+    {
+        Directory.CreateDirectory(DllFolder);
+        var lower = Path.Combine(DllFolder, "specialk64.dll");
+        var (v1, a, b, c) = (CustomDllDeploymentServiceTests.Dll(0x8664, 0x51), CustomDllDeploymentServiceTests.Dll(0x8664, 0x52),
+            CustomDllDeploymentServiceTests.Dll(0x8664, 0x53), CustomDllDeploymentServiceTests.Dll(0x8664, 0x54));
+        File.WriteAllBytes(Source, a);
+        File.WriteAllBytes(lower, b);
+        var both = Backup("both");
+        File.Delete(lower);
+        File.WriteAllBytes(Source, c);
+        var onlyUpper = Backup("only-upper");
+        File.WriteAllBytes(Source, v1);
+        File.WriteAllBytes(lower, v1);
+        var (one, two) = (DllGame("upper"), DllGame("lower"));
+        Assert.True((await DllService().InstallAsync(one, "SpecialK64.dll", "dxgi.dll")).Success);
+        Assert.True((await DllService().InstallAsync(two, "specialk64.dll", "dxgi.dll")).Success);
+        var (placedOne, placedTwo) = (Path.Combine(one.BinaryDirectory!, "dxgi.dll"), Path.Combine(two.BinaryDirectory!, "dxgi.dll"));
+
+        // Both spellings in one restore, Don't restore, a background pass
+        Assert.True(new RhiRestore(_folders).Apply(both).Restored);
+        new RhiRestore(_folders).ClearPlan();
+        Assert.Equal(0, (await DllService().UpdateAllAsync([one, two])).Updated);
+        Assert.Equal(v1, File.ReadAllBytes(placedOne));
+        Assert.Equal(v1, File.ReadAllBytes(placedTwo));
+
+        // A second restore with only one of them, Don't restore, a background pass
+        Assert.True(new RhiRestore(_folders).Apply(onlyUpper).Restored);
+        new RhiRestore(_folders).ClearPlan();
+        Assert.Equal(b, File.ReadAllBytes(lower)); // the first restore's bytes, still in the folder
+        Assert.Equal(0, (await DllService().UpdateAllAsync([one, two])).Updated);
+        Assert.Equal(v1, File.ReadAllBytes(placedOne));
+        Assert.Equal(v1, File.ReadAllBytes(placedTwo));
+        Assert.Equal(["specialk64.dll"], DllService().HeldRestored(two).Select(h => h.Name));
     }
 
     [Fact]

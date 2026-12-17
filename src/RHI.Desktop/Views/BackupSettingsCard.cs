@@ -82,6 +82,8 @@ internal static class BackupSettingsCard
 
         body.Children.Add(SettingsLayout.Buttons(now, restore, open));
         body.Children.Add(status);
+        body.Children.Add(WaitingSection(presenter));
+        UiExceptionGuard.Forget(presenter.LoadWaitingAsync(), "BackupWaiting"); // council r2 (Opus F1): what still waits
         // Upstream's two columns: where and when on the left, the actions on the right.
         return SettingsLayout.Card(L("Backup and restore"), L("A copy of your RHI setup for a reformat or a new PC."), T("Backup.More"),
             [
@@ -92,5 +94,38 @@ internal static class BackupSettingsCard
                 last,
             ],
             [SettingsLayout.SubHeading(L("Back up and restore")), SettingsLayout.Block(body)]);
+    }
+
+    /// <summary>
+    /// Council r2 (Opus F1): what a restore brought that still waits for approval (after "Don't restore" or "Later"), one row
+    /// per game and its files, each with its own Approve. Hidden while there is none; filled when the card opens.
+    /// </summary>
+    internal static StackPanel WaitingSection(BackupPresenter presenter)
+    {
+        var rows = new StackPanel { Spacing = 6, Name = "BackupWaitingRows" };
+        var section = new StackPanel { Spacing = 6, Name = "BackupWaiting", Margin = new Avalonia.Thickness(0, 6, 0, 0) };
+        section.Children.Add(new TextBlock { Text = T("Backup.WaitingTitle"), FontWeight = FontWeight.SemiBold });
+        section.Children.Add(new TextBlock { Text = T("Backup.WaitingNote"), TextWrapping = TextWrapping.Wrap, Opacity = 0.85 });
+        section.Children.Add(rows);
+        void Sync()
+        {
+            rows.Children.Clear();
+            foreach (var item in presenter.Waiting)
+            {
+                var label = new TextBlock { Text = item.Label, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Name = "BackupWaitingItem" };
+                var approve = new Button { Content = T("Backup.WaitingApprove"), Name = "BackupWaitingApprove" };
+                Avalonia.Automation.AutomationProperties.SetName(approve, T("Backup.WaitingApprove") + ": " + item.Label);
+                approve.Click += (_, _) => UiExceptionGuard.Forget(presenter.ApproveAsync(item), "BackupWaitingApprove");
+                var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 10 };
+                row.Children.Add(label);
+                Grid.SetColumn(approve, 1);
+                row.Children.Add(approve);
+                rows.Children.Add(row);
+            }
+            section.IsVisible = presenter.HasWaiting;
+        }
+        presenter.Waiting.CollectionChanged += (_, _) => Sync();
+        Sync();
+        return section;
     }
 }

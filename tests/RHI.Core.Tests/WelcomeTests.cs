@@ -461,7 +461,23 @@ public sealed class WelcomeTests : IDisposable
 
     private string Dir(string name) => Directory.CreateDirectory(Path.Combine(_root, name)).FullName;
 
-    // Round 3: Restore from a backup on the welcome is the restore Settings › Backup and restore makes (#322): staged into the
+    /// <summary>Council r2 (Astra 10): the welcome's preview refuses a damaged manifest as "not an RHI backup".</summary>
+    [Theory]
+    [MemberData(nameof(DamagedManifest.Shapes), MemberType = typeof(DamagedManifest))]
+    public async Task TheWelcomesPreview_RefusesADamagedManifest(string shape)
+    {
+        var app = Directory.CreateDirectory(Path.Combine(_root, "RHI")).FullName;
+        var zip = OldPcBackup();
+        DamagedManifest.Apply(zip, shape);
+        var vm = new WelcomeViewModel(app, Valid, new WelcomeBackupRestore(), userFolders: UserFolders()) { UseDataFolderBesideRhi = true, Token = "ghp_good" };
+
+        await vm.ChooseBackupAsync(zip);
+
+        Assert.False(vm.Restoring);
+        Assert.Equal(UiLocalizationService.Text("Backup.NotABackup"), vm.BackupStatus);
+    }
+
+    // Round 3: Restore from a backup on the welcome is the restore Settings › Tools & Maintenance › Backup and restore makes (#322): staged into the
     // place chosen, under the start-up barrier, for the next start (RestartNeeded) to apply before any store opens; the welcome
     // writes no settings. Mutants: FinishAsync initialising the settings when restoring, or not asking for the restart, fail here.
     [Fact]
@@ -495,7 +511,7 @@ public sealed class WelcomeTests : IDisposable
         Assert.False(WelcomeViewModel.IsFirstRun(WelcomeViewModel.FirstRunPaths(app, user))); // the next start has no welcome
         Assert.Equal("ghp_good", new SecretFileStore(Path.Combine(chosen.Config, "github_api.txt")).Read().Value); // never in a backup
 
-        // The next start (App.ApplyStagedRestore): the backup's settings, as Settings › Backup and restore would have put them.
+        // The next start (App.ApplyStagedRestore): the backup's settings, as Settings › Tools & Maintenance › Backup and restore would have put them.
         Assert.True(staged.ApplyPending()!.Restored);
         var settings = new LinuxSettingsStore(Path.Combine(chosen.Config, "settings.json")).Load();
         Assert.Equal("Spotlight", settings.MainLayout);

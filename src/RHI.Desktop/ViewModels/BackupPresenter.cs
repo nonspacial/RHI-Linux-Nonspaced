@@ -17,6 +17,19 @@ internal interface IBackupShell
     bool AnyGameRunning();
     /// <summary>Council r1: the same, asked from the UI thread (the processes looked at on the thread pool).</summary>
     Task<bool> AnyGameRunningAsync() => Task.FromResult(AnyGameRunning());
+    /// <summary>
+    /// Council r2 (Opus F1): what a restore brought that still waits for approval, per game (custom DLLs, Custom Addons, a
+    /// custom OptiScaler build), worked out off the UI thread.
+    /// </summary>
+    Task<IReadOnlyList<WaitingApproval>> WaitingApprovalsAsync() => Task.FromResult<IReadOnlyList<WaitingApproval>>([]);
+    /// <summary>Approves <paramref name="item"/>'s exact files for its game; false when that couldn't be saved.</summary>
+    Task<bool> ApproveWaitingAsync(WaitingApproval item) => Task.FromResult(false);
+}
+
+/// <summary>Council r2 (Opus F1): files a restore brought for <paramref name="Game"/> that wait for approval (exact bytes).</summary>
+public sealed record WaitingApproval(RHI.Core.Models.DetectedGame Game, string What, IReadOnlyList<RestoredCustomDlls.Held> Held)
+{
+    public string Label => $"{Game.DisplayName()}: {What}";
 }
 
 /// <summary>
@@ -57,6 +70,40 @@ public sealed partial class BackupPresenter : ObservableObject
     [ObservableProperty] private string _statusText;
     [ObservableProperty] private bool _statusIsError;
     [ObservableProperty] private bool _isBusy;
+
+    /// <summary>
+    /// Council r2 (Opus F1): what a restore brought that still waits for approval (after "Don't restore" or "Later", say),
+    /// each with its own Approve. Empty until <see cref="LoadWaitingAsync"/>.
+    /// </summary>
+    public System.Collections.ObjectModel.ObservableCollection<WaitingApproval> Waiting { get; } = [];
+
+    public bool HasWaiting => Waiting.Count > 0;
+
+    private int _waitingLoad;
+
+    /// <summary>Fills <see cref="Waiting"/> (the files are hashed off the UI thread); only the newest load is shown.</summary>
+    public async Task LoadWaitingAsync()
+    {
+        var load = ++_waitingLoad;
+        var items = await _shell.WaitingApprovalsAsync();
+        if (load != _waitingLoad) return; // a newer one is on its way (an approval meanwhile)
+        Waiting.Clear();
+        foreach (var item in items) Waiting.Add(item);
+        OnPropertyChanged(nameof(HasWaiting));
+    }
+
+    /// <summary>Approve: <paramref name="item"/>'s files go into its game (a custom DLL at once; the others at their next update or install).</summary>
+    public async Task<bool> ApproveAsync(WaitingApproval item)
+    {
+        if (!await _shell.ApproveWaitingAsync(item))
+        {
+            Say(T("Backup.RestoredDllsNotSaved"), error: true);
+            return false;
+        }
+        Say(TF("Backup.WaitingApproved", item.Label));
+        await LoadWaitingAsync(); // what still waits now
+        return true;
+    }
 
     /// <summary>A restore is staged and RHI is restarting to apply it: games are not launched meanwhile.</summary>
     [ObservableProperty] private bool _restarting;

@@ -291,7 +291,10 @@ internal sealed class AppComposition
         var dx9ReShade = new Dx9TranslationReShadeCoordinator(records, wineOverrides, journal);
         var dlss5Feeder = new Dlss5FeederFullDeploymentService(http, records, dlss, dlss5FeederAddonOnly, overrides: wineOverrides, reShade: reshade, dgVoodoo: dgVoodoo, dx9ReShade: dx9ReShade, journal: journal);
         var optiExtractor = new OptiScalerArchiveExtractor();
-        var optiPackages = new OptiScalerPackageProvider(http, optiExtractor);
+        var optiPackages = new OptiScalerPackageProvider(http, optiExtractor)
+        {
+            Restored = RHI.Platform.Linux.Backup.RestoredCustomDlls.ForFolders(RHI.Platform.Linux.Backup.RhiFolders.Current), // council r2 (Opus 3, Astra 3)
+        };
         var optiscaler = new OptiScalerDeploymentService(deployment, records, wineOverrides, optiPackages, dlss, dlssEnablerStandalone, journal,
             optiPatcher: new OptiPatcherProvider(http, Path.Combine(LinuxPaths.RhiCache, "optipatcher"))); // w3/dllnames hook (#98)
         optiscaler.AnrFg = new AnrFgProvider(http, optiExtractor); // w14/optiscaler-2 hook (#272)

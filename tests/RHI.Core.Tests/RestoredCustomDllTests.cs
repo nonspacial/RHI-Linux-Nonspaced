@@ -143,7 +143,7 @@ public sealed class RestoredCustomDllTests : IDisposable
         public bool IsInstalled(DetectedGame game, ManagedComponentKind kind) => false;
         public Task<string?> RestoreInstallAsync(DetectedGame game, ManagedComponentKind kind, CancellationToken cancellationToken) => Task.FromResult<string?>(null);
         private static readonly RestoredCustomDlls.Held Held = new("DLLs/SpecialK64.dll", "AB");
-        public IReadOnlyList<(DetectedGame Game, IReadOnlyList<RestoredCustomDlls.Held> Held)> HeldRestoredDlls() => [(a, [Held]), (b, [Held])];
+        public IReadOnlyList<(DetectedGame Game, IReadOnlyList<RestoredCustomDlls.Held> Held)> HeldRestoredDlls(IReadOnlyList<DetectedGame> games) => [(a, [Held]), (b, [Held])];
         public bool ApproveRestoredDlls(DetectedGame game, IReadOnlyList<RestoredCustomDlls.Held> held)
         {
             Approved.Add(game.Name);
@@ -177,5 +177,74 @@ public sealed class RestoredCustomDllTests : IDisposable
         Assert.Equal(1, shell.Passes);
         var declined = RestoreReview.For(shell, new RhiRestore(_folders)); // the plan is gone: no review, nothing approved
         Assert.Null(declined);
+    }
+
+    // ── Council r2 (Opus F2, Astra 9): the review is built off the UI thread, in one pass ─────────────────────
+
+    private LinuxManagedComponentService Managed() => new(_records, reshade: null!, addonManager: null!, renodx: null!, renodxUpgrade: null!,
+        optiscaler: null!, relimiter: null!, displayCommander: null!, mfgAdaUnlock: null!, dlssg2030: null!,
+        dlssEnablerStandalone: null!, rtx40Mfg: null!, dlss5Feeder: null!, dlss5Bridge: null!, d3dCompilerTools: null!,
+        ultimateAsiLoader: null!, shortFuse: null!, dofFix: null!, reFramework: null!, lumaFramework: null!, lumaPolicy: null!)
+    { CustomDlls = Service() };
+
+    // The app's shell as far as the review goes: the library read on the UI thread, the held files through the real services.
+    private sealed class LibraryShell(IReadOnlyList<DetectedGame> games, LinuxManagedComponentService managed, RestoredCustomDlls holds, UiThreadStandIn ui) : IRestoreShell
+    {
+        public List<(string What, bool OnUiThread)> Calls { get; } = [];
+        private void Note(string what) { lock (Calls) Calls.Add((what, ui.IsCurrent)); }
+        public IReadOnlyList<BackupLibraryGame> BackupLibrary() => [];
+        public OperationScope? BeginBackupOperation(string kind) => null;
+        public bool AnyGameRunning() => false;
+        public IReadOnlyList<DetectedGame> LibraryGames { get { Note("library"); return games; } }
+        public bool IsInstalled(DetectedGame game, ManagedComponentKind kind) { Note("installed"); return false; }
+        public bool HasRecord(DetectedGame game, ManagedComponentKind kind) { Note("record"); return false; }
+        public Task<string?> RestoreInstallAsync(DetectedGame game, ManagedComponentKind kind, CancellationToken cancellationToken) => Task.FromResult<string?>(null);
+        public IReadOnlyList<(DetectedGame Game, IReadOnlyList<RestoredCustomDlls.Held> Held)> HeldRestoredDlls(IReadOnlyList<DetectedGame> library)
+        {
+            Note("held");
+            return managed.HeldRestoredPrograms(library, holds);
+        }
+    }
+
+    [Fact]
+    public async Task TheReview_IsBuiltOffTheUiThread_ReadingTheHoldsOnce_AndEachFileOnce_AndNothingWhenNothingIsHeld()
+    {
+        File.WriteAllBytes(Source, CustomDllDeploymentServiceTests.Dll(0x8664, 0x52));
+        var zip = Path.Combine(_root, "other-pc.rhibackup");
+        BackupArchive.Write(zip, new BackupManifest
+        {
+            RhiVersion = "2.9.6.10", CreatedUtc = DateTime.UtcNow,
+            Games = [new BackupGame { Name = "Game 0", Store = "Manual", Key = "manual:x", ConfigFolder = "games/0", Components = [new() { Id = "ReShade" }] }],
+        }, _folders, new Dictionary<int, string>());
+        File.WriteAllBytes(Source, CustomDllDeploymentServiceTests.Dll(0x8664, 0x51));
+        var games = Enumerable.Range(0, 12).Select(i => Game("Game " + i)).ToList();
+        foreach (var game in games) Assert.True((await Service().InstallAsync(game, "SpecialK64.dll", "dxgi.dll")).Success);
+        Assert.True(new RhiRestore(_folders).Apply(zip).Restored);
+        var holds = RestoredCustomDlls.ForFolders(_folders);
+        using var ui = new UiThreadStandIn();
+        var shell = new LibraryShell(games, Managed(), holds, ui);
+
+        var review = (await ui.RunAsync(() => RestoreReview.ForAsync(shell, new RhiRestore(_folders))))!;
+
+        Assert.Equal(12, review.CustomDlls.Count);
+        lock (shell.Calls)
+        {
+            Assert.Equal([("library", true)], shell.Calls.Where(c => c.What == "library"));
+            Assert.Contains(("held", false), shell.Calls);
+            Assert.DoesNotContain(shell.Calls, c => c.What != "library" && c.OnUiThread);
+        }
+        Assert.Equal(1, holds.LoadsForTesting); // the hold list, read once for the whole library
+        var hashed = holds.LastPassForTesting!.HashedForTesting;
+        Assert.Equal(1, hashed.Count(p => p == Source)); // the shared source, hashed once
+        Assert.Equal(hashed.Count, hashed.Distinct().Count());
+
+        // Nothing held (the list is empty): nothing is hashed at all
+        File.WriteAllText(holds.FilePath, "[]");
+        var managed = Managed();
+        var lookups = _records.LookupsForTesting;
+        var none = (await ui.RunAsync(() => RestoreReview.ForAsync(new LibraryShell(games, managed, holds, ui), new RhiRestore(_folders))))!;
+        Assert.Empty(none.CustomDlls);
+        Assert.Empty(holds.LastPassForTesting!.HashedForTesting);
+        Assert.Equal(lookups, _records.LookupsForTesting); // no game was even looked at
     }
 }

@@ -426,6 +426,9 @@ public sealed partial class ReShadeProfileViewModel : PanelViewModel
         if (_components.IsReShadeManaged(game)
             && !await Host.ConfirmUserInstallAsync(game, ManagedComponentKind.ReShade, "ReShade", installsTarget: false, Host.Session.CachedFiles(game)))
             return ComponentOperationResult.Fail(StatusText);
+        // Council r2 (Opus F1): a restored Custom Addon among the picks goes in once the user confirms it
+        var (notApproved, approved) = await ApproveRestoredPicksAsync(game, addonIds);
+        if (notApproved is not null) return ComponentOperationResult.Fail(ShowStatus(notApproved));
         if (Sets is not null
             && (_components.RecordExplicitShaderChoice(game, shaderIds) ?? _components.RecordExplicitAddonChoice(game, addonIds)) is { } notSaved)
             return ComponentOperationResult.Fail(ShowStatus(UiLocalizationService.Present(notSaved)));
@@ -434,6 +437,7 @@ public sealed partial class ReShadeProfileViewModel : PanelViewModel
             if (Sets is not null && _components.IsReShadeManaged(game))
             {
                 var synced = await SyncChoicesAsync(game, op, landedNote);
+                if (synced.Success && approved) synced = await PutApprovedPicksInAsync(game, synced, op);
                 if (synced.Success) await ReprobeGameAsync(game);
                 ShowEffectivePacks(game);
                 return synced;
@@ -465,6 +469,7 @@ public sealed partial class ReShadeProfileViewModel : PanelViewModel
             var addonResult = installsReShade && _components.AddonSelectionMatches(game, addonIds)
                 ? ComponentOperationResult.Ok("")
                 : await _components.ApplyReShadeAddonSelectionAsync(game, addonIds, op.Token);
+            if (addonResult.Success && approved) addonResult = await PutApprovedPicksInAsync(game, addonResult, op);
             if (!addonResult.Success)
             {
                 // #222 item 3: a landed ReShade install keeps its note when the add-ons then fail.

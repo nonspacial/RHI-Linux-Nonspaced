@@ -12,8 +12,9 @@ namespace RHI.Platform.Linux.Backup;
 /// Manager puts those bytes into it (at start-up, on the folder watcher, in a background update, after "Don't restore" or
 /// "Later", after a restart: the list is a file). Bytes the user puts in the folder afterwards (another hash) are theirs
 /// and update as before. A list that can't be read holds every update back, and is never written over.
-/// <para>Each hold is a (path, hash) pair: a second restore adds its own and drops the older ones of the same file only once
-/// its commit is verified (<see cref="Settle"/>), so a restore that fails and rolls back leaves the earlier bytes held.</para>
+/// <para>Each hold is a (path, hash) pair: a second restore adds its own and drops the older ones of the same file (the exact
+/// path) only once its commit is verified (<see cref="Settle"/>), so a restore that fails and rolls back leaves the earlier
+/// bytes held, and files whose names differ only in case keep their own holds.</para>
 /// </summary>
 public sealed class RestoredCustomDlls(string path)
 {
@@ -27,6 +28,19 @@ public sealed class RestoredCustomDlls(string path)
 
     /// <summary>The key of a Custom Addons file (<c>data/Custom/Addons/&lt;name&gt;</c>).</summary>
     public static string AddonSource(string fileName) => "Addons/" + fileName;
+
+    /// <summary>Council r2 (Opus 3, Astra 3): RHI's custom OptiScaler builds (<c>data/optiscaler-custom</c>).</summary>
+    public const string OptiScalerFolder = "optiscaler-custom";
+
+    /// <summary>
+    /// The key of a file of a custom OptiScaler build: its path under RHI's data folder
+    /// (<c>optiscaler-custom/&lt;slug&gt;/build/OptiScaler.dll</c>). Every file of a build is held, its companion programs too.
+    /// </summary>
+    public static string OptiScalerSource(string slug, string pathInBuild)
+        => $"{OptiScalerFolder}/{slug}/{Deployment.OptiScalerCustomBuildStore.BuildFolderName}/{pathInBuild.Replace('\\', '/')}";
+
+    /// <summary>Whether <paramref name="source"/> is a file of a custom OptiScaler build (<see cref="OptiScalerSource"/>).</summary>
+    public static bool IsOptiScalerSource(string source) => source.StartsWith(OptiScalerFolder + "/", StringComparison.Ordinal);
 
     /// <summary>Whether a file under <c>data/Custom</c> (its path there, '/' between folders) is a program a game could load.</summary>
     public static bool IsProgram(string pathUnderCustom)
@@ -50,6 +64,7 @@ public sealed class RestoredCustomDlls(string path)
     {
         lock (Sync)
         {
+            Interlocked.Increment(ref _loads);
             if (!File.Exists(FilePath)) return [];
             try
             {
@@ -82,7 +97,7 @@ public sealed class RestoredCustomDlls(string path)
         {
             var entries = Load() ?? throw new IOException($"{FilePath} can't be read; it is not written over");
             foreach (var (source, sha) in restored)
-                if (!entries.Any(e => Same(e, source, sha))) entries.Add(new Entry(source, sha, []));
+                if (!entries.Any(e => SameFile(e, source) && FileHash.HexEquals(e.Sha256, sha))) entries.Add(new Entry(source, sha, []));
             Save(entries);
         }
     }
@@ -97,7 +112,7 @@ public sealed class RestoredCustomDlls(string path)
         lock (Sync)
         {
             if (Load() is not { } entries) return;
-            var removed = entries.RemoveAll(e => committed.Any(c => e.Source.Equals(c.Source, StringComparison.OrdinalIgnoreCase) && !FileHash.HexEquals(e.Sha256, c.Sha256)));
+            var removed = entries.RemoveAll(e => committed.Any(c => SameFile(e, c.Source) && !FileHash.HexEquals(e.Sha256, c.Sha256)));
             if (removed == 0) return;
             try { Save(entries); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -107,14 +122,90 @@ public sealed class RestoredCustomDlls(string path)
         }
     }
 
+    // Council r2 (Astra 2): a hold is written down and cleared by its exact path ("DLLs/A.dll" and "DLLs/a.dll" are two files
+    // here), so one file's commit never clears another's. A check matches either spelling (Same): it only ever holds more.
+    private static bool SameFile(Entry e, string source) => e.Source.Equals(source, StringComparison.Ordinal);
+
     private static bool Same(Entry e, string source, string sha)
         => e.Source.Equals(source, StringComparison.OrdinalIgnoreCase) && FileHash.HexEquals(e.Sha256, sha);
 
     /// <summary>Whether <paramref name="sha256"/> of <paramref name="source"/> came from a restore and <paramref name="gameKey"/> hasn't approved it.</summary>
-    public bool Holds(string gameKey, string source, string sha256)
+    public bool Holds(string gameKey, string source, string sha256) => HoldsIn(Load(), gameKey, source, sha256);
+
+    private static bool HoldsIn(List<Entry>? entries, string gameKey, string source, string sha256)
+        => entries is null || entries.Any(e => Same(e, source, sha256) && !e.ApprovedGames.Contains(gameKey, StringComparer.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Council r2 (Opus 3, Astra 3): the files of custom OptiScaler build <paramref name="slug"/> (its build folder
+    /// <paramref name="buildFolder"/>) that a restore wrote and <paramref name="gameKey"/> hasn't approved (null: no game, so
+    /// every one), each still holding those bytes. A list that can't be read holds the whole build.
+    /// </summary>
+    public IReadOnlyList<Held> HeldBuild(string? gameKey, string slug, string buildFolder) => BeginPass().HeldBuild(gameKey, slug, buildFolder);
+
+    /// <summary>Test seam: how many times the list was read.</summary>
+    internal int LoadsForTesting => _loads;
+    private int _loads;
+
+    /// <summary>
+    /// Council r2 (Opus F2, Astra 9): one look at the list for a whole pass over the library (the restore review): read once,
+    /// each file hashed at most once, and nothing hashed at all when nothing is held.
+    /// </summary>
+    public Pass BeginPass() => LastPassForTesting = new(Load());
+
+    /// <summary>Test seam: the last pass begun.</summary>
+    internal Pass? LastPassForTesting { get; private set; }
+
+    /// <summary>The list as one pass saw it (see <see cref="BeginPass"/>). Not thread-safe: one pass, one thread.</summary>
+    public sealed class Pass
     {
-        if (Load() is not { } entries) return true;
-        return entries.Any(e => Same(e, source, sha256) && !e.ApprovedGames.Contains(gameKey, StringComparer.OrdinalIgnoreCase));
+        private readonly List<Entry>? _entries;
+        private readonly Dictionary<string, string> _hashes = new(StringComparer.Ordinal);
+
+        internal Pass(List<Entry>? entries) => _entries = entries;
+
+        /// <summary>Nothing a restore wrote is held (a list that can't be read holds everything).</summary>
+        public bool NothingHeld => _entries is { Count: 0 };
+
+        /// <summary>Whether any bytes of <paramref name="source"/> are held at all (else its files need no hash).</summary>
+        public bool MayHold(string source)
+            => _entries is null || _entries.Any(e => e.Source.Equals(source, StringComparison.OrdinalIgnoreCase));
+
+        /// <inheritdoc cref="RestoredCustomDlls.Holds"/>
+        public bool Holds(string gameKey, string source, string sha256) => HoldsIn(_entries, gameKey, source, sha256);
+
+        /// <summary>The file's SHA-256, hashed once in this pass. Throws as <see cref="FileHash.Sha256Hex(string)"/> does.</summary>
+        public string Hash(string path)
+        {
+            if (_hashes.TryGetValue(path, out var known)) return known;
+            HashedForTesting.Add(path);
+            return _hashes[path] = FileHash.Sha256Hex(path);
+        }
+
+        /// <inheritdoc cref="RestoredCustomDlls.HeldBuild"/>
+        public IReadOnlyList<Held> HeldBuild(string? gameKey, string slug, string buildFolder)
+        {
+            var prefix = OptiScalerSource(slug, "");
+            if (_entries is null) return [new Held(prefix, "")];
+            var held = new List<Held>();
+            foreach (var entry in _entries.Where(e => e.Source.StartsWith(prefix, StringComparison.Ordinal) && e.Source.Length > prefix.Length))
+            {
+                if (gameKey is not null && entry.ApprovedGames.Contains(gameKey, StringComparer.OrdinalIgnoreCase)) continue;
+                var path = Path.Combine(buildFolder, entry.Source[prefix.Length..]);
+                try
+                {
+                    if (File.Exists(path) && FileHash.HexEquals(Hash(path), entry.Sha256)) held.Add(new(entry.Source, entry.Sha256));
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    AppLog.Warn("optiscaler", "A file of a restored OptiScaler build couldn't be read; the build is held", ex);
+                    held.Add(new(entry.Source, entry.Sha256));
+                }
+            }
+            return held;
+        }
+
+        /// <summary>Test seam: each file this pass hashed, in order.</summary>
+        internal List<string> HashedForTesting { get; } = [];
     }
 
     /// <summary>

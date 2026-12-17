@@ -6,7 +6,7 @@ using RHI.Platform.Linux.Paths;
 namespace RHI.Desktop.ViewModels;
 
 /// <summary>
-/// #335 round 3: the welcome's Restore from a backup, by the restore Settings › Backup and restore makes (#322,
+/// #335 round 3: the welcome's Restore from a backup, by the restore Settings › Tools & Maintenance › Backup and restore makes (#322,
 /// <see cref="BackupPresenter.RestoreAsync"/>): the backup is checked and described as there, then staged (<see cref="RhiRestore.Stage"/>)
 /// into the state folder of the place chosen on the welcome, under the restore's start-up barrier; RHI starts again, and that
 /// start applies it before any store is opened and opens the review of the installs to restore. Nothing is written into RHI's

@@ -21,10 +21,10 @@ public sealed partial class OptiScalerDeploymentService
     public const string ExactVersionUnknownMessage = "RHI cannot tell which release the installed OptiScaler came from, so it could not be put back if the switch failed.";
 
     /// <summary>The package an install of <paramref name="variant"/> takes: the pinned build, the pinned release, or the newest.</summary>
-    private Task<OptiScalerPackage> FetchPackageAsync(OptiScalerVariant variant, string? nightlyBuild, string? releaseTag, CancellationToken cancellationToken)
+    private Task<OptiScalerPackage> FetchPackageAsync(DetectedGame game, OptiScalerVariant variant, string? nightlyBuild, string? releaseTag, CancellationToken cancellationToken)
         => nightlyBuild is not null ? _packages.GetNightlyBuildAsync(nightlyBuild, cancellationToken)
             : releaseTag is not null ? _packages.GetReleaseAsync(variant, releaseTag, cancellationToken)
-            : _packages.GetLatestAsync(variant, cancellationToken);
+            : _packages.GetForGameAsync(variant, LinuxDeploymentRecordStore.GameKey(game), cancellationToken);
 
     /// <summary>Where an install's files came from, for its line (nit: forks and custom builds are not "the official" release).</summary>
     private static string InstallSourceText(OptiScalerVariant variant)
@@ -43,7 +43,7 @@ public sealed partial class OptiScalerDeploymentService
         if (OwnershipRefusal(game, variant) is { } refused) return (null, refused);
         try
         {
-            var package = await FetchPackageAsync(variant, nightlyBuild, releaseTag, cancellationToken).ConfigureAwait(false);
+            var package = await FetchPackageAsync(game, variant, nightlyBuild, releaseTag, cancellationToken).ConfigureAwait(false);
             var (nr, nrVersion) = await PrepareDlssNrRuntimeAsync(variant, cancellationToken).ConfigureAwait(false);
             return (new PreparedOptiScalerInstall(variant, nightlyBuild, releaseTag, package, nr, nrVersion), null);
         }
@@ -68,7 +68,7 @@ public sealed partial class OptiScalerDeploymentService
         {
             var package = nightlyPin is not null ? await _packages.GetNightlyBuildAsync(nightlyPin, cancellationToken).ConfigureAwait(false)
                 : releasePin is not null ? await _packages.GetReleaseAsync(variant, releasePin, cancellationToken).ConfigureAwait(false)
-                : variant.IsCustom ? await _packages.GetLatestAsync(variant, cancellationToken).ConfigureAwait(false)
+                : variant.IsCustom ? await _packages.GetForGameAsync(variant, record.GameKey, cancellationToken).ConfigureAwait(false)
                 : variant == OptiScalerVariant.Nightly && OptiScalerPackageProvider.IsNightlyBuild(record.Version)
                     ? await _packages.GetNightlyBuildAsync(record.Version!, cancellationToken).ConfigureAwait(false)
                 : ReleaseTagOf(record, variant) is { } tag ? await _packages.GetReleaseAsync(variant, tag, cancellationToken).ConfigureAwait(false)

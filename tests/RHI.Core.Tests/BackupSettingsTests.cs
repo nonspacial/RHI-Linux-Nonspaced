@@ -223,6 +223,23 @@ public sealed class BackupSettingsTests : IDisposable
         Assert.False(presenter.Restarting);
     }
 
+    /// <summary>Council r2 (Astra 10): a manifest with a null game, key, component list and the rest is "not an RHI backup".</summary>
+    [Theory]
+    [MemberData(nameof(DamagedManifest.Shapes), MemberType = typeof(DamagedManifest))]
+    public async Task Restore_ADamagedManifest_IsNotARhiBackup(string shape)
+    {
+        var (presenter, _, _, _, _) = Presenter();
+        var zip = ABackup();
+        DamagedManifest.Apply(zip, shape);
+        presenter.PickBackupAsync = _ => Task.FromResult<string?>(zip);
+        presenter.ConfirmRestoreAsync = (_, _) => Task.FromResult(true);
+
+        Assert.False(await presenter.RestoreAsync());
+
+        Assert.Equal(UiLocalizationService.Text("Backup.NotABackup"), presenter.StatusText);
+        Assert.False(new RhiRestore(_folders).HasPending);
+    }
+
     [Fact]
     public async Task Restore_IsStaged_RhiKeepsTheGateAndRestarts_AndABadFileIsRefused()
     {

@@ -18,7 +18,7 @@ public sealed partial class MainWindow
         catch (Exception ex) when (ex is not OperationCanceledException) { RHI.Core.Services.AppLog.Warn("backup", "start-up failed; no restore review", ex); return; }
         await Task.Delay(1500); // let the list settle (selection, detail panel) before a window opens over it
         if (DataContext is not MainWindowViewModel vm) return;
-        if (vm.PendingRestoreReview() is not { } review)
+        if (await vm.PendingRestoreReviewAsync() is not { } review)
         {
             await vm.Backup.MaybeAutoBackupAsync("startup");
             return;

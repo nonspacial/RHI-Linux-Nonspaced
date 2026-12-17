@@ -67,25 +67,36 @@ public static class LaunchArguments
     /// after the program): spaces separate, double quotes group, <c>2n</c> backslashes before a quote give <c>n</c> and the quote
     /// groups, <c>2n+1</c> give <c>n</c> and a literal quote, <c>""</c> inside quotes is a literal quote, other backslashes are kept.
     /// </summary>
-    public static IReadOnlyList<string> Split(string? text)
+    public static IReadOnlyList<string> Split(string? text) => Tokens(text).Select(token => token.Value).ToList();
+
+    /// <summary>One argument of a command line: its value as <see cref="Split"/> gives it, and its text as typed.</summary>
+    public readonly record struct Token(string Value, string Raw);
+
+    /// <summary>
+    /// Council r2 (Astra 5): <see cref="Split"/> with each argument's text as it was typed, so an argument can be taken out
+    /// and the others kept exactly (their quotes included).
+    /// </summary>
+    public static IReadOnlyList<Token> Tokens(string? text)
     {
-        var args = new List<string>();
+        var args = new List<Token>();
         if (string.IsNullOrWhiteSpace(text)) return args;
         var current = new StringBuilder();
         var inQuotes = false;
         var inArgument = false;
+        var start = 0;
         var i = 0;
         while (i < text.Length)
         {
             var ch = text[i];
             if (ch is ' ' or '\t' && !inQuotes)
             {
-                if (inArgument) args.Add(current.ToString());
+                if (inArgument) args.Add(new Token(current.ToString(), text[start..i]));
                 current.Clear();
                 inArgument = false;
                 i++;
                 continue;
             }
+            if (!inArgument) start = i;
             inArgument = true;
             if (ch == '\\')
             {
@@ -119,7 +130,7 @@ public static class LaunchArguments
             current.Append(ch);
             i++;
         }
-        if (inArgument) args.Add(current.ToString());
+        if (inArgument) args.Add(new Token(current.ToString(), text[start..]));
         return args;
     }
 

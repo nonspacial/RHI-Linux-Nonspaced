@@ -30,6 +30,33 @@ public sealed partial class LinuxManagedComponentService
     /// <summary>Council r2 (blocker 1): the restored Custom Addons the game would take with new bytes, not approved yet.</summary>
     public IReadOnlyList<Backup.RestoredCustomDlls.Held> HeldRestoredAddons(DetectedGame game) => _addonManager?.HeldRestored(game) ?? [];
 
+    /// <summary>Council r2 (Opus F1): the restored Custom Addons among the user's own picks <paramref name="ids"/>, not approved yet.</summary>
+    public IReadOnlyList<Backup.RestoredCustomDlls.Held> HeldRestoredAddons(DetectedGame game, IReadOnlyList<string> ids)
+        => ids.Count == 0 ? [] : _addonManager?.HeldRestoredIn(game, ids) ?? [];
+
+    /// <summary>Test seam: the Addon Manager this service applies through.</summary>
+    internal ReShadeAddonManagerService AddonManagerForTesting => _addonManager;
+
+    /// <summary>
+    /// Council r2 (Opus F2, Astra 9): what the restore review lists for <paramref name="games"/> (a copy of the library taken
+    /// on the UI thread; this runs off it): each game's restored custom DLLs and Custom Addons it hasn't approved, in one
+    /// pass over <paramref name="holds"/> (read once, each file hashed once, nothing hashed when nothing is held).
+    /// </summary>
+    public IReadOnlyList<(DetectedGame Game, IReadOnlyList<Backup.RestoredCustomDlls.Held> Held)> HeldRestoredPrograms(
+        IReadOnlyList<DetectedGame> games, Backup.RestoredCustomDlls holds) => HeldRestoredPrograms(games, holds.BeginPass());
+
+    /// <summary>As <see cref="HeldRestoredPrograms(IReadOnlyList{DetectedGame}, Backup.RestoredCustomDlls)"/>, inside a pass the caller holds.</summary>
+    public IReadOnlyList<(DetectedGame Game, IReadOnlyList<Backup.RestoredCustomDlls.Held> Held)> HeldRestoredPrograms(
+        IReadOnlyList<DetectedGame> games, Backup.RestoredCustomDlls.Pass pass)
+    {
+        if (pass.NothingHeld) return [];
+        return games
+            .Select(g => (Game: g, Held: (IReadOnlyList<Backup.RestoredCustomDlls.Held>)[
+                .. CustomDlls is { } service && service.GetRecord(g) is not null ? service.HeldRestored(g, pass) : [],
+                .. _addonManager?.HeldRestored(g, pass) ?? []]))
+            .Where(h => h.Held.Count > 0).ToList();
+    }
+
     /// <summary>The restore review's approval of exactly those bytes for <paramref name="game"/>. False when not saved.</summary>
     public bool ApproveRestoredAddons(DetectedGame game, IEnumerable<Backup.RestoredCustomDlls.Held> held) => _addonManager?.ApproveRestored(game, held) ?? false;
 

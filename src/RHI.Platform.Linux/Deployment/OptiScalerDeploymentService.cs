@@ -238,7 +238,7 @@ public sealed partial class OptiScalerDeploymentService
         try
         {
             package = nightly is null
-                ? await _packages.GetLatestAsync(variant, cancellationToken).ConfigureAwait(false)
+                ? await _packages.GetForGameAsync(variant, LinuxDeploymentRecordStore.GameKey(game), cancellationToken).ConfigureAwait(false)
                 : await nightly.FetchAsync(_packages, cancellationToken).ConfigureAwait(false);
             (nrRuntime, nrRuntimeVersion) = await PrepareDlssNrRuntimeAsync(variant, cancellationToken).ConfigureAwait(false);
         }
@@ -506,7 +506,7 @@ public sealed partial class OptiScalerDeploymentService
         {
             try
             {
-                package = await FetchPackageAsync(variant, nightlyBuild, releaseTag, cancellationToken).ConfigureAwait(false);
+                package = await FetchPackageAsync(game, variant, nightlyBuild, releaseTag, cancellationToken).ConfigureAwait(false);
                 (nrRuntime, nrRuntimeVersion) = await PrepareDlssNrRuntimeAsync(variant, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception ex) { return ComponentOperationResult.Fail($"Could not obtain the official OptiScaler {VariantLabel(variant)} package: {ex.Message}"); }

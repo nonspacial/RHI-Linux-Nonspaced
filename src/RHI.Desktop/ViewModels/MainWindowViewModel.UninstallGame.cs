@@ -55,11 +55,16 @@ public partial class MainWindowViewModel
             Tip: T("Unin.MenuTip"));
     }
 
-    /// <summary>Why <paramref name="game"/> can't be uninstalled now, or null.</summary>
-    private string? UninstallBlock(DetectedGame game)
+    /// <summary>
+    /// Why <paramref name="game"/> can't be uninstalled now, or null. Council r2 (Opus F5): whether it runs is a walk of
+    /// <c>/proc</c>, so it is asked off the UI thread.
+    /// </summary>
+    private async Task<string?> UninstallBlockAsync(DetectedGame game)
     {
         if (IsBusy || ControlWritingTo(game)) return TF("Unin.Busy", game.DisplayName());
-        if (Updates.UpdateAll.IsRunning(game)) return TF("Unin.Running", game.DisplayName());
+        var updateAll = Updates.UpdateAll;
+        if (await Task.Run(() => updateAll.IsRunning(game))) return TF("Unin.Running", game.DisplayName());
+        if (IsBusy || ControlWritingTo(game)) return TF("Unin.Busy", game.DisplayName()); // began meanwhile
         if (SafeModeFor(game) is not null) return TF("Unin.SafeMode", game.DisplayName());
         if (LaunchPausedReason is { } paused) return paused; // #321 data move, #322 restore restart
         return null;
@@ -103,7 +108,7 @@ public partial class MainWindowViewModel
     internal async Task<string> UninstallGameAsync(DetectedGame game)
     {
         var name = game.DisplayName();
-        if (UninstallBlock(game) is { } blocked) return StatusText = blocked;
+        if (await UninstallBlockAsync(game) is { } blocked) return StatusText = blocked;
         if (_gameUninstalls.ContainsKey(UninstallKey(game))) return StatusText = TF("Unin.AlreadyWaiting", name);
         var service = GameUninstalls;
         var plan = await Task.Run(() => service.Plan(game));
@@ -114,7 +119,7 @@ public partial class MainWindowViewModel
             if (choice.LetSteamDoIt) plan = await Task.Run(() => service.Plan(game, letSteamDoIt: true)) ?? plan;
         }
         // The dialog may have been open for a while.
-        if (UninstallBlock(game) is { } nowBlocked) return StatusText = nowBlocked;
+        if (await UninstallBlockAsync(game) is { } nowBlocked) return StatusText = nowBlocked;
         return await RunUninstallAsync(game, plan);
     }
 
@@ -424,7 +429,7 @@ public partial class MainWindowViewModel
     {
         if (FindControlGame(request, out var game) is { } error) return error;
         var name = game.DisplayName();
-        if (UninstallBlock(game) is { } blocked) return RHI.Desktop.Cli.ControlErrors.Refused(En(blocked));
+        if (await UninstallBlockAsync(game) is { } blocked) return RHI.Desktop.Cli.ControlErrors.Refused(En(blocked));
         var key = UninstallKey(game);
         if (_gameUninstalls.ContainsKey(key)) return RHI.Desktop.Cli.ControlErrors.Refused(En(TF("Unin.AlreadyWaiting", name)));
         var keepFolder = ControlFlag(request, "keep-folder");

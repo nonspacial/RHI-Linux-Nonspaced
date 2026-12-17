@@ -41,6 +41,13 @@ public interface IOptiScalerPackageProvider
     /// <summary>#270: one release of Stable, DLSS NR or F5 by its tag (a pinned game), downloaded and cached per tag.</summary>
     Task<OptiScalerPackage> GetReleaseAsync(OptiScalerVariant variant, string tag, CancellationToken cancellationToken = default)
         => Task.FromException<OptiScalerPackage>(new NotSupportedException("OptiScaler package provider does not offer pinned releases."));
+
+    /// <summary>
+    /// Council r2 (Opus 3, Astra 3): <see cref="GetLatestAsync(OptiScalerVariant, CancellationToken)"/> for an install in the
+    /// game <paramref name="gameKey"/>: a custom build a restore wrote is given only to a game that approved those bytes.
+    /// </summary>
+    Task<OptiScalerPackage> GetForGameAsync(OptiScalerVariant variant, string gameKey, CancellationToken cancellationToken = default)
+        => GetLatestAsync(variant, cancellationToken);
 }
 
 /// <summary>One release in a channel's list (#270): its tag, the version RHI records for it, and when it was published.</summary>
@@ -139,8 +146,9 @@ public sealed partial class OptiScalerPackageProvider : IOptiScalerPackageProvid
                          ?? throw new InvalidOperationException($"{NoRuntimeAssetPrefix}OptiScaler {VariantName(variant)}");
             return await GetReleaseAsync(variant, newest.Tag, cancellationToken).ConfigureAwait(false);
         }
-        // #271: a custom build is the copy in RHI's data folder; nothing is downloaded and it is never updated.
-        if (variant.IsCustom) return CustomBuildPackage(variant);
+        // #271: a custom build is the copy in RHI's data folder; nothing is downloaded and it is never updated. Council r2:
+        // asked for no game, one a restore wrote isn't given at all.
+        if (variant.IsCustom) return CustomBuildPackage(variant, gameKey: null);
         var (apiUrl, responseIsList) =
             variant == OptiScalerVariant.Stable ? (LatestReleaseApi, false)
             : variant == OptiScalerVariant.Nightly ? (NightlyReleasesApi, true)
@@ -149,6 +157,32 @@ public sealed partial class OptiScalerPackageProvider : IOptiScalerPackageProvid
             : throw new InvalidOperationException(UnknownVersionPrefix + variant.Id);
         return await FetchAsync(apiUrl, responseIsList, variant, expectedVersion: null, cancellationToken).ConfigureAwait(false);
     }
+
+    /// <inheritdoc/>
+    public async Task<OptiScalerPackage> GetForGameAsync(OptiScalerVariant variant, string gameKey, CancellationToken cancellationToken = default)
+    {
+        if (!variant.IsCustom) return await GetLatestAsync(variant, cancellationToken).ConfigureAwait(false);
+        return CustomBuildPackage(variant, gameKey);
+    }
+
+    /// <summary>The restore's hold list (set by the composition; null in tests that don't restore: nothing is held).</summary>
+    public Backup.RestoredCustomDlls? Restored { get; set; }
+
+    /// <summary>
+    /// Council r2 (Opus 3, Astra 3): when <paramref name="variant"/> is a custom build a restore wrote that
+    /// <paramref name="gameKey"/> hasn't approved, its name and the files (exact bytes) an approval stands for; else null.
+    /// Hashes files: off the UI thread.
+    /// </summary>
+    public static (string Label, IReadOnlyList<Backup.RestoredCustomDlls.Held> Held)? HeldRestoredBuild(
+        OptiScalerVariant variant, string gameKey, Backup.RestoredCustomDlls holds)
+        => OptiScalerCustomBuilds.Get(variant) is { } build && holds.HeldBuild(gameKey, build.Slug, build.Directory) is { Count: > 0 } held
+            ? (build.Label, held) : null;
+
+    /// <summary>
+    /// Council r2 (Opus 3, Astra 3): a custom build a restore wrote, not approved for this game (fixed text first; its name
+    /// follows). PT-BR pair.
+    /// </summary>
+    public const string RestoredBuildHeldPrefix = "This custom OptiScaler build came from a backup and isn't approved for this game yet. Approve it in the restore review or Settings › Tools & Maintenance › Backup and restore: ";
 
     private static string VariantName(OptiScalerVariant variant) => OptiScalerVersions.Label(variant);
 
@@ -159,9 +193,13 @@ public sealed partial class OptiScalerPackageProvider : IOptiScalerPackageProvid
     /// #271: the package of a custom build: its folder in RHI's data folder, recorded under its DLL version and origin. Its
     /// OptiScaler.dll must still be a Windows DLL; an NR-ticked build is installed with nvngx_dlssnr.dll like DLSS NR.
     /// </summary>
-    internal static OptiScalerPackage CustomBuildPackage(OptiScalerVariant variant)
+    private OptiScalerPackage CustomBuildPackage(OptiScalerVariant variant, string? gameKey)
     {
         var build = OptiScalerCustomBuilds.Get(variant) ?? throw new InvalidOperationException(UnknownVersionPrefix + variant.Id);
+        // Council r2 (Opus 3, Astra 3): every install path takes its package here, so a build a restore wrote reaches only a
+        // game that approved those exact bytes (the restore review, or Settings › Tools & Maintenance › Backup and restore).
+        if (Restored?.HeldBuild(gameKey, build.Slug, build.Directory) is { Count: > 0 })
+            throw new InvalidOperationException(RestoredBuildHeldPrefix + build.Label);
         if (!BinarySignatureInspector.HasPeSignature(Path.Combine(build.Directory, "OptiScaler.dll"), 64 * 1024))
             throw new InvalidOperationException(OptiScalerCustomBuildStore.NotWindowsDllMessage);
         return new OptiScalerPackage(build.RecordedVersion, build.Origin, build.Directory, variant);

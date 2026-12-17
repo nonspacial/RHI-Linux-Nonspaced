@@ -12,7 +12,7 @@ public sealed record BackupDescription(bool CanRestore, string Text);
 
 /// <summary>
 /// #335: Restore from a backup on the first-run welcome (<see cref="WelcomeBackupRestore"/>: the backup and restore of #322, as
-/// Settings › Backup and restore makes it). Without one, the welcome has no Restore card.
+/// Settings › Tools & Maintenance › Backup and restore makes it). Without one, the welcome has no Restore card.
 /// </summary>
 public interface IBackupRestoreSource
 {
@@ -238,7 +238,7 @@ public sealed partial class WelcomeViewModel : ObservableObject
                 return new(false, false, UiLocalizationService.Text("Welcome.NoWriteBesideRhi"));
             }
             bool ours, restoring = false;
-            // Round 3: as Settings › Backup and restore, staged for the next start (under the restore's start-up barrier), which
+            // Round 3: as Settings › Tools & Maintenance › Backup and restore, staged for the next start (under the restore's start-up barrier), which
             // restores it before any store opens and shows the review. Secrets are never in a backup: a checked token is kept.
             if (BackupPath is { } backup && _restore is not null)
             {

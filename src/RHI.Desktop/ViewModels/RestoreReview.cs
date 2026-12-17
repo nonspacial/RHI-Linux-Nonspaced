@@ -18,18 +18,28 @@ internal interface IRestoreShell : IBackupShell
     Task<string?> RestoreInstallAsync(DetectedGame game, ManagedComponentKind kind, CancellationToken cancellationToken);
     /// <summary>Whether RHI has <paramref name="kind"/> installed in <paramref name="game"/> (its record).</summary>
     bool IsInstalled(DetectedGame game, ManagedComponentKind kind);
-    /// <summary>The library's games (all of them: a hidden game is still restored).</summary>
+    /// <summary>The library's games (all of them: a hidden game is still restored). Read on the UI thread only.</summary>
     IReadOnlyList<DetectedGame> LibraryGames { get; }
     /// <summary>
-    /// Council r1 (blocker 3): the games whose custom DLLs the restore brought new bytes for, and which (held out of the game
-    /// until approved here).
+    /// Council r2 (Opus F2): whether RHI has a record of <paramref name="kind"/> in <paramref name="game"/> (one of the copy
+    /// of <see cref="LibraryGames"/> the review was built from). Called off the UI thread.
     /// </summary>
-    IReadOnlyList<(DetectedGame Game, IReadOnlyList<RestoredCustomDlls.Held> Held)> HeldRestoredDlls() => [];
+    bool HasRecord(DetectedGame game, ManagedComponentKind kind) => IsInstalled(game, kind);
+    /// <summary>
+    /// Council r1 (blocker 3): the games of <paramref name="games"/> (a copy of the library) whose custom DLLs the restore
+    /// brought new bytes for, and which (held out of the game until approved here). Hashes files: called off the UI thread.
+    /// </summary>
+    IReadOnlyList<(DetectedGame Game, IReadOnlyList<RestoredCustomDlls.Held> Held)> HeldRestoredDlls(IReadOnlyList<DetectedGame> games) => [];
     /// <summary>
     /// The user approved exactly these bytes (<paramref name="held"/>) for <paramref name="game"/>: they go in at the next
     /// update pass. False when not saved.
     /// </summary>
     bool ApproveRestoredDlls(DetectedGame game, IReadOnlyList<RestoredCustomDlls.Held> held) => false;
+    /// <summary>
+    /// Council r2 (Opus 3, Astra 3): when the OptiScaler <paramref name="game"/> would get is a custom build a restore wrote
+    /// and the game hasn't approved, that build's name and the files a tick approves; else null. Called off the UI thread.
+    /// </summary>
+    (string Label, IReadOnlyList<RestoredCustomDlls.Held> Held)? HeldOptiScalerBuild(DetectedGame game) => null;
     /// <summary>After approvals: the custom DLL update pass, so the approved games get them now.</summary>
     Task RunCustomDllUpdatesAsync() => Task.CompletedTask;
     /// <summary>
@@ -61,14 +71,21 @@ public sealed partial class RestoredDllChoice(DetectedGame game, IReadOnlyList<R
 /// <summary>One box of the review: a component to install again in a game.</summary>
 public sealed partial class RestoreChoice : ObservableObject
 {
-    public RestoreChoice(string label, ManagedComponentKind? kind, bool enabled, bool selected, string? tip)
+    public RestoreChoice(string label, ManagedComponentKind? kind, bool enabled, bool selected, string? tip, IReadOnlyList<RestoredCustomDlls.Held>? held = null)
     {
         Label = label;
         Kind = kind;
         IsEnabled = enabled;
         _isSelected = selected;
         Tip = tip;
+        Held = held;
     }
+
+    /// <summary>
+    /// Council r2 (Opus 3, Astra 3): the restored files (exact bytes) this install would put in the game, which a tick
+    /// approves for it (a custom OptiScaler build from the backup); null when none.
+    /// </summary>
+    public IReadOnlyList<RestoredCustomDlls.Held>? Held { get; }
 
     public string Label { get; }
     /// <summary>The component; null for the game's settings files box.</summary>
@@ -147,11 +164,22 @@ public sealed class RestoreReview
         => lines is not { Count: > 0 } ? null
             : UiLocalizationService.Text(key) + "\n" + string.Join("\n", lines.Take(10)) + (lines.Count > 10 ? "\n" + L("…and {0} more", lines.Count - 10) : "");
 
-    /// <summary>The review for the restore waiting, or null when there is none.</summary>
-    internal static RestoreReview? For(IRestoreShell shell, RhiRestore restore)
+    /// <summary>
+    /// The review for the restore waiting, or null when there is none. Council r2 (Opus F2, Astra 9): the library is copied
+    /// here, on the UI thread; the rest (the plan, the folders, the records and the hashes of the held files) is read off it.
+    /// </summary>
+    internal static async Task<RestoreReview?> ForAsync(IRestoreShell shell, RhiRestore restore)
+    {
+        var games = shell.LibraryGames.ToList();
+        return await Task.Run(() => Build(shell, restore, games));
+    }
+
+    /// <summary>As <see cref="ForAsync"/>, all on the calling thread (tests).</summary>
+    internal static RestoreReview? For(IRestoreShell shell, RhiRestore restore) => Build(shell, restore, shell.LibraryGames.ToList());
+
+    private static RestoreReview? Build(IRestoreShell shell, RhiRestore restore, IReadOnlyList<DetectedGame> games)
     {
         if (restore.LoadPlan() is not { } plan) return null;
-        var games = shell.LibraryGames;
         var current = games.Select(g => (RHI.Platform.Linux.Settings.LinuxGameLibraryStore.GameKey(g), g.Name, g.Source ?? "")).ToList();
         var matches = BackupMatching.Match(plan.Games, current);
         AppLog.Current?.Write("backup", $"restore review: {plan.Games.Count} game(s) in the backup, {matches.Count(m => m >= 0)} found on this PC");
@@ -169,17 +197,25 @@ public sealed class RestoreReview
                          .OrderBy(c => BackupComponents.OrderOf(c.Kind!.Value)))
             {
                 var kind = component.Kind!.Value;
-                var installed = game is not null && shell.IsInstalled(game, kind);
+                var installed = game is not null && shell.HasRecord(game, kind);
                 var name = LinuxManagedComponentService.DisplayDependencyName(kind);
-                choices.Add(new RestoreChoice(installed ? L("{0} (installed)", name) : name, kind, folderOk && !installed, folderOk && !installed,
-                    component.c.Detail is { Length: > 0 } detail ? L("Was: {0}", detail) : null));
+                var was = component.c.Detail is { Length: > 0 } detail ? L("Was: {0}", detail) : null;
+                // Council r2 (Opus 3, Astra 3): the custom OptiScaler build this install would take came from the backup: the
+                // row names it, says so, and starts unticked (a tick approves those exact files for this game)
+                if (kind == ManagedComponentKind.OptiScaler && folderOk && !installed && shell.HeldOptiScalerBuild(game!) is { } build)
+                {
+                    choices.Add(new RestoreChoice(UiLocalizationService.Format("Backup.RestoredOptiScalerRow", name, build.Label), kind, enabled: true, selected: false,
+                        UiLocalizationService.Text("Backup.RestoredOptiScalerTip") + (was is null ? "" : "\n\n" + was), build.Held));
+                    continue;
+                }
+                choices.Add(new RestoreChoice(installed ? L("{0} (installed)", name) : name, kind, folderOk && !installed, folderOk && !installed, was));
             }
             if (backup.ConfigFiles.Count > 0)
                 choices.Add(new RestoreChoice(Language.Plural(backup.ConfigFiles.Count, "1 config file", "{0} config files"), null, folderOk, folderOk,
                     string.Join("\n", backup.ConfigFiles) + "\n\n" + L("Put back after the installs. A file that's already in the game folder is kept.")));
             rows.Add(new RestoreRow(backup, game, note, folderOk, choices));
         }
-        var customDlls = shell.HeldRestoredDlls().Select(h => new RestoredDllChoice(h.Game, h.Held)).ToList();
+        var customDlls = shell.HeldRestoredDlls(games).Select(h => new RestoredDllChoice(h.Game, h.Held)).ToList();
         return new RestoreReview(shell, restore, plan, rows, customDlls);
     }
 
@@ -241,6 +277,11 @@ public sealed class RestoreReview
                 var kind = choice.Kind!.Value;
                 var label = $"{game.DisplayName()}: {LinuxManagedComponentService.DisplayDependencyName(kind)}";
                 if (_shell.IsInstalled(game, kind)) continue; // came with an earlier one (Luma's ReShade)
+                if (choice.Held is { Count: > 0 } held && !_shell.ApproveRestoredDlls(game, held))
+                {
+                    failed.Add($"{label} — {UiLocalizationService.Text("Backup.RestoredDllsNotSaved")}");
+                    continue;
+                }
                 string? why;
                 try { why = await _shell.RestoreInstallAsync(game, kind, cancellationToken); }
                 catch (Exception ex) when (ex is not OperationCanceledException)

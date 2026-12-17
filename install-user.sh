@@ -67,11 +67,25 @@ if [[ -e "$DEST" || -L "$DEST" ]]; then
         if mv -- "$PREV/$name" "$DEST/$name"; then carried+=("$name"); else failed="$name"; break; fi
     done
     if [[ -n "$failed" ]]; then
-        # Everything back as it was: the data into the previous install, and that install back in place.
-        for name in "${carried[@]}"; do mv -- "$DEST/$name" "$PREV/$name" || true; done
+        # Everything back as it was: the data into the previous install, and that install back in place. Council r2: a move
+        # back that fails is a recovery failure. The data stays where it is (never in a folder the exit cleans up), and the
+        # rollback is reported only once every carried item is checked to be back.
+        stuck=()
+        for name in "${carried[@]}"; do
+            mv -- "$DEST/$name" "$PREV/$name" || true
+            if [[ -e "$DEST/$name" || -L "$DEST/$name" ]] || [[ ! -e "$PREV/$name" && ! -L "$PREV/$name" ]]; then stuck+=("$name"); fi
+        done
+        if [[ ${#stuck[@]} -gt 0 ]]; then
+            trap - EXIT
+            echo "Could not bring $failed across to the new install, nor move your data back to the previous one." >&2
+            for name in "${stuck[@]}"; do echo "Your $name is in $DEST/$name" >&2; done
+            echo "The rest of your data is in $PREV. Nothing was deleted." >&2
+            exit 1
+        fi
         if mv -- "$DEST" "$STAGE" && mv -- "$PREV" "$DEST"; then
             echo "Could not bring $failed across to the new install; the previous install was put back with its data." >&2
         else
+            if [[ -d "$STAGE" ]] && holds_data "$STAGE"; then trap - EXIT; fi # never cleaned up while it holds data
             echo "Could not bring $failed across to the new install, nor put the previous one back; your data is in $PREV." >&2
         fi
         exit 1

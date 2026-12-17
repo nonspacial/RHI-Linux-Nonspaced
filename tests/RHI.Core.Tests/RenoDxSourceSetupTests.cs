@@ -1,5 +1,6 @@
 using RHI.Core.Models;
 using RHI.Platform.Linux.Deployment;
+using RHI.Platform.Linux.Launch;
 
 namespace RHI.Core.Tests;
 
@@ -105,6 +106,32 @@ public sealed class RenoDxSourceSetupTests : IDisposable
         Assert.Equal("-insecure", RenoDxSourceSetup.AddLaunchArg(null));
         Assert.Equal("-INSECURE -novid", RenoDxSourceSetup.AddLaunchArg("-INSECURE -novid"));
         Assert.Equal("-novid", RenoDxSourceSetup.RemoveLaunchArg("-novid -insecure"));
+    }
+
+    /// <summary>
+    /// Council r2 (Astra 5): -insecure is looked for the way the launcher splits the arguments (a Windows command line), so one
+    /// inside a quoted argument is not taken for it; adding it passes it as its own argument, and taking it out leaves the
+    /// user's quoted arguments exactly as they typed them.
+    /// </summary>
+    [Fact]
+    public void LaunchArgument_InsideAQuotedArgument_IsNotTakenForIt_AndTheUsersArgumentsStay()
+    {
+        const string quoted = "+name \"A -insecure B\"";
+        Assert.Equal(["+name", "A -insecure B"], LaunchArguments.Split(quoted));
+        Assert.False(RenoDxSourceSetup.HasLaunchArg(quoted));
+
+        var added = RenoDxSourceSetup.AddLaunchArg(quoted);
+        Assert.Equal(["+name", "A -insecure B", "-insecure"], LaunchArguments.Split(added));
+        Assert.True(RenoDxSourceSetup.HasLaunchArg(added));
+        Assert.Equal(quoted, RenoDxSourceSetup.RemoveLaunchArg(added));
+        Assert.Equal(quoted, RenoDxSourceSetup.RemoveLaunchArg(quoted));
+
+        // One the launcher does pass as -insecure (quoted on its own) counts, and goes
+        Assert.True(RenoDxSourceSetup.HasLaunchArg("-novid \"-insecure\""));
+        Assert.Equal("-novid", RenoDxSourceSetup.RemoveLaunchArg("-novid \"-insecure\""));
+        // An open quote at the end: added where the launcher still sees it
+        Assert.True(RenoDxSourceSetup.HasLaunchArg(RenoDxSourceSetup.AddLaunchArg("+name \"open")));
+        Assert.Contains("+name \"open", RenoDxSourceSetup.AddLaunchArg("+name \"open"));
     }
 
     private DetectedGame Game(ushort machine)

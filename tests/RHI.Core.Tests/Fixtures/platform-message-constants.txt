@@ -934,3 +934,4 @@ RHI.Platform.Linux.Deployment.ReShadeVulkanLayer.GameLoaderNewerNotePrefix
 RHI.Platform.Linux.Deployment.ReShadeVulkanLayer.EarlierLoaderRemovedNotePrefix
 RHI.Platform.Linux.Deployment.ReShadeVulkanLayer.EarlierLoaderTakenPrefix
 RHI.Platform.Linux.Deployment.ReShadeAddonManagerService.RestoredHeldPrefix
+RHI.Platform.Linux.Deployment.OptiScalerPackageProvider.RestoredBuildHeldPrefix

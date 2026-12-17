@@ -33,6 +33,12 @@ internal interface IPanelHost
     /// <summary>w15/reshade S2: the one confirmation of a user-started install (manifest warnings, VAC and the other notices).</summary>
     Task<bool> ConfirmUserInstallAsync(DetectedGame game, ManagedComponentKind target,
         string displayName, bool installsTarget, IReadOnlyList<string>? indexedFiles);
+    /// <summary>
+    /// Council r2 (Opus F1): asks whether <paramref name="held"/> (restored files the user picked themselves) may go into
+    /// <paramref name="game"/>; the dialog names them and says they came from a backup. False without the window to ask in
+    /// (rhi-cli, tests that set none): nothing restored is approved for the user.
+    /// </summary>
+    Task<bool> ConfirmRestoredProgramsAsync(DetectedGame game, IReadOnlyList<RHI.Platform.Linux.Backup.RestoredCustomDlls.Held> held);
     /// <summary>Says so and returns true while Repair after move rewrites the library file.</summary>
     bool LibraryWritesPaused();
     /// <summary>Re-reads an unreadable library file before a library write; true when a restored file was adopted.</summary>

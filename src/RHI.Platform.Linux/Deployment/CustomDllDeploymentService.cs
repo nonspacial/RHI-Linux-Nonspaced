@@ -235,18 +235,22 @@ public sealed class CustomDllDeploymentService
     /// hasn't approved and doesn't have yet (what the restore review names). Hashes files: off the UI thread.
     /// </summary>
     public IReadOnlyList<Backup.RestoredCustomDlls.Held> HeldRestored(DetectedGame game)
+        => _restored is null ? [] : HeldRestored(game, _restored.BeginPass());
+
+    /// <summary>As <see cref="HeldRestored(DetectedGame)"/>, inside one pass over the library (the list read once, each file hashed once).</summary>
+    public IReadOnlyList<Backup.RestoredCustomDlls.Held> HeldRestored(DetectedGame game, Backup.RestoredCustomDlls.Pass pass)
     {
-        if (_restored is null) return [];
+        if (_restored is null || pass.NothingHeld) return [];
         var key = LinuxDeploymentRecordStore.GameKey(game);
         var held = new List<Backup.RestoredCustomDlls.Held>();
         foreach (var install in Installed(game))
         {
             try
             {
-                if (SourcePath(install.Source) is not { } src || !File.Exists(install.Path)) continue;
-                var sha = FileHash.Sha256Hex(src);
                 var source = Backup.RestoredCustomDlls.DllSource(install.Source);
-                if (_restored.Holds(key, source, sha) && !FileHash.HexEquals(FileHash.Sha256Hex(install.Path), sha)) held.Add(new(source, sha));
+                if (!pass.MayHold(source) || SourcePath(install.Source) is not { } src || !File.Exists(install.Path)) continue;
+                var sha = pass.Hash(src);
+                if (pass.Holds(key, source, sha) && !FileHash.HexEquals(pass.Hash(install.Path), sha)) held.Add(new(source, sha));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { AppLog.Warn("custom-dll", "A custom DLL couldn't be read", ex); }
         }

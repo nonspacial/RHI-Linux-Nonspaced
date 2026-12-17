@@ -72,10 +72,16 @@ public sealed partial class MainWindow
             shelf.AddHandler(PointerMovedEvent, Shelf_Moved, RoutingStrategies.Tunnel);
             shelf.AddHandler(PointerReleasedEvent, Shelf_Released, RoutingStrategies.Tunnel);
             shelf.AddHandler(PointerCaptureLostEvent, (_, _) => _shelfDragPointer = null, RoutingStrategies.Bubble);
-            shelf.SizeChanged += (_, _) => UpdateShelfCentering();
-            // Council r2 (should 11): covers follow the view as it scrolls or the layout changes
+            // Council r2 (should 11): covers follow the view. (Opus F6, Astra 11) The pass runs when the view scrolls or its
+            // viewport or extent changes (ScrollChanged), the shelf's size changes, its items change, a tile arrives
+            // (RegisterShelfTile) or the covers change size (ApplyCoverSize); never on every layout pass.
+            shelf.SizeChanged += (_, _) =>
+            {
+                UpdateShelfCentering();
+                QueueCoverPass();
+            };
             shelf.AddHandler(ScrollViewer.ScrollChangedEvent, (_, _) => QueueCoverPass(), RoutingStrategies.Bubble);
-            shelf.LayoutUpdated += (_, _) => QueueCoverPass();
+            shelf.Items.CollectionChanged += (_, _) => QueueCoverPass();
             shelf.SelectionChanged += (_, _) =>
             {
                 if (_spotOn && shelf.SelectedItem is { } selected) Dispatcher.UIThread.Post(() => shelf.ScrollIntoView(selected));
@@ -367,7 +373,11 @@ public sealed partial class MainWindow
 
     internal void RegisterShelfTile(ShelfTile tile, bool attached)
     {
-        if (attached) _shelfTiles.Add(tile);
+        if (attached)
+        {
+            _shelfTiles.Add(tile);
+            QueueCoverPass(); // it is laid out by the time the pass runs (background priority)
+        }
         else
         {
             _shelfTiles.Remove(tile);
@@ -379,11 +389,13 @@ public sealed partial class MainWindow
         => tile.SetUpdate(tile.Row is { } row && _spotVm?.GameHasUpdate(row.Game) == true);
 
     /// <summary>Shows a tile's cover: the game's own, else Steam's (from disk, or downloaded while Spotlight shows), else its name.</summary>
-    internal void LoadShelfCover(ShelfTile tile)
+    internal void LoadShelfCover(ShelfTile tile) => LoadShelfCover(tile, ShelfView());
+
+    private void LoadShelfCover(ShelfTile tile, ScrollViewer? view)
     {
         ApplyTileUpdate(tile);
         if (!_spotOn || _spotVm is not { Artwork: { } artwork } vm || tile.Row is not { } row) { tile.SetCover(null); return; }
-        if (!CoverWanted(tile)) { tile.SetCover(null); return; } // council r2 (should 11): the cover pass loads it once it's near the view
+        if (!CoverWanted(tile, view)) { tile.SetCover(null); return; } // council r2 (should 11): the cover pass loads it once it's near the view
         if (!_coversLoading.Add(tile)) return; // already on its way
         var game = row.Game;
         // #340: RHI's pick, the Steam library's, Steam's, then SteamGridDB's (ArtworkResolver)
@@ -404,12 +416,14 @@ public sealed partial class MainWindow
         }, CancellationToken.None);
     }
 
+    // The shelf's scroll view (found once per cover pass: Opus F6, Astra 11), or null before it has its template.
+    private ScrollViewer? ShelfView() => this.FindControl<ListBox>("SpotlightShelf")?.FindDescendantOfType<ScrollViewer>();
+
     // Council r2 (should 11): whether the tile is in or near the shelf's view (a tile not laid out yet isn't).
-    private bool CoverWanted(ShelfTile tile)
-    {
-        if (this.FindControl<ListBox>("SpotlightShelf")?.FindDescendantOfType<ScrollViewer>() is not { } view) return false;
-        return tile.TranslatePoint(default, view) is { } at && ShelfCoverWindow.Wanted(new Rect(at, tile.Bounds.Size), view.Bounds.Size);
-    }
+    private bool CoverWanted(ShelfTile tile) => CoverWanted(tile, ShelfView());
+
+    private static bool CoverWanted(ShelfTile tile, ScrollViewer? view)
+        => view is not null && tile.TranslatePoint(default, view) is { } at && ShelfCoverWindow.Wanted(new Rect(at, tile.Bounds.Size), view.Bounds.Size);
 
     private void QueueCoverPass()
     {
@@ -419,10 +433,11 @@ public sealed partial class MainWindow
         {
             _coverPassQueued = false;
             if (!_spotOn) return;
+            var view = ShelfView();
             foreach (var tile in _shelfTiles.ToList())
             {
-                var wanted = CoverWanted(tile);
-                if (wanted && !tile.HasCover && !_coversLoading.Contains(tile)) LoadShelfCover(tile);
+                var wanted = CoverWanted(tile, view);
+                if (wanted && !tile.HasCover && !_coversLoading.Contains(tile)) LoadShelfCover(tile, view);
                 else if (!wanted && tile.HasCover) tile.SetCover(null); // out of view: released
             }
         }, DispatcherPriority.Background);
@@ -463,6 +478,7 @@ public sealed partial class MainWindow
         if (this.FindControl<ListBox>("SpotlightShelf") is { } shelf) shelf.Height = ShelfCoverHeight + 58;
         foreach (var tile in _shelfTiles) tile.ApplySize(ShelfTileWidth, ShelfCoverHeight);
         UpdateShelfCentering();
+        QueueCoverPass(); // more or fewer tiles fit the view now
         if (!redecode || CoverDecodeWidth == _coverDecodeWidth) return;
         _coverBitmaps.Clear();
         foreach (var tile in _shelfTiles.ToList()) LoadShelfCover(tile);

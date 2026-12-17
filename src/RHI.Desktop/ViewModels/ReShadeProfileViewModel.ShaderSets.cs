@@ -74,6 +74,10 @@ public sealed partial class ReShadeProfileViewModel
         if (!await Host.ConfirmUserInstallAsync(game, ManagedComponentKind.ReShade, "ReShade", installsTarget: !managed && InstallsReShade(game),
                 Host.Session.CachedFiles(game)))
             return ComponentOperationResult.Fail(StatusText);
+        // Council r2 (Opus F1): the game's own picks (never the global set's) may hold a restored Custom Addon
+        var (notApproved, approved) = await ApproveRestoredPicksAsync(game,
+            selection.AddonMode is ShaderAddonMode.Select or ShaderAddonMode.GlobalSelect ? selection.Addons : []);
+        if (notApproved is not null) return ComponentOperationResult.Fail(ShowStatus(notApproved));
         if (TryPersist(() =>
             {
                 // #349 Global + Select saves the game's own picks as the dialog gives them (its extras, and review S3: its
@@ -91,6 +95,7 @@ public sealed partial class ReShadeProfileViewModel
         try
         {
             var result = managed ? await SyncChoicesAsync(game, op, null) : await InstallWithChoicesAsync(game, op);
+            if (result.Success && approved) result = await PutApprovedPicksInAsync(game, result, op);
             if (result.Success) await ReprobeGameAsync(game);
             ShowEffectivePacks(game);
             return result;
@@ -103,6 +108,29 @@ public sealed partial class ReShadeProfileViewModel
         {
             return ComponentOperationResult.Fail(ShowStatus(TF("Vm.ShadersAddOnsFailed", UiLocalizationService.Present(ex.Message))));
         }
+    }
+
+    /// <summary>
+    /// Council r2 (Opus F1): a restored Custom Addon the user picks in this game's add-on list goes in once they confirm it
+    /// (the dialog names it and says it came from a backup): that is its approval, for this game and these bytes. Background
+    /// updates, Update All and the global set never approve. The line to show when it isn't approved, else null.
+    /// </summary>
+    private async Task<(string? Refusal, bool Approved)> ApproveRestoredPicksAsync(DetectedGame game, IReadOnlyList<string> picked)
+    {
+        if (picked.Count == 0) return (null, false);
+        var held = await Task.Run(() => _components.HeldRestoredAddons(game, picked));
+        if (held.Count == 0) return (null, false);
+        if (!await Host.ConfirmRestoredProgramsAsync(game, held)) return (T("Backup.RestoredPickDeclined"), false);
+        return _components.ApproveRestoredAddons(game, held) ? (null, true) : (T("Backup.RestoredDllsNotSaved"), false);
+    }
+
+    // The game already had the add-on picked (this PC's bytes): its selection didn't change, so the Addon Manager's own update
+    // puts the approved bytes in now. A failure there is the line.
+    private async Task<ComponentOperationResult> PutApprovedPicksInAsync(DetectedGame game, ComponentOperationResult applied, OperationScope op)
+    {
+        if (!_components.IsManaged(game, ManagedComponentKind.ReShadeAddonManager)) return applied;
+        var update = await _components.UpdateManagedAsync(game, ManagedComponentKind.ReShadeAddonManager, [], op.Token);
+        return update.Success ? applied : ComponentOperationResult.Fail(ShowStatus(UiLocalizationService.Present(update.Message)));
     }
 
     // RHI's ReShade is installed: only the pack files and the Addon Manager's add-ons change (review major 3). A part whose

@@ -5723,3 +5723,50 @@ safety rule, or a Linux equivalent of upstream's behaviour.
   virtualising grid; Avalonia's `ShelfGroupPanel` lays out every tile, so the covers follow the view instead.
 - **rhi-cli's DLSS batch** (should 12): planned from one look at `/proc` on the thread pool; each game is looked at again,
   off the UI thread, right before RHI writes to it.
+
+## Parity notes (upstream 2.9.5–2.9.6.10, lane council-r3)
+
+Fixes for the wave 15 council's round 2. None changes what upstream's interface shows; each is Linux RHI's own safety
+rule, or a Linux equivalent of upstream's behaviour.
+
+### #322 — Backup and restore
+
+- **Custom OptiScaler builds** (Opus 3, Astra 3). Every file a restore writes under `optiscaler-custom/<slug>/build/` (the
+  companion programs too) joins the same digest hold as `data/Custom` (`RestoredCustomDlls.OptiScalerSource`). The shared
+  package provider (`OptiScalerPackageProvider`) gives such a build only to a game that approved those exact files
+  (`GetForGameAsync` with the game's record key); a caller that names no game never gets it. The restore review's
+  OptiScaler row shows the build the row's own resolution picks ("OptiScaler: Custom: <name>, from the backup"),
+  unticked; a tick approves it for that game before the install. Linux deviation: upstream restores and uses the builds.
+- **A restored add-on after Don't restore** (Opus F1). The user's own pick in a game's add-on list (the ⚙ dialog's
+  Apply, never the global set) approves a held Custom Addon for that game once they confirm a dialog that names the file
+  and says it came from a backup; with no window to ask in (rhi-cli) nothing is approved. Update All, the background
+  pass and the global sets stay held. Settings › Tools & Maintenance › Backup and restore lists what still waits (custom
+  DLLs, Custom Addons, a custom OptiScaler build, per game), each with its own Approve; the refusal says how to approve.
+- **The review off the UI thread** (Opus F2, Astra 9). The library is copied on the UI thread; the plan, the folders, the
+  records and the hashes of held files are read in `Task.Run`, in one pass over the hold list (`RestoredCustomDlls.Pass`:
+  the list read once, each file hashed once, no game looked at when nothing is held).
+- **A BOM** (Astra 1). The stores skip a UTF-8 BOM, so a restore reads the stores that name folders or launch commands
+  the same way (the backup's and this PC's); one it can't check (not a JSON object, or a field given twice, which the
+  store's reader takes as the last one) is refused: this PC's file stays and the review lists it.
+- **Names that differ only in case** (Astra 2). A hold is written down and cleared by its exact path, so `DLLs/A.dll`
+  and `DLLs/a.dll` (two files on Linux) keep their own holds; a check matches either spelling, which only holds more.
+- **The whole manifest** (Astra 10). A game that is null, or one without its key, name, store, components, settings
+  files or folder, or a component without its id, is a damaged backup ("isn't an RHI backup") in Settings' restore and
+  the welcome's preview, instead of a review that throws at every start.
+- **Source's -insecure** (Astra 5). RenoDX's Source setup checks for -insecure the way the launcher splits the arguments
+  (`LaunchArguments.Split`, the Windows command-line rules), so one inside a quoted argument isn't taken for it, and
+  taking it out keeps the user's other arguments exactly as typed (`LaunchArguments.Tokens`). A restore never takes this
+  PC's -insecure away from a game (it only ever keeps VAC off): the backup's arguments for that game get it added.
+
+### #321 — The user installer
+
+- A move back that fails after a failed carry is a recovery failure: the data stays where it is, the staging folder is
+  never cleaned up while it holds data, the installer names the folder the data is in, and it reports the old install
+  as put back only once every carried item is checked to be back (Opus 4, Astra 7).
+
+### #340, #341 — Spotlight and Uninstall game
+
+- **Spotlight's cover pass** (Opus 6, Astra 11) runs when the shelf scrolls or its viewport or extent changes, its size or
+  items change, a tile arrives or the covers change size; no longer on every layout pass. The view is found once a pass.
+- **Uninstall game** (Opus 5) asks whether the game runs (a walk of `/proc`) off the UI thread, before and after its
+  dialog and for rhi-cli's `game uninstall`.
