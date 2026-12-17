@@ -53,6 +53,8 @@ upstream version that added it. If the test's name or summary can only be explai
   in, copy parity with upstream's text. These are proved with before/after screenshots in the PR. An owner-reported
   UI bug keeps one test only when the rule is behavioural (a control can be reached, a value is saved, a dialog
   cannot strand the user), never a pixel or a string.
+  Text that tells the user where to go is behaviour, not wording: a check that every "Settings › …" path in the
+  language files leads to a real section and card (`SettingsPathsTests`) stays, because a wrong path strands the user.
 - Translations: per-key wording checks. One suite guards the language files as a whole (every key present, every
   placeholder valid, no file can break the app); individual strings are not tested.
 - Upstream parity pins: tests that pin "upstream RHI does X" for bugs that never existed here, or copy upstream's
