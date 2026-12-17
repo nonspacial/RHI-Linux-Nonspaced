@@ -253,7 +253,10 @@ public sealed partial class DisplayModesPresenter : ObservableObject
             panel.AdoptRestoredLibraryFile(reloadHdrControls: true);
             var games = panel.UnattendedGames.Where(g => !string.IsNullOrWhiteSpace(g.BinaryDirectory ?? g.InstallPath)
                                                           && (modeId is not null || Store.IsManaged(Key(g)) || Store.HasRestorePending(Key(g)))).ToList();
-            var running = games.Where(g => _shell.Updates.UpdateAll.IsRunning(g)).ToList();
+            // Council r3 (A7): one look at the processes for the whole list, off the UI thread (never a /proc walk per game).
+            var updateAll = _shell.Updates.UpdateAll;
+            var runningSet = (await Task.Run(() => updateAll.RunningOf(games))).ToHashSet(ReferenceEqualityComparer.Instance);
+            var running = games.Where(runningSet.Contains).ToList();
             var targets = games.Except(running).ToList();
             var modeName = modeId is null ? T("Dm.Off") : DisplayModeText.ModeName(modeId, Store.NameOf(modeId));
             var done = 0;

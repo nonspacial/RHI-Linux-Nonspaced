@@ -50,10 +50,49 @@ public sealed class CliRound5Tests : IDisposable
     }
 
     private async Task<(ViewModelFixture Fx, ControlService Service)> StartAsync(DetectedGame[] games, RHI.Core.Services.IGameLauncher? launcher = null,
-        RHI.Platform.Linux.Hdr.LinuxHdrLaunchProfileService? hdrProfiles = null)
+        RHI.Platform.Linux.Hdr.LinuxHdrLaunchProfileService? hdrProfiles = null, IGameRunningProbe? runningProbe = null)
     {
-        var fx = await ViewModelFixture.StartAsync(games, launcher: launcher, hdrProfiles: hdrProfiles);
+        var fx = await ViewModelFixture.StartAsync(games, launcher: launcher, hdrProfiles: hdrProfiles, runningProbe: runningProbe);
         return (fx, new ControlService(fx.Vm, SocketPath, run => run()));
+    }
+
+    // ── Council r3 (A6, A8): what rhi-cli reports is what RHI has ──────────────
+
+    [Fact]
+    public async Task Settings_SelfContainedData_IsWhereThisRhiKeepsItsData()
+    {
+        var (fx, service) = await StartAsync([WineGame("Cloudpunk")]);
+        using var _ = fx;
+        Assert.False((await Send("settings-get")).Result!["selfContainedData"]!.GetValue<bool>()); // the user folders
+        service.Dispose();
+
+        // The same RHI with portable.mode beside it (#321): its socket's requests run in that flow.
+        var app = Directory.CreateDirectory(Path.Combine(_root, "app")).FullName;
+        File.WriteAllText(Path.Combine(app, RHI.Platform.Linux.Paths.RhiDataLocation.MarkerFileName), "");
+        ControlService portable;
+        using (RHI.Platform.Linux.Paths.RhiDataLocation.UseAppFolderInThisFlow(app)) portable = new ControlService(fx.Vm, SocketPath, run => run());
+        using var __ = portable;
+        Assert.True((await Send("settings-get")).Result!["selfContainedData"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task DisplayModeSetAll_SaysRunningGamesWereSkipped()
+    {
+        var running = WineGame("Running Game");
+        var (fx, service) = await StartAsync([WineGame("Cloudpunk"), running], runningProbe: new RunningNamed(running.Name));
+        using var _ = fx;
+        using var __ = service;
+        Assert.True((await Send("display-mode-edit", value: "enable")).Ok);
+        Assert.True((await Send("display-mode-edit", value: "edit", options: new() { ["mode"] = "TV", ["set"] = "DriverFpsCap=60" })).Ok);
+
+        var reply = await Send("display-mode-set", value: "TV");
+        Assert.Equal("1 game(s) switched, 1 running (skipped).", reply.Result!["message"]!.GetValue<string>()); // the window's and upstream's word
+        Assert.True(reply.Result["someRunning"]!.GetValue<bool>());
+    }
+
+    private sealed class RunningNamed(string name) : IGameRunningProbe
+    {
+        public bool IsRunning(DetectedGame game) => game.Name == name;
     }
 
     // ── S32 ──────────────────────────────────────────────────────────────────

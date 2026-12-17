@@ -132,6 +132,52 @@ public sealed class DisplayModesPresenterTests : IDisposable
         Assert.Null(fx.Library.Load().FpsLimits);
     }
 
+    // Council r3 (A2, A7): Switch all games looks at the processes once for the whole list, and a mode's launch arguments
+    // never take RenoDX's -insecure away (VAC stays off while the add-on loads), switching in or Off.
+    [Fact]
+    public async Task SwitchAll_OneLookAtTheProcesses_KeepsInsecure()
+    {
+        var (alpha, beta, gamma) = (Game("Alpha"), Game("Beta"), Game("Gamma"));
+        foreach (var g in new[] { alpha, beta, gamma }) // a command RHI builds, so RHI passes the arguments
+            (g.Source, g.PrefixPath, g.Runner, g.LaunchCommand) = ("Wine", "/tmp/pfx", "Wine", $"WINEPREFIX=/tmp/pfx wine {g.Name}.exe");
+        var reads = 0;
+        var probe = new LinuxGameRunningProbe(() =>
+        {
+            Interlocked.Increment(ref reads);
+            return [["wine", gamma.ExecutablePath!]]; // Gamma runs
+        });
+        using var fx = await ViewModelFixture.StartAsync([alpha, beta, gamma], hdrProfiles: Service(), runningProbe: probe,
+            seed: library => library.Save(new LinuxGameLibraryState
+            {
+                LaunchArguments = new(StringComparer.OrdinalIgnoreCase)
+                {
+                    [LinuxGameLibraryStore.GameKey(alpha)] = "-novid -insecure", [LinuxGameLibraryStore.GameKey(beta)] = "-novid",
+                },
+            }));
+        var dm = fx.Vm.DisplayModes;
+        dm.Enabled = true;
+        dm.SetModeValue("tv", DisplayModeItemKeys.LaunchArgs, "-tv");
+        string? Args(DetectedGame game) => fx.Library.Load().LaunchArguments?.GetValueOrDefault(LinuxGameLibraryStore.GameKey(game));
+
+        var (switched, running, _) = await dm.SwitchAllAsync("tv");
+        Assert.Equal((2, 1), (switched, running));
+        Assert.Equal(1, reads); // one /proc walk for three games
+        Assert.Equal("-tv -insecure", Args(alpha));
+        Assert.Equal("-tv", Args(beta));
+        Assert.Null(Args(gamma)); // running: skipped
+
+        // RenoDX installed on Beta while it is in TV mode: Off puts Beta's own arguments back with -insecure kept.
+        fx.Vm.SelectedGame = fx.Vm.Games.Single(r => r.Game.Name == "Beta").Game;
+        fx.Vm.LaunchArguments.Text = "-tv -insecure";
+        fx.Vm.LaunchArguments.Commit();
+        Assert.Equal("-tv -insecure", Args(beta));
+
+        Assert.Equal((2, 0, 0), await dm.SwitchAllAsync(null));
+        Assert.Equal(2, reads);
+        Assert.Equal("-novid -insecure", Args(alpha));
+        Assert.Equal("-novid -insecure", Args(beta));
+    }
+
     [Fact]
     public async Task Refused_WhileTheGameRuns()
     {

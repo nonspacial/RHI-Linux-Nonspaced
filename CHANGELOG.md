@@ -449,6 +449,13 @@ Not on `main` yet: wave 15 (upstream RHI 2.9.5 to 2.9.6.10).
   (council r3).
 - **Spotlight's covers no longer recheck on every layout pass**, only when the shelf scrolls or changes (council r3).
 - **Uninstall game asks whether the game runs off the window's thread** (council r3).
+- **A display mode keeps a Source game's -insecure**: switching in or Off never drops it, so VAC stays off while
+  RenoDX loads (council r4).
+- **Switch all games looks at the running games once**, off the window's thread, not once per game (council r4).
+- **rhi-cli reports safe mode and self-contained data as they are**, and says running games were skipped by Switch
+  all, as the window does (council r4).
+- **A custom DLL from a backup goes into a game only once you confirm it** in the Custom DLLs picker, a first tick or a
+  new name; No leaves the game as it was, and rhi-cli refuses it (council r4).
 - **The overlay key goes to a native Wayland game** with the overlay off, as it does for XWayland games; RHI follows
   KWin's active window with one script instead of a new one every check (council r1).
 - **Search finds Tuned and Gyro4All games**, as upstream's search by installed extra (council r1).

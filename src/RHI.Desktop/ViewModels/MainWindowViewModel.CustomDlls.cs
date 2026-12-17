@@ -73,7 +73,10 @@ public partial class MainWindowViewModel
             if (installed.Count == 0 && wanted.Any(choice => choice.Install)
                 && !await ConfirmUserInstallAsync(game, ManagedComponentKind.CustomDll, RHI.Desktop.Localization.Language.L("Custom DLLs"), installsTarget: true, ProbedFiles(game)))
                 return [StatusText];
-            foreach (var choice in wanted)
+            // Council r3 (A4): a declined restored DLL changes nothing; its line is shown once the page has reloaded (below).
+            var notApproved = await ApproveRestoredDllsAsync(game, installed, wanted);
+            if (notApproved is not null) lines.Add(notApproved);
+            foreach (var choice in notApproved is null ? wanted : [])
             {
                 var current = installed.FirstOrDefault(i => i.Source.Equals(choice.Source, StringComparison.OrdinalIgnoreCase));
                 if (!choice.Install)
@@ -111,6 +114,26 @@ public partial class MainWindowViewModel
         }
         if (lines.Count > 0) StatusText = lines[^1];
         return lines;
+    }
+
+    /// <summary>
+    /// Council r3 (A4): a DLL the picker puts in (a first tick or a new name) whose bytes in the folder came from a backup goes
+    /// in once the user confirms it (the dialog names it and says it came from a backup): that is its approval, for this game
+    /// and these bytes, as the add-on list's (<c>ApproveRestoredPicksAsync</c>). Asked before anything changes, so No (or an
+    /// approval that couldn't be saved) leaves the game as it was, an installed DLL under its old name too. The line, else null.
+    /// </summary>
+    private async Task<string?> ApproveRestoredDllsAsync(DetectedGame game, IReadOnlyList<CustomDllInstall> installed, IReadOnlyList<CustomDllChoice> wanted)
+    {
+        var goingIn = wanted.Where(choice => choice.Install
+                && installed.FirstOrDefault(i => i.Source.Equals(choice.Source, StringComparison.OrdinalIgnoreCase)) is var current
+                && (current is null || !current.InstalledAs.Equals(choice.InstallAs, StringComparison.OrdinalIgnoreCase)))
+            .Select(choice => choice.Source).ToList();
+        if (goingIn.Count == 0) return null;
+        var service = CustomDlls;
+        var held = await Task.Run(() => service.HeldToInstall(game, goingIn));
+        if (held.Count == 0) return null;
+        if (!await ((IPanelHost)this).ConfirmRestoredProgramsAsync(game, held)) return T("Backup.RestoredDllPickDeclined");
+        return service.ApproveRestored(game, held) ? null : T("Backup.RestoredDllsNotSaved");
     }
 
     private static string Line(string source, ComponentOperationResult result) => $"{source}: {UiLocalizationService.Present(result.Message)}";

@@ -370,7 +370,7 @@ public partial class MainWindowViewModel
             ["graphicsApi"] = game.EffectiveGraphicsApi.ToString(),
             ["engine"] = NullIfBlank(game.EngineHint),
             ["running"] = Updates.UpdateAll.IsRunning(game),
-            ["safeMode"] = false,
+            ["safeMode"] = SafeMode?.Find(game) is not null, // council r3 (A6): in safe mode now (#342)
             ["hidden"] = game.IsHidden,
             ["nativeLinux"] = IsNativeLinux(game),
             ["renodxMod"] = renodx is null || renodx.Availability is ComponentAvailability.Unsupported or ComponentAvailability.Unknown ? "none" : "available",

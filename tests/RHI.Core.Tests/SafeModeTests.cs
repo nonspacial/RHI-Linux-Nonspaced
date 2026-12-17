@@ -256,6 +256,34 @@ public sealed class SafeModeTests : IDisposable
         Assert.False(fx.Vm.ShowSafeModeBar);
     }
 
+    // Council r3 (A6): rhi-cli's status says whether the game is in safe mode now.
+    [Fact]
+    public async Task RhiCli_Status_SaysTheGameIsInSafeMode()
+    {
+        var (fx, _, _, _) = await ShellAsync();
+        using var __ = fx;
+        fx.Vm.SafeModeAppearWithin = TimeSpan.FromSeconds(4); // two polls: the game never shows up, the mods stay aside
+        var run = ShortTempDir.Create("sm-");
+        try
+        {
+            var socket = Path.Combine(run, "rhi-linux", RHI.CliProtocol.ControlSocket.SocketFileName);
+            using var service = new RHI.Desktop.Cli.ControlService(fx.Vm, socket, run => run());
+            async Task<bool> InSafeMode() => (await RHI.CliProtocol.ControlSocketClient.RequestAsync(
+                    new RHI.CliProtocol.ControlRequest(RHI.CliProtocol.ControlPipe.ProtocolVersion, "status", "Hades"),
+                    TimeSpan.FromSeconds(2), new CancellationTokenSource(TimeSpan.FromSeconds(60)).Token, socket))!
+                .Result!["safeMode"]!.GetValue<bool>();
+
+            Assert.False(await InSafeMode());
+            await fx.Vm.PlaySelectedInSafeModeAsync();
+            await fx.Vm.SafeModeWatch.WaitAsync(TimeSpan.FromSeconds(20));
+            Assert.True(fx.Vm.ShowSafeModeBar);
+            Assert.True(await InSafeMode());
+            await fx.Vm.PutModsBackCommand.ExecuteAsync(null);
+            Assert.False(await InSafeMode());
+        }
+        finally { try { Directory.Delete(run, recursive: true); } catch (IOException) { } }
+    }
+
     [Fact]
     public async Task RhiCli_LaunchSafeMode_AndModsBack_AreRouted()
     {

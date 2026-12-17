@@ -81,7 +81,13 @@ public sealed class DisplayModeLaunchValues
         if (Changed(v => v.Args))
         {
             var arguments = state.LaunchArguments ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            if (RHI.Platform.Linux.Launch.LaunchArguments.Normalize(LaunchArgs) is { } text) arguments[key] = text;
+            var next = LaunchArgs;
+            // Council r3 (A2): RenoDX's Source setup put -insecure in the game's arguments so VAC stays off while the add-on
+            // loads. A mode's arguments never take it away, switching in or Off (the same rule as RestorePaths.KeepInsecure).
+            if (arguments.TryGetValue(key, out var current) && Deployment.RenoDxSourceSetup.HasLaunchArg(current)
+                && !Deployment.RenoDxSourceSetup.HasLaunchArg(next))
+                next = Deployment.RenoDxSourceSetup.AddLaunchArg(next);
+            if (RHI.Platform.Linux.Launch.LaunchArguments.Normalize(next) is { } text) arguments[key] = text;
             else arguments.Remove(key);
             state.LaunchArguments = arguments.Count == 0 ? null : arguments;
         }

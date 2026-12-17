@@ -107,6 +107,29 @@ public sealed class RestoredCustomDllTests : IDisposable
         Assert.Equal(2, (await Service().UpdateAllAsync([a, b])).Updated);
     }
 
+    // Council r3 (A4): an install (a first tick, a new name, rhi-cli) puts a restore's bytes into a game only once it is approved.
+    [Fact]
+    public async Task Install_RefusesARestoresBytes_BeforeItsFirstWrite_AndTakesThemOnceApproved()
+    {
+        await SeedAsync();
+        var c = Game("New Game");
+        var service = Service();
+
+        var refused = await service.InstallAsync(c, "SpecialK64.dll", "dxgi.dll");
+
+        Assert.False(refused.Success);
+        Assert.Equal(CustomDllDeploymentService.RestoredHeldPrefix + "SpecialK64.dll", refused.Message);
+        Assert.False(File.Exists(Path.Combine(c.BinaryDirectory!, "dxgi.dll")));
+        Assert.Null(service.GetRecord(c));
+        var held = service.HeldToInstall(c, ["SpecialK64.dll", "NotThere.dll"]);
+        Assert.Equal([new RestoredCustomDlls.Held("DLLs/SpecialK64.dll", FileHash.Sha256Hex(Source))], held);
+
+        Assert.True(service.ApproveRestored(c, held));
+        Assert.Empty(service.HeldToInstall(c, ["SpecialK64.dll"]));
+        Assert.True((await Service().InstallAsync(c, "SpecialK64.dll", "dxgi.dll")).Success);
+        Assert.Equal(FileHash.Sha256Hex(Source), Hash(c));
+    }
+
     [Fact]
     public async Task ARestoreThatBringsTheSameBytes_HoldsNothing()
     {

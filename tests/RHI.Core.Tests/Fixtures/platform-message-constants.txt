@@ -856,6 +856,7 @@ RHI.Platform.Linux.Deployment.CustomDllDeploymentService.WrongBitnessPrefix
 RHI.Platform.Linux.Deployment.CustomDllDeploymentService.UnknownBitnessMessage
 RHI.Platform.Linux.Deployment.CustomDllDeploymentService.NameHeldPrefix
 RHI.Platform.Linux.Deployment.CustomDllDeploymentService.NameTakenByCustomPrefix
+RHI.Platform.Linux.Deployment.CustomDllDeploymentService.RestoredHeldPrefix
 RHI.Platform.Linux.Deployment.CustomDllDeploymentService.AlreadyInstalledPrefix
 RHI.Platform.Linux.Deployment.CustomDllDeploymentService.BothThereMessage
 RHI.Platform.Linux.Deployment.CustomDllDeploymentService.NotInstalledMessage

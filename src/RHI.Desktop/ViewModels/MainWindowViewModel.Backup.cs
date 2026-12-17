@@ -99,8 +99,11 @@ public partial class MainWindowViewModel : IRestoreShell
     {
         if (held.Count == 0) return true;
         if (RHI.Desktop.Cli.ControlPromptScope.Current is not null || _confirmAsync is not { } confirm) return false;
-        return await confirm(T("Backup.RestoredPickTitle"),
-            TF("Backup.RestoredPickText", string.Join(", ", held.Select(h => h.Name).Distinct(StringComparer.Ordinal)), game.DisplayName()),
+        var names = string.Join(", ", held.Select(h => h.Name).Distinct(StringComparer.Ordinal));
+        // Council r3 (A4): the custom DLL picker's own words (the custom DLL folder, not Custom Addons)
+        var dlls = held.All(h => h.Source.StartsWith(RestoredCustomDlls.DllSource(""), StringComparison.Ordinal));
+        return await confirm(T(dlls ? "Backup.RestoredDllPickTitle" : "Backup.RestoredPickTitle"),
+            TF(dlls ? "Backup.RestoredDllPickText" : "Backup.RestoredPickText", names, game.DisplayName()),
             T("Backup.RestoredPickAccept"));
     }
 

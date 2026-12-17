@@ -36,6 +36,12 @@ public sealed class LocalizationTableTests
     private static int[] Placeholders(string text)
         => Placeholder.Matches(text).Select(m => int.Parse(m.Groups[1].Value)).Distinct().Order().ToArray();
 
+    // Council r3 (O2): every code key (SharedKeys' upstream keys too) is a key in en.json, and pt-BR translates it. Nothing
+    // else checks that a code key's language-file key exists: a missing one falls back to the key's own text.
+    [Fact]
+    public void EveryKey_HasBothLanguages()
+        => Assert.Empty(UiLocalizationService.KeysMissingAPair);
+
     [Fact]
     public void EveryKey_IsTranslated_WithTheSamePlaceholders_AndNoPortugueseInEnglish()
     {

@@ -68,6 +68,8 @@ public sealed class CustomDllDeploymentService
     public const string RemovedMessage = "Custom DLL removed; the game's own file is back where there was one.";
     public const string ChangedKeptNote = " The game's copy was changed outside RHI, so it was left in the game folder (with its Wine override).";
     public const string GameRunningMessage = "The game is running. Close it and try again; nothing was changed.";
+    /// <summary>Council r3 (A4): before the DLL's name when its bytes in the folder came from a backup and this game hasn't approved them.</summary>
+    public const string RestoredHeldPrefix = "This custom DLL came from a backup and isn't approved for this game yet. Tick it in this game's Custom DLLs picker and confirm it there: ";
     public const string FailedMessage = "The custom DLL change failed and was rolled back; RHI's log has the details.";
 
     private readonly LinuxDeploymentRecordStore _records;
@@ -258,6 +260,36 @@ public sealed class CustomDllDeploymentService
     }
 
     /// <summary>
+    /// Council r3 (A4): which of <paramref name="sources"/> (custom DLL folder files about to go into <paramref name="game"/>,
+    /// a first install or a new name) hold a restore's bytes the game hasn't approved, as the folder has them now. A list that
+    /// can't be read holds every one. Hashes files: off the UI thread.
+    /// </summary>
+    public IReadOnlyList<Backup.RestoredCustomDlls.Held> HeldToInstall(DetectedGame game, IEnumerable<string> sources)
+    {
+        if (_restored is null) return [];
+        var pass = _restored.BeginPass();
+        if (pass.NothingHeld) return [];
+        var key = LinuxDeploymentRecordStore.GameKey(game);
+        var held = new List<Backup.RestoredCustomDlls.Held>();
+        foreach (var name in sources.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var source = Backup.RestoredCustomDlls.DllSource(name);
+            if (!pass.MayHold(source) || SourcePath(name) is not { } path) continue;
+            try
+            {
+                var sha = pass.Hash(path);
+                if (pass.Holds(key, source, sha)) held.Add(new(source, sha));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                AppLog.Warn("custom-dll", "A custom DLL couldn't be read; it is held", ex);
+                held.Add(new(source, ""));
+            }
+        }
+        return held;
+    }
+
+    /// <summary>
     /// The review's approval for <paramref name="game"/> of the exact bytes it showed (the next update pass puts them in).
     /// False when it couldn't be saved.
     /// </summary>
@@ -354,6 +386,16 @@ public sealed class CustomDllDeploymentService
         var keep = target + OwnedFileSet.BackupExtension;
         if (File.Exists(target) && File.Exists(keep)) return ComponentOperationResult.Fail(BothThereMessage);
         var keepGameFile = File.Exists(target);
+        // Council r3 (A4): a restore's bytes go in only once this game approved them (the picker's confirmation), so a first
+        // tick, a new name and rhi-cli alike refuse before the first write. Checked again on the copy that goes in.
+        var restoredKey = Backup.RestoredCustomDlls.DllSource(source);
+        string? clearedSha = null;
+        if (_restored is not null)
+        {
+            clearedSha = FileHash.Sha256Hex(sourcePath);
+            if (_restored.Holds(LinuxDeploymentRecordStore.GameKey(game), restoredKey, clearedSha))
+                return ComponentOperationResult.Fail(RestoredHeldPrefix + source);
+        }
 
         var (opened, refusal) = await DeploymentScope.BeginAsync(_journal, "Custom DLL install: " + game.Name, game, ManagedComponentKind.CustomDll, cancellationToken).ConfigureAwait(false);
         if (refusal is not null) return ComponentOperationResult.Fail(refusal);
@@ -368,6 +410,9 @@ public sealed class CustomDllDeploymentService
             // The snapshot is what goes in: checked whole again (the folder's file may have changed since the check above)
             var (stagedIs64, stagedProblem) = ReadPe(staged);
             if (stagedProblem is not null || !BitnessMatches(stagedIs64, architecture)) throw new InvalidDataException("The custom DLL changed while it was being copied.");
+            if (_restored is not null && !FileHash.HexEquals(copy.Sha256, clearedSha)
+                && _restored.Holds(LinuxDeploymentRecordStore.GameKey(game), restoredKey, copy.Sha256))
+                throw new InvalidDataException("A restored custom DLL came into the folder while it was being copied.");
             if (name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
                 wineOverride = await _overrides.EnsureNativeBuiltinAsync(scope.Operation, game.PrefixPath!, name, Path.GetFileName(game.ExecutablePath), cancellationToken).ConfigureAwait(false);
             if (keepGameFile) await KeepAsync(scope, target, keep, cancellationToken).ConfigureAwait(false);

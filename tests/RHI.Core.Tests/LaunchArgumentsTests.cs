@@ -270,6 +270,33 @@ public sealed class LaunchArgumentsTests : IDisposable
         Assert.Equal("-own", state.LaunchArguments![key]); // the game's own from before modes
     }
 
+    // Council r3 (A2): RenoDX's Source setup put -insecure in the arguments so VAC stays off while the add-on loads; a mode's
+    // arguments never take it away, switching in or Off.
+    [Theory]
+    [InlineData("-novid -insecure", false, "-tv -insecure", "-novid -insecure")] // there before the mode
+    [InlineData("-novid", true, "-tv -insecure", "-novid -insecure")]            // added while in the mode
+    [InlineData("-novid", false, "-tv", "-novid")]                               // never there: nothing added
+    public async Task DisplayMode_NeverTakesInsecureAway(string own, bool addInMode, string inMode, string afterOff)
+    {
+        const string key = "wine:/g";
+        var state = new LinuxGameLibraryState { LaunchArguments = new(StringComparer.OrdinalIgnoreCase) { [key] = own } };
+        var store = new DisplayModeStore();
+        store.SetModeDefault("tv", DisplayModeItemKeys.LaunchArgs, "-tv");
+        var svc = new DisplayModeService(store, new DisplayModeIo(new DisplayModeGameFiles(new LinuxDeploymentRecordStore(Path.Combine(_root, "r.json")), null, _ => null)));
+        DisplayModeContext Ctx() => new() { Game = Wine(), Key = key, LaunchArgsOffered = true, Launch = DisplayModeLaunchValues.From(state, key) };
+
+        var tv = Ctx();
+        await svc.SwitchAsync(tv, "tv");
+        tv.Launch!.ApplyTo(state, key);
+        if (addInMode) state.LaunchArguments![key] = RenoDxSourceSetup.AddLaunchArg(state.LaunchArguments[key]); // RenoDX installed now
+        Assert.Equal(inMode, state.LaunchArguments![key]);
+
+        var off = Ctx();
+        await svc.TurnOffAsync(off);
+        off.Launch!.ApplyTo(state, key);
+        Assert.Equal(afterOff, state.LaunchArguments![key]);
+    }
+
     [Fact]
     public async Task DisplayMode_LeavesTheArgumentsAlone_WhereRhiDoesNotPassThem()
     {

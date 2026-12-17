@@ -11,6 +11,7 @@ using RHI.Desktop.Localization;
 using RHI.Platform.Linux.Deployment;
 using RHI.Platform.Linux.DisplayModes;
 using RHI.Platform.Linux.Hdr;
+using RHI.Platform.Linux.Paths;
 using RHI.Platform.Linux.Settings;
 
 namespace RHI.Desktop.ViewModels;
@@ -409,7 +410,7 @@ public partial class MainWindowViewModel
         {
             ["mode"] = request.Value,
             ["game"] = null,
-            ["message"] = $"{switched} game(s) switched" + (runningGames > 0 ? $", {runningGames} running (switched when they close)" : "") + (notDone > 0 ? $", {notDone} not switched" : "") + ".",
+            ["message"] = $"{switched} game(s) switched" + (runningGames > 0 ? $", {runningGames} running (skipped)" : "") + (notDone > 0 ? $", {notDone} not switched" : "") + ".",
             ["someRunning"] = runningGames > 0,
         });
     }
@@ -558,7 +559,7 @@ public partial class MainWindowViewModel
         return new JsonObject
         {
             ["dataDir"] = _settingsStore.DataRoot,
-            ["selfContainedData"] = false,
+            ["selfContainedData"] = RhiDataLocation.Mode == RhiDataMode.SelfContained, // council r3 (A6): #321
             ["language"] = Language.Current, // S33: the language in use ("en" for English, as upstream); `languages` the choices
             ["getBetaUpdates"] = null,
             ["controlPipeEnabled"] = _settings.ControlSocketEnabled,

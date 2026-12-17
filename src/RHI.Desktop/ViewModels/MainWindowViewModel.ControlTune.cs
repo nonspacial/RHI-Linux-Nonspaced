@@ -341,6 +341,10 @@ public partial class MainWindowViewModel
         if (current is not null && current.InstalledAs.Equals(target, StringComparison.OrdinalIgnoreCase))
             return ControlReply.Success(await ControlCustomDllResultAsync(game, changed: false));
         if (Updates.UpdateAll.IsRunning(game)) return ControlErrors.GameRunning(game.DisplayName());
+        // Council r3 (A4): a restore's bytes the game hasn't approved are refused before anything changes (a new name's
+        // removal too); only the window's picker asks, and rhi-cli never approves for the user.
+        if (await Task.Run(() => service.HeldToInstall(game, [file])) is { Count: > 0 })
+            return ControlErrors.Refused(En(CustomDllDeploymentService.RestoredHeldPrefix + file));
         if (current is null && service.Installed(game).Count == 0) // w15/reshade: the window's question before the game's first custom DLL, answered by --force or replied as needs_confirmation
         {
             using var prompts = ControlPromptScope.Begin(ControlFlag(request, "force"));
