@@ -56,10 +56,15 @@ public sealed class PlatformUpdateChecksTests : IDisposable
         _ = fx.Vm.Updates.RequestCheckFromUser(); // Refresh while a check runs
         Assert.StartsWith("Already checking for updates. The status bar shows what it's waiting for.", fx.Vm.StatusText, StringComparison.Ordinal);
 
-        var loop = fx.Vm.Updates.RunCheckOnlyPassAsync(CancellationToken.None); // the loop's own check pass joins the running one
+        // The loop's own check pass, while that check still runs, ends without checking (it finds the pass taken). It is
+        // awaited before the first check is let go: let go first, a slow runner's loop pass could only get there after the
+        // first had finished, and then it rightly checks again (one after the other, never beside it).
+        var loop = fx.Vm.Updates.RunCheckOnlyPassAsync(CancellationToken.None);
+        await loop.WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.False(first.IsCompleted);
+        Assert.Equal(1, entered);
         hold.SetResult();
         await first.WaitAsync(TimeSpan.FromSeconds(30));
-        await loop.WaitAsync(TimeSpan.FromSeconds(30));
         Assert.Equal(1, entered); // never two checks (the hourly Update All pass waits its turn: ManualUpdateAll_Waits…)
         Assert.False(fx.Vm.Updates.IsUpdateCheckRunning);
     }
