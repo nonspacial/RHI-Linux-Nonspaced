@@ -13,50 +13,159 @@ upstream's release leaves beta; until then its builds carry a beta label (such a
 
 ## In progress
 
-Not on `main` yet: wave 15 (upstream RHI 2.9.5 to 2.9.6.10).
+Not on `main` yet: nothing at the moment.
 
-- **Luma's standalone builds** (#355): Luma as dxgi.dll with ReShade beside it as ReShade64.dll / ReShade32.dll, from
-  the row or a dropped zip; updates move a game between the kinds and removal puts ReShade back under dxgi.dll.
-- **Luma card** in Settings › ReShade, RenoDX & Luma (#355): Install ReShade with Luma, Luma menu key, Write key to all.
-- **Peak brightness reaches Luma** (#355): Luma installs get it, and Write peak brightness to all games writes Luma too.
-- **RenoDX row turns amber** beside a standalone Luma build, which does the HDR itself (#355).
-- **Available Mods** (#356): ticks download the mod file when there is one, mods for several games show under each, and
-  the RenoDX / Luma / Ultra+ counts open their list pages.
-- **Discord links open in the Discord app** when it is installed, else the browser; Help › Discord is an invite (#356).
-- **Luma mods shared on Discord** show Get on Discord instead of failing to download (#356).
-- **Batman: Arkham City RenoDX mod** (#357): the zip with its helper, the newest DLSS and AMD's FSR files, the launcher
-  options in the prefix (DirectX 11, MSAA / FXAA off, Depth of Field on) and upstream's pop-up.
-- **RenoDX's Source engine mod installs** (#286): ReShade as d3d9.dll over the DXVK Proton already has, reshade.ini and
-  dxvk.conf as upstream, Garry's Mod's two builds, -insecure in RHI's launch options and upstream's VAC notice; a runner
-  without DXVK is refused with the reason. Source games install where their engine is (bin for 32-bit games).
-- A dxgi.dll RHI did not place stays as dxgi.dll.original beside standalone Luma and comes back on removal (#355).
-- Batman: Arkham City's launcher options go back as they were when the mod is removed (#357).
-- Fixed Luma mods only on Luma's releases page staying unmatched after one failed release lookup (#382); a failing
-  lookup is now tried once per 10 minutes for every game together, or after GitHub's rate-limit reset.
-- The 32-bit generic Unity add-on follows the manifest to its new home (#268).
-- **RHI Linux can be shown in other languages** (upstream 2.9.6.4–2.9.6.10): upstream's German, French, Scots,
-  Russian and Simplified Chinese join Brazilian Portuguese, with upstream's translation of every string RHI Linux shares
-  with upstream; RHI Linux's own text shows in English in those until it is translated. Pick one in
-  Settings › General › **Language and appearance** (saved at once; **Restart now** shows all of it). If you never picked
-  one, RHI follows your system language (`LANG` / `LC_MESSAGES`). Languages download themselves from GitHub: a new one
-  is listed at once, fixes to yours show from the next start. Help › Credits names each language's translators (#328).
+## 2.9.6.10 — 2026-12-17: level with upstream RHI 2.9.6.10
+
+- The fourth upstream level: the same downloads as 2.9.4 (AppImage, `.deb`, `.rpm`, `.tar.gz` and one `SHA256SUMS`).
+  It holds everything in the wave entries below, up to and including wave 15, and is level with the upstream RHI
+  2.9.6.10 release (tag `RHI-2.9.6.10`); upstream's 2.9.5 to 2.9.6.9 have no separate releases here. How each upstream
+  feature was adapted for Linux: [`UPSTREAM.md`](UPSTREAM.md).
+- New in this release: **the RHI overlay** over the game you play; **Backup and restore**, where a custom DLL, add-on,
+  OptiScaler build or launch command a backup brings back reaches a game only once you approve it; a one-page
+  **welcome** on the first start; **Spotlight** laid out your way, with cards and your Steam artwork; **Nexus Launcher
+  and Faugus Launcher** games; **OptiScaler on Vulkan** games; RHI on **.NET 10**; RHI in **German, French, Scots,
+  Russian and Simplified Chinese** as well as Brazilian Portuguese; and **rhi-cli with its MCP server** for scripts and
+  AI agents.
+- Thanks to pedroribeiro1718 for GitHub pull requests #1 and #3 to #10: Nexus Launcher and Faugus Launcher games,
+  OptiScaler and ReShade's add-ons beside ReShade's Vulkan layer, Proton-CachyOS prefixes, games with their own Vulkan
+  loader or graphics proxy, Empire Engine games and Settings that no longer stall as they save.
+- The app now reports version `2.9.6.10`, so 2.9.4 and older builds announce this release as newer. From this release
+  on, RHI can update itself (Settings › General › Updates).
+- Before going back to 2.9.4 or older, read the notes at the top of the wave-15 entry below, and those of waves 14, 13
+  and 12.
+
+## Wave 15 — 2026-12-17: upstream RHI 2.9.5 to 2.9.6.10 — the RHI overlay, backups, translations, rhi-cli
+
+> [!WARNING]
+> Before going back to 2.9.4 (or an older build), do these first as well as those in the wave-14, wave-13 and wave-12
+> entries; 2.9.4 does not know what wave 15 added, and going back without them damages installs:
+>
+> - **Move RHI's data back to your user folders** if it is in a Data folder beside RHI (Settings › Tools &
+>   Maintenance › Data location; the welcome offers that folder too). 2.9.4 looks only in `~/.config`,
+>   `~/.local/share`, `~/.cache` and `~/.local/state`: it starts as a new install, without your settings or its record
+>   of what it installed in each game, so it can neither update nor remove those mods.
+> - **Remove Neural Sliders, Gyro4All, BFI Presenter, URTI, CRCGI and your custom DLLs from every game** that has
+>   them. 2.9.4 drops their install records the next time it saves its ledger, so their files stay in the game folder
+>   with nothing that owns them: no Update, no Remove. A custom DLL also leaves its Wine override behind, and the
+>   game's own file stays aside as `<name>.original`. Install them again once you are back on this build.
+> - **Remove Luma's standalone builds** (Luma is the game's dxgi.dll, with ReShade beside it as ReShade64.dll or
+>   ReShade32.dll). 2.9.4 knows Luma only as a ReShade add-on: it can't update such a build, and its Remove doesn't
+>   put ReShade back under dxgi.dll.
+> - **Turn Load as ASI off** in OptiScaler's ⚙ where it is on. 2.9.4 doesn't know it, so its OptiScaler updates put
+>   OptiScaler back under its DLL name.
+> - **Put mods back** for any game in safe mode (the bar at the bottom) before you close this build. 2.9.4 has no
+>   safe mode and leaves that game's mods set aside as `.safemode` files.
+> - **After a restore, settle what is still waiting** in Settings › Tools & Maintenance › Backup and restore: approve
+>   it, or delete what you don't want from RHI's `Custom/Addons` and `optiscaler-custom` folders. 2.9.4 doesn't know a
+>   restore's holds, so its updates would put a restored add-on or custom OptiScaler build into games without asking.
+> - **Expect what 2.9.4 doesn't have to be forgotten** the first time it saves its settings or game library: the RHI
+>   overlay, saved themes, sizes per part, Spotlight's layout and cards, a language other than English or Brazilian
+>   Portuguese, each game's display layout, texture filtering and background FPS limit, and the like. A game on
+>   Global + Select shaders and add-ons follows Global only. Set them again once you are back on this build.
+>
+> There is no guard against this: 2.9.4 treats a component kind it does not know as damaged and leaves it out, and it
+> never reads `portable.mode`, so neither can be written in a shape it would keep.
+
+### The RHI overlay
+
+- **The RHI overlay** (#315): a key (Ctrl + Alt + G by default) or holding View + Menu on the controller opens RHI full
+  screen over the game you play; the key, Esc, B or Back to game closes it. Turn it on in Settings › Overlay &
+  Achievements › RHI overlay, and off per game in the game's ⚙ › Overlay and display (the key then goes to the game).
+- **The overlay's key goes through your desktop** (#315): the GlobalShortcuts portal (Plasma asks once), else
+  KGlobalAccel. A key another program holds is refused with the reason, and the controller still opens the overlay. A
+  key that an RHI which crashed left held is let go when RHI next starts.
+- **It knows the game in front** (#315): XWayland and native Wayland games alike (RHI follows KWin's active window
+  with one script), and games the Xbox app installed, through Wine's `\??\Z:\` path or a launcher naming the game's
+  folder.
+- **Pause the game while open** (#315): freezes a game RHI launched while the overlay is open; it runs again on every
+  way out, also when RHI is killed or crashes.
+- **The overlay's panels** (#403): session, playtime, HDR, battery, achievements, screenshots with a large view, what
+  RHI installed with the DLSS / Streamline versions and presets, your notes, RenoDX and Luma notes and the game's links.
+- **Ultra+ settings in the overlay** (#404, with unlock_extra.txt): a panel beside the running game to change a game's
+  Ultra+ settings live, with presets, Restore defaults and Undo.
+
+### Languages
+
+- **RHI Linux in other languages** (#328, upstream 2.9.6.4–2.9.6.10): upstream's German, French, Scots, Russian and
+  Simplified Chinese join Brazilian Portuguese, with upstream's translation of every string RHI Linux shares with
+  upstream; RHI Linux's own text shows in English in those until it is translated. Pick one in Settings › General ›
+  **Language and appearance** (saved at once; **Restart now** shows all of it). If you never picked one, RHI follows
+  your system language (`LANG` / `LC_MESSAGES`).
+- **Languages download themselves** from GitHub: a new one is listed at once, fixes to yours show from the next start.
+  Help › Credits names each language's translators (#328).
 - **Translate RHI Linux**: one text file per language, made in the browser on GitHub. Put yours in
   `~/.local/share/rhi-linux/Languages` to try it before sending it; `python3 tools/i18n.py check` catches a missing
   `{0}` or a translated product name. How: [`docs/translating.md`](docs/translating.md) (#328).
-- **rhi-cli and its MCP server** (#329, upstream 2.9.6.6–2.9.6.10 RHI.Cli): `rhi-cli` comes with RHI in every package
-  and drives the running RHI with upstream's commands, options and JSON (games, components and Extras one game or many,
-  launch, updates, DLSS swaps, shader packs, display modes, settings, report); `--start` starts RHI minimised,
-  `rhi-cli mcp --start` is the MCP server for AI clients and `rhi-cli skill --install` installs the agent skill. It
-  talks to RHI over a socket only your user can open; Settings › General › RHI.Cli (scripts and agents) turns it off.
-  Replies keep upstream's JSON field names and types. Commands RHI Linux can't run yet answer `not_available`.
+
+### rhi-cli and its MCP server
+
+- **rhi-cli** (#329, upstream 2.9.6.6–2.9.6.10 RHI.Cli) comes with RHI in every package and drives the running RHI with
+  upstream's commands, options and JSON: games, components and Extras for one game or many, launch, updates, DLSS
+  swaps, shader packs, display modes, settings and the report. `--start` starts RHI minimised, `rhi-cli mcp --start` is
+  the MCP server for AI clients and `rhi-cli skill --install` installs the agent skill.
+- It talks to RHI over a socket only your user can open; Settings › General › RHI.Cli (scripts and agents) turns it
+  off. Replies keep upstream's JSON field names and types, and report safe mode and a Data folder beside RHI as they
+  are. Commands RHI Linux can't run yet answer `not_available`, and `rhi-cli describe` lists them with why (#329).
+- The commands for this wave's features are named with each feature below (`game uninstall`, `tune`, `custom-dll`,
+  `monitor`, `gyro4all` and the rest).
+
+### First start, backups and RHI's data
+
+- **Welcome on one page** (#335, upstream 2.9.5–2.9.6.6): a new install starts with the language, how RHI handles
+  ReShade, where it keeps its data (your user folders or a Data folder beside RHI), an optional GitHub token (with a
+  link to make one) and Get started, or **Restore from a backup** from another PC. New installs start in the **Tabs**
+  layout (#334).
+- **Backup and restore** (upstream 2.9.5): Settings › Tools & Maintenance › **Backup and restore** keeps a copy of
+  your settings, per-game choices, presets, custom builds, chosen artwork, notes, what RHI installed in each game and
+  the games' own settings files (ReShade, ReLimiter, OptiScaler and others) in a folder you choose. Choosing it turns
+  on **Automatic backups**: at most once a day, only when something changed, the newest 5 kept. A backup is saved only
+  when a restore can take it whole; a file RHI can't read, or one too large, is named and your earlier backups stay.
+  Never in a backup: Wine prefixes, game files, RHI's install records, your GitHub token and API keys (#322).
+- **Restore from a backup…** restarts RHI and brings it all back; once your games are found it lists what was installed
+  in each one, ticked, and installs it again. Your current data is kept beside it, a restore that fails or is cut short
+  puts it back as it was, and folders that aren't on this PC are left out. If RHI can't put it back, it opens a window
+  instead (Try again, or Keep things as they are now). A game library it can't check is left as it is and listed, and
+  a backup with a damaged list of games is "not an RHI backup". The review opens without freezing the window (#322).
+- **Programs from a backup wait for your approval** (#322): a custom DLL, a Custom Addon (any .dll, .asi or add-on),
+  a custom OptiScaler build or a launch command that only the backup has reaches a game only once you approve it. The
+  review names each one, says it came from the backup and starts it unticked; this PC's launch commands are kept. An
+  approval stands for the exact bytes shown, and a failed second restore never frees bytes you declined. After
+  **Don't restore**, pick the add-on in the game's add-on list or the custom DLL in the Custom DLLs picker and confirm
+  it, or approve it in Settings › Backup and restore, which lists everything still waiting; rhi-cli refuses them.
+- **Data location** (#321, upstream 2.9.6.6): Settings › Tools & Maintenance › Data location moves RHI's settings,
+  logs, caches and downloaded mods between your user folders (`~/.config`, `~/.local/share`, `~/.cache` and
+  `~/.local/state`, as before) and a `Data` folder beside the AppImage or inside the .tar.gz folder, either way. RHI
+  copies everything first and switches only once the copy is checked, so a crash never leaves it half moved. When the
+  destination already has data, you choose to copy over it or to use it as it is (then the old folder is kept); a
+  folder holding only RHI's lock files doesn't count as having data. The move waits until no game and no other RHI
+  window runs, and RHI deletes the old folder only if you ask, after it has started in the new place.
+- **RHI updates itself** (#323, upstream 2.9.6.3): Settings › General › Updates › Update Now downloads the new release,
+  checks it against the SHA-256 GitHub publishes for the file, and only then puts it in place. A small progress window
+  shows, then RHI reopens and says it was updated. The AppImage is replaced in place, so its path and shortcuts stay.
+  The .tar.gz folder is exchanged for the new one in one step, so a crash always leaves a working RHI, and it keeps its
+  Data folder. A download that does not match, or has no checksum on GitHub, is never installed, and RHI says why. .deb
+  and .rpm installs are never replaced: your package manager updates them, and RHI links the release.
+- **Get beta updates** (#323, upstream 2.9.5): test builds of the next version (this project's GitHub pre-releases)
+  are offered when this is on. RHI moves you to the full release when it is out, and turning it off never downgrades
+  you. **Back to stable** below it installs the latest full release over a beta: the one way RHI goes to an older
+  version, and only when you ask.
+- **Reinstalling a build from source** (`install-user.sh`) keeps its Data folder and portable.mode byte for byte, and
+  never deletes your data when a failed reinstall can't move it back: it says where it is (#321).
+- **What's New starts with what changed since your version** (#326, upstream 2.9.6): after a beta update, What's New
+  lists what is new since the version you had above the full notes. It opens by itself on the first start after an
+  update.
+- **RHI runs on .NET 10** (#320), and the status bar says so (".NET 10 / native Avalonia"; it said ".NET 8").
 
 ### Your games
 
 - **Uninstall a game from RHI** (#341, upstream 2.9.6.10): right-click a game › **Uninstall game…**. The store goes
-  first: Steam asks to confirm (or, with Steam closed, RHI does it itself), Heroic and Lutris open for you to uninstall
-  it there, other games run their own uninstaller. Once the game is gone RHI removes its mods and moves what's left of
-  the folder to the Trash; cancelled there, nothing changes. A game with no store or uninstaller goes to the Trash. The
-  Wine prefix, and RHI's settings and notes for the game, are kept. rhi-cli: `game uninstall`.
+  first: Steam asks to confirm (or, with Steam closed, RHI does it itself), Heroic, Lutris and Faugus open for you to
+  uninstall it there, other games run their own uninstaller. Once the game is gone RHI untunes it, removes its mods
+  (ReShade's Vulkan layer too) and moves what's left of the folder to the Trash; cancelled there, nothing changes. A
+  game with no store or uninstaller goes to the Trash. The Wine prefix, and RHI's settings and notes for the game, are
+  kept. It doesn't start when Untune couldn't put a file back, Block Steam updates is turned off only once it can go
+  ahead, and a Refresh while RHI waits for the store no longer leaves the folder behind. rhi-cli: `game uninstall`.
 - **Launch in safe mode (no mods)** (#342, upstream 2.9.6.10): from the Launch drop-down or a game's right-click menu.
   RHI sets its mods aside for this launch, without its launch variables and Wine DLL overrides, and puts them back when
   the game closes; **Put mods back** in the bar at the bottom does it by hand. Mods RHI didn't install stay, and RHI
@@ -65,21 +174,38 @@ Not on `main` yet: wave 15 (upstream RHI 2.9.5 to 2.9.6.10).
 - **Sort the game list** (#343, upstream 2.9.6.5): the button beside the search box switches between A-Z, Last played
   (Steam's own last played, launches from RHI and their close) and Platform. Spotlight's covers get the Last played
   headings (Played today, this week, this month, earlier, never).
-- **Search by installed component** (#343, upstream 2.9.6.6): type OptiScaler, ReLimiter, Luma, DXVK and the like to
-  see the games that have it; save it as a filter if you use it often. Fixed: typing "star" no longer hides Starfield.
+- **Search by installed component** (#343, upstream 2.9.6.6): type OptiScaler, ReLimiter, Luma, DXVK, Tuned, Gyro4All
+  and the like to see the games that have it; save it as a filter if you use it often. Typing "star" no longer hides
+  Starfield.
 - **Manage collections** (#344, upstream 2.9.5): the Manage button beside + Collection (or a chip's or game's menu)
   creates, renames, reorders and deletes collections and ticks games in or out with a search, Add all / Remove all,
   and games RHI no longer finds listed. Ctrl / Shift click several games, then right-click to add, start or remove.
 - **Fully refresh one game** (#345, upstream 2.9.6.10): select it, hold **Shift** and click Refresh. RHI looks at that
   game from scratch (its store, engine, graphics API, DLSS files, its components against the disk) and leaves its
-  settings and your other games alone. rhi-cli: `refresh "<game>" --full`.
+  settings and your other games alone. A record stays while a DLL RHI replaced, its `.original` or a Wine override is
+  still there. rhi-cli: `refresh "<game>" --full`.
+
+### Launchers and stores
+
+- **Nexus Launcher titles** (GitHub #1, pedroribeiro1718) get their prefix and runtime from launcher-state.json and
+  start through Nexus by their id; its temporary `.xodus-chain-*` copies are no second card. ReShade finds its shaders
+  and add-ons while Nexus runs the game from such a copy (the payload's own `Z:\` paths, and an AddonPath when you set
+  none).
+- **Games and launchers RHI starts no longer inherit RHI's AppImage variables** (APPIMAGE, APPDIR, ARGV0, OWD), which
+  made Nexus point its shortcut back at RHI (GitHub #1).
+- **Faugus Launcher games are found** (GitHub #8, pedroribeiro1718): its games.json (also its Flatpak's), each game's
+  own prefix, Faugus starting the game, and Uninstall game opening Faugus and finishing once Faugus' own list no longer
+  has the game. Its Linux-Native games stay native.
+- **Lutris games on Lutris' linux runner are native Linux games**: RHI offers them no Windows DLLs; a linux-runner
+  script that runs a Wine prefix keeps its Wine runner.
+- **Steam's new app cache is read** (#386): Steam clients since November 2026 split it into 256 files under
+  `appcache/appinfo/`. RHI reads them as well as the old single file, so `appid_…` names, Steam's tools kept out of
+  the list and native-or-Proton detection work on current Steam again.
+- **Steam games named `appid_…` show their real name** (#346, upstream 2.9.5): a game Steam installed before it had
+  the game's details takes its name from Steam's app cache. A manifest without any name is listed too.
 
 ### Look, sizes and navigation
 
-- **Welcome on one page** (#335, upstream 2.9.5–2.9.6.6): a new install starts with the language, how RHI handles
-  ReShade, where it keeps its data (your user folders or a Data folder beside RHI), an optional GitHub token (with a
-  link to make one) and Get started, or **Restore from a backup** from another PC. New installs start in the **Tabs**
-  layout (#334).
 - **Saved themes** (#332, upstream 2.9.6.3): **Save theme...** keeps Custom's colours under a name; imported theme
   codes are saved too. Saved themes come after the built-in ones in the Theme list and in Start from a theme...;
   **Saved themes** under the buttons lets you use, rename or delete each one.
@@ -96,7 +222,30 @@ Not on `main` yet: wave 15 (upstream RHI 2.9.5 to 2.9.6.10).
   narrows, the last-checked time and the subtitle go first, then the links move into the … menu.
 - **Minimise while a game runs** (#336, upstream 2.9.6.3): Settings › Launch & presets › When a game starts. RHI
   comes back as it was once the game closes and no game it launched still runs; under gamescope it stays as it is.
-- Fixed a component ⚙ opened by a screen reader or AT-SPI in Tabs appearing on Overview, out of view (#389).
+- A component ⚙ opened by a screen reader or AT-SPI in Tabs no longer appears on Overview, out of view (#389).
+
+### Settings and the game's ⚙
+
+- **Settings is laid out as upstream 2.9.6.10's** (#330, upstream 2.9.5–2.9.6.4): the sections are General, Accounts &
+  Data, ReShade, RenoDX & Luma, Launch & presets (new: When a game starts and Display modes), DLSS / Streamline, Driver
+  Settings, Components, Overlay & Achievements and Tools & Maintenance, with upstream's cards in upstream's order.
+  Interface, top bar and game list sizes sit with Language and the colour theme; Follow newest DLSS / Streamline moved
+  to DLSS / Streamline › Updates and options; OptiScaler's custom builds sit under its defaults; Custom game folders,
+  the Xbox folders and Removed games share a Game library card.
+- **Long explanations fold behind More**, and Find a setting still finds what they say; cards use two columns, one
+  under the other in a narrow window. Display modes and OptiScaler custom builds list Edit… and a ⋯ menu (rename,
+  move, delete; replace for builds) instead of a row of buttons (#330).
+- **Game Overrides is gone** (#331, upstream 2.9.6.3). Every game has the ⚙ beside its name, in upstream's groups: Game
+  (name, bitness, Graphics API, Luma mode), Launching (Install folder with Change and Reset, launch executable and
+  arguments, Wine prefix, HDR on launch, the resolution switch, Block Steam updates), Overlay and display (Display
+  modes) and Reset (Reset this game's settings). The Launch menu's Executable and Launch arguments… open it.
+- **The ReShade ⚙ holds the game's ReShade setup** (#331): channel, legacy version or your own DLL, DLL name,
+  D3DCompiler 47, shader packs and presets, even before ReShade is installed. Every component ⚙ has an **Update All**
+  row (Include / Exclude), and RenoDX's ⚙ has **Mod matching** with the wiki mod name.
+- **A component's own settings show in brackets after its version** (#331): its DLL name, a ReShade channel other than
+  the default, "not in Update All". A forced Graphics API shows as the header's API tag "(override)", and a Launch args
+  tag appears while launch arguments are set. Management keeps Remove from RHI and Copy Report.
+- **Reset this game's settings turns HDR and resolution on launch off too** (#346, upstream 2.9.6.10).
 
 ### Spotlight
 
@@ -115,106 +264,150 @@ Not on `main` yet: wave 15 (upstream RHI 2.9.5 to 2.9.6.10).
 - **Games list on any side** (#339): above, below, left or right of the page (on a side, drag its edge for more or
   fewer covers side by side), **Cover size** Small / Medium / Large, the **Slide-out panel** from the left or the right
   with previous / next arrows and a drag edge, **Filters** in a pop-up, and the Last played order split under headings.
+  The covers in view are decoded a few at a time, and only when the list scrolls or changes.
 - **Your Steam library's artwork** (#340, upstream 2.9.5): the covers and banners you set in Steam (also for non-Steam
   shortcuts) show in Spotlight; art you pick in RHI still comes first. With a SteamGridDB key, games Steam has no art
   for get SteamGridDB's top-rated one. Both switch off in Settings › Accounts & Data › Artwork.
 
-### RHI updates and data
+### Updates
 
-- **RHI updates itself** (upstream 2.9.6.3): Settings › General › Updates › Update Now downloads the new release, checks
-  it against the SHA-256 GitHub publishes for the file, and only then puts it in place. A small progress window shows,
-  then RHI reopens and says it was updated. The AppImage is replaced in place, so its path and shortcuts stay. The
-  .tar.gz folder is exchanged for the new one in one step, so a crash always leaves a working RHI, and it keeps its Data
-  folder. A download that does not match, or has no checksum on GitHub, is never installed, and RHI says why. .deb and
-  .rpm installs are never replaced: your package manager updates them, and RHI links the release (#323).
-- **Get beta updates** (upstream 2.9.5): test builds of the next version (this project's GitHub pre-releases) are
-  offered when this is on. RHI moves you to the full release when it is out, and turning it off never downgrades you.
-  **Back to stable** below it installs the latest full release over a beta. That is the one way RHI goes to an older
-  version, and only when you ask (#323).
-- **Data location** (upstream 2.9.6.6): Settings › Tools & Maintenance › Data location moves RHI's settings, logs,
-  caches and downloaded mods between your user folders (`~/.config`, `~/.local/share`, `~/.cache` and `~/.local/state`,
-  as before) and a `Data` folder beside the AppImage or inside the .tar.gz folder, either way. RHI copies everything
-  first and switches only once the copy is checked, so a crash never leaves it half moved; nothing is changed in place
-  until then. When the destination already has data, you choose to copy over it or to use it as it is. The move waits
-  until no game and no other RHI window runs, and RHI deletes the old folder only if you ask, after it has started in
-  the new place (#321).
-- **One update check at a time** (upstream 2.9.6.3): Refresh while a check runs says so instead of starting a second
-  one, and Update All and the hourly check wait their turn. The status bar says what a slow check is downloading
-  ("Checking for updates: downloading renodx-ue-extended.addon64 (12 of 65 MB)"). GitHub's answers now come compressed
-  (#324).
-- **A pulled release never downgrades a game** (upstream 2.9.6.4): when a component's author pulls a release, so their
-  latest is older than the one you have, Update All and automatic updates keep yours and the status bar says so.
-  Component Updates (Help › Update log) lists the pull with Roll back to … and Keep … (#324).
-- **Expired GitHub token pop-up** (upstream 2.9.6): when GitHub stops accepting your token, RHI tells you once per
-  token, with a link to make a new one and a button to Settings (#324).
-- **What's New starts with what changed since your version** (upstream 2.9.6): after a beta update, What's New lists
-  what is new since the version you had above the full notes. It opens by itself on the first start after an update
-  (#326).
-- **Settings is laid out as upstream 2.9.6.10's** (upstream 2.9.5–2.9.6.4): the sections are General, Accounts &
-  Data, ReShade, RenoDX & Luma, Launch & presets (new: When a game starts and Display modes), DLSS / Streamline, Driver
-  Settings, Components, Overlay & Achievements and Tools & Maintenance, with upstream's cards in upstream's order.
-  Interface, top bar and game list sizes sit with Language and the colour theme; Follow newest DLSS / Streamline moved
-  to DLSS / Streamline › Updates and options; OptiScaler's custom builds sit under its defaults; Custom game folders,
-  the Xbox folders and Removed games share a Game library card (#330).
-- **Long explanations fold behind More**, and Find a setting still finds what they say; cards use two columns, one
-  under the other in a narrow window (#330).
-- **Display modes and OptiScaler custom builds list Edit… and a ⋯ menu** (rename, move, delete; replace for builds)
-  instead of a row of buttons (#330).
-- **The status bar names the .NET RHI runs on** (".NET 10 / native Avalonia"; it said ".NET 8" since the move to
-  .NET 10, #320).
-- **Game Overrides is gone** (upstream 2.9.6.3). Every game has the ⚙ beside its name, in upstream's groups: Game (name,
-  bitness, Graphics API, Luma mode), Launching (Install folder with Change and Reset, launch executable and arguments,
-  Wine prefix, HDR on launch, the resolution switch, Block Steam updates), Overlay and display (Display modes) and Reset
-  (Reset this game's settings). The Launch menu's Executable and Launch arguments… open it (#331).
-- **The ReShade ⚙ holds the game's ReShade setup** (channel, legacy version or your own DLL, DLL name, D3DCompiler 47,
-  shader packs, presets), even before ReShade is installed; every component ⚙ has an **Update All** row (Include /
-  Exclude), and RenoDX's ⚙ has **Mod matching** with the wiki mod name (#331).
-- **A component's own settings show in brackets after its version** (its DLL name, a ReShade channel other than the
-  default, "not in Update All"); a forced Graphics API shows as the header's API tag "(override)", and a Launch args tag
-  appears while launch arguments are set. Management keeps Remove from RHI and Copy Report (#331).
-- **Backup and restore** (upstream 2.9.5): Settings › Tools & Maintenance › **Backup and restore** keeps a copy of
-  your settings, per-game choices, presets, custom builds, chosen artwork, notes, what RHI installed in each game and
-  the games' own settings files (ReShade, ReLimiter, OptiScaler and others) in a folder you choose. Choosing it turns
-  on **Automatic backups**: at most once a day, only when something changed, the newest 5 kept (#322).
-- **Restore from a backup…** restarts RHI and brings it all back; once your games are found it lists what was installed
-  in each one, ticked, and installs it again. Your current data is kept beside it, a restore that fails or is cut short
-  puts it back as it was, and folders that aren't on this PC are left out. If RHI can't put it back, it opens a window
-  instead (Try again, or Keep things as they are now). Never in a backup: Wine prefixes, game
-  files, your GitHub token and API keys (#322).
-- **Point at Update All to see each game and its updates** (upstream 2.9.6.10); afterwards RHI lists the updates it
-  didn't install and why (failed, game running, held by another mod) (#325).
-- **Components to check lists DXVK and Luma** (upstream 2.9.6.10): two lists of four in Settings › General › Updates;
-  turn one off and RHI stops checking and updating it in every game. rhi-cli: `settings set --check-dxvk` /
-  `--check-luma`. RHI Linux's DXVK is its DXVK HDR build (#325).
-- **Defer while gaming** (upstream 2.9.6.7, off by default): Automatic updates wait while a game RHI launched is
-  running and run once it closes, or at once when you turn it off; at most 6 hours a game session (#325).
-- **A smaller GitHub cache** (upstream 2.9.6.6): RHI's saved GitHub answers are kept compressed (3.9 MB became 0.3 MB
-  on a real cache); Spotlight keeps the 120 covers it showed last instead of every one. The log says how long the game
-  list took to appear (#327).
+- **One update check at a time** (#324, upstream 2.9.6.3): Refresh while a check runs says so instead of starting a
+  second one, and Update All and the hourly check wait their turn. The status bar says what a slow check is downloading
+  ("Checking for updates: downloading renodx-ue-extended.addon64 (12 of 65 MB)"). GitHub's answers now come compressed.
+- **A pulled release never downgrades a game** (#324, upstream 2.9.6.4): when a component's author pulls a release, so
+  their latest is older than the one you have, Update All and automatic updates keep yours and the status bar says so.
+  Component Updates (Help › Update log) lists the pull with Roll back to … and Keep ….
+- **Expired GitHub token pop-up** (#324, upstream 2.9.6): when GitHub stops accepting your token, RHI tells you once
+  per token, with a link to make a new one and a button to Settings.
+- **Point at Update All to see each game and its updates** (#325, upstream 2.9.6.10); afterwards RHI lists the updates
+  it didn't install and why (failed, game running, held by another mod).
+- **Components to check lists DXVK and Luma** (#325, upstream 2.9.6.10): two lists of four in Settings › General ›
+  Updates; turn one off and RHI stops checking and updating it in every game. rhi-cli: `settings set --check-dxvk` /
+  `--check-luma`. RHI Linux's DXVK is its DXVK HDR build.
+- **Defer while gaming** (#325, upstream 2.9.6.7, off by default): automatic updates wait while a game RHI launched is
+  running and run once it closes, or at once when you turn it off; at most 6 hours a game session.
+- **A smaller GitHub cache** (#327, upstream 2.9.6.6): RHI's saved GitHub answers are kept compressed (3.9 MB became
+  0.3 MB on a real cache); Spotlight keeps the 120 covers it showed last instead of every one. The log says how long
+  the game list took to appear.
+- **Withdrawn releases stay withdrawn** (#375, upstream 2.9.5): when a release disappears from GitHub, RHI drops the
+  answer it saved for it, so a later GitHub rate limit never offers it again.
+
+### ReShade, shaders and add-ons
+
+- **Global + Select** for a game's shaders and add-ons (#349, upstream 2.9.6.10): in the ReShade ⚙ › Shaders and
+  addons the global ones show greyed out and ticked, and you tick extras for this game; later changes to the global
+  set still reach it. The choices now carry upstream's names: Global, Select, Global + Select, Off.
+- **Use your own ReShade.ini files** (#349, upstream 2.9.6.10): put any number in `inis/reshade-inis` in RHI's data
+  folder under any name, then pick one with ReShade ⚙ › Files › **Select ReShade.ini**. The game's old one is kept
+  beside it as `ReShade.ini.rhi-backup`; Files also opens the folder.
+- **Settings › ReShade, RenoDX & Luma** has **Built-in add-ons** (keep ReShade's Generic Depth and Effect Runtime Sync
+  on), **ReShade menu position** (ReShade default, Left or Right) and **Startup banner** (Hidden needs ReShade 6.9).
+  New installs get them; **Write these to all games** writes them now, skipping hidden and running games and never
+  touching ReShadePreset.ini. rhi-cli: `settings set --reshade-banner shown|hidden` and `reshade-write-all` (#349).
+- **Legacy No Addons…** in the ReShade ⚙'s channel list (#350): an older ReShade without add-on support, pinned and
+  left out of ReShade updates; RenoDX, ReLimiter and Display Commander are switched off with it. Not for Vulkan games.
+  **ReShade 6.8.0** can be picked as a Legacy version.
+- **Anti-cheat games get ReShade without add-ons** (#350, upstream 2.9.6.2, HELLDIVERS 2 first): once per game, an
+  add-on ReShade RHI put there is swapped at start (a running game waits); a channel you pick later stays. RenoDX,
+  ReLimiter and the other add-ons are refused up front with the reason (choose Stable in the ReShade ⚙ first), and
+  nothing is installed.
+- **The add-on lists look like the Shader Picker** (#351, upstream 2.9.6.8): cards in two columns by category, a
+  search box and filter pills that stay at the top, "n of m enabled", version badges, Details links and Open Custom
+  Folder.
+- **23 new shader packs** (#351, upstream 2.9.6.6), among them potatoFX (PotatoFury), Shades by JakobPCoder, verfx,
+  UniqFX, NiceGuy-Shaders, MLUT, ZN_FX, QuarkFX, LXAA, RCAS, PSMAA, CRT-Standalone and Sony Megatron CRT; every pack
+  has a **Details** link to its repository. QD-OLED APL Fixer moves to Recommended.
+- **Prerequisites install themselves** (#352): RenoDX HDR, ReLimiter, Display Commander, DOF Fix, MFG Unlock and Luma
+  install ReShade first, and RE Framework before it on RE Engine games; the FAQ now says so.
+- **Valve Anti-Cheat warning** (#353, #386, upstream 2.9.6.6): installing into a Steam game VAC protects (read offline
+  from Steam's app cache) asks first, with Continue / Cancel and "Don't show this again for this game"; rhi-cli answers
+  `needs_confirmation` for it. Every install path asks, Gyro4All's first install, the ReShade ⚙'s Apply and the
+  Shaders/Add-ons manager too. When Steam's app cache can't tell for a game, RHI asks whether the game may use VAC.
+- **Path of Exile 2** warns before ReShade is installed, because it will probably get you banned (upstream's manifest,
+  #353).
+- **ReShade loads in DOOM Eternal (Vulkan)** (#354, upstream 2.9.5): the game switched ReShade's Vulkan layer off
+  through its off-switch, so the layer now names another one. A layer installed before gets it at its next ReShade
+  update.
+- **ReShade's add-ons install beside ReShade's Vulkan layer** (GitHub #6, pedroribeiro1718): ReLimiter, Display
+  Commander, upstream's add-ons, the Shaders/Add-ons manager, dropped add-ons and RenoDX Upgrade. RHI's No Addons
+  ReShade still refuses them, and BFI Presenter still refuses Vulkan games.
+- **ReShade's Vulkan layer uses a game's own LunarG loader** (The Surge 2) instead of refusing the game (GitHub #5,
+  pedroribeiro1718); ReShade ⚙ › Vulkan loader switches to RHI's newer one, and removing ReShade puts the game's back.
+- **ReShade's Vulkan layer works in Proton-CachyOS prefixes**: their CachyOS-11.0-100 marker, and a proton-cachyos
+  runner name, give the Proton version (GitHub #4, pedroribeiro1718).
+- **A game's own graphics proxy is no longer taken for an external ReShade** when its version resource names another
+  product (Star Wars Zero Company's SCSKiller d3d12.dll), so ReShade installs (GitHub #9, pedroribeiro1718).
+- **Anno 117 and other Empire Engine games get the normal ReShade install**: only Capcom's RE Engine, by its exact
+  name, needs RE Framework first (GitHub #10, pedroribeiro1718).
+- **PumboAutoHDR installs again**: a GitHub release with no zip takes its source archive, as upstream (GitHub #1).
+- **The all-games Shaders/Add-ons batch reaches games not opened yet** through RHI's ReShade record (GitHub #1).
+
+### RenoDX and Luma
+
+- **Luma's standalone builds** (#355, upstream 2.9.6.4): Luma as dxgi.dll with ReShade beside it as ReShade64.dll /
+  ReShade32.dll, from the row or a dropped zip; updates move a game between the two kinds, and removal puts ReShade
+  back under dxgi.dll. A dxgi.dll RHI did not place stays as dxgi.dll.original and comes back on removal. The RenoDX
+  row turns amber beside a standalone build, which does the HDR itself.
+- **Luma card** in Settings › ReShade, RenoDX & Luma (#355): Install ReShade with Luma, Luma menu key, Write key to
+  all. **Peak brightness reaches Luma**: Luma installs get it, and Write peak brightness to all games writes Luma too.
+- **Peak brightness reaches Unity RenoDX mods** (#354, upstream 2.9.6, 2.9.6.5): RenoDX mods spell the setting
+  `toneMapPeakNits` (the Unity mods) or `ToneMapPeakNits` (UE-Extended and the others). RHI reads which one the
+  installed add-on uses from the add-on itself and writes that one, instead of renaming the mod's own line so it no
+  longer read it. A reshade.ini template that holds both spellings keeps both. A line an older RHI Linux re-spelled gets
+  the mod's spelling back the next time peak brightness is written; removing RenoDX puts back your value.
+- **Available Mods** (#356): ticks download the mod file when there is one, mods for several games show under each,
+  and the RenoDX / Luma / Ultra+ counts open their list pages. **Luma mods shared on Discord** show Get on Discord
+  instead of failing to download, and **Discord links open in the Discord app** when it is installed, else the
+  browser; Help › Discord is an invite.
+- **Batman: Arkham City RenoDX mod** (#357): the zip with its helper, the newest DLSS and AMD's FSR files, the launcher
+  options in the prefix (DirectX 11, MSAA / FXAA off, Depth of Field on) and upstream's pop-up. Removing the mod puts
+  the launcher options back as they were.
+- **RenoDX's Source engine mod installs** (#286): ReShade as d3d9.dll over the DXVK Proton already has, reshade.ini and
+  dxvk.conf as upstream, Garry's Mod's two builds, -insecure in RHI's launch options and upstream's VAC notice; a runner
+  without DXVK is refused with the reason. Source games install where their engine is (bin for 32-bit games). Neither
+  a restore nor a display mode (switching in or Off) takes -insecure away, and one inside a quoted argument isn't taken
+  for it.
+- **Luma mods that bring their own dgVoodoo2** (#358, upstream 2.9.6.10), such as *Tales from the Borderlands*, install
+  their dgVoodoo2 when you drop them on RHI or install them from the Luma row, on a DirectX 9 game: RHI's ReShade
+  moves to dxgi.dll as for the other DirectX 9 Luma mods, and removing Luma puts it back. Before, RHI left out the
+  mod's `D3D9.dll` and `dgVoodoo.conf`, so it didn't work. A game RHI doesn't take for DirectX 9 is refused with the
+  reason, and another mod's `D3D9.dll` (any case) beside the game refuses the install too, RHI's own dgVoodoo2
+  included, so it is never overwritten.
+- **UE-Extended gets the database's per-game settings** (#358, upstream 2.9.6.10): `Proxy_Revert_State` and the other
+  `[renodx]` keys `RenoDXdb-unreal.json` lists for a game go into reshade.ini when RHI installs UE-Extended, and
+  removing RenoDX puts back what was there.
+- **Control from the Epic Games Store** (#358, upstream 2.9.6.4) gets what the Steam copy gets: the Control Ultimate
+  Edition install question with the OptiScaler frame generation offer, and the DLSS and renderer.ini steps.
+- **Engine.ini edits go to the right store's folder** (#358, upstream 2.9.5): with a game's Steam and Game Pass copies
+  in one Wine prefix, UE-Extended's, RenoDX's and Luma's Engine.ini settings went to the Game Pass copy's `WinGDK`
+  folder. Game Pass copies now use `WinGDK`, the others `Windows`.
+- Luma mods only on Luma's releases page no longer stay unmatched after one failed release lookup (#382); a failing
+  lookup is now tried once per 10 minutes for every game together, or after GitHub's rate-limit reset.
+- The 32-bit generic Unity add-on follows the manifest to its new home (#268).
 
 ### Frame generation, Extras and the controller
 
-- **Extras grouped by what the game needs** (upstream 2.9.5–2.9.6.10): "Frame generation in any game" (HSF, RTX
+- **Extras grouped by what the game needs** (#364, upstream 2.9.5–2.9.6.10): "Frame generation in any game" (HSF, RTX
   Encore) and "Games with DLSS frame generation", each row saying which GPU, game and API it needs. Two extras that
   can't run together are blocked, naming the one to remove. Universal MFG Unlocker, MFG Unlock and 20/30 FG Unlock ask
-  first in games on the anti-cheat list. **Detailed / Compact** and **Hide this component** are saved per user (#364).
+  first in games on the anti-cheat list. **Detailed / Compact** and **Hide this component** are saved per user.
 - **ASI Loaders that come with mods** are taken over when you install ASI Loader, and the mod's copy comes back when you
   remove it. In Cyberpunk 2077, RHI keeps `version.dll` (Cyber Engine Tweaks) and `winmm.dll` (RED4ext) free (#364).
-- **HSF** (upstream 2.9.6–2.9.6.10): the XeMFG engine in HSF's ⚙; HSF's keys, including Overlay corner, in Settings ›
-  Components › GITC Uplift and HSF keys and per game; an HSF zip dropped on RHI installs as a test build until the
-  next release; Generic Depth on while HSF is in; OpenGL games with an HSF build that supports them. HSF 0.12 unlocks
-  RTX 20/30/40 itself, so Universal MFG Unlocker is no longer offered with it (#361).
-- **RTX Encore in games without DLSS** (upstream 2.9.6.x): the install adds NVIDIA's DLSS, Streamline and DLSS-G files,
-  checked against the builds RTX Encore accepts, never over the game's own files. Its ⚙ gets Games without DLSS, six
-  shared **presets**, Game's Intel files (Replace / Keep) and a warning with ReShade as dxgi.dll. Its Neural Rendering
-  file is NVIDIA's own 310.9.16 (#363).
-- **Universal MFG Unlocker 1.7.1 RTX Hair**: in DirectX 12 games on RTX 30/40, Microsoft's DirectX Shader Compiler
-  files come with the mod, checked against GitHub's SHA-256; RTX Hair On/Off is in its ⚙. **MFG Unlock 1.10**
+- **HSF** (#361, upstream 2.9.6–2.9.6.10): the XeMFG engine in HSF's ⚙; HSF's keys, including Overlay corner, in
+  Settings › Components › GITC Uplift and HSF keys and per game; an HSF zip dropped on RHI installs as a test build
+  until the next release; Generic Depth on while HSF is in; OpenGL games with an HSF build that supports them. HSF 0.12
+  unlocks RTX 20/30/40 itself, so Universal MFG Unlocker is no longer offered with it.
+- **RTX Encore in games without DLSS** (#363, upstream 2.9.6.x): the install adds NVIDIA's DLSS, Streamline and DLSS-G
+  files, checked against the builds RTX Encore accepts, never over the game's own files. Its ⚙ gets Games without
+  DLSS, six shared **presets**, Game's Intel files (Replace / Keep) and a warning with ReShade as dxgi.dll. Its Neural
+  Rendering file is NVIDIA's own 310.9.16.
+- **Universal MFG Unlocker 1.7.1 RTX Hair** (#362): in DirectX 12 games on RTX 30/40, Microsoft's DirectX Shader
+  Compiler files come with the mod, checked against GitHub's SHA-256; RTX Hair On/Off is in its ⚙. **MFG Unlock 1.10**
   (method names, Add frame generation, 64-bit only), **20/30 FG Unlock 0.4.2/0.4.3** settings, and **DLSS Enabler**'s
-  frame generation and overlay settings in its ⚙ (#362).
-- **Gyro4All** in the game's ⚙ › Controller (upstream 2.9.6.6): gyro aiming for games without it. Install, update,
-  take over a copy installed by hand, rename the game's old Visual C++ files; it says whether Steam Input may already
-  hold the gyro. `rhi-cli gyro4all` works too (#365).
+  frame generation and overlay settings in its ⚙.
+- **Gyro4All** in the game's ⚙ › Controller (#365, upstream 2.9.6.6): gyro aiming for games without it. Install,
+  update, take over a copy installed by hand, rename the game's old Visual C++ files; it says whether Steam Input may
+  already hold the gyro. `rhi-cli gyro4all` works too.
 
 ### Experimental
 
@@ -224,56 +417,33 @@ Not on `main` yet: wave 15 (upstream RHI 2.9.5 to 2.9.6.10).
   RHI's profile). RHI installs URTI v108, the newest release with URTI.zip; v109 is URTI's Unreal Engine build.
 - **CRCGI v3 global illumination** (upstream 2.9.6.9): compute build for 64-bit DirectX 11, 12 and Vulkan games, pixel
   shader build otherwise; Build, Effect resolution and the main settings in its ⚙.
+- URTI and CRCGI turn on ReShade's Generic Depth add-on, and the last of them (or HSF) to leave turns it off again.
 - **FrameWarp** is listed in Experimental but can't be installed yet: its presenter needs Windows' DirectComposition,
   which Wine and Proton don't have yet.
-- URTI and CRCGI turn on ReShade's Generic Depth add-on, and the last of them (or HSF) to leave turns it off again.
 - **ZeroHook and Ultra+ Mod Manager** are not in the top bar (#368): neither starts under Wine or Proton. rhi-cli's
   `zerohook` and `ultraplus-manager` say so (`not_available`, "not available on Linux").
 
-### Displays and driver settings
+### Neural Rendering and OptiScaler
 
-- **Monitors in Settings › Displays** (upstream 2.9.6.2 / 2.9.6.5): every connected monitor with its resolution, exact
-  refresh rate, HDR on or off and colour profile (none, the monitor's own, or an ICC file), on KDE Plasma through
-  kscreen-doctor. A resolution or refresh rate you don't Keep within 15 seconds goes back by itself, even if RHI is
-  closed. Display settings opens KDE's own page. GNOME, wlroots and X11 desktops list the monitors read only (#371).
-- **Display layout on launch** (upstream 2.9.6.4): Extend all, Duplicate all, only one display, or a layout you saved,
-  in Settings › Launch & presets › When a game starts and per game in its ⚙ › Launching; display modes can set it too.
-  It changes before the resolution switch and goes back after it when the game closes, even if RHI was closed (#372).
-- **Texture Filtering per game** (upstream 2.9.6.3): LOD Bias (DLSS starting values marked) and Anisotropic Filtering
-  in the game's Driver Settings, handed to DXVK at launch (`DXVK_CONFIG`); Quality has no DXVK setting (#373).
-- **Driver Settings shows its groups side by side**, and Settings › Driver Settings has G-Sync with a ⚙ that sets each
-  monitor's adaptive sync (KWin's Never / Automatic / Always) (#373).
-- **Background FPS limit** (upstream 2.9.6.8): the ⚙ beside FPS Limit, globally and per game, caps the frame rate while
-  the game isn't in front, for games RHI starts in gamescope (its unfocused refresh rate) (#373).
-- **Driver updates** (upstream 2.9.6.4): Settings › Driver Settings says when NVIDIA has a newer Linux driver than the
-  one loaded, with a link to its notes; your distribution installs it, RHI installs nothing (#374).
-- **rhi-cli** runs `monitor`, `display-layout`, `driver-settings` (`--fps`, `--bg-fps`, `--fg-mode`, `--fg-count`,
-  `--fg-max`, `--fg-target`), `driver status`, `driver check` and `settings set --global-bg-fps` (#371–#374).
-
-### Tune presets and custom DLLs
-
-- **Tune** (upstream 2.9.6.3–2.9.6.10): a Tune button after the game's ⚙ (Classic+, Tabs, Spotlight) sets the game up
-  in one go with a preset. First it shows what it will do and what it skips, and why. Tuned (purple) undoes it (#347).
-- **Untune removes only what Tune added** and puts back the DLSS files and launch settings it changed. Anything you
-  installed before or changed since stays, and the summary says so. It also turns the NVIDIA Override off again (#347).
-- **Tune saves what it did step by step**, so Untune still works if RHI quits part way. Each DLSS file goes back from a
-  copy of its own bytes, with no download. A step Untune couldn't undo stays for the next Untune (#347).
-- **Untune only removes what Tune itself installed or wrote**, even after RHI quit mid-step: a component you installed
-  after a restart, or a DLSS file you replaced, stays. A second RHI window never overwrites Tune's record (#347).
-- **Uninstall game untunes the game first**, and doesn't start when Untune couldn't put a file back. A game on an
-  unplugged drive keeps Tune's copies until it is back (#347).
-- **RHI Tuned** comes with RHI: ReShade, RenoDX, ReLimiter, DOF Fix, the newest DLSS and Streamline, presets M / F / B.
-  Settings › Launch & presets › **Tune presets** adds, edits, renames, reorders, hides and deletes presets (#347).
-- **Presets** can hold ReShade, an HDR mod, a limiter, Extras with their DLL name, Neural Rendering, DLSS / Streamline
-  versions or the NVIDIA Override, DLSS presets and render scale, RTX 50 Multi Frame Generation and driver settings.
-  On Linux those are the game's launch settings: the FPS limit, LOD bias and anisotropic filtering (#347).
-- **Custom DLLs** (upstream 2.9.6.3): put your own DLLs (Special K...) in RHI's Custom/DLLs folder. Settings › Tools ›
-  Custom DLLs or the Extras row's Info opens it. Extras › Custom DLLs picks which go in and the name of each (#348).
-- **Each custom DLL** keeps the game's own file and puts it back, gets its Wine override (native,builtin) and loses it
-  when removed. No other component overwrites one. A newer file updates every game, but not copies changed by hand,
-  and never a game of the other bitness. A file still being copied into the folder waits for the next pass (#348).
-- **rhi-cli** runs `tune`, `untune`, `tune list | options | preset` and `custom-dll list | install | uninstall`
-  (#347 #348).
+- **GITC Uplift is the Neural Rendering method for every game** (#369, upstream 2.9.6.4) where none is chosen or
+  installed: games with DLSS, 32-bit, DirectX 9 and OpenGL games too. A game that has a method installed or picked
+  keeps it.
+- **DLSS5 Tool + DX11 Bridge is no longer offered** (#369, upstream 2.9.6.4): GITC Uplift does the same. A game that
+  has the Bridge still shows it, so you can remove it or switch to another method.
+- **DLSS 5 Neural Sliders** (#369, upstream 2.9.6.6): turn on speedlemur's six live DLSS 5 sliders beside any 64-bit
+  Neural Rendering method. Update All keeps it current, and removing the method takes it out too.
+- **A new Neural Rendering section** (#369, upstream 2.9.6.6): method cards with an Installed badge, then Setup
+  (status, Install or Remove, Check…, the guide, versions) and Add-ons & Options, with Neural Sliders first. rhi-cli:
+  `install neural-sliders`, `--addon-version` and `--nr-dll-version`, the way the section's switch and version boxes
+  work.
+- **OptiScaler installs on Vulkan games** (GitHub #7, pedroribeiro1718), as upstream's does: under winmm.dll unless you
+  chose a DLL name, beside ReShade's Vulkan layer.
+- **Install / Reinstall and Uninstall in OptiScaler's ⚙** (#370, upstream 2.9.6.4), next to Check now. The ⚙ closes
+  for it and opens again for the same game; Reinstall keeps your OptiScaler.ini settings.
+- **Load OptiScaler as ASI** (#370, upstream 2.9.6.4) in its ⚙: OptiScaler becomes OptiScaler.asi for an ASI loader,
+  its dxgi.dll Wine override goes, and dxgi.dll is free for ReShade. RHI warns while the game has no ASI loader.
+- **OptiScaler DLSS NR takes the right download** (#370, upstream 2.9.6.3): the -rtx40-mfg OptiScaler build by name,
+  never the ~1 GB display filter preview beside it. An install during that download waits for it and uses it.
 
 ### ReLimiter v4 and BFI Presenter
 
@@ -284,8 +454,8 @@ Not on `main` yet: wave 15 (upstream RHI 2.9.5 to 2.9.6.10).
 - **relimiter.ini follows the version** (#359): new installs and moves between v3 and v4 get your relimiter.ini
   template without the other version's keys, plus Settings' values; the old file stays as `relimiter.ini.v3-backup`
   (a later switch takes `-2`, `-3`: no backup is overwritten). Deploy relimiter.ini also leaves out the other's keys.
-  Only one RHI window switches a game at a time; a second one is told to wait, and a failed switch leaves no backup.
-  What RHI installs is always the build it checked, even when another window downloads a newer one meanwhile.
+  Only one RHI window switches a game at a time (a second one is told to wait), a failed switch leaves no backup, and
+  RHI always installs the build it checked, even when another window downloads a newer one meanwhile.
 - **Settings › Components › ReLimiter** (#359): Previous / Next OSD preset, Move OSD, Blackout other monitors and OLED
   Care keys; **Auto VRR** in place of Off; VRR caps from your display's exact refresh rate (239.96 Hz gives 223);
   **Pacing preference (v4)**; **Driver FPS limit on install** (Turn off / Leave alone, over `DXVK_FRAME_RATE`); **Save
@@ -297,199 +467,71 @@ Not on `main` yet: wave 15 (upstream RHI 2.9.5 to 2.9.6.10).
 - **BFI Presenter** (#360, upstream 2.9.5): Extras › Motion Clarity installs it per game as the ReShade add-on for
   Direct3D 12, 11, 9 and OpenGL games (ReShade first if needed), after upstream's notes (flicker, Ctrl+Shift+B,
   anti-cheat). Its ⚙ checks the game's FPS limit (Fix sets it Off), a frame limiter and KDE's Adaptive Sync per monitor
-  (read again each time the ⚙ opens).
-  Vulkan games aren't covered: its Vulkan layer is a Windows DLL Proton doesn't load.
-  rhi-cli: `install "<game>" bfi-presenter`; Tune presets can hold it.
+  (read again each time the ⚙ opens). Vulkan games aren't covered: its Vulkan layer is a Windows DLL Proton doesn't
+  load. rhi-cli: `install "<game>" bfi-presenter`; Tune presets can hold it.
 
-### Fixes (upstream 2.9.5–2.9.6.10)
+### Tune presets and custom DLLs
 
-- **Two installs at once no longer lose a record** (upstream 2.9.5): RHI's install ledger kept only what the last of two
-  simultaneous saves wrote, so RHI could forget a component it had installed and leave it un-updatable and un-removable.
-  This holds for two RHI windows on one profile too (#375).
-- **Withdrawn releases stay withdrawn** (upstream 2.9.5): when a release disappears from GitHub, RHI drops the answer it
-  saved for it, so a later GitHub rate limit never offers it again (#375).
-- **Logs and crash reports no longer name you** (upstream 2.9.6.10): `rhi.log` and `recovery.log` are written with your
-  home folder as `~`, your user name in paths as `[user]`, Steam account ids as `[userid]` / `[steamid]` and the
-  computer in a network path as `[pc]`, so they can be shared as they are (#375).
-- **Reset this game's settings turns HDR and resolution on launch off too** (upstream 2.9.6.10): the game ⚙'s Reset
-  now also puts back the HDR and RES choices; RE Framework's Update All choice was already cleared (#346).
-- **Steam games named `appid_…` show their real name** (upstream 2.9.5): a game Steam installed before it had the
-  game's details now takes its name from Steam's app cache. A manifest without any name is listed too (#346).
-- **Steam's new app cache is read** (#386): Steam clients since November 2026 split it into 256 files under
-  `appcache/appinfo/`. RHI reads them as well as the old single file, so `appid_…` names, Steam's tools kept out of
-  the list and native-or-Proton detection work on current Steam again.
+- **Tune** (#347, upstream 2.9.6.3–2.9.6.10): a Tune button after the game's ⚙ (Classic+, Tabs, Spotlight) sets the
+  game up in one go with a preset. First it shows what it will do and what it skips, and why. Tuned (purple) undoes
+  it.
+- **RHI Tuned** comes with RHI: ReShade, RenoDX, ReLimiter, DOF Fix, the newest DLSS and Streamline, presets M / F / B.
+  Settings › Launch & presets › **Tune presets** adds, edits, renames, reorders, hides and deletes presets (#347).
+- **Presets** can hold ReShade, an HDR mod, a limiter, Extras with their DLL name, Neural Rendering, DLSS / Streamline
+  versions or the NVIDIA Override, DLSS presets and render scale, RTX 50 Multi Frame Generation and driver settings.
+  On Linux those are the game's launch settings: the FPS limit, LOD bias and anisotropic filtering (#347).
+- **Untune removes only what Tune itself installed or wrote** (#347) and puts back the DLSS files and launch settings
+  it changed, each DLSS file from a copy of its own bytes with no download; it also turns the NVIDIA Override off
+  again. A component you installed before or after, or a DLSS file you replaced, stays, and the summary says so.
+- **Tune saves what it did step by step** (#347), so Untune still works if RHI quits part way, and after a data move. A
+  step Untune couldn't undo stays for the next Untune, and a second RHI window never overwrites Tune's record. A game
+  on an unplugged drive keeps Tune's copies until it is back.
+- **Custom DLLs** (#348, upstream 2.9.6.3): put your own DLLs (Special K...) in RHI's Custom/DLLs folder. Settings ›
+  Tools › Custom DLLs or the Extras row's Info opens it. Extras › Custom DLLs picks which go in and the name of each.
+- **Each custom DLL** keeps the game's own file and puts it back, gets its Wine override (native,builtin) and loses it
+  when removed. No other component overwrites one. A newer file updates every game, but not copies changed by hand,
+  and only games of its bitness (a game whose bitness RHI doesn't know gets none). A file still being copied into the
+  folder waits for the next pass, and a DLL on a drive that isn't plugged in, or set aside for safe mode, stays
+  recorded (#348).
+- **rhi-cli** runs `tune`, `untune`, `tune list | options | preset` and `custom-dll list | install | uninstall`
+  (#347 #348).
 
-### Neural Rendering and OptiScaler
+### Displays and driver settings
 
-- **GITC Uplift is the Neural Rendering method for every game** (upstream 2.9.6.4) where none is chosen or installed:
-  games with DLSS, 32-bit, DirectX 9 and OpenGL games too. A game that has a method installed or picked keeps it (#369).
-- **DLSS5 Tool + DX11 Bridge is no longer offered** (upstream 2.9.6.4): GITC Uplift does the same. A game that has the
-  Bridge still shows it, so you can remove it or switch to another method (#369).
-- **DLSS 5 Neural Sliders** (upstream 2.9.6.6): turn on speedlemur's six live DLSS 5 sliders beside any 64-bit Neural
-  Rendering method. Update All keeps it current, and removing the method takes it out too (#369).
-- **A new Neural Rendering section** (upstream 2.9.6.6): method cards with an Installed badge, then Setup (status,
-  Install or Remove, Check…, the guide, versions) and Add-ons & Options, with Neural Sliders first (#369).
-- **rhi-cli installs Neural Sliders and pins Neural Rendering versions**: `install neural-sliders`,
-  `--addon-version` and `--nr-dll-version` now work, the way the section's switch and version boxes do (#369).
-- **Install / Reinstall and Uninstall in OptiScaler's ⚙** (upstream 2.9.6.4), next to Check now. The ⚙ closes for it
-  and opens again for the same game; Reinstall keeps your OptiScaler.ini settings (#370).
-- **Load OptiScaler as ASI** (upstream 2.9.6.4) in its ⚙: OptiScaler becomes OptiScaler.asi for an ASI loader, its
-  dxgi.dll Wine override goes, and dxgi.dll is free for ReShade. RHI warns while the game has no ASI loader (#370).
-- **OptiScaler DLSS NR takes the right download** (upstream 2.9.6.3): the -rtx40-mfg OptiScaler build by name, never
-  the ~1 GB display filter preview beside it. An install during that download waits for it and uses it (#370).
+- **Monitors in Settings › Displays** (#371, upstream 2.9.6.2 / 2.9.6.5): every connected monitor with its resolution,
+  exact refresh rate, HDR on or off and colour profile (none, the monitor's own, or an ICC file), on KDE Plasma through
+  kscreen-doctor. A resolution or refresh rate you don't Keep within 15 seconds goes back by itself, even if RHI is
+  closed. Display settings opens KDE's own page. GNOME, wlroots and X11 desktops list the monitors read only.
+- **Display layout on launch** (#372, upstream 2.9.6.4): Extend all, Duplicate all, only one display, or a layout you
+  saved, in Settings › Launch & presets › When a game starts and per game in its ⚙ › Launching; display modes can set
+  it too. It changes before the resolution switch and goes back after it when the game closes, even if RHI was closed.
+- **Texture Filtering per game** (#373, upstream 2.9.6.3): LOD Bias (DLSS starting values marked) and Anisotropic
+  Filtering in the game's Driver Settings, handed to DXVK at launch (`DXVK_CONFIG`); Quality has no DXVK setting.
+- **Driver Settings shows its groups side by side**, and Settings › Driver Settings has G-Sync with a ⚙ that sets each
+  monitor's adaptive sync (KWin's Never / Automatic / Always) (#373).
+- **Background FPS limit** (#373, upstream 2.9.6.8): the ⚙ beside FPS Limit, globally and per game, caps the frame rate
+  while the game isn't in front, for games RHI starts in gamescope (its unfocused refresh rate).
+- **Driver updates** (#374, upstream 2.9.6.4): Settings › Driver Settings says when NVIDIA has a newer Linux driver than
+  the one loaded, with a link to its notes; your distribution installs it, RHI installs nothing.
+- **rhi-cli** runs `monitor`, `display-layout`, `driver-settings` (`--fps`, `--bg-fps`, `--fg-mode`, `--fg-count`,
+  `--fg-max`, `--fg-target`), `driver status`, `driver check` and `settings set --global-bg-fps` (#371–#374).
 
-### ReShade, RenoDX, Luma and Extras fixes
+### Fixes
 
-- **ReShade loads in DOOM Eternal (Vulkan)** (upstream 2.9.5): the game switched ReShade's Vulkan layer off through its
-  off-switch, so the layer now names another one. A layer installed before gets it at its next ReShade update (#354).
-- **Peak brightness reaches Unity RenoDX mods** (upstream 2.9.6, 2.9.6.5): RenoDX mods spell the setting
-  `toneMapPeakNits` (the Unity mods) or `ToneMapPeakNits` (UE-Extended and the others). RHI reads which one the
-  installed add-on uses from the add-on itself and writes that one, instead of renaming the mod's own line so it no
-  longer read it. A reshade.ini template that holds both spellings keeps both. A line an older RHI Linux re-spelled gets
-  the mod's spelling back the next time peak brightness is written; removing RenoDX puts back your value (#354).
-- **Luma mods that bring their own dgVoodoo2** (upstream 2.9.6.10), such as *Tales from the Borderlands*, install their
-  dgVoodoo2 when you drop them on RHI or install them from the Luma row, on a DirectX 9 game: RHI's ReShade moves to
-  dxgi.dll as for the other DirectX 9 Luma mods, and removing Luma puts it back. Before, RHI left out the mod's
-  `D3D9.dll` and `dgVoodoo.conf`, so it didn't work. A game RHI doesn't take for DirectX 9 is refused with the reason.
-  Another mod's `D3D9.dll` (any case) beside the game refuses the install too, for RHI's own dgVoodoo2 as well, so it
-  is never overwritten (#358).
-- **UE-Extended gets the database's per-game settings** (upstream 2.9.6.10): `Proxy_Revert_State` and the other
-  `[renodx]` keys `RenoDXdb-unreal.json` lists for a game go into reshade.ini when RHI installs UE-Extended, and
-  removing RenoDX puts back what was there (#358).
-- **Control from the Epic Games Store** (upstream 2.9.6.4) gets what the Steam copy gets: the Control Ultimate Edition
-  install question with the OptiScaler frame generation offer, and the DLSS and renderer.ini steps (#358).
-- **Engine.ini edits go to the right store's folder** (upstream 2.9.5): with a game's Steam and Game Pass copies in one
-  Wine prefix, UE-Extended's, RenoDX's and Luma's Engine.ini settings went to the Game Pass copy's `WinGDK` folder. Game
-  Pass copies now use `WinGDK`, the others `Windows` (#358).
-
-### ReShade, shaders and add-ons
-
-- **Global + Select** for a game's shaders and add-ons (upstream 2.9.6.10): in the ReShade ⚙ › Shaders and addons the
-  global ones show greyed out and ticked, and you tick extras for this game; later changes to the global set still
-  reach it. The choices now carry upstream's names: Global, Select, Global + Select, Off (#349).
-- **Use your own ReShade.ini files** (upstream 2.9.6.10): put any number in `inis/reshade-inis` in RHI's data folder
-  under any name, then pick one with ReShade ⚙ › Files › **Select ReShade.ini**. The game's old one is kept beside it as
-  `ReShade.ini.rhi-backup`; Files also opens the folder (#349).
-- **Settings › ReShade, RenoDX & Luma** has **Built-in add-ons** (keep ReShade's Generic Depth and Effect Runtime Sync
-  on), **ReShade menu position** (ReShade default, Left or Right) and **Startup banner** (Hidden needs ReShade 6.9).
-  New installs get them; **Write these to all games** writes them now, skipping hidden and running games and never
-  touching ReShadePreset.ini (#349).
-- **rhi-cli**: `settings set --reshade-banner shown|hidden` and `reshade-write-all` (#349).
-- **Legacy No Addons…** in the ReShade ⚙'s channel list: an older ReShade without add-on support, pinned and left out of
-  ReShade updates; RenoDX, ReLimiter and Display Commander are switched off with it. Not for Vulkan games (#350).
-- **Anti-cheat games get ReShade without add-ons** (upstream 2.9.6.2, HELLDIVERS 2 first): once per game, an add-on
-  ReShade RHI put there is swapped at start (a running game waits); a channel you pick later stays (#350).
-- **ReShade 6.8.0** can be picked as a Legacy version (upstream's manifest list, #350).
-- On such an anti-cheat game, RenoDX, ReLimiter and the other add-ons are refused up front with the reason (choose
-  Stable in the ReShade ⚙ first), and nothing is installed (#350).
-- **The add-on lists look like the Shader Picker** (upstream 2.9.6.8): cards in two columns by category, a search box
-  and filter pills that stay at the top, "n of m enabled", version badges, Details links and Open Custom Folder (#351).
-- **23 new shader packs** (upstream 2.9.6.6), among them potatoFX (PotatoFury), Shades by JakobPCoder, verfx, UniqFX,
-  NiceGuy-Shaders, MLUT, ZN_FX, QuarkFX, LXAA, RCAS, PSMAA, CRT-Standalone and Sony Megatron CRT; every pack has a
-  **Details** link to its repository. QD-OLED APL Fixer moves to Recommended (#351).
-- **Prerequisites install themselves**: RenoDX HDR, ReLimiter, Display Commander, DOF Fix, MFG Unlock and Luma install
-  ReShade first, and RE Framework before it on RE Engine games; the FAQ now says so (#352).
-- **Valve Anti-Cheat warning** (upstream 2.9.6.6): installing into a Steam game VAC protects (read offline from Steam's
-  app cache) asks first, with Continue / Cancel and "Don't show this again for this game"; rhi-cli answers
-  `needs_confirmation` for it. Every install path asks, the ReShade ⚙'s Apply and the Shaders/Add-ons manager too. When
-  Steam's app cache can't tell for a game, it asks whether the game may use VAC (#353, #386).
-- **Path of Exile 2** warns before ReShade is installed, because it will probably get you banned (upstream's manifest,
-  #353).
-- **The RHI overlay** (#315): a key (default Ctrl + Alt + G) or holding View + Menu opens RHI full screen over the game
-  you play; the key, Esc, B or Back to game closes it. Settings › Overlay & Achievements › RHI overlay turns it on.
-- **The overlay's key goes through your desktop** (#315): the GlobalShortcuts portal (Plasma asks once), else
-  KGlobalAccel; a key another program holds is refused with the reason, and the controller still opens it. A key an
-  RHI that crashed left held is let go when RHI next starts.
-- **RHI overlay On / Off per game** in the game's ⚙ › Overlay and display (#315); off, the key goes to the game.
-- **Pause the game while open** (#315): freezes a game RHI launched while the overlay is open; it runs again on every
-  way out, also when RHI is killed or crashes.
-- **The overlay's panels** (#403): session, playtime, HDR, battery, achievements, screenshots with a large view, what
-  RHI installed with the DLSS / Streamline versions and presets, your notes, RenoDX and Luma notes and the game's links.
-- **Ultra+ settings in the overlay** (#404, with unlock_extra.txt): a panel beside the running game to change a game's
-  Ultra+ settings live, with presets, Restore defaults and Undo.
-- **Switch without copying keeps the old folder**: Delete the old folder is cleared and greyed out while it is chosen,
-  and a folder holding only RHI's lock files no longer counts as having data (council r1).
-- **Tune's pre-Tune copies survive a data move**, so Untune still puts the game's own DLLs back after one (council r1).
-- **Custom DLLs from a restored backup** reach a game only once you tick it in the restore review (council r1).
+- **Two installs at once no longer lose a record** (#375, upstream 2.9.5): RHI's install ledger kept only what the last
+  of two simultaneous saves wrote, so RHI could forget a component it had installed and leave it un-updatable and
+  un-removable. This holds for two RHI windows on one profile too.
+- **Logs and crash reports no longer name you** (#375, upstream 2.9.6.10): `rhi.log` and `recovery.log` are written
+  with your home folder as `~`, your user name in paths as `[user]`, Steam account ids as `[userid]` / `[steamid]` and
+  the computer in a network path as `[pc]`, so they can be shared as they are.
 - **Native Linux games get no Windows DLLs from the background passes either**: the custom DLL update, Update All and
-  Gyro4All's update leave a game switched to its native build alone, and rhi-cli refuses every install (council r1).
-- **A custom DLL needs the game's bitness**: RHI no longer takes an unknown one as 64-bit (council r1).
-- **Uninstall game keeps Block Steam updates on** when it refuses, or when you cancel in Steam's window or RHI stops
-  waiting; it is turned off only once the uninstall can go ahead (council r1).
-- **Gyro4All's first install asks the Valve Anti-Cheat question** like every other install, from the ⚙ and from
-  rhi-cli (needs_confirmation, or --force) (council r1).
-- **Custom Addons from a restored backup** wait for the restore review too, as do any .dll, .asi or add-on there, and a
-  backup no longer carries the Addon Manager's install records (council r2).
-- **A failed second restore never frees bytes you declined**, and an approval stands for the exact bytes shown
-  (council r2).
-- **A restore keeps this PC's launch commands**: the review lists the backup's, each with its command, unticked
-  (council r2).
-- **Reinstalling a user build keeps its self-contained data** (portable.mode and Data), byte for byte (council r2).
-- **A backup is saved only when a restore can take it, whole**; a file RHI can't read, or one too large, says so and
-  keeps your earlier automatic backups (council r2).
-- **ReShade's Vulkan layer comes off after the store uninstalled the game**, with RHI's loader switched in (council r2).
-- **A custom DLL on a drive that isn't plugged in, or set aside for safe mode, stays recorded** (council r2).
-- **Shift + Refresh keeps a record while a replaced DLL, its .original or a Wine override is still there** (council r2).
-- **Uninstall game for a Faugus game finishes only when Faugus' own list no longer has it** (council r2).
-- **A Refresh while RHI waits for a store's uninstall no longer leaves the folder behind** (council r2).
-- **Spotlight's side lists decode only the covers in view**, a few at a time (council r2).
-- **rhi-cli's DLSS batch looks at the running games once, off the window's thread** (council r2).
-- **Custom OptiScaler builds from a backup wait for your approval**: the restore review names the build, says it came
-  from the backup and starts unticked; no install puts it into a game you didn't approve it for (council r3).
-- **A restored add-on isn't stuck after Don't restore**: pick it in the game's add-on list and confirm, or approve it in
-  Settings › Backup and restore, which lists everything still waiting (council r3).
-- **The restore review opens without freezing the window**, hashing each restored file once (council r3).
-- **A restore reads files that start with a BOM as RHI does**, so a backup's launch commands still wait for the review;
-  a library it can't check is left as it is and listed (council r3).
-- **Two restored files whose names differ only in case keep their own holds** (council r3).
-- **A backup with a damaged list of games** is "not an RHI backup" instead of failing at every start (council r3).
-- **Source games keep -insecure**: a restore never takes it away, and one inside a quoted argument isn't taken for it
-  (council r3).
-- **The installer never deletes your data** when a failed reinstall can't move it back; it says where it is
-  (council r3).
-- **Spotlight's covers no longer recheck on every layout pass**, only when the shelf scrolls or changes (council r3).
-- **Uninstall game asks whether the game runs off the window's thread** (council r3).
-- **A display mode keeps a Source game's -insecure**: switching in or Off never drops it, so VAC stays off while
-  RenoDX loads (council r4).
-- **Switch all games looks at the running games once**, off the window's thread, not once per game (council r4).
-- **rhi-cli reports safe mode and self-contained data as they are**, and says running games were skipped by Switch
-  all, as the window does (council r4).
-- **A custom DLL from a backup goes into a game only once you confirm it** in the Custom DLLs picker, a first tick or a
-  new name; No leaves the game as it was, and rhi-cli refuses it (council r4).
-- **The overlay key goes to a native Wayland game** with the overlay off, as it does for XWayland games; RHI follows
-  KWin's active window with one script instead of a new one every check (council r1).
-- **Search finds Tuned and Gyro4All games**, as upstream's search by installed extra (council r1).
-- **The overlay opens over games the Xbox app installed**: Wine's \??\Z:\ path, and a launcher naming the game's folder,
-  are the game now (from the owner's test) (council r1).
-- **RHI's folder in /run/user is made private (0700)**, so desktop shortcuts and nxm links keep reaching the running
-  RHI; the log says how to fix a folder others can open (council r1).
-- **Anno 117 and other Empire Engine games get the normal ReShade install**: only Capcom's RE Engine by its exact
-  name needs RE Framework first (GitHub #10, pedroribeiro1718).
-- **ReShade's Vulkan layer works in Proton-CachyOS prefixes**: their CachyOS-11.0-100 marker, and a proton-cachyos
-  runner name, give the Proton version (GitHub #4, pedroribeiro1718).
-- **A game's own graphics proxy is no longer taken for an external ReShade** when its version resource names another
-  product (Star Wars Zero Company's SCSKiller d3d12.dll), so ReShade installs (GitHub #9, pedroribeiro1718).
-- **ReShade add-ons install beside ReShade's Vulkan layer**: ReLimiter, Display Commander, upstream's add-ons, the
-  Shaders/Add-ons manager, dropped add-ons and RenoDX Upgrade, as Neural Sliders did; RHI's No Addons ReShade still
-  refuses them, and BFI Presenter still refuses Vulkan games (GitHub #6, pedroribeiro1718).
+  Gyro4All's update leave a game switched to its native build alone, and rhi-cli refuses every install on one.
 - **Settings no longer stall as they save**: the selected game's rows are drawn again only when the language or
   Settings' ReShade channel changes (GitHub #3, pedroribeiro1718).
-- **ReShade's Vulkan layer uses a game's own LunarG loader** (The Surge 2) instead of refusing the game (GitHub #5,
-  pedroribeiro1718); ReShade ⚙ › Vulkan loader switches to RHI's newer one, and removing ReShade puts the game's back.
-- **OptiScaler installs on Vulkan games** as upstream's does: under winmm.dll unless you chose a DLL name, beside
-  ReShade's Vulkan layer (GitHub #7, pedroribeiro1718).
-- **Faugus Launcher games are found**: its games.json (also its Flatpak's), each game's own prefix, Faugus starting the
-  game, and Uninstall game opening Faugus; its Linux-Native games stay native (GitHub #8, pedroribeiro1718).
-- **Nexus Launcher titles get their prefix and runtime** from launcher-state.json, start through Nexus by their id, and
-  its temporary .xodus-chain-* copies are no second card (GitHub #1, pedroribeiro1718).
-- **ReShade on a Nexus title finds its shaders and add-ons** while Nexus runs it from a temporary copy: the
-  payload's own Z:\ paths, and an AddonPath when you set none (GitHub #1).
-- **Games and launchers RHI starts no longer inherit RHI's AppImage variables** (APPIMAGE, APPDIR, ARGV0, OWD), which
-  made Nexus point its shortcut back at RHI (GitHub #1).
-- **PumboAutoHDR installs again**: a GitHub release with no zip takes its source archive, as upstream (GitHub #1).
-- **The all-games Shaders/Add-ons batch reaches games not opened yet** through RHI's ReShade record (GitHub #1).
-- **Lutris games on Lutris' linux runner are native Linux games**: RHI offers them no Windows DLLs (owner rule); a
-  linux-runner script that runs a Wine prefix keeps its Wine runner.
+- **The window no longer waits on running-game checks**: Uninstall game, Switch all games and rhi-cli's DLSS batch
+  look at the running games once, off the window's thread, and Switch all says which running games it skipped.
+- **RHI's folder in /run/user is made private (0700)**, so desktop shortcuts and nxm links keep reaching the running
+  RHI; the log says how to fix a folder others can open.
 
 ## 2.9.4 — 2026-11-17: level with upstream RHI 2.9.4
 
